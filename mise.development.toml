@@ -100,3 +100,7 @@ run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/run.sh --task-a
 [tasks."setup:macos"]
 description = "Install the macOS workload for the project SDK"
 run = 'dotnet workload install macos --version "$(dotnet --version)"'
+
+[tasks."review:swift-memory"]
+description = "Report strict memory-safety diagnostics at the native desktop bridge"
+run = "node .agents/scripts/swift.mjs memory"

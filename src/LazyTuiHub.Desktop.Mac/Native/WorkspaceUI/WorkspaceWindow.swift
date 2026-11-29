@@ -4,7 +4,14 @@ private let minimumWorkspaceWidth: CGFloat = 540
 
 struct WorkspaceApp: App {
     @NSApplicationDelegateAdaptor(WorkspaceDelegate.self) private var delegate
-    let workspace = WorkspaceSession.current!
+    let workspace: WorkspaceSession
+
+    init() {
+        guard let session = WorkspaceSession.current else {
+            preconditionFailure("The native host must install a workspace session before launching WorkspaceApp.")
+        }
+        workspace = session
+    }
 
     var body: some Scene {
         Window("LazyTuiHub", id: "workspace") {
@@ -50,15 +57,23 @@ struct WorkspaceView: View {
         let expandedWidth = sidebarWidth + contentWidth
         Group {
             if let custom = workspace.customPage {
-                NavigationSplitView(columnVisibility: $columns) { navigation } detail: {
+                NavigationSplitView(columnVisibility: $columns) {
+                    navigation
+                } detail: {
                     PluginContent(view: custom).id(ObjectIdentifier(custom))
                 }
             } else {
-                NavigationSplitView(columnVisibility: $columns) { navigation } content: {
+                NavigationSplitView(columnVisibility: $columns) {
+                    navigation
+                } content: {
                     collection.navigationSplitViewColumnWidth(min: 210, ideal: preferredPaneWidth)
-                } detail: { detail }
-                .searchable(text: Binding(get: { workspace.search }, set: workspace.filterText),
-                            isPresented: $searchPresented, placement: .toolbar, prompt: "Search in \(workspace.title)")
+                } detail: {
+                    detail
+                }
+                .searchable(
+                    text: Binding(get: { workspace.search }, set: workspace.filterText),
+                    isPresented: $searchPresented, placement: .toolbar, prompt: "Search in \(workspace.title)"
+                )
                 .searchFocused($searchFocused)
                 .background { CompactToolbarSearch(hasQuery: !workspace.search.isEmpty) }
             }
@@ -83,8 +98,10 @@ struct WorkspaceView: View {
         }
         .navigationTitle(workspace.title)
         .toolbar {
-            ToolbarItem { Button("Reload", systemImage: "arrow.clockwise") { workspace.load() }
-                    .disabled(!workspace.canReload) }
+            ToolbarItem {
+                Button("Reload", systemImage: "arrow.clockwise") { workspace.load() }
+                    .disabled(!workspace.canReload)
+            }
             ForEach(workspace.commands) { command in
                 ToolbarItem { WorkspaceCommandButton(command: command) }
             }
@@ -106,7 +123,9 @@ struct WorkspaceView: View {
             }
         }
         .listStyle(.sidebar)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: { width in
             if columns == .all && width > 0 { sidebarWidth = width }
         }
         .accessibilityLabel("Navigation")
@@ -119,25 +138,32 @@ struct WorkspaceView: View {
                     ForEach(workspace.filters) { filter in
                         GridRow {
                             Text(filter.title + ":").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                            Picker(filter.title, selection: Binding(
-                                get: { workspace.choices[filter.id] ?? filter.choices.first?.id ?? "" },
-                                set: { workspace.setFilter(filter.id, value: $0) })) {
-                                    ForEach(filter.choices) { Text($0.title).tag($0.id) }
-                                }.labelsHidden()
+                            Picker(
+                                filter.title,
+                                selection: Binding(
+                                    get: { workspace.choices[filter.id] ?? filter.choices.first?.id ?? "" },
+                                    set: { workspace.setFilter(filter.id, value: $0) })
+                            ) {
+                                ForEach(filter.choices) { Text($0.title).tag($0.id) }
+                            }.labelsHidden()
                         }
                     }
                 }.padding([.top, .horizontal])
             }
             Group {
                 if workspace.multiple {
-                    List(workspace.visibleRows, selection: Binding(get: { workspace.selection }, set: workspace.select)) { row in
+                    List(workspace.visibleRows, selection: Binding(get: { workspace.selection }, set: workspace.select))
+                    { row in
                         item(row)
                     }
                 } else {
-                    List(workspace.visibleRows, selection: Binding<String?>(
-                        get: { workspace.selectedItem }, set: { workspace.select(Set([$0].compactMap { $0 })) })) { row in
-                            item(row)
-                        }
+                    List(
+                        workspace.visibleRows,
+                        selection: Binding<String?>(
+                            get: { workspace.selectedItem }, set: { workspace.select(Set([$0].compactMap { $0 })) })
+                    ) { row in
+                        item(row)
+                    }
                 }
             }
             .focused($listFocused)

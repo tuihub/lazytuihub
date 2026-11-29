@@ -36,8 +36,11 @@ final class WorkspaceSession {
     func present(_ next: WorkspaceState) {
         let previousNotice = notice
         state = next
-        let pageView = next.page.flatMap { page in next.content.customView.map { Slot(page: page, name: $0, item: "") } }
-        let detailView = next.page.flatMap { page in next.detail?.customView.map { Slot(page: page, name: $0, item: selectedItem ?? "") } }
+        let pageView = next.page.flatMap { page in next.content.customView.map { Slot(page: page, name: $0, item: "") }
+        }
+        let detailView = next.page.flatMap { page in
+            next.detail?.customView.map { Slot(page: page, name: $0, item: selectedItem ?? "") }
+        }
         if pageSlot != pageView {
             pageSlot = pageView
             customPage = pageView.flatMap { bridge.custom(page: $0.page, slot: $0.name, item: $0.item) }
@@ -47,7 +50,8 @@ final class WorkspaceSession {
             customDetail = detailView.flatMap { bridge.custom(page: $0.page, slot: $0.name, item: $0.item) }
         }
         if previousNotice != notice, !notice.isEmpty, let window = NSApp.mainWindow {
-            NSAccessibility.post(element: window, notification: .announcementRequested,
+            NSAccessibility.post(
+                element: window, notification: .announcementRequested,
                 userInfo: [.announcement: notice, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
     }
@@ -78,14 +82,19 @@ final class WorkspaceSession {
     var commands: [WorkspaceCommand] {
         let symbols = ["ActionIconAdd": "plus", "ActionIconDownload": "arrow.down.circle"]
         return (state?.content.actions ?? []).map { action in
-            WorkspaceCommand(id: action.id, title: action.commandTitle, symbol: action.icon.flatMap { symbols[$0] },
-                             isEnabled: { self.canAct }) { self.perform(action, item: "") }
-        } + (state?.content.selectionActions ?? []).map { action in
-            WorkspaceCommand(id: action.id, title: action.title, symbol: nil,
-                             isEnabled: { self.canAct && !self.selection.isEmpty && self.state?.applying == false }) {
-                self.bridge.send("batch", key: action.id)
-            }
+            WorkspaceCommand(
+                id: action.id, title: action.commandTitle, symbol: action.icon.flatMap { symbols[$0] },
+                isEnabled: { self.canAct }
+            ) { self.perform(action, item: "") }
         }
+            + (state?.content.selectionActions ?? []).map { action in
+                WorkspaceCommand(
+                    id: action.id, title: action.title, symbol: nil,
+                    isEnabled: { self.canAct && !self.selection.isEmpty && self.state?.applying == false }
+                ) {
+                    self.bridge.send("batch", key: action.id)
+                }
+            }
     }
 
     func start() {

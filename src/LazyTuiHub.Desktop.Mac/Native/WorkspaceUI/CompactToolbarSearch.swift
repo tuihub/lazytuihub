@@ -24,8 +24,9 @@ struct CompactToolbarSearch: NSViewRepresentable {
             restingWidth = nil
             searchItem = nil
             guard let window else { return }
-            notifications.addObserver(self, selector: #selector(willAddItem(_:)),
-                                      name: NSToolbar.willAddItemNotification, object: nil)
+            notifications.addObserver(
+                self, selector: #selector(willAddItem(_:)),
+                name: NSToolbar.willAddItemNotification, object: nil)
             if let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first {
                 preferCompactWidth(for: item)
             }
@@ -33,7 +34,8 @@ struct CompactToolbarSearch: NSViewRepresentable {
 
         @objc private func willAddItem(_ notification: Notification) {
             guard let toolbar = notification.object as? NSToolbar, toolbar === window?.toolbar,
-                  let item = notification.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSSearchToolbarItem else { return }
+                let item = notification.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSSearchToolbarItem
+            else { return }
             preferCompactWidth(for: item)
         }
 

@@ -1,12 +1,12 @@
 {
   "path": ["src", "plugins"],
-  "format": ["csharp"],
+  "format": ["csharp", "swift"],
   "minTokens": 150,
   "minLines": 1,
   "threshold": 0,
   "mode": "weak",
   "ignoreIdentifiers": true,
   "ignoreLiterals": true,
-  "ignore": ["**/tests/**", "**/bin/**", "**/obj/**", "**/*.g.cs", "**/*.g.i.cs", "**/*.generated.cs", "**/*.designer.cs"],
+  "ignore": ["**/tests/**", "**/bin/**", "**/obj/**", "**/*.g.cs", "**/*.g.i.cs", "**/*.generated.cs", "**/*.designer.cs", "**/*.generated.swift"],
   "reporters": ["console", "threshold"]
 }

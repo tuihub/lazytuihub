@@ -8,11 +8,22 @@ run = "dotnet build LazyTuiHub.slnx --no-incremental -warnaserror"
 hide = true
 description = "Check C# formatting"
 depends = ["check:files"]
-run = "dotnet csharpier check ."
+run = "dotnet csharpier check {{vars.csharp_roots}}"
+
+["check:swift"]
+hide = true
+description = "Check the Swift build, diagnostics and formatting"
+depends = ["check:files"]
+run = "node .agents/scripts/swift.mjs check"
+
+["format:swift"]
+hide = true
+description = "Format handwritten Swift sources"
+run = "node .agents/scripts/swift.mjs format"
 
 ["check:duplicates"]
 hide = true
-description = "Check duplicate product C#"
+description = "Check duplicate product C# and Swift"
 depends = ["check:files"]
 run = "pnpm exec jscpd"
 

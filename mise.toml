@@ -4,11 +4,13 @@ idiomatic_version_file_enable_tools = ["dotnet", "node", "pnpm"]
 [tools]
 go = "1.27.3"
 protoc = "36.2"
+swiftlint = { version = "0.65.1", os = ["macos"] }
 "go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
 "go:github.com/google/gnostic/cmd/protoc-gen-openapi" = "0.7.0"
 "go:github.com/rhysd/actionlint/cmd/actionlint" = "1.7.12"
 
 [vars]
+csharp_roots = "src plugins tests .agents"
 workspace_database = "{{config_root}}/.local/workspace/workspace.db"
 aip_repository = "https://github.com/aip-dev/google.aip.dev.git"
 aip_revision = "2ccc61a4e09882bdd63aea1a42dceebc37bf3bd5"
@@ -62,12 +64,13 @@ description = "Run all checks"
 depends = ["check:code", "check:api", "check:markdown", "check:notes", "check:commit", "test"]
 
 [tasks."check:code"]
-description = "Check C# analyzers, formatting, and duplication"
-depends = ["check:analyzers", "check:format", "check:duplicates"]
+description = "Check code diagnostics, formatting and duplication"
+depends = ["check:analyzers", "check:format", "check:duplicates", "check:swift"]
 
 [tasks."format:code"]
-description = "Format C# code"
-run = "dotnet csharpier format ."
+description = "Format C# and Swift sources"
+depends = ["format:swift"]
+run = "dotnet csharpier format {{vars.csharp_roots}}"
 
 [tasks.notes]
 description = "List and filter agent notes"

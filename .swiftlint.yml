@@ -1,0 +1,17 @@
+only_rules:
+  - discarded_notification_center_observer
+  - duplicate_conditions
+  - identical_operands
+  - unhandled_throwing_task
+  - force_cast
+  - force_try
+  - force_unwrapping
+  - cyclomatic_complexity
+  - function_body_length
+
+cyclomatic_complexity:
+  warning: 30
+  error: 30
+function_body_length:
+  warning: 100
+  error: 100

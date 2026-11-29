@@ -32,8 +32,9 @@ const manifest = JSON.parse(readFileSync(source));
 manifest.push({id: "lazytuihub.plugin.tuihub.transferfixture", assembly: basename(dll), required: false});
 writeFileSync(target, JSON.stringify(manifest));
 JS
-xcrun swiftc -emit-library -parse-as-library -module-cache-path "$run/modules" \
-    tests/NativeDesktop/Review.swift -o "$stage/plugins/lazytuihub.plugin.tuihub.transferfixture/libWorkspaceReview.dylib"
+xcodebuild -quiet -project src/LazyTuiHub.Desktop.Mac/Native/WorkspaceUI.xcodeproj -scheme WorkspaceReview \
+    -configuration Debug -derivedDataPath "$run/xcode" build
+cp "$run/xcode/Build/Products/Debug/libWorkspaceReview.dylib" "$stage/plugins/lazytuihub.plugin.tuihub.transferfixture/"
 WORKSPACE_REVIEW_OUTPUT="$run" node tests/NativeDesktop/feed.mjs "$executable" --desktop --plugin-directory "$stage/plugins" --database "$run/workspace.db"
 test -f "$run/result"
 mkdir "$run/account"

@@ -29,7 +29,8 @@ struct WorkspaceCommands: Commands {
             Button("Find…") {
                 NSApp.mainWindow?.toolbar?.isVisible = true
                 workspace.findRequest += 1
-            }.keyboardShortcut("f").disabled(workspace.page == nil || workspace.customPage != nil || workspace.form != nil)
+            }.keyboardShortcut("f").disabled(
+                workspace.page == nil || workspace.customPage != nil || workspace.form != nil)
         }
         CommandGroup(after: .toolbar) {
             Button("Reload") { workspace.load() }.keyboardShortcut("r").disabled(!workspace.canReload)

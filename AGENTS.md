@@ -37,6 +37,8 @@ mise run check
 
 Keep frequent commands and project basics in `mise.toml`. The default list (`mise tasks ls`) covers setup, building, running, testing, code lint and formatting, and Note lookup. `mise run check` runs the full local checks. Its individual checks live in [the shared check definitions](.agents/mise-checks.toml) and can be listed with `mise tasks ls --hidden` or invoked by name.
 
+On macOS, `check:code` compiles the native Swift targets and enforces SwiftLint and swift-format. `format:code` formats both languages. Product duplication checks run on every platform. [Swift source checks](.agents/notes/2026-11-29-swift-lint.en.md)
+
 Use `mise -E development tasks ls` for specialized development tasks, including API generation, CI reproduction, desktop review, multi-node tests and experiments. Put personal tasks in the automatically loaded, Git-ignored `mise.local.toml`. Use `mise -E production run release [rid]` for the self-contained JIT host and remote CLI. The [release guide](docs/development/release.en.md) describes the packages.
 
 After each `test` or `test:*` task, the terminal reports how long the test command ran and how much time elapsed between the previous matching run's finish and this run's start. Runs match by task name and arguments in the project's mise history.

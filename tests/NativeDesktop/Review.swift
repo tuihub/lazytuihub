@@ -1,7 +1,7 @@
 import AppKit
 import ScreenCaptureKit
 
-@c(review_priority_view)
+@MainActor @c(review_priority_view)
 public func reviewPriorityView() -> UnsafeMutableRawPointer {
     precondition(Thread.isMainThread)
     let slider = NSSlider()
@@ -37,11 +37,13 @@ private enum ReviewFailure: Error { case missing(String) }
         }
         return nil
     }
-    func find(_ role: String, _ label: String? = nil, containing: Bool = false, in root: AXUIElement? = nil) -> AXUIElement? {
+    func find(_ role: String, _ label: String? = nil, containing: Bool = false, in root: AXUIElement? = nil)
+        -> AXUIElement?
+    {
         let roots = root.map { [$0] } ?? (attribute(application, "AXWindows") as? [AXUIElement] ?? [])
         return first(in: roots) { e in
-            self.role(e) == role &&
-            (label.map { value in strings(e).contains { containing ? $0.contains(value) : $0 == value } } ?? true)
+            self.role(e) == role
+                && (label.map { value in strings(e).contains { containing ? $0.contains(value) : $0 == value } } ?? true)
         }
     }
     func focusInput(_ title: String, in sheet: AXUIElement) -> Bool {
@@ -59,8 +61,11 @@ private enum ReviewFailure: Error { case missing(String) }
     func enabled(_ button: AXUIElement) -> Bool { attribute(button, "AXEnabled") as? Bool == true }
     func frame(_ e: AXUIElement) -> CGRect? {
         guard let origin = attribute(e, "AXPosition"), let size = attribute(e, "AXSize") else { return nil }
-        var p = CGPoint.zero, s = CGSize.zero
-        guard AXValueGetValue(origin as! AXValue, .cgPoint, &p), AXValueGetValue(size as! AXValue, .cgSize, &s) else { return nil }
+        var p = CGPoint.zero
+        var s = CGSize.zero
+        guard AXValueGetValue(origin as! AXValue, .cgPoint, &p), AXValueGetValue(size as! AXValue, .cgSize, &s) else {
+            return nil
+        }
         return CGRect(origin: p, size: s)
     }
     func rows(_ list: AXUIElement) -> [AXUIElement] { attribute(list, "AXRows") as? [AXUIElement] ?? [] }
@@ -85,7 +90,9 @@ private final class Review {
     let name = "Native acceptance game"
     init(output: URL) { self.output = output }
 
-    func wait<T>(_ description: String, interval: Duration = .milliseconds(60), _ find: () async -> T?) async throws -> T {
+    func wait<T>(_ description: String, interval: Duration = .milliseconds(60), _ find: () async -> T?) async throws
+        -> T
+    {
         let until = Date().addingTimeInterval(12)
         repeat {
             if let value = await find() { return value }
@@ -105,7 +112,8 @@ private final class Review {
     func click(_ label: String, in root: AXUIElement? = nil) async throws {
         let item = try await wait(label) { () -> AXUIElement? in
             guard let b = self.controls.find("AXButton", label, in: root),
-                  self.controls.enabled(b) else { return nil }
+                self.controls.enabled(b)
+            else { return nil }
             return b
         }
         guard controls.press(item) else { throw ReviewFailure.missing("press " + label) }
@@ -114,7 +122,7 @@ private final class Review {
     func waitForSidebar(shown: Bool) async throws {
         _ = try await wait(shown ? "sidebar shown" : "sidebar hidden") {
             guard let toolbar = self.controls.find("AXToolbar"),
-                  self.controls.find("AXButton", shown ? "Hide Sidebar" : "Show Sidebar", in: toolbar) != nil
+                self.controls.find("AXButton", shown ? "Hide Sidebar" : "Show Sidebar", in: toolbar) != nil
             else { return nil as Bool? }
             return (self.controls.find("AXOutline", "Navigation") != nil) == shown ? true : nil
         }
@@ -122,17 +130,22 @@ private final class Review {
 
     func checkSidebarResize(_ window: NSWindow, shown: Bool, resize: () -> Void) async throws {
         guard let root = window.contentView,
-              let list = descendants(root).compactMap({ $0 as? NSTableView }).first(where: { $0.accessibilityLabel() == "Items" })
+            let list = descendants(root).compactMap({ $0 as? NSTableView }).first(where: {
+                $0.accessibilityLabel() == "Items"
+            })
         else { throw ReviewFailure.missing("item list for sidebar transition") }
         func leadingEdge() -> CGFloat { list.convert(list.bounds.origin, to: root).x.rounded() }
-        try await checkTransition("sidebar list position", increases: shown,
-                                  expectsMotion: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                                  measure: leadingEdge, change: resize)
+        try await checkTransition(
+            "sidebar list position", increases: shown,
+            expectsMotion: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            measure: leadingEdge, change: resize)
         try await waitForSidebar(shown: shown)
     }
 
-    func checkTransition(_ label: String, increases: Bool, expectsMotion: Bool?,
-                         measure: () -> CGFloat, change: () throws -> Void) async throws {
+    func checkTransition(
+        _ label: String, increases: Bool, expectsMotion: Bool?,
+        measure: () -> CGFloat, change: () throws -> Void
+    ) async throws {
         let start = measure()
         var positions = [start]
         var lastChange = ContinuousClock.now
@@ -146,7 +159,7 @@ private final class Review {
             return x != start && lastChange.duration(to: .now) >= .milliseconds(100) ? x : nil
         }
         let movedThrough = positions.contains { min(start, end) < $0 && $0 < max(start, end) }
-        guard (increases ? end > start : end < start), expectsMotion.map({ $0 == movedThrough }) ?? true
+        guard increases ? end > start : end < start, expectsMotion.map({ $0 == movedThrough }) ?? true
         else { throw ReviewFailure.missing("\(label): \(positions)") }
     }
 
@@ -155,13 +168,14 @@ private final class Review {
         let nav = try await element("AXOutline", "Navigation")
         let hide = try await element("AXButton", "Hide Sidebar", in: toolbar)
         guard let list = controls.frame(nav), let toggle = controls.frame(hide),
-              toggle.midX >= list.midX, toggle.midX <= list.maxX
+            toggle.midX >= list.midX, toggle.midX <= list.maxX
         else { throw ReviewFailure.missing("toggle at trailing edge of expanded sidebar") }
         try await click("Hide Sidebar", in: toolbar)
         let show = try await element("AXButton", "Show Sidebar", in: toolbar)
         let reload = try await element("AXButton", "Reload", in: toolbar)
         guard let collapsed = controls.frame(show), let action = controls.frame(reload),
-              collapsed.midX < action.minX else { throw ReviewFailure.missing("visible leading toggle when sidebar is collapsed") }
+            collapsed.midX < action.minX
+        else { throw ReviewFailure.missing("visible leading toggle when sidebar is collapsed") }
         try await click("Show Sidebar", in: toolbar)
         _ = try await element("AXOutline", "Navigation")
     }
@@ -189,7 +203,9 @@ private final class Review {
         let env = ProcessInfo.processInfo.environment
         if let username = env["Access__AdminUser"], let password = env["Access__AdminPassword"] {
             try await account(window, username, password)
-        } else { try await workspace(window) }
+        } else {
+            try await workspace(window)
+        }
         try Data("passed\n".utf8).write(to: output.appendingPathComponent("result"))
         window.close()
     }
@@ -198,11 +214,14 @@ private final class Review {
         try await select(["Reader"])
         let field = try await wait("compact Reader search field") {
             guard let item = window.toolbar?.visibleItems?.last as? NSSearchToolbarItem,
-                  item.searchField.searchTextBounds.width < item.searchField.searchButtonBounds.width,
-                  item.searchField.currentEditor() == nil else { return nil as NSSearchField? }
+                item.searchField.searchTextBounds.width < item.searchField.searchButtonBounds.width,
+                item.searchField.currentEditor() == nil
+            else { return nil as NSSearchField? }
             return item.searchField
         }
-        guard let actions = NSApp.mainMenu?.item(withTitle: "Actions")?.submenu else { throw ReviewFailure.missing("Actions menu") }
+        guard let actions = NSApp.mainMenu?.item(withTitle: "Actions")?.submenu else {
+            throw ReviewFailure.missing("Actions menu")
+        }
         _ = try await menuItem("Add Subscription…", actions)
         try await checkSidebarToggle()
         window.toolbar?.isVisible = false
@@ -216,7 +235,9 @@ private final class Review {
             let error = self.controls.find("AXStaticText", "absolute HTTP or HTTPS feed URI", containing: true)
             return error != nil && url.stringValue == "invalid feed URL" && url.isEditable ? true : nil
         }
-        guard let feed = ProcessInfo.processInfo.environment["WORKSPACE_REVIEW_FEED"] else { throw ReviewFailure.missing("RSS fixture") }
+        guard let feed = ProcessInfo.processInfo.environment["WORKSPACE_REVIEW_FEED"] else {
+            throw ReviewFailure.missing("RSS fixture")
+        }
         _ = try await fill("Feed URL", feed, sheet: sheet)
         _ = try await fill("Title (optional)", "Workspace Journal", sheet: sheet)
         try await click("Add Subscription", in: element("AXSheet"))
@@ -225,13 +246,18 @@ private final class Review {
         if !window.isKeyWindow { NSApp.activate(ignoringOtherApps: true) }
         _ = try await wait("key workspace for keyboard shortcut") { window.isKeyWindow ? true : nil }
         if let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu { _ = try await menuItem("Find…", edit) }
-        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+        let shortcut = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)
-        guard let shortcut, NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true else { throw ReviewFailure.missing("Find shortcut") }
+        guard let shortcut, NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true else {
+            throw ReviewFailure.missing("Find shortcut")
+        }
         try await checkSearch(window, field: field)
         let source = try await wait("persisted source") {
-            self.descendants(window.contentView!).compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("Workspace Journal") }
+            self.descendants(window.contentView!).compactMap { $0 as? NSPopUpButton }.first {
+                $0.itemTitles.contains("Workspace Journal")
+            }
         }
         if let menu = source.menu, let item = menu.item(withTitle: "Workspace Journal") {
             menu.performActionForItem(at: menu.index(of: item))
@@ -240,7 +266,7 @@ private final class Review {
         try await click("Mark as Read")
         _ = try await wait("persisted read state") {
             guard self.controls.hasText("Marked as read.") else { return nil as Bool? }
-            return self.controls.find("AXButton","Mark as Read") == nil ? true : nil
+            return self.controls.find("AXButton", "Mark as Read") == nil ? true : nil
         }
         try await snapshotAfterLayout(window, "reader.png")
         try await select(["Games"])
@@ -251,11 +277,13 @@ private final class Review {
         let heading = try await element("AXHeading", name)
         try await checkFilters(window, heading)
         try await snapshotAfterLayout(window, "games.png")
-        let frame = window.frame, appearance = window.appearance
+        let frame = window.frame
+        let appearance = window.appearance
         window.appearance = NSAppearance(named: .darkAqua)
         try await checkSidebarResize(window, shown: false) { window.setContentSize(.init(width: 700, height: 440)) }
         guard let items = controls.find("AXOutline", "Items"), controls.selected(items) == [name],
-              controls.find("AXHeading", name) != nil else { throw ReviewFailure.missing("selected game after resize") }
+            controls.find("AXHeading", name) != nil
+        else { throw ReviewFailure.missing("selected game after resize") }
         try await checkFilters(window, heading)
         try await snapshotAfterLayout(window, "games-dark-narrow.png")
         try await checkSidebarResize(window, shown: true) { window.setFrame(frame, display: true) }
@@ -282,10 +310,12 @@ private final class Review {
         try await select(["dao · clean"], list: "Items")
         try await click("Clean…")
         let confirm = try await element("AXSheet")
-        _ = try await element("AXStaticText", "Expired records in tables managed by retention will be permanently deleted.", in: confirm)
+        _ = try await element(
+            "AXStaticText", "Expired records in tables managed by retention will be permanently deleted.", in: confirm)
         let clean = try await element("AXButton", "Clean", in: confirm)
         guard let panel = window.attachedSheet, panel.defaultButtonCell?.title != "Clean",
-              controls.enabled(clean) else { throw ReviewFailure.missing("deliberate cleanup confirmation") }
+            controls.enabled(clean)
+        else { throw ReviewFailure.missing("deliberate cleanup confirmation") }
         try await click("Cancel", in: confirm)
         _ = try await wait("cancel cleanup") { window.attachedSheet == nil ? true : nil }
         print("Passed: sidebar, search, menus, RSS, game storage and forms.")
@@ -297,7 +327,8 @@ private final class Review {
         func focusedEditor() async throws -> NSTextView {
             try await wait("focused Reader search at the trailing end of the toolbar") {
                 guard let item = window.toolbar?.visibleItems?.last as? NSSearchToolbarItem, item.searchField === field,
-                      field.placeholderString?.contains("Reader") == true else { return nil }
+                    field.placeholderString?.contains("Reader") == true
+                else { return nil }
                 return field.currentEditor() as? NSTextView
             }
         }
@@ -311,9 +342,10 @@ private final class Review {
         window.setContentSize(.init(width: 540, height: window.contentLayoutRect.height))
         func visibleQuery() -> NSSearchField? {
             guard let field = (window.toolbar?.visibleItems?.last as? NSSearchToolbarItem)?.searchField,
-                  field.currentEditor() == nil, field.stringValue == "example",
-                  field.searchTextBounds.width > field.searchButtonBounds.width,
-                  self.controls.hasText("No results for “example”.") else { return nil }
+                field.currentEditor() == nil, field.stringValue == "example",
+                field.searchTextBounds.width > field.searchButtonBounds.width,
+                self.controls.hasText("No results for “example”.")
+            else { return nil }
             return field
         }
         _ = try await wait("unfocused search keeps its visible query") { visibleQuery() }
@@ -321,7 +353,8 @@ private final class Review {
         try await select(["Games"])
         _ = try await wait("Games has its own empty search") {
             guard let item = window.toolbar?.visibleItems?.last as? NSSearchToolbarItem else { return nil as Bool? }
-            return item.searchField.placeholderString?.contains("Games") == true && item.searchField.stringValue.isEmpty ? true : nil
+            return item.searchField.placeholderString?.contains("Games") == true && item.searchField.stringValue.isEmpty
+                ? true : nil
         }
         try await select(["Reader"])
         field = try await wait("restored Reader query is visible without focus") { visibleQuery() }
@@ -330,21 +363,32 @@ private final class Review {
         editing.selectAll(nil)
         editing.deleteBackward(nil)
         _ = try await wait("empty focused search stays expanded") {
-            field.stringValue.isEmpty && field.currentEditor() != nil && field.searchTextBounds.width > field.searchButtonBounds.width
+            field.stringValue.isEmpty && field.currentEditor() != nil
+                && field.searchTextBounds.width > field.searchButtonBounds.width
                 ? true : nil
         }
         func width() -> CGFloat { (field.layer?.presentation()?.bounds.width ?? field.bounds.width).rounded() }
         let expectsMotion: Bool? = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : true
-        try await checkTransition("empty search folds on blur", increases: false, expectsMotion: expectsMotion, measure: width) {
+        try await checkTransition(
+            "empty search folds on blur", increases: false, expectsMotion: expectsMotion, measure: width
+        ) {
             window.makeFirstResponder(list)
         }
-        guard field.searchTextBounds.width < field.searchButtonBounds.width else { throw ReviewFailure.missing("compact search icon") }
-        try await checkTransition("clicking the search icon unfolds the field", increases: true, expectsMotion: expectsMotion, measure: width) {
+        guard field.searchTextBounds.width < field.searchButtonBounds.width else {
+            throw ReviewFailure.missing("compact search icon")
+        }
+        try await checkTransition(
+            "clicking the search icon unfolds the field", increases: true, expectsMotion: expectsMotion, measure: width
+        ) {
             let point = field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                    eventNumber: 0, clickCount: 1, pressure: 1) else { throw ReviewFailure.missing("search click") }
+                guard
+                    let event = NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil,
+                        eventNumber: 0, clickCount: 1, pressure: 1)
+                else { throw ReviewFailure.missing("search click") }
                 NSApp.postEvent(event, atStart: false)
             }
         }
@@ -355,28 +399,36 @@ private final class Review {
         try await select(["Transfers"])
         let pause = try await menuItem("Pause Selected", actions)
         let tool = try await element("AXButton", "Pause Selected", in: element("AXToolbar"))
-        guard !pause.isEnabled, !controls.enabled(tool) else { throw ReviewFailure.missing("empty selection disables batch") }
-        try await select(["Alpha","Beta"], list: "Items")
+        guard !pause.isEnabled, !controls.enabled(tool) else {
+            throw ReviewFailure.missing("empty selection disables batch")
+        }
+        try await select(["Alpha", "Beta"], list: "Items")
         _ = try await wait("selected batch enabled in toolbar and menu") {
             actions.delegate?.menuNeedsUpdate?(actions)
             actions.update()
             window.toolbar?.validateVisibleItems()
             guard let current = self.controls.find("AXButton", "Pause Selected") else { return nil as Bool? }
-            return self.controls.enabled(current) && actions.item(withTitle: "Pause Selected")?.isEnabled == true ? true : nil
+            return self.controls.enabled(current) && actions.item(withTitle: "Pause Selected")?.isEnabled == true
+                ? true : nil
         }
         _ = try await wait("plugin-owned priority view") {
-            self.descendants(window.contentView!).compactMap { $0 as? NSSlider }.first { $0.accessibilityLabel() == "Native priority" }
+            self.descendants(window.contentView!).compactMap { $0 as? NSSlider }.first {
+                $0.accessibilityLabel() == "Native priority"
+            }
         }
         try await click("Pause Selected")
         let list = try await element("AXOutline", "Items")
         _ = try await wait("live reorder retains both selections") {
             guard let first = self.controls.rows(list).first,
-                  self.controls.find("AXStaticText","Gamma",in:first) != nil else { return nil as Bool? }
-            return Set(self.controls.selected(list)) == ["Alpha","Beta"] ? true : nil
+                self.controls.find("AXStaticText", "Gamma", in: first) != nil
+            else { return nil as Bool? }
+            return Set(self.controls.selected(list)) == ["Alpha", "Beta"] ? true : nil
         }
         try await select(["Gamma"], list: "Items")
         _ = try await wait("partial failure preserves newer selection") {
-            guard self.controls.rows(list).count == 2, self.controls.selected(list) == ["Gamma"] else { return nil as Bool? }
+            guard self.controls.rows(list).count == 2, self.controls.selected(list) == ["Gamma"] else {
+                return nil as Bool?
+            }
             return self.controls.hasText("Alpha paused. Beta needs another attempt.") ? true : nil
         }
         print("Passed: live selection, partial batch failure and plugin NSView.")
@@ -385,13 +437,16 @@ private final class Review {
     func checkFilters(_ window: NSWindow, _ heading: AXUIElement) async throws {
         guard let screen = NSScreen.screens.first else { throw ReviewFailure.missing("window screen") }
         let content = window.convertToScreen(window.contentLayoutRect)
-        let bounds = CGRect(x: content.minX,y: screen.frame.maxY - content.maxY,width: content.width,height: content.height)
-        guard let title = controls.frame(heading), bounds.contains(title) else { throw ReviewFailure.missing("heading below toolbar") }
+        let bounds = CGRect(
+            x: content.minX, y: screen.frame.maxY - content.maxY, width: content.width, height: content.height)
+        guard let title = controls.frame(heading), bounds.contains(title) else {
+            throw ReviewFailure.missing("heading below toolbar")
+        }
         for label in ["Library", "Sort"] {
             let caption = try await element("AXStaticText", label + ":")
             guard let text = controls.frame(caption),
-                  let button = controls.find("AXPopUpButton", label),
-                  let box = controls.frame(button), bounds.contains(text), bounds.contains(box), text.maxX <= box.minX + 1
+                let button = controls.find("AXPopUpButton", label),
+                let box = controls.frame(button), bounds.contains(text), bounds.contains(box), text.maxX <= box.minX + 1
             else { throw ReviewFailure.missing("visible filter caption and picker: " + label) }
         }
     }
@@ -403,11 +458,14 @@ private final class Review {
         try await click("Sign In…")
         let sheet = try await wait("sign-in sheet") { window.attachedSheet }
         _ = try await fill("Username", username, sheet: sheet)
-        guard let secret = descendants(sheet.contentView!).compactMap({ $0 as? NSSecureTextField }).first, secret.stringValue.isEmpty
+        guard let secret = descendants(sheet.contentView!).compactMap({ $0 as? NSSecureTextField }).first,
+            secret.stringValue.isEmpty
         else { throw ReviewFailure.missing("empty secure password field") }
         _ = try await fill("Password", password, sheet: sheet)
         try await click("Sign In", in: element("AXSheet"))
-        _ = try await wait("signed in") { self.controls.rows(nav).count > 1 && window.attachedSheet == nil ? true : nil }
+        _ = try await wait("signed in") {
+            self.controls.rows(nav).count > 1 && window.attachedSheet == nil ? true : nil
+        }
         try await select(["Operations"])
         try await select(["Sign Out"], list: "Items")
         try await click("Sign Out")
@@ -443,8 +501,7 @@ public func scheduleReview() {
     DispatchQueue.main.async {
         Task { @MainActor in
             guard let path = ProcessInfo.processInfo.environment["WORKSPACE_REVIEW_OUTPUT"] else { exit(1) }
-            do { try await Review(output: URL(fileURLWithPath: path)).run() }
-            catch {
+            do { try await Review(output: URL(fileURLWithPath: path)).run() } catch {
                 FileHandle.standardError.write(Data("Native desktop review failed: \(error)\n".utf8))
                 exit(1)
             }

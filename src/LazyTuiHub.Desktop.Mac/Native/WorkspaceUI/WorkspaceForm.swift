@@ -15,9 +15,11 @@ struct WorkspaceForm: View {
     init(form: FormRequest, workspace: WorkspaceSession) {
         self.form = form
         self.workspace = workspace
-        _draft = State(initialValue: Dictionary(uniqueKeysWithValues: (form.action.fields ?? []).map {
-            ($0.id, $0.secret ? "" : $0.value ?? "")
-        }))
+        _draft = State(
+            initialValue: Dictionary(
+                uniqueKeysWithValues: (form.action.fields ?? []).map {
+                    ($0.id, $0.secret ? "" : $0.value ?? "")
+                }))
     }
 
     var body: some View {
@@ -28,8 +30,11 @@ struct WorkspaceForm: View {
                 Form {
                     ForEach(fields) { field in
                         let value = Binding(get: { draft[field.id, default: ""] }, set: { draft[field.id] = $0 })
-                        if field.secret { SecureField(field.title, text: value).focused($focus, equals: field.id) }
-                        else { TextField(field.title, text: value).focused($focus, equals: field.id) }
+                        if field.secret {
+                            SecureField(field.title, text: value).focused($focus, equals: field.id)
+                        } else {
+                            TextField(field.title, text: value).focused($focus, equals: field.id)
+                        }
                     }
                 }.disabled(workspace.submitting)
             }
