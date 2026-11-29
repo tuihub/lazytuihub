@@ -42,9 +42,7 @@ internal sealed partial class GameWorkshop : UserControl
         }
         if (Model.Scanning)
         {
-            FolderHelp.Text = Model.Scanner?.Id is "steam"
-                ? "Choose a Steam library or its steamapps folder."
-                : "Each immediate subfolder is recorded as one installed game.";
+            FolderHelp.Text = Model.Scanner?.Description;
             Folder.Focus();
         }
         if (Model.Connecting && Model.Platform is { } platform)
@@ -53,11 +51,12 @@ internal sealed partial class GameWorkshop : UserControl
             SignInHelp.Text = platform.Id switch
             {
                 "vndb" => "Use a VNDB token with listread permission to include private entries.",
-                "steam" =>
-                    "Verify your identity in Steam’s browser sign-in. Library sync uses the host’s Steam Web API key.",
+                "steam" => platform.UsesToken
+                    ? "Enter your Steam Web API key, then verify your account in the browser to import your games."
+                    : "Verify your account in Steam’s browser sign-in to import your games.",
                 _ => $"Use a personal access token from your {LibraryText.Name(platform.Id)} account.",
             };
-            Connect.Content = platform.UsesToken ? "Connect account" : "Verify in browser…";
+            Connect.Content = platform.SyncOnConnect ? "Verify in browser…" : "Connect account";
             if (platform.UsesToken)
                 Secret.Focus();
             else

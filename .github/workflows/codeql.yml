@@ -37,11 +37,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Install the project SDK
+      - name: Install C# build tools
         if: matrix.language == 'csharp'
         uses: jdx/mise-action@v5
         with:
-          install_args: dotnet
+          install_args: dotnet node
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:

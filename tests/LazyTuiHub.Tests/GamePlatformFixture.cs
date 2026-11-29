@@ -7,6 +7,7 @@ namespace LazyTuiHub.Tests;
 
 internal sealed class GamePlatformFixture : HttpMessageHandler
 {
+    internal bool HidePlaytime { get; set; }
     internal bool Empty { get; set; }
     internal bool Interrupt { get; set; }
     internal List<string> StorePaths { get; } = [];
@@ -19,6 +20,17 @@ internal sealed class GamePlatformFixture : HttpMessageHandler
         var uri = request.RequestUri!;
         if (uri.Host == "store.steampowered.com")
         {
+            if (uri.AbsolutePath == "/feeds/news/app/324160/")
+            {
+                Assert.Equal("?l=english", uri.Query);
+                Assert.False(request.Headers.Contains("x-webapi-key"));
+                return new(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """<rss version="2.0"><channel><title>Steam</title><item><title>Update</title><link>https://store.steampowered.com/news/app/324160/view/123</link><guid>123</guid><description>Release notes</description></item></channel></rss>"""
+                    ),
+                };
+            }
             Assert.Contains("(compatible; LazyTuiHub;", request.Headers.UserAgent.ToString());
             StorePaths.Add(uri.AbsolutePath);
             if (uri.AbsolutePath == "/robots.txt")
@@ -47,10 +59,16 @@ internal sealed class GamePlatformFixture : HttpMessageHandler
         if (uri.Host == "api.steampowered.com")
         {
             Assert.Equal("steam-test", Assert.Single(request.Headers.GetValues("x-webapi-key")));
+            if (uri.AbsolutePath.Contains("GetPlayerSummaries", StringComparison.Ordinal))
+                return Json(
+                    """{"response":{"players":[{"steamid":"76561198000000000","personaname":"Test player"}]}}"""
+                );
+            Assert.Equal("/IPlayerService/GetOwnedGames/v1/", uri.AbsolutePath);
             return Json(
                 Empty ? """{"response":{"game_count":0}}"""
                 : Interrupt ? """{"response":{}}"""
-                : """{"response":{"game_count":1,"games":[{"appid":324160,"name":"CLANNAD"}]}}"""
+                : HidePlaytime ? """{"response":{"game_count":1,"games":[{"appid":324160,"name":"CLANNAD"}]}}"""
+                : """{"response":{"game_count":1,"games":[{"appid":324160,"name":"CLANNAD","playtime_forever":489,"playtime_2weeks":37,"rtime_last_played":1700000000,"playtime_windows_forever":400,"playtime_deck_forever":89,"img_icon_url":"abc"}]}}"""
             );
         }
         if (uri.Host == "api.bgm.tv")

@@ -72,7 +72,7 @@ internal sealed class GameCuration(
         detail
             .Availability.Select(item => new CatalogKey(item.Provider, item.SourceId))
             .Concat(detail.Sources.Select(item => new CatalogKey(item.Provider, item.ExternalId)))
-            .Where(key => key.Provider is not "folder")
+            .Where(key => key.Provider is not ("folder" or "discover"))
             .Distinct()
             .ToArray();
 

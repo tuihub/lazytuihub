@@ -17,4 +17,14 @@
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
     <PackageReference Include="Avalonia.Controls.ItemsRepeater" Version="12.0.0" />
   </ItemGroup>
+  <Target Name="PrepareGameDatasets" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="node --use-env-proxy &quot;$(MSBuildProjectDirectory)/tools/prepare-datasets.mjs&quot; &quot;$(BaseIntermediateOutputPath)datasets&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GameDatasetBuild" />
+    </Exec>
+    <ItemGroup>
+      <EmbeddedResource Include="$(BaseIntermediateOutputPath)datasets/$(_GameDatasetBuild)/game_detection_rules.json" LogicalName="game_detection_rules.json" />
+      <EmbeddedResource Include="$(BaseIntermediateOutputPath)datasets/$(_GameDatasetBuild)/game_id_list.json" LogicalName="game_id_list.json" />
+    </ItemGroup>
+  </Target>
 </Project>

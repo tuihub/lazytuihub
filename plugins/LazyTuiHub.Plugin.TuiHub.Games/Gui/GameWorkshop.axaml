@@ -43,14 +43,17 @@
                 <StackPanel IsVisible="{Binding Connecting}" Spacing="12">
                     <TextBlock x:Name="SignInHelp" Classes="caption" TextWrapping="Wrap" />
                     <StackPanel IsVisible="{Binding Platform.UsesToken}" Spacing="6">
-                        <TextBlock Text="Personal access token" Classes="label" /><TextBox
+                        <TextBlock
+                            Text="{Binding Platform.CredentialLabel}"
+                            Classes="label"
+                        /><TextBox
                             x:Name="Secret"
                             PasswordChar="●"
-                            AutomationProperties.Name="Personal access token"
+                            AutomationProperties.Name="{Binding Platform.CredentialLabel}"
                         /><Button
                             Classes="quiet"
                             HorizontalAlignment="Left"
-                            Content="Get a token"
+                            Content="Open provider settings"
                             Click="GetToken"
                         />
                     </StackPanel>

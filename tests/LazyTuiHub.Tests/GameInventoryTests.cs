@@ -1,5 +1,8 @@
 using LazyTuiHub.Framework;
+using LazyTuiHub.Interaction;
+using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Plugin.TuiHub.Games;
+using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -13,14 +16,14 @@ public sealed class GameInventoryTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var workspace = new PluginWorkspace();
-        var dataset = Path.Combine(workspace.DirectoryPath, "ids.json");
-        await File.WriteAllTextAsync(dataset, """{"entries":[{"steam":[324160],"bangumi":[13],"vndb":["v4"]}]}""", ct);
         using var platform = new GamePlatformFixture();
         using var http = new HttpClient(platform);
-        await using var app = PluginTestHost.Create(
-            workspace.Database,
-            http,
-            configuration: new() { ["Games:IdDataset"] = dataset }
+        await using var app = PluginTestHost.Create(workspace.Database, http, configure: services =>
+            services.AddSingleton(
+                new GameIdIndex(() =>
+                    new MemoryStream("""{"entries":[{"steam":[324160],"bangumi":[13],"vndb":["v4"]}]}"""u8.ToArray())
+                )
+            )
         );
         var games = app.Services.GetRequiredService<GameLibrary>();
         var connections = app.Services.GetRequiredService<GameConnections>();
@@ -39,6 +42,7 @@ public sealed class GameInventoryTests
             """,
             ct
         );
+        await connections.ScanAsync("discover", apps, ct);
         await connections.ScanAsync("steam", apps, ct);
         var game = Assert.Single(games.Shelf());
         Assert.Equal((2, 1), (game.Accounts, game.Installations));
@@ -105,14 +109,14 @@ public sealed class GameInventoryTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var workspace = new PluginWorkspace();
-        var map = Path.Combine(workspace.DirectoryPath, "ids.json");
-        await File.WriteAllTextAsync(map, """{"entries":[{"bangumi":[13,14],"vndb":["v4"]}]}""", ct);
         using var fixture = new GamePlatformFixture();
         using var http = new HttpClient(fixture);
-        await using var app = PluginTestHost.Create(
-            workspace.Database,
-            http,
-            configuration: new() { ["Games:IdDataset"] = map }
+        await using var app = PluginTestHost.Create(workspace.Database, http, configure: services =>
+            services.AddSingleton(
+                new GameIdIndex(() =>
+                    new MemoryStream("""{"entries":[{"bangumi":[13,14],"vndb":["v4"]}]}"""u8.ToArray())
+                )
+            )
         );
         var connections = app.Services.GetRequiredService<GameConnections>();
         var games = app.Services.GetRequiredService<GameLibrary>();
@@ -127,8 +131,10 @@ public sealed class GameInventoryTests
         Assert.Equal(2, games.Show(selected).Availability.Count);
     }
 
-    [Fact]
-    public async Task SteamVerifiesBrowserAssertionAndDistinguishesHiddenFromEmptyLibrary()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SteamVerifiesBrowserAssertionAndDistinguishesHiddenFromEmptyLibrary(bool hostKey)
     {
         var ct = TestContext.Current.CancellationToken;
         using var workspace = new PluginWorkspace();
@@ -137,11 +143,17 @@ public sealed class GameInventoryTests
         await using var app = PluginTestHost.Create(
             workspace.Database,
             http,
-            configuration: new() { ["Games:steam:WebApiKey"] = "steam-test" }
+            configuration: new() { ["Games:steam:WebApiKey"] = hostKey ? "steam-test" : null }
         );
         var accounts = app.Services.GetRequiredService<GameConnections>();
         var login = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bind = accounts.BindAsync("steam", "", uri => login.SetResult(uri), ct);
+        var operations = app.Services.GetRequiredService<GameOperations>();
+        var bind = operations.Bind(
+            "steam",
+            new SecretInput(() => hostKey ? throw new InvalidOperationException() : "steam-test"),
+            new InteractionOutput(_ => { }, url => login.SetResult(new Uri(url))),
+            ct
+        );
         var url = await login.Task.WaitAsync(ct);
         var callback = QueryHelpers.ParseQuery(url.Query)["openid.return_to"].Single()!;
         var args = new Dictionary<string, string?>
@@ -162,13 +174,35 @@ public sealed class GameInventoryTests
         reply.EnsureSuccessStatusCode();
         var origin = await bind;
         Assert.Equal("76561198000000000", origin.ExternalId);
-        Assert.Equal(1, await accounts.SyncAsync(origin.Id, ct));
+        Assert.Equal("Test player", origin.Label);
+        Assert.NotNull(origin.LastSync);
+        var entry = Assert.Single(operations.Shelf(sort: "Recently played"));
+        Assert.Equal(489, entry.TotalMinutes);
+        var observation = Assert.Single(operations.Show(entry.Id).Availability);
+        Assert.Equal(37, observation.Activity!.RecentMinutes);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1700000000), observation.Activity.LastPlayed);
+        Assert.Equal(89, observation.Activity.PlatformMinutes["Steam Deck"]);
+        Assert.False(observation.Activity.PlatformMinutes.ContainsKey("macOS"));
+        var feed = Assert.Single(await operations.FollowNews(entry.Id, ct));
+        Assert.Equal(1, await operations.FollowLibraryNews(origin.Id, ct));
+        var subscriptions = await app.Services.GetRequiredService<IRssApi>().ListFeedsAsync(new(), ct);
+        Assert.Equal(feed, Assert.Single(subscriptions.Feeds).Name);
+        var articles = await app.Services.GetRequiredService<IArticleApi>().ListArticlesAsync(new(), ct);
+        Assert.Equal("Update", Assert.Single(articles.Articles).Title);
+        operations.Add("Local-only game");
+        var scoped = operations.Shelf(connection: origin.Id);
+        Assert.Equal(entry.Id, Assert.Single(scoped).Id);
         platform.Interrupt = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => accounts.SyncAsync(origin.Id, ct));
         var library = app.Services.GetRequiredService<GameLibrary>();
-        Assert.Equal(1, Assert.Single(library.Shelf()).Accounts);
+        Assert.Equal(489, Assert.Single(library.Shelf(origin.Id)).TotalMinutes);
+        platform.Interrupt = false;
+        platform.HidePlaytime = true;
+        Assert.Equal(1, await accounts.SyncAsync(origin.Id, ct));
+        Assert.Null(Assert.Single(library.Shelf(origin.Id)).TotalMinutes);
         platform.Empty = true;
         Assert.Equal(0, await accounts.SyncAsync(origin.Id, ct));
-        Assert.Equal(0, Assert.Single(library.Shelf()).Accounts);
+        Assert.Empty(library.Shelf(origin.Id));
+        Assert.All(library.Shelf(), game => Assert.Equal(0, game.Accounts));
     }
 }

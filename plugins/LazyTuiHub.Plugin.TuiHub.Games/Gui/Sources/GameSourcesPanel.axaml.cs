@@ -46,6 +46,18 @@ internal sealed partial class GameSourcesPanel : UserControl
             await Model.SyncAsync(item.Id);
     }
 
+    private void ViewGames(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GameOriginRow row })
+            Model.BrowseSource(row.Origin);
+    }
+
+    private async void FollowNews(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GameOriginRow row })
+            await Model.FollowLibraryNewsAsync(row.Origin.Id);
+    }
+
     private async void Disconnect(object? s, RoutedEventArgs e)
     {
         if (s is Button { DataContext: GameOriginRow { Origin: var item } })

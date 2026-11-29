@@ -9,6 +9,8 @@ public abstract class GameAccountProvider
     public abstract string Id { get; }
     public abstract Uri SignInPage { get; }
     public virtual bool UsesToken => true;
+    public virtual bool SyncOnConnect => false;
+    public virtual string CredentialLabel => "Personal access token";
     public abstract Task<PlatformIdentity> IdentifyAsync(
         HttpClient client,
         string secret,

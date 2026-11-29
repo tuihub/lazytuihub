@@ -10,6 +10,7 @@
     <ProjectReference Include="../RssDemo/RssDemo.csproj" />
     <Compile Include="../../plugins/*/tests/**/*.cs" />
     <PluginEntryPoint Include="Client" Type="LazyTuiHub.Tests.PluginDependencyTests+Frontend" />
+    <EmbeddedResource Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/tests/game_detection_cases.json" LogicalName="game_detection_cases.json" />
     <EmbeddedResource Include="Fixtures/review-cover.png" LogicalName="review-cover.png" />
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />

@@ -48,6 +48,7 @@ internal sealed class RssPlugin : IApplicationPlugin
             interval
         ));
         registration.Services.AddSingleton<IRssApi, RssApplication>();
+        registration.Services.AddSingleton<FeedSubscriptions>();
         registration.Services.AddSingleton<RssRefreshWorker>();
         registration.DataTypes.Add("rss.feed");
         registration.RegisterNodes = (nodes, services) =>

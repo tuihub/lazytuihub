@@ -31,6 +31,9 @@ internal static class RssModule
         StreamNodes.Source<FeedRecord>(registry, SubscribeNodeType, "rss", (context, _) =>
             One(store.Subscribe((SubscribeFeed)context.Run.Input!))
         );
+        StreamNodes.Source<FeedRecord>(registry, "rss.follow", "rss", (context, _) =>
+            One(store.Subscribe((SubscribeFeed)context.Run.Input!, reuseUrl: true))
+        );
         StreamNodes.Source<FeedRecord>(registry, "rss.read-feeds", "rss", (context, _) =>
             store
                 .ReadFeeds(context.Run.Input as FeedSelection ?? new())
@@ -57,7 +60,14 @@ internal static class RssModule
                 PipelineNode.Create(OutputNode, "articles.output", pluginId: PluginProject.Articles),
             ]
         );
-        foreach (var (name, type) in new[] { (SubscribeNodeType, SubscribeNodeType), ("rss.feeds", "rss.read-feeds") })
+        foreach (
+            var (name, type) in new[]
+            {
+                (SubscribeNodeType, SubscribeNodeType),
+                ("rss.follow", "rss.follow"),
+                ("rss.feeds", "rss.read-feeds"),
+            }
+        )
             yield return StreamWorkflow.Chain(
                 name,
                 [PipelineNode.Create("source", type), PipelineNode.Create(OutputNode, "rss.output-feeds")]

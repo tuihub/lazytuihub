@@ -18,6 +18,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 )]
 internal sealed class RssStore
 {
+    private const string AccountParameter = "$account";
     private const string FeedParameter = "$feed";
     private readonly IConnectionSource database;
     private readonly BusinessStorage submissions;
@@ -48,7 +49,8 @@ internal sealed class RssStore
         command.ExecuteNonQuery();
     }
 
-    public FeedRecord Subscribe(SubscribeFeed request) => submissions.Write(database, (connection, transaction) =>
+    public FeedRecord Subscribe(SubscribeFeed request, bool reuseUrl = false) =>
+        submissions.Write(database, (connection, transaction) =>
         {
             access.Require(Collection, AccessMode.Read | AccessMode.Write);
             var account = access.Account;
@@ -80,12 +82,16 @@ internal sealed class RssStore
                 ON CONFLICT DO NOTHING
                 """;
             command.AddValue("$id", feed.Id);
-            command.AddValue("$account", account);
+            command.AddValue(AccountParameter, account);
             command.AddValue("$url", feed.Url);
             command.AddValue("$title", feed.DisplayName);
             command.AddValue("$request", string.IsNullOrEmpty(request.RequestId) ? DBNull.Value : request.RequestId);
             if (command.ExecuteNonQuery() == 0)
+            {
+                if (reuseUrl && FindByUrl(connection, transaction, feed.Url) is { } saved)
+                    return new BusinessChange<FeedRecord>(saved, [], []);
                 throw new RssConflictException("FEED_EXISTS", "A subscription with that ID or URL already exists.");
+            }
             return new BusinessChange<FeedRecord>(feed, [feed.Reference], []);
         });
 
@@ -99,7 +105,7 @@ internal sealed class RssStore
                 AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
             ORDER BY id LIMIT $count
             """;
-        command.AddValue("$account", access.Account);
+        command.AddValue(AccountParameter, access.Account);
         command.AddValue(
             "$allowed",
             access.ReadableChildren(Collection) is { } ids ? JsonSerializer.Serialize(ids) : DBNull.Value
@@ -117,6 +123,21 @@ internal sealed class RssStore
             );
     }
 
+    private FeedRecord? FindByUrl(DbConnection connection, DbTransaction transaction, string url)
+    {
+        using var find = connection.CreateCommand();
+        find.Transaction = transaction;
+        find.CommandText = $"SELECT id,display_name FROM {feeds} WHERE account_id=$account AND url=$url";
+        find.AddValue(AccountParameter, access.Account);
+        find.AddValue("$url", url);
+        using var row = find.ExecuteReader();
+        if (!row.Read())
+            return null;
+        var id = row.GetString(0);
+        access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, "feeds", id), AccessMode.Read);
+        return new FeedRecord(id, url, row.GetString(1), access.Account);
+    }
+
     private FeedRecord? ReadRequest(DbConnection connection, DbTransaction transaction, string requestId)
     {
         if (string.IsNullOrEmpty(requestId))
@@ -126,7 +147,7 @@ internal sealed class RssStore
         command.CommandText =
             $"SELECT id, url, display_name FROM {feeds} WHERE account_id = $account AND request_id = $request";
         command.AddValue("$request", requestId);
-        command.AddValue("$account", access.Account);
+        command.AddValue(AccountParameter, access.Account);
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new(

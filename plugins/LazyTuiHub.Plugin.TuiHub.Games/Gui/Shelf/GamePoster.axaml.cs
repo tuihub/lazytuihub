@@ -19,6 +19,15 @@ internal sealed partial class GamePoster : UserControl
     public static readonly StyledProperty<string?> IdentityProperty = AvaloniaProperty.Register<GamePoster, string?>(
         nameof(Identity)
     );
+    public static readonly StyledProperty<string?> IconUrlProperty = AvaloniaProperty.Register<GamePoster, string?>(
+        nameof(IconUrl)
+    );
+    public string? IconUrl
+    {
+        get => GetValue(IconUrlProperty);
+        set => SetValue(IconUrlProperty, value);
+    }
+
     public string? Identity
     {
         get => GetValue(IdentityProperty);
@@ -42,8 +51,19 @@ internal sealed partial class GamePoster : UserControl
         {
             if (change.Property == TitleProperty || change.Property == IdentityProperty)
                 SetLettering();
+            if (change.Property == UrlProperty || change.Property == IconUrlProperty)
+                SetArtwork();
         };
         SetLettering();
+        SetArtwork();
+    }
+
+    private void SetArtwork()
+    {
+        const double iconSize = 32;
+        var icon = Url is null && IconUrl is not null;
+        Artwork.MaxWidth = Artwork.MaxHeight = icon ? iconSize : double.PositiveInfinity;
+        Artwork.Url = Url ?? IconUrl;
     }
 
     private void SetLettering()

@@ -277,7 +277,7 @@ internal sealed partial class GamePage : UserControl, IWorkspaceView
     private void EmptyScan(object? sender, RoutedEventArgs args)
     {
         if (model.Scanners.Count > 0)
-            model.StartScan(model.Scanners.FirstOrDefault(s => s.Id is "folder") ?? model.Scanners[0]);
+            model.StartScan(model.Scanners.FirstOrDefault(s => s.Id is "discover") ?? model.Scanners[0]);
     }
 
     private void ChangeView(object? sender, RoutedEventArgs args) => model.SetList(!model.CompactList);
@@ -311,12 +311,16 @@ internal sealed partial class GamePage : UserControl, IWorkspaceView
             return;
         if (sender is not ComboBox { SelectedItem: string value } filter)
             return;
-        if (ReferenceEquals(filter, Category))
+        if (ReferenceEquals(filter, LibrarySort))
+            model.Sort = value;
+        else if (ReferenceEquals(filter, Category))
             model.Category = value;
         else
             model.SourceFilter = value;
         model.ApplyFilters();
     }
+
+    private void ShowAllGames(object? sender, RoutedEventArgs args) => model.BrowseSource(null);
 
     private void ClearFilters(object? sender, RoutedEventArgs args)
     {

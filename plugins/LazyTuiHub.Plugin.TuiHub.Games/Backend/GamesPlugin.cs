@@ -19,9 +19,10 @@ internal sealed class GamesPlugin : IApplicationPlugin
             services.GetRequiredService<ResourceAccess>(),
             services.GetRequiredService<GameIdIndex>()
         ));
-        registration.Services.AddSingleton<GameIdIndex>();
+        registration.Services.AddSingleton(GameIdIndex.Bundled);
         registration.Services.AddSingleton<GameConnections>();
         registration.Services.AddSingleton<GameCuration>();
+        registration.Services.AddSingleton<IInstallationScanner>(_ => new DiscoveryScanner(DetectionRules.Bundled));
         registration.Services.AddSingleton<IInstallationScanner, FolderScanner>();
         registration.DataTypes.Add("games.game");
         registration.AddCapabilities<GameOperations>(Group);

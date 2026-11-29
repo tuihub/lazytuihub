@@ -8,8 +8,10 @@ internal static partial class LibraryText
         id switch
         {
             "steam" => "Steam",
+            "gog" => "GOG",
             "bangumi" => "Bangumi",
             "vndb" => "VNDB",
+            "discover" => "Discovered installations",
             "folder" => "Game folders",
             _ => id,
         };

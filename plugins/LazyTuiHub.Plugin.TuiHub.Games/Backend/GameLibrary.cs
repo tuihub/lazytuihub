@@ -27,6 +27,8 @@ internal sealed partial class GameLibrary
     private readonly string games;
     private readonly string sources;
     private readonly string sessions;
+    private readonly string installations;
+    private readonly string observations;
 
     public GameLibrary(DaoScope daos, BusinessStorage storage, ResourceAccess access, GameIdIndex index)
     {
@@ -38,6 +40,9 @@ internal sealed partial class GameLibrary
         sources = DaoNames.Table(daos.Table("sources"));
         origins = DaoNames.Table(daos.Table("connections"));
         holdings = DaoNames.Table(daos.Table("inventory"));
+        installations = DaoNames.Table(daos.Table("installations"));
+        observations = DaoNames.Table(daos.Table("observations"));
+        activity = DaoNames.Table(daos.Table("activity"));
         overrides = DaoNames.Table(daos.Table("overrides"));
         sessions = DaoNames.Table(daos.Table("sessions"));
         using var connection = database.Open();
@@ -60,6 +65,23 @@ internal sealed partial class GameLibrary
                 account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, external TEXT NOT NULL, game TEXT NOT NULL, status TEXT NOT NULL, path TEXT, present INTEGER NOT NULL,
                 PRIMARY KEY(account,origin,evidence), FOREIGN KEY(account,game) REFERENCES {games}(account,id),
                 FOREIGN KEY(account,origin) REFERENCES {origins}(account,id)
+            );
+            CREATE TABLE IF NOT EXISTS {installations} (
+                account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, physical TEXT NOT NULL, detail TEXT,
+                PRIMARY KEY(account,origin,evidence),
+                FOREIGN KEY(account,origin,evidence) REFERENCES {holdings}(account,origin,evidence)
+            );
+            CREATE INDEX IF NOT EXISTS {DaoNames.Index(daos.Table("installations"), "physical")} ON {installations}(account,physical);
+            CREATE VIEW IF NOT EXISTS {observations} AS
+                SELECT h.*,o.local,o.connected,o.label,substr(o.external,1,instr(o.external,'/')-1) AS device,
+                       COALESCE(json_extract(i.detail,'$.Store'),o.provider) AS provider,i.detail,
+                       COALESCE(i.physical,substr(o.external,1,instr(o.external,'/')) || h.path) AS physical
+                FROM {holdings} h JOIN {origins} o ON o.account=h.account AND o.id=h.origin
+                LEFT JOIN {installations} i ON i.account=h.account AND i.origin=h.origin AND i.evidence=h.evidence;
+            CREATE TABLE IF NOT EXISTS {activity} (
+                account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, snapshot TEXT NOT NULL,
+                PRIMARY KEY(account,origin,evidence),
+                FOREIGN KEY(account,origin,evidence) REFERENCES {holdings}(account,origin,evidence)
             );
             CREATE INDEX IF NOT EXISTS {DaoNames.Index(
                 daos.Table("inventory"),
@@ -135,8 +157,7 @@ internal sealed partial class GameLibrary
             transaction,
             $"""
             SELECT game FROM {sources} WHERE account=$account AND provider=$provider AND external_id=$external
-            UNION SELECT h.game FROM {holdings} h JOIN {origins} o ON o.id=h.origin AND o.account=h.account
-            WHERE $canRead AND h.account=$account AND o.provider=$provider AND h.external=$external
+            UNION SELECT game FROM {observations} WHERE $canRead AND account=$account AND provider=$provider AND external=$external
             """,
             ("$canRead", CanReadConnections),
             ("$provider", metadata.Provider),

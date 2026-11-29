@@ -52,7 +52,12 @@ internal sealed class GameArtwork : Image
             var bytes = await page.Covers.ReadAsync(uri, request.Token);
             using var buffer = new MemoryStream(bytes, writable: false);
             const int coverWidth = 640;
-            var loaded = Bitmap.DecodeToWidth(buffer, coverWidth);
+            var width = double.IsFinite(MaxWidth) ? MaxWidth : Width;
+            var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+            var decodeWidth = double.IsFinite(width)
+                ? (int)Math.Clamp(Math.Ceiling(width * scale), 1, coverWidth)
+                : coverWidth;
+            var loaded = Bitmap.DecodeToWidth(buffer, decodeWidth);
             if (request.IsCancellationRequested)
                 loaded.Dispose();
             else

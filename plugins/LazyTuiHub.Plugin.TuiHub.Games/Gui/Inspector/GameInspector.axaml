@@ -41,6 +41,7 @@
                         Title="{Binding Selected.Entry.Title}"
                         Identity="{Binding Selected.Entry.Id}"
                         Url="{Binding Cover}"
+                        IconUrl="{Binding FallbackIcon}"
                         VerticalAlignment="Top"
                     />
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
@@ -123,6 +124,13 @@
                         />
                     </WrapPanel>
                 </Border>
+                <Button
+                    HorizontalAlignment="Left"
+                    Classes="secondary"
+                    Content="Follow game news"
+                    Click="FollowNews"
+                    IsVisible="{Binding CanFollow}"
+                />
                 <SelectableTextBlock
                     Classes="reading"
                     MaxWidth="480"
@@ -158,6 +166,11 @@
                                                 Classes="metadata"
                                                 ToolTip.Tip="{Binding Location}"
                                                 AutomationProperties.Name="{Binding Location}"
+                                            /><TextBlock
+                                                Classes="metadata"
+                                                TextWrapping="Wrap"
+                                                IsVisible="{Binding !!Installation}"
+                                                Text="{Binding Installation, Converter={x:Static local:GameNames.Detection}}"
                                             />
                                         </StackPanel>
                                         <Button
@@ -187,10 +200,23 @@
                                 >
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                         <StackPanel>
-                                            <TextBlock
-                                                Text="{Binding Label}"
-                                                Classes="item-title"
-                                            /><StackPanel Orientation="Horizontal" Spacing="7">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <local:GameArtwork
+                                                    Url="{Binding Activity.IconUrl}"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Stretch="Uniform"
+                                                    IsVisible="{Binding !!Activity.IconUrl}"
+                                                />
+                                                <TextBlock
+                                                    Text="{Binding Label}"
+                                                    Classes="item-title"
+                                                    VerticalAlignment="Center"
+                                                />
+                                            </StackPanel><StackPanel
+                                                Orientation="Horizontal"
+                                                Spacing="7"
+                                            >
                                                 <TextBlock
                                                     Text="{Binding Provider,Converter={x:Static local:GameNames.Platform}}"
                                                     Classes="metadata"
@@ -199,6 +225,16 @@
                                                     Classes="caption"
                                                 />
                                             </StackPanel>
+                                            <TextBlock
+                                                Text="{Binding SourceId, StringFormat='{}ID {0}'}"
+                                                Classes="metadata"
+                                            />
+                                            <TextBlock
+                                                Text="{Binding Activity, Converter={x:Static local:GameNames.Activity}}"
+                                                Classes="caption"
+                                                TextWrapping="Wrap"
+                                                IsVisible="{Binding !!Activity}"
+                                            />
                                         </StackPanel>
                                         <Button
                                             Grid.Column="1"

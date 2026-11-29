@@ -9,6 +9,8 @@
     <PluginEntryPoint Include="Server" Type="$(RootNamespace).SteamPlugin" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" PluginAlias="Rss" />
+    <PluginProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" PluginAlias="Articles" />
     <PackageReference Include="Meziantou.Framework.RobotsTxt" Version="2.0.5" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
     <ProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"

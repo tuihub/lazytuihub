@@ -26,7 +26,11 @@ Plugins 分别展示已保存的启用设置、本次启动的激活状态和文
 
 打开 **Games** 浏览封面墙。可以切换到 **List view**，按标题或别名搜索，或选择 **Installed**、**Online**、**Needs match**。点击 **More filters**，在书架上方的浮层中筛选分类和资料来源。单击游戏或用方向键聚焦后按 Enter 打开详情。窄屏使用返回按钮或 Esc 回到原来的浏览位置。在 **Appearance → Reduce motion** 中勾选减少动态效果，面板会立即显示。
 
-打开 **Sources**，选择平台并连接账户，随后点击 **Sync** 导入收藏。本地安装可在 **Local folders** 中选择扫描器和目录。打开游戏详情后，**Auto-fill** 根据来源 ID 补全资料，**Identify** 可手动搜索和确认匹配，**Edit info** 可修改资料或恢复来源值。安装或收藏记录归错游戏时，在该记录旁点击 **Reassign**。[游戏库 Note](../../.agents/notes/2026-11-23-mvp-games.zh.md)
+打开 **Games → Sources → Steam**，连接账户并在浏览器完成登录。首次同步后会打开该账户的游戏库。宿主未设置 `Games__steam__WebApiKey` 时，可在密码输入框填入个人 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。点击 **Sync** 可再次同步。其他平台在连接后点击 **Sync** 导入收藏。打开 **Local folders → Discover installed games**，选择游戏目录、下载目录或数据盘，即可递归查找安装。游戏详情会列出识别所依据的文件。已经按游戏分好目录的收藏也可用 **Game folder** 逐个导入一级子目录。打开游戏详情后，**Auto-fill** 根据来源 ID 补全资料，**Identify** 可手动搜索和确认匹配，**Edit info** 可修改资料或恢复来源值。安装或收藏记录归错游戏时，在该记录旁点击 **Reassign**。[游戏库 Note](../../.agents/notes/2026-11-23-mvp-games.zh.md)
+
+构建 Games 插件时，MSBuild 从 TuiHub Datasets 的 GitHub Pages 读取 `build.json`，按发布编号在 `obj` 中缓存 `game_detection_rules.json` 和 `game_id_list.json`，并将两份文件嵌入插件 DLL。构建需要联网核对最新发布，运行时可离线识别安装目录、匹配跨平台游戏 ID。
+
+在来源旁点击 **View games** 可单独浏览该来源的库存，点击 **All games** 返回完整书架。**More filters → Sort by** 可按标题、最近游玩或游玩时长排序。游戏详情按 Steam 账户列出游玩记录。点击 **Follow game news** 即可订阅该游戏并在 Reader 阅读最新文章。在 **Sources** 中使用同一操作可订阅该来源当前列出的游戏。
 
 ## 外观
 

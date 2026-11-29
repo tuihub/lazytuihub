@@ -7,12 +7,16 @@ namespace LazyTuiHub.Plugin.TuiHub.Steam;
 internal sealed partial class SteamInstallations : IInstallationScanner
 {
     public string Id => "steam";
+    public string Name => "Steam library";
+    public string Description => "Read installed games from a Steam library or its steamapps folder.";
 
-    public IReadOnlyList<PlatformGame> Scan(string root, CancellationToken token)
+    private const string AppsDirectory = "steamapps";
+
+    public InstallationScan Scan(string root, CancellationToken token)
     {
-        var apps = Path.GetFileName(root).Equals("steamapps", StringComparison.OrdinalIgnoreCase)
+        var apps = Path.GetFileName(root).Equals(AppsDirectory, StringComparison.OrdinalIgnoreCase)
             ? root
-            : Path.Combine(root, "steamapps");
+            : Path.Combine(root, AppsDirectory);
         var libraries = new HashSet<string>(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
         )
@@ -26,32 +30,54 @@ internal sealed partial class SteamInstallations : IInstallationScanner
                     key.StartsWith("libraryfolders/", StringComparison.OrdinalIgnoreCase)
                     && key.EndsWith("/path", StringComparison.OrdinalIgnoreCase)
                 )
-                    libraries.Add(Path.Combine(value, "steamapps"));
+                    libraries.Add(Path.Combine(value, AppsDirectory));
         var result = new List<PlatformGame>();
         foreach (var library in libraries)
+            result.AddRange(ReadInstalled(library, token));
+        return new(result, []);
+    }
+
+    private static List<PlatformGame> ReadInstalled(string directory, CancellationToken token)
+    {
+        var result = new List<PlatformGame>();
+        foreach (var manifest in Directory.EnumerateFiles(directory, "appmanifest_*.acf"))
         {
-            foreach (var manifest in Directory.EnumerateFiles(library, "appmanifest_*.acf"))
-            {
-                token.ThrowIfCancellationRequested();
-                var fields = Fields(manifest)
-                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-                var id = fields["AppState/appid"];
-                var name = fields["AppState/name"];
-                var folder = fields["AppState/installdir"];
-                var flags = int.Parse(fields["AppState/StateFlags"], CultureInfo.InvariantCulture);
-                const int fullyInstalled = 4;
-                if (
-                    (flags & fullyInstalled) == 0
-                    || !string.Equals(folder, Path.GetFileName(folder), StringComparison.Ordinal)
-                    || folder is "." or ".."
-                )
-                    continue;
-                var path = Path.Combine(library, "common", folder);
-                if (Directory.Exists(path))
-                    result.Add(new(id, name, "Installed", path));
-            }
+            token.ThrowIfCancellationRequested();
+            var fields = SteamAppState.Read(manifest);
+            if (
+                fields is null
+                || !fields.TryGetValue("appid", out var id)
+                || !fields.TryGetValue("name", out var name)
+                || !fields.TryGetValue("installdir", out var folder)
+                || !int.TryParse(fields.GetValueOrDefault("StateFlags"), CultureInfo.InvariantCulture, out var flags)
+            )
+                throw new InvalidDataException($"Incomplete Steam installation manifest: {manifest}");
+            const int fullyInstalled = 4;
+            if (
+                (flags & fullyInstalled) == 0
+                || !string.Equals(folder, Path.GetFileName(folder), StringComparison.Ordinal)
+                || folder is "." or ".."
+            )
+                continue;
+            var path = Path.Combine(directory, "common", folder);
+            if (InstalledDirectoryExists(path))
+                result.Add(
+                    new(id, name, "Installed", path, Installation: new("steam", null, [Path.GetFileName(manifest)], []))
+                );
         }
         return result;
+    }
+
+    private static bool InstalledDirectoryExists(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.Directory);
+        }
+        catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static IEnumerable<KeyValuePair<string, string>> Fields(string path)

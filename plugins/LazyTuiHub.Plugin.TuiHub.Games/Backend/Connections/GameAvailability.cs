@@ -6,5 +6,7 @@ internal sealed record GameAvailability(
     string Label,
     string SourceId,
     string Status,
-    string? Location
+    string? Location,
+    GameActivity? Activity = null,
+    InstallationEvidence? Installation = null
 );

@@ -83,6 +83,16 @@
                                                             /><WrapPanel>
                                                                 <Button
                                                                     Classes="quiet"
+                                                                    Content="View games"
+                                                                    Click="ViewGames"
+                                                                /><Button
+                                                                    Classes="quiet"
+                                                                    Content="Follow game news"
+                                                                    ToolTip.Tip="Subscribe to news for the games currently in this source"
+                                                                    Click="FollowNews"
+                                                                    IsVisible="{Binding HasNews}"
+                                                                /><Button
+                                                                    Classes="quiet"
                                                                     Content="Sync"
                                                                     Click="Sync"
                                                                     IsVisible="{Binding CanRefresh}"
@@ -117,11 +127,12 @@
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock
                                                     Classes="item-title"
-                                                    Text="{Binding Id,Converter={x:Static local:GameNames.Scanner}}"
+                                                    Text="{Binding Name}"
                                                 />
                                                 <TextBlock
                                                     Classes="metadata"
-                                                    Text="{Binding Id,Converter={x:Static local:GameNames.ScannerHelp}}"
+                                                    Text="{Binding Description}"
+                                                    TextWrapping="Wrap"
                                                 />
                                             </StackPanel>
                                             <Button
@@ -130,7 +141,7 @@
                                                 Classes="secondary"
                                                 Click="ChooseScanner"
                                                 Content="Scan…"
-                                                AutomationProperties.Name="{Binding Id,Converter={x:Static local:GameNames.Scanner}}"
+                                                AutomationProperties.Name="{Binding Name}"
                                             />
                                         </Grid>
                                     </Border>
@@ -151,6 +162,16 @@
                                                 Text="{Binding Origin.Description}"
                                             /><WrapPanel>
                                                 <Button
+                                                    Classes="quiet"
+                                                    Content="View games"
+                                                    Click="ViewGames"
+                                                /><Button
+                                                    Classes="quiet"
+                                                    Content="Follow game news"
+                                                    ToolTip.Tip="Subscribe to news for the games currently in this source"
+                                                    Click="FollowNews"
+                                                    IsVisible="{Binding HasNews}"
+                                                /><Button
                                                     Classes="quiet"
                                                     Content="Rescan"
                                                     Click="Rescan"

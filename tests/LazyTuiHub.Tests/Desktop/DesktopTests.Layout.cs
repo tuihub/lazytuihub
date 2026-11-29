@@ -104,6 +104,29 @@ public sealed partial class DesktopTests
                             token
                         );
                         await connections.SyncAsync(account.Id, token);
+                        library.Import(
+                            new("steam", "324160", "CLANNAD", "https://store.steampowered.com/app/324160/"),
+                            game.Id
+                        );
+                        var steam = library.Connect("steam", new("76561198000000000", "Steam player"), false, "");
+                        library.ReplaceInventory(
+                            steam,
+                            [
+                                new(
+                                    "324160",
+                                    "CLANNAD",
+                                    "In Steam library",
+                                    Activity: new(
+                                        489,
+                                        37,
+                                        null,
+                                        new Dictionary<string, long>(StringComparer.Ordinal) { ["Windows"] = 400 },
+                                        null
+                                    )
+                                ),
+                            ],
+                            token
+                        );
                     }
                     library.Add("Untitled prototype");
                     await ExerciseGameLibraryAsync(driver, library);

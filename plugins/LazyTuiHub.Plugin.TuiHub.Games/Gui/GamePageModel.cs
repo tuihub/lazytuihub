@@ -31,6 +31,11 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
     public bool ShowPosters => Shelf.Count > 0 && !CompactList;
     public bool ShowRows => Shelf.Count > 0 && CompactList;
     public bool NoMatches => !Empty && Shelf.Count == 0;
+    public GameOrigin? LibrarySource { get; private set; }
+    public bool SourceSelected => LibrarySource is not null;
+    public string Sort { get; set; } = "Title";
+    public static IReadOnlyList<string> SortOptions { get; } = ["Title", "Recently played", "Most played"];
+    public bool CanFollow => Selected is { } game && games.HasNews(game);
     public bool HasExtraFilters => Category is not null || SourceFilter is not null;
     public bool HasNotice => !Busy && !string.IsNullOrWhiteSpace(Status);
     public string ViewAction => CompactList ? "Poster view" : "List view";
@@ -43,7 +48,9 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
     public string? SourceFilter { get; set; }
     public IReadOnlyList<string> Categories { get; private set; } = [];
     public IReadOnlyList<string> SourceNames { get; private set; } = [];
-    public string Count => Shelf.Count == 1 ? "1 game" : $"{Shelf.Count} games";
+    public string Count =>
+        (LibrarySource is null ? string.Empty : LibrarySource.Label + " · ")
+        + (Shelf.Count == 1 ? "1 game" : $"{Shelf.Count} games");
     public IReadOnlyList<GamePlatformGroup> Platforms { get; private set; } = [];
     public IReadOnlyList<GameOriginRow> Folders { get; private set; } = [];
     public IReadOnlyList<GameAccountProvider> Providers => games.Platforms;
@@ -55,6 +62,10 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
     public string ObservationName =>
         Observation is { } item ? $"{LibraryText.Name(item.Provider)} · {item.Label} · {item.Status}" : string.Empty;
     public string? Cover => Field("Cover")?.Value;
+    public string? FallbackIcon =>
+        Cover is null
+            ? Selected?.Availability.Select(a => a.Activity?.IconUrl).FirstOrDefault(url => url is not null)
+            : null;
     public string? Alias => Field("Other title")?.Value;
     public string? Released => Field("Released")?.Value;
     public string? Developers => Field("Developers")?.Value;
@@ -71,7 +82,7 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
         {
             GameScreen.Add => "Add game",
             GameScreen.Connect => "Connect " + LibraryText.Name(Platform!.Id),
-            GameScreen.Scan => Scanner?.Id is "steam" ? "Scan a Steam library" : "Scan a game folder",
+            GameScreen.Scan => Scanner?.Name ?? "Scan a folder",
             GameScreen.Edit => "Edit game info",
             GameScreen.Identify => "Identify game",
             GameScreen.Reassign => "Reassign entry",
@@ -110,7 +121,7 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
 
     private void Refresh(string? id = null)
     {
-        All = games.Shelf();
+        All = games.Shelf(connection: LibrarySource?.Id);
         var origins = games.CanViewSources ? games.Connections() : [];
         Platforms = Providers
             .Select(p => p.Id)
@@ -125,7 +136,8 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
                     .Select(o => new GameOriginRow(
                         o,
                         CanImport && o.Connected && Providers.Any(p => p.Id.Equals(key, StringComparison.Ordinal)),
-                        CanManage && o.Connected
+                        CanManage && o.Connected,
+                        games.HasNews(o)
                     ))
                     .ToArray(),
                 CanManage
@@ -138,7 +150,8 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
                 CanImport
                     && o.CurrentDevicePath is not null
                     && Scanners.Any(scanner => scanner.Id.Equals(o.Provider, StringComparison.Ordinal)),
-                CanManage && o.Connected
+                CanManage && o.Connected,
+                games.HasNews(o)
             ))
             .ToArray();
         Categories = All.SelectMany(i => i.Categories)
@@ -161,10 +174,22 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
     public void ApplyFilters()
     {
         Shelf = GameOperations
-            .FilterShelf(All, Search, Category, SourceFilter, Filter)
+            .FilterShelf(All, Search, Category, SourceFilter, Filter, Sort)
             .Select(i => new GameCard(i, string.Equals(i.Id, Selected?.Entry.Id, StringComparison.Ordinal)))
             .ToArray();
         Changed();
+    }
+
+    public void BrowseSource(GameOrigin? source)
+    {
+        LibrarySource = source;
+        Search = string.Empty;
+        Category = null;
+        SourceFilter = null;
+        Filter = "All";
+        Selected = null;
+        Refresh();
+        Go(GameScreen.Library);
     }
 
     public void SetFilter(string value)
@@ -381,14 +406,42 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
                     new InteractionOutput(_ => { }, address => browser(new Uri(address))),
                     stop.Token
                 );
+                if (Platform.SyncOnConnect)
+                {
+                    BrowseSource(origin);
+                    Status = $"Imported the library for {origin.Label}.";
+                }
+                else
+                {
+                    Refresh();
+                    Go(GameScreen.Sources);
+                    Status = $"Connected {origin.Label}. Choose Sync to import the collection.";
+                }
+            }
+            catch (InvalidOperationException)
+            {
                 Refresh();
                 Go(GameScreen.Sources);
-                Status = $"Connected {origin.Label}. Choose Sync to import the collection.";
+                throw;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
                 Status = "Sign-in cancelled.";
             }
+        });
+
+    public Task FollowNewsAsync() =>
+        RunAsync(async ct =>
+        {
+            await games.FollowNews(Selected!.Entry.Id, ct);
+            Status = "Game news is available in Reader.";
+        });
+
+    public Task FollowLibraryNewsAsync(string id) =>
+        RunAsync(async ct =>
+        {
+            var count = await games.FollowLibraryNews(id, ct);
+            Status = $"Followed news for {count} games in Reader.";
         });
 
     public Task SyncAsync(string id) =>
@@ -411,9 +464,12 @@ internal sealed class GamePageModel(GameOperations games, RunDesktopOperation ru
     public Task ScanAsync() =>
         RunAsync(async ct =>
         {
-            var count = await games.Scan(Scanner!.Id, FolderPath, ct);
+            var scan = await games.Scan(Scanner!.Id, FolderPath, ct);
             Refresh();
             Go(GameScreen.Sources);
-            Status = $"Found {count} installations.";
+            Status =
+                scan.Unreadable.Count == 0
+                    ? $"Found {scan.Found} installations."
+                    : $"Found {scan.Found} installations. Kept existing records under unreadable paths: {string.Join(", ", scan.Unreadable)}";
         });
 }

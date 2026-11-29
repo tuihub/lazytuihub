@@ -28,6 +28,8 @@ internal sealed partial class GameInspector : UserControl
 
     private async void FillClick(object? sender, RoutedEventArgs args) => await Model.FillAsync();
 
+    private async void FollowNews(object? sender, RoutedEventArgs args) => await Model.FollowNewsAsync();
+
     private void Reassign(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: GameAvailability item })

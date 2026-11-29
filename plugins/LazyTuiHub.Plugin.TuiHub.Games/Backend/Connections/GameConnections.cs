@@ -34,21 +34,28 @@ internal sealed class GameConnections(
         var origin = library.Origins().Single(item => string.Equals(item.Id, connection, StringComparison.Ordinal));
         var encrypted = library.Credential(origin);
         var service = Provider(origin.Provider);
-        var secret = service.UsesToken
-            ? Protector(origin.Provider, origin.ExternalId).Unprotect(encrypted)
-            : string.Empty;
+        var secret =
+            encrypted.Length > 0 ? Protector(origin.Provider, origin.ExternalId).Unprotect(encrypted) : string.Empty;
         var games = await service.LibraryAsync(http, origin.ExternalId, secret, token);
         return await Task.Run(() => library.ReplaceInventory(origin, games, token), token);
     }
 
-    public async Task<int> ScanAsync(string scanner, string root, CancellationToken token)
+    public async Task<ScanSummary> ScanAsync(string scanner, string root, CancellationToken token)
     {
         library.RequireOrigins(AccessMode.Read | AccessMode.Write);
         var service = Scanners.Single(s => s.Id.Equals(scanner, StringComparison.Ordinal));
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var key = Environment.MachineName + "/" + path;
         var origin = library.Connect(service.Id, new(key, Environment.MachineName + " · " + path), true, string.Empty);
-        return await Task.Run(() => library.ReplaceInventory(origin, service.Scan(path, token), token), token);
+        return await Task.Run(
+            () =>
+            {
+                var scan = service.Scan(path, token);
+                var count = library.ReplaceInventory(origin, scan.Games, token, scan.Unreadable);
+                return new ScanSummary(count, scan.Unreadable);
+            },
+            token
+        );
     }
 
     private IDataProtector Protector(string provider, string id) =>

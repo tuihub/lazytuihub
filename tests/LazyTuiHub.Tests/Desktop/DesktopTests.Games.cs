@@ -68,6 +68,10 @@ public sealed partial class DesktopTests
         await driver.ClickAsync(GameCard(driver, "CLANNAD"));
         foreach (var label in new[] { "Playing", "Installed", "Key", "2004-04-28", "A story" })
             Assert.Contains(VisibleGame<TextBlock>(driver), t => t.Text == label);
+        Assert.Contains(VisibleGame<TextBlock>(driver), t =>
+            t.Text == "8 h 9 min played · 37 min in the last two weeks · Windows 6 h 40 min"
+        );
+        Assert.Contains(VisibleGame<Button>(driver), b => Equals(b.Content, "Follow game news"));
         await driver.CaptureAsync("games-library");
         await driver.ResizeAsync(390, 740);
         Assert.DoesNotContain(VisibleGame<ItemsRepeater>(driver), r => r.Name == "Rows");
@@ -87,6 +91,16 @@ public sealed partial class DesktopTests
         await ExerciseGameEditsAsync(driver, library);
         await driver.ClickAsync(GameControl<Button>(driver, "CloseDetail"));
         await driver.ClickAsync(GameControl<Button>(driver, "SourceButton"));
+        var discover = VisibleGame<Button>(driver)
+            .Single(button => AutomationProperties.GetName(button) == "Discover installed games");
+        await ClickIntoViewAsync(driver, discover);
+        Assert.True(GameControl<TextBox>(driver, "Folder").IsEffectivelyVisible);
+        Assert.Contains(
+            "store installations",
+            GameControl<TextBlock>(driver, "FolderHelp").Text,
+            StringComparison.Ordinal
+        );
+        await driver.KeyAsync(driver.Window, Key.Escape);
         var platform = VisibleGame<Button>(driver).First(b => Equals(b.Content, "Connect"));
         await driver.ClickAsync(platform);
         var secret = GameControl<TextBox>(driver, "Secret");
@@ -95,7 +109,12 @@ public sealed partial class DesktopTests
         await driver.KeyAsync(driver.Window, Key.Escape);
         Assert.True(string.IsNullOrEmpty(secret.Text));
         await driver.CaptureAsync("games-sources");
-        await driver.KeyAsync(driver.Window, Key.Escape);
+        var browse = VisibleGame<Button>(driver).First(b => Equals(b.Content, "View games"));
+        await ClickIntoViewAsync(driver, browse);
+        Assert.True(string.IsNullOrEmpty(GameControl<TextBox>(driver, "Search").Text));
+        Assert.Single(GameControl<ItemsRepeater>(driver, "Rows").ItemsSource!.Cast<object>());
+        await driver.ClickAsync(VisibleGame<Button>(driver).Single(b => Equals(b.Content, "All games")));
+        Assert.True(GameControl<ItemsRepeater>(driver, "Rows").ItemsSource!.Cast<object>().Count() > 1);
         await driver.ClickAsync(GameControl<Button>(driver, "AddButton"));
         await driver.TypeAsync(GameControl<TextBox>(driver, "NewTitle"), "A new game");
         await driver.ClickAsync(GameControl<Button>(driver, "Create"));
@@ -165,7 +184,7 @@ public sealed partial class DesktopTests
         await ClickIntoViewAsync(driver, GameControl<Button>(driver, "Split"));
         Assert.Equal(1, library.Shelf().Single(g => g.Title == "Separate edition").Installations);
         Assert.Equal(
-            (1, 0),
+            (2, 0),
             (library.Shelf().Single(g => g.Id == id).Accounts, library.Shelf().Single(g => g.Id == id).Installations)
         );
     }

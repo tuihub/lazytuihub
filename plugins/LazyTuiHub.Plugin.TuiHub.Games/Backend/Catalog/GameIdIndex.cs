@@ -1,51 +1,42 @@
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
-internal sealed class GameIdIndex(IConfiguration config)
+internal sealed class GameIdIndex(Func<Stream> open)
 {
-    private readonly Lock gate = new();
-    private Dictionary<CatalogKey, List<CatalogKey[]>> index = [];
-    private (string Path, DateTime Modified, long Size)? loaded;
+    internal static GameIdIndex Bundled { get; } = new(GameDatasets.OpenIdList);
+    private readonly Lazy<Dictionary<CatalogKey, List<CatalogKey[]>>> rows = new(() => Build(open));
 
     internal (CatalogKey[] Candidates, bool Unique) Match(CatalogKey key)
     {
-        var path = config["Games:IdDataset"];
-        if (string.IsNullOrEmpty(path))
+        var index = rows.Value;
+        if (!index.TryGetValue(key, out var found))
             return ([key], true);
-        var file = new FileInfo(path);
-        lock (gate)
+        var candidates = found.SelectMany(row => row).Distinct().ToArray();
+        return (
+            candidates,
+            found.Count == 1
+                && candidates.Select(item => item.Provider).Distinct(StringComparer.Ordinal).Count()
+                    == candidates.Length
+                && candidates.All(item => index[item].Count == 1)
+        );
+    }
+
+    private static Dictionary<CatalogKey, List<CatalogKey[]>> Build(Func<Stream> open)
+    {
+        using var input = open();
+        using var data = JsonDocument.Parse(input);
+        var index = new Dictionary<CatalogKey, List<CatalogKey[]>>();
+        foreach (var row in data.RootElement.GetProperty("entries").EnumerateArray())
         {
-            var stamp = (file.FullName, file.LastWriteTimeUtc, file.Length);
-            if (loaded != stamp)
+            var keys = GameCuration.RowKeys(row).Distinct().ToArray();
+            foreach (var source in keys)
             {
-                using var stream = file.OpenRead();
-                using var data = JsonDocument.Parse(stream);
-                var next = new Dictionary<CatalogKey, List<CatalogKey[]>>();
-                foreach (var row in data.RootElement.GetProperty("entries").EnumerateArray())
-                {
-                    var keys = GameCuration.RowKeys(row).Distinct().ToArray();
-                    foreach (var source in keys)
-                    {
-                        if (!next.TryGetValue(source, out var entries))
-                            next[source] = entries = [];
-                        entries.Add(keys);
-                    }
-                }
-                index = next;
-                loaded = stamp;
+                if (!index.TryGetValue(source, out var entries))
+                    index[source] = entries = [];
+                entries.Add(keys);
             }
-            if (!index.TryGetValue(key, out var found))
-                return ([key], true);
-            var candidates = found.SelectMany(row => row).Distinct().ToArray();
-            return (
-                candidates,
-                found.Count == 1
-                    && candidates.Select(item => item.Provider).Distinct(StringComparer.Ordinal).Count()
-                        == candidates.Length
-                    && candidates.All(item => index[item].Count == 1)
-            );
         }
+        return index;
     }
 }
