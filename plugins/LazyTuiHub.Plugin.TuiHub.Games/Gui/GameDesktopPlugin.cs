@@ -1,6 +1,5 @@
 using LazyTuiHub.Sdk;
-using LazyTuiHub.Sdk.Avalonia;
-using Microsoft.Extensions.DependencyInjection;
+using LazyTuiHub.Sdk.Ui;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
@@ -10,8 +9,6 @@ internal sealed class GameDesktopPlugin : IPluginFrontend
     {
         if (registration.Remote)
             return;
-        registration.Services.AddSingleton<GamePageModel>();
-        registration.Services.AddSingleton<GameCovers>();
-        registration.AddDesktopPage<GamePage>("library", "Games", "ActionIconGames");
+        registration.AddWorkspace<GameWorkspace>("library", "Games", "ActionIconGames");
     }
 }

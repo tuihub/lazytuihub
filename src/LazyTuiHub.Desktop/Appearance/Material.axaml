@@ -21,6 +21,7 @@
             <x:Double x:Key="ReadingSize">14</x:Double>
             <FontWeight x:Key="PageTitleWeight">Normal</FontWeight>
             <FontWeight x:Key="HeadlineWeight">Normal</FontWeight>
+            <FontWeight x:Key="SectionWeight">Medium</FontWeight>
             <FontWeight x:Key="ItemTitleWeight">Medium</FontWeight>
             <x:Double x:Key="LibraryGutter">32</x:Double>
             <x:Double x:Key="LibraryCompactGutter">16</x:Double>

@@ -12,6 +12,8 @@ This Note covers data access across relational, document and key/value stores, f
 
 SQLite implements all three access modes, namespaced tables and TTL records. Plugins own their schemas. The MVP specifies neither a schema design standard nor compatibility with earlier prototype schemas.
 
+The local host requires an explicit database path, including for locally published packages. Development tasks supply a path in the checkout at launch. Data-protection keys and default plugin catalog paths follow the selected database directory. Only CI distribution packages may default to the platform’s per-user application-data directory. [Release guide](../../docs/development/release.en.md)
+
 ## Ownership and account scope
 
 Plugin namespaces identify table ownership. Resources inside a table also have account scope. Calls through all three DAO access modes should obtain that scope from a trusted context. Reads, writes, queries, indexes, and data relations in shared physical storage must preserve account isolation. The [account service and access control Note](2026-11-19-mvp-account-identity.en.md) defines initial owner access and the two-account acceptance case.

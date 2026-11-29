@@ -1,7 +1,6 @@
 using LazyTuiHub.Client;
 using LazyTuiHub.Desktop;
 using LazyTuiHub.Plugins;
-using LazyTuiHub.Sdk.Avalonia;
 
 namespace LazyTuiHub;
 
@@ -19,9 +18,7 @@ internal static class RemoteDesktop
         );
         foreach (var (owner, page) in pages)
             builder.Services.AddSingleton(
-                new RemotePage(page.Title, page.IconResource ?? "ActionIconBook", services =>
-                    DesktopPages.Resolve(services, owner, page.Id)
-                )
+                new RemotePage(owner, page.Id, page.Title, page.IconResource ?? "ActionIconBook")
             );
     }
 }

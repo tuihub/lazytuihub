@@ -244,7 +244,7 @@
         <Setter Property="LineHeight" Value="{DynamicResource SectionLineHeight}" />
         <Setter Property="FontFamily" Value="{DynamicResource DesignFont}" />
         <Setter Property="FontSize" Value="{DynamicResource SectionSize}" />
-        <Setter Property="FontWeight" Value="{DynamicResource ItemTitleWeight}" />
+        <Setter Property="FontWeight" Value="{DynamicResource SectionWeight}" />
     </Style>
     <Style Selector=":is(TextBlock).item-title">
         <Setter Property="LetterSpacing" Value="{DynamicResource ItemTitleTracking}" />

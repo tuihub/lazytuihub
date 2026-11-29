@@ -40,6 +40,7 @@ public sealed partial class DesktopTests
                         workspace.Plugins,
                         configure: services =>
                         {
+                            RegisterAvaloniaPages(services);
                             services.AddSingleton<DesktopSession>();
                             services.AddSingleton<RunDesktopOperation>(provider =>
                                 provider.GetRequiredService<DesktopSession>().RunAsync

@@ -16,6 +16,7 @@ public sealed class PluginRegistration : PluginServices
         IConfiguration configuration,
         BusinessStorage storage,
         IConnectionSource workspace,
+        string workspaceDirectory,
         DaoRegistry daos
     )
         : base(id, false)
@@ -24,6 +25,7 @@ public sealed class PluginRegistration : PluginServices
         Configuration = configuration;
         Storage = storage;
         Workspace = workspace;
+        WorkspaceDirectory = workspaceDirectory;
         Daos = new(id, daos);
     }
 
@@ -31,6 +33,7 @@ public sealed class PluginRegistration : PluginServices
     public IConfiguration Configuration { get; }
     public BusinessStorage Storage { get; }
     public IConnectionSource Workspace { get; }
+    public string WorkspaceDirectory { get; }
     public DaoScope Daos { get; }
     public ICollection<DaoService> DaoServices { get; } = new List<DaoService>();
     public ICollection<RetentionDelegation> Retentions { get; } = new List<RetentionDelegation>();

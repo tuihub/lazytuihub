@@ -9,6 +9,7 @@ public sealed class Capability
     private readonly Func<object> resolve;
     public string Name { get; }
     public string Description { get; }
+    public string? DataLossNotice { get; }
     public CapabilityGroup Group { get; }
     public IReadOnlyList<CapabilityParameter> Parameters { get; }
 
@@ -18,7 +19,9 @@ public sealed class Capability
         this.method = method;
         this.resolve = resolve;
         Name = JsonNamingPolicy.KebabCaseLower.ConvertName(method.Name);
-        Description = method.GetCustomAttribute<CapabilityAttribute>()!.Description;
+        var declaration = method.GetCustomAttribute<CapabilityAttribute>()!;
+        Description = declaration.Description;
+        DataLossNotice = declaration.DataLossNotice;
         Parameters = method.GetParameters().Select(p => new CapabilityParameter(p)).ToArray();
     }
 

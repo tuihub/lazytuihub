@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop"
     xmlns:desktop="clr-namespace:LazyTuiHub.Sdk.Avalonia;assembly=LazyTuiHub.Sdk.Avalonia"
-    xmlns:articles="clr-namespace:LazyTuiHub.Api.Articles.V1"
+    xmlns:articles="clr-namespace:LazyTuiHub.Api.Articles.V1;assembly=LazyTuiHub.Plugin.TuiHub.Articles"
     x:ClassModifier="internal"
     x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.ReaderPage"
     x:DataType="local:ReaderModel"

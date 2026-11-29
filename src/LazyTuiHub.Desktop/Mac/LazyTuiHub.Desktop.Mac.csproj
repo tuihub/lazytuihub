@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
+    <ProjectReference Include="../../LazyTuiHub.Plugins/LazyTuiHub.Plugins.csproj" />
+  </ItemGroup>
+</Project>

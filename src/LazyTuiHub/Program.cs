@@ -1,7 +1,8 @@
 using LazyTuiHub.Cli;
 using LazyTuiHub.Commands;
-using LazyTuiHub.Desktop;
+using LazyTuiHub.Desktop.Mac;
 using LazyTuiHub.Examples;
+using Microsoft.Extensions.Options;
 
 namespace LazyTuiHub;
 
@@ -9,6 +10,19 @@ public static class Program
 {
     [STAThread]
     public static int Main(string[] args)
+    {
+        try
+        {
+            return Run(args);
+        }
+        catch (OptionsValidationException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
+    }
+
+    private static int Run(string[] args)
     {
         if (
             args.Contains("--desktop", StringComparer.Ordinal)
@@ -19,9 +33,14 @@ public static class Program
             )
         )
         {
+            if (!OperatingSystem.IsMacOS())
+            {
+                Console.Error.WriteLine("The desktop is currently available on macOS. Use --cli on this platform.");
+                return 1;
+            }
+            MacDesktop.SelectAppHost(args);
             var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
-            using var host = ApplicationHost.CreateDesktop(options);
-            return DesktopLauncher.Run(host, options);
+            return MacDesktop.Run(() => ApplicationHost.CreateDesktop(options));
         }
         RunAsync(args).GetAwaiter().GetResult();
         return Environment.ExitCode;

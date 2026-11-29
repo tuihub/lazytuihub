@@ -18,12 +18,7 @@ public abstract class SqliteGameProvider(string provider) : IApplicationPlugin, 
     public virtual void Configure(PluginRegistration registration)
     {
         database = registration.Configuration[$"Games:{Provider}:Database"]
-            ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LazyTuiHub",
-                "catalogs",
-                Provider + ".sqlite"
-            );
+            ?? Path.Combine(registration.WorkspaceDirectory, "catalogs", Provider + ".sqlite");
         registration.Services.AddSingleton<SqliteGameProvider>(this);
         registration.AddGameProvider(Provider, _ => this);
     }

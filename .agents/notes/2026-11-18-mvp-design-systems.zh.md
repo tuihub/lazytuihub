@@ -6,13 +6,21 @@ category: architecture
 
 [English](2026-11-18-mvp-design-systems.en.md) | 中文
 
-## 决策范围
+## 渲染职责
 
-官方交互样板于 2026-11-18 通过人工确认，作为产品界面的视觉参照。本文分别检查应用样式、组件库覆盖范围与渲染差异。[UI 框架比较](2026-11-17-mvp-ui-comparison.zh.md)
+macOS 原生宿主通过共享的 Universal 组件呈现官方插件。插件提供业务状态和操作，SwiftUI 提供系统外观与交互，AppKit 承接具体的原生扩展。第三方插件可沿用框架组件，也可提供自己的视图。后续平台按各自的设计规范呈现同一套业务契约。当前 macOS 窗口按实际运行系统和链接的 SDK 验收。[原生桌面](2026-11-17-mvp-ui-comparison.zh.md)
 
-比较第三方主题、自维护组件和维护中的分支时，考察视觉一致性、依赖稳定性、未来切换成本及维护责任。三种方案均遵循 [MVP 选型约定](../../AGENTS.md#mvp-choices-remain-provisional)。
+macOS 宿主将插件声明的操作映射到菜单栏和工具栏，两个入口共用可用状态和执行逻辑。各插件页面沿用系统的侧栏尺寸偏好和键盘操作。开发时通过 [Apple HIG 技能](../skills/apple-hig/SKILL.md) 查阅相关 macOS 指南，先选用负责该交互的系统场景或控件，再到实际窗口复验。窗口变窄时，分栏布局为插件内容预留空间。剩余宽度容不下当前侧栏时，窗口自动收起侧栏。拉宽后恢复自动收起的侧栏，用户手动关闭的侧栏保持关闭。自动收放采用系统分栏动画，启用“减少动态效果”时直接切换。验收时双向调整窗口宽度，并核对系统开关的位置和作用。
 
-## 产品实现
+## 早期 Avalonia 校准
+
+2026-11-18 通过人工确认的官方样板和以下测量记录了 Avalonia 实验。Fluent、Material、Sequoia 适配层及其对照结果供后续渲染器设计参考。
+
+Avalonia 原型的 **macOS** 主题以 macOS 15 Sequoia 为开发基准。Devolutions 默认在 macOS 26 及更高版本加载 Liquid Glass 资源，产品适配层直接加载包内的经典控件和菜单资源。[上游主题选择逻辑](https://github.com/Devolutions/avalonia-extensions/blob/7ef3ab09b1696938009c7923efda44490a848445/src/Devolutions.AvaloniaTheme.MacOS/Internal/MacOsThemeWithGlobalStyles.axaml.cs)
+
+在 macOS 26.6.2 上，用 15.4 SDK 构建的 AppKit 样例使用 13 pt 粗体分组标题。侧栏和普通表格每行均为 24 pt，文字距左边缘分别为 16 pt 和 8 pt。确定进度条立即接收新值，6 pt 高的填充条用 0.5 秒过渡到目标位置。同一字号在两端仍有字宽差异。以 13 pt 的“Push buttons”为例，AppKit 实测 80.0 pt，Avalonia 实测 71.6 pt。
+
+## Avalonia 原型实现
 
 桌面宿主维护外壳、检查器和插件页面共用的组件角色。Components.axaml 定义导航行、内容列表行、选中与焦点指示，以及文字层级。各设计适配层提供尺寸、配色和字体。插件页面把角色用于标准 Avalonia 控件，其余控件沿用当前基础主题。以后替换基础库时，可以在相同页面上复查同一套操作。
 

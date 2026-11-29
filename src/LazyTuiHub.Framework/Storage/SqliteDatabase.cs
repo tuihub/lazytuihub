@@ -7,11 +7,13 @@ namespace LazyTuiHub.Framework;
 public sealed class SqliteDatabase : IConnectionSource
 {
     private readonly string connectionString;
+    public string DirectoryPath { get; }
 
     public SqliteDatabase(string filename)
     {
         var fullPath = Path.GetFullPath(filename);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        DirectoryPath = Path.GetDirectoryName(fullPath)!;
+        Directory.CreateDirectory(DirectoryPath);
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = fullPath,

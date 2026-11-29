@@ -6,7 +6,7 @@
 
 RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和向其他设备派发操作。本文介绍可运行的原型。[框架设计](../../.agents/notes/2026-11-17-mvp-framework.zh.md) · [节点执行](../../.agents/notes/2026-11-17-mvp-node-execution.zh.md)
 
-用户通过 Avalonia 桌面阅读器、CLI、进程内 API 或生成的 HTTP 客户端执行订阅刷新等业务操作。插件定义所需工作流，开发和调试插件时可以用 JSON 查看或编辑图。若旧原型的表结构或图定义不兼容，请使用新工作区。文章插件拆分前的工作区属于这种情况。
+用户通过 macOS 桌面阅读器、CLI、进程内 API 或生成的 HTTP 客户端执行订阅刷新等业务操作。插件定义所需工作流，开发和调试插件时可以用 JSON 查看或编辑图。若旧原型的表结构或图定义不兼容，请使用新工作区。文章插件拆分前的工作区属于这种情况。
 
 [桌面 MVP 指南](desktop-mvp.zh.md) 介绍可运行的 Avalonia 界面、真实 RSS／SQLite 操作、工作流查看和插件可用性。[UI 比较指南](ui-comparison.zh.md) 保留此前的独立实验。
 
@@ -109,7 +109,7 @@ mise run run -- --database .local/rss/workspace.db --command articles --action r
 
 将示例订阅地址替换为实际地址。`rss add` 返回订阅名称。`articles list` 返回文章名称和下一页的令牌，将令牌传给 `--page-token` 即可继续查询。`articles read` 将文章标为已读，并以 Protobuf JSON 输出内容，不执行其中的 HTML。
 
-省略 `--database` 时，宿主使用本地应用数据目录下的 `LazyTuiHub/workspace.db`。单账户模式下，HTTP 或本地桌面宿主启动满足条件的插件任务。默认 RSS 定时器每 15 分钟触发一次。新建工作区时可设置 `--refresh-interval 00:05:00`，已有工作区则修改图中的定时器。`PeriodicTimer` 合并错过的触发。运行失败后记录错误，等一个刷新间隔再试。
+本地 mise 任务传入 `.local/workspace/workspace.db`。可用 `--database` 选择其他工作区。单账户模式下，HTTP 或本地桌面宿主启动满足条件的插件任务。默认 RSS 定时器每 15 分钟触发一次。新建工作区时可设置 `--refresh-interval 00:05:00`，已有工作区则修改图中的定时器。`PeriodicTimer` 合并错过的触发。运行失败后记录错误，等一个刷新间隔再试。
 
 ```sh
 mise run run -- --database .local/rss/workspace.db --urls http://127.0.0.1:5080

@@ -5,6 +5,7 @@ using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
 
 namespace LazyTuiHub;
 
@@ -16,13 +17,22 @@ internal static class HostComposition
         FrontendKind frontend = FrontendKind.None
     )
     {
-        var path = configuration["database"]
-            ?? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LazyTuiHub",
-                "workspace.db"
+        var path = configuration["database"];
+#if CI_DISTRIBUTION
+        path ??= Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "LazyTuiHub",
+            "workspace.db"
+        );
+#endif
+        if (string.IsNullOrWhiteSpace(path))
+            throw new OptionsValidationException(
+                "database",
+                typeof(SqliteDatabase),
+                ["Pass --database <file> to open a local workspace."]
             );
-        var keys = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "keys"));
+        var database = new SqliteDatabase(path);
+        var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
         services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
         ClusterConfiguration.Register(services, configuration);
         services.AddSingleton(_ =>
@@ -40,7 +50,6 @@ internal static class HostComposition
             client.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
             return client;
         });
-        var database = new SqliteDatabase(path);
         var enabled = configuration.GetValue<bool>("Access:Enabled");
         var authority =
             enabled && !configuration.GetValue<bool>("worker")

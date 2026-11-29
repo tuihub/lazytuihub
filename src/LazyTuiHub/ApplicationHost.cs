@@ -7,7 +7,6 @@ using LazyTuiHub.Api;
 using LazyTuiHub.Desktop;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Plugins;
-using LazyTuiHub.Sdk.Avalonia;
 
 namespace LazyTuiHub;
 
@@ -57,18 +56,19 @@ public static class ApplicationHost
         }
     }
 
-    public static IHost CreateDesktop(string[] args) => CreateInteractive(args, true);
+    public static IHost CreateDesktop(string[] args) => CreateDesktop(Host.CreateApplicationBuilder(args));
 
-    public static IHost CreateCli(string[] args) => CreateInteractive(args, false);
+    public static IHost CreateDesktop(HostApplicationBuilder builder) => CreateInteractive(builder, true);
+
+    public static IHost CreateCli(string[] args) => CreateInteractive(Host.CreateApplicationBuilder(args), false);
 
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
         Justification = "The returned host owns the runtime; failed startup disposes it here."
     )]
-    private static IHost CreateInteractive(string[] args, bool desktop)
+    private static IHost CreateInteractive(HostApplicationBuilder builder, bool desktop)
     {
-        var builder = Host.CreateApplicationBuilder(args);
         var remote = builder.Configuration["endpoint"];
         var frontend = desktop ? FrontendKind.Gui : FrontendKind.Cli;
         var plugins = remote is null
@@ -111,22 +111,6 @@ public static class ApplicationHost
     private static void ConfigureDesktop(HostApplicationBuilder builder, bool local)
     {
         builder.Services.AddSingleton<DesktopSession>();
-        builder.Services.AddSingleton<RunDesktopOperation>(provider =>
-            provider.GetRequiredService<DesktopSession>().RunAsync
-        );
-        builder.Services.AddSingleton(
-            new AppearanceSettings(
-                builder.Configuration["desktop-settings"]
-                    ?? Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "LazyTuiHub",
-                        "desktop.json"
-                    )
-            )
-        );
-        builder.Services.AddSingleton<DesktopAppearance>();
-        builder.Services.AddSingleton<WorkflowPageState>();
-        builder.Services.AddSingleton<PluginsPageState>();
         if (
             local
             && !builder.Configuration.GetValue<bool>("demo")

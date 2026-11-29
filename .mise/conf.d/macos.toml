@@ -1,0 +1,5 @@
+[doctor.checks.xcode]
+description = "The AppKit toolchain matches .xcode-version"
+os = "macos"
+run = "sh src/LazyTuiHub.Desktop/Mac/check-xcode.sh"
+hint = "Install the Xcode declared in .xcode-version or select that installation with DEVELOPER_DIR in mise.local.toml."

@@ -48,10 +48,16 @@ public sealed class PluginOperations(PluginRuntime plugins, ResourceAccess acces
         return new { Plugin = plugin, RestartRequired = true };
     }
 
-    [Capability("Run the plugin's cleanup hook.")]
+    [Capability(
+        "Run the plugin's cleanup hook.",
+        DataLossNotice = "This plugin may permanently delete stored data during cleanup."
+    )]
     public Task<object> Cleanup(string plugin, CancellationToken token) => Hook(plugin, "cleanup", token);
 
-    [Capability("Run the plugin's uninstall hook.")]
+    [Capability(
+        "Run the plugin's uninstall hook.",
+        DataLossNotice = "This plugin may permanently delete its data when uninstalled."
+    )]
     public Task<object> Uninstall(string plugin, CancellationToken token) => Hook(plugin, "uninstall", token);
 
     private async Task<object> Hook(string plugin, string operation, CancellationToken token)

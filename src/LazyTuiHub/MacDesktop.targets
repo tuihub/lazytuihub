@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <_DesktopRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_DesktopRid>
+    <_DesktopRid Condition="'$(_DesktopRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_DesktopRid>
+    <_BuildAppKit Condition="$(_DesktopRid.StartsWith('osx-'))">true</_BuildAppKit>
+    <_MacSource>$(MSBuildThisFileDirectory)../LazyTuiHub.Desktop/Mac</_MacSource>
+    <_MacOutput>$(MSBuildProjectExtensionsPath)appkit/$(Configuration)/$(_DesktopRid)/LazyTuiHub.Mac</_MacOutput>
+    <_MacPack>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Host.$(_DesktopRid)/$(BundledNETCoreAppPackageVersion)/runtimes/$(_DesktopRid)/native</_MacPack>
+    <_MacPack Condition="!Exists('$(_MacPack)')">$(NuGetPackageRoot)/microsoft.netcore.app.host.$(_DesktopRid)/$(BundledNETCoreAppPackageVersion)/runtimes/$(_DesktopRid)/native</_MacPack>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_BuildAppKit)' == 'true'">
+    <_MacSources Include="$(_MacSource)/deployment-target;$(_MacSource)/*.swift;$(_MacSource)/*.c;$(_MacSource)/*.sh;../../.xcode-version;$(MSBuildThisFileFullPath)" />
+    <Content Include="$(_MacOutput)" Link="LazyTuiHub.Mac" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildMacDesktop" BeforeTargets="AssignTargetPaths" Condition="'$(_BuildAppKit)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(_MacSources)" Outputs="$(_MacOutput)">
+    <Error Condition="!$([MSBuild]::IsOSPlatform('OSX'))" Text="Build the macOS desktop host on macOS with the project Xcode installation." />
+    <Exec Command="sh &quot;$(_MacSource)/build.sh&quot; &quot;$(_MacOutput)&quot; &quot;$(_DesktopRid)&quot; &quot;$(_MacPack)&quot;" />
+  </Target>
+</Project>

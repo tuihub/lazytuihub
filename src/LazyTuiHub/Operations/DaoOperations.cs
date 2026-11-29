@@ -23,7 +23,10 @@ internal sealed class DaoOperations(PluginRuntime runtime)
             Retention = runtime.Retention.List(),
         };
 
-    [Capability("Clean expired records from explicitly delegated tables.")]
+    [Capability(
+        "Clean expired records from explicitly delegated tables.",
+        DataLossNotice = "Expired records in tables managed by retention will be permanently deleted."
+    )]
     public object Clean(CancellationToken token) => runtime.Retention.Clean(DateTimeOffset.UtcNow, token);
 
     [Capability("Pause retention for a table.")]

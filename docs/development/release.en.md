@@ -10,10 +10,18 @@ mise -E production run release
 
 Pass a .NET runtime identifier to target another OS or architecture, for example `mise -E production run release win-x64`, `mise -E production run release linux-arm64` or `mise -E production run release osx-arm64`. Distribute the complete package from `.local/release/<rid>/`. Each package includes its own JIT runtime. Users can run it without installing mise, the .NET SDK or a shared .NET runtime.
 
+A locally built host requires a workspace path at launch. Pass `--database <file>` or set the `database` environment variable. A remote client uses `--endpoint` and needs no local database. Only a Release package published by GitHub Actions can default to the platform’s per-user application-data directory. The choice is made when publishing.
+
+From the checkout, this command opens the locally published macOS app with the development workspace.
+
+```sh
+open -n .local/release/osx-arm64/LazyTuiHub.app --args --desktop --database "$PWD/.local/workspace/workspace.db"
+```
+
 | Package | Entry point |
 | --- | --- |
-| Windows and Linux host | Run the executable in `host/` with `--desktop` for the desktop or `--cli` for interactive commands. Keep the adjacent `plugins/` directory. |
-| macOS host | Open `LazyTuiHub.app` for the desktop. Run `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` for local commands. The release task assembles the bundle locally. Developer ID signing and notarization are separate distribution steps. |
+| Windows and Linux host | Run the executable in `host/` for the server or with `--cli` for interactive commands. The graphical frontend awaits redesign. Keep the adjacent `plugins/` directory. |
+| macOS host | Start the desktop with the command above for a local build, or open the CI distribution in Finder. Run `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` for local commands. The desktop requires macOS 15 or later. The native build and Info.plist read the same deployment target. Build the bundle on macOS with the project Xcode. Finder starts the native executable, which loads the bundled .NET runtime. Developer ID signing and notarization are separate distribution steps. |
 | Remote CLI | Run the executable in `cli/` with `--endpoint https://SERVER`. Keep its adjacent plugins/ directory. The CLI loads the Client and ClientCli entry points. The remote host runs the backend. |
 
 A runtime security update reaches users when the maintainer republishes the packages with the updated SDK. See the [delivery decision](../../.agents/notes/2026-11-24-dotnet-delivery.en.md) and the [Windows 7 prerequisites](../../.agents/notes/2026-11-23-mvp-win7-cli.en.md).

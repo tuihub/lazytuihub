@@ -40,7 +40,11 @@ public sealed partial class ShellWindow : Window
             [
                 .. host
                     .Services.GetServices<RemotePage>()
-                    .Select(p => new NavigationPage(p.Title, () => p.Create(host.Services), NavigationIcon(p.Icon))),
+                    .Select(p => new NavigationPage(
+                        p.Title,
+                        () => DesktopPages.Resolve(host.Services, p.Owner, p.Id),
+                        NavigationIcon(p.Icon)
+                    )),
                 new("Operations", Operations, NavigationIcon("ActionIconSearch")),
             ];
         else if (identity is { Token: null })

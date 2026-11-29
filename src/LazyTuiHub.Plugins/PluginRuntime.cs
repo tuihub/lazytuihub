@@ -27,7 +27,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private readonly IConfiguration configuration;
     private readonly BusinessStorage storage;
     private readonly ResourceAccess access;
-    private readonly IConnectionSource workspace;
+    private readonly SqliteDatabase workspace;
     public DaoRegistry Daos { get; } = new();
     public RetentionRuntime Retention { get; }
     private readonly string directory;
@@ -133,6 +133,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 configuration,
                 storage,
                 workspace,
+                workspace.DirectoryPath,
                 Daos
             );
             if (spec.EntryPoints.Server is { } server)

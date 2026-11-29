@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
-using Devolutions.AvaloniaTheme.MacOS;
+using LazyTuiHub.Sdk.Avalonia;
 using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Desktop;
@@ -61,13 +61,14 @@ public sealed partial class DesktopAppearance
 
     private static Styles CreateTheme(DesignSystem design)
     {
+        if (design == DesignSystem.MacOS)
+            Devolutions.AvaloniaControls.Initialization.Initialize();
         var source = new Uri($"avares://LazyTuiHub.Desktop/Appearance/{design}.axaml");
         return (Styles)new StyleInclude(source) { Source = source }.Loaded;
     }
 
     private static void ReplaceTheme(DesktopApp app, Styles theme)
     {
-        DevolutionsMacOsTheme.ClearWallpaperTintResources(app);
         var previous = app.DesignStyles.ToArray();
         app.DesignStyles.Clear();
         foreach (var style in previous.OfType<Styles>())
@@ -81,6 +82,10 @@ public sealed partial class DesktopAppearance
     private void ApplyColor(DesktopApp app)
     {
         app.Resources["ReduceMotion"] = Preferences.ReduceMotion;
+        if (EffectiveDesign == DesignSystem.MacOS && DesktopMotion.Reduced)
+            app.Resources["MacProgressTransitions"] = null;
+        else
+            app.Resources.Remove("MacProgressTransitions");
         app.RequestedThemeVariant = Preferences.Color switch
         {
             ColorMode.Light => ThemeVariant.Light,

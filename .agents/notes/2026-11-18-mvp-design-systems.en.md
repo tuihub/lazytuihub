@@ -6,13 +6,21 @@ category: architecture
 
 English | [中文](2026-11-18-mvp-design-systems.zh.md)
 
-## Decision scope
+## Rendering responsibility
 
-The interactive official specimens passed visual review on 2026-11-18. They establish a reference for inspecting the product. This audit compares application styling, library coverage and renderer behavior. [UI framework comparison](2026-11-17-mvp-ui-comparison.en.md)
+The native macOS host presents official plugins through shared Universal components. Plugins supply business state and actions. SwiftUI supplies the system presentation and interaction. AppKit implements specific native extensions. A third-party plugin may adopt the framework presentation or supply a custom view. New platform renderers will interpret the same business contracts under their own design guidance. The project validates the current macOS window against its actual runtime and linked SDK. [Native desktop](2026-11-17-mvp-ui-comparison.en.md)
 
-Compare vendor themes, project-owned components and maintained forks by fidelity, dependency stability, future switching costs and maintenance ownership. The [MVP selection policy](../../AGENTS.md#mvp-choices-remain-provisional) applies to all three.
+The macOS shell uses native commands in the menu bar and toolbar. Plugins declare the action, and the shell shares its availability and invocation across both surfaces. System sidebar sizing and keyboard conventions apply across plugin pages. Use the [Apple HIG skill](../skills/apple-hig/SKILL.md) to find the macOS guidance for each change and verify the affected interaction in the running window. Start with the system scene or control that owns the behavior. The split view reserves space for plugin content as the window narrows. It hides the sidebar when that space and the current sidebar width no longer fit. Widening the window restores an automatically hidden sidebar. A sidebar the user closed stays closed. Automatic changes use the native split-view animation when motion is enabled and switch directly with Reduce Motion. Check both resize directions and the system toggle’s position and action in each state.
 
-## Product implementation
+## Earlier Avalonia calibration
+
+The official specimens accepted on 2026-11-18 and the following measurements document the Avalonia experiment. The Fluent, Material and Sequoia adapters and their comparisons are historical evidence for later renderer work.
+
+The Avalonia prototype’s **macOS** theme targets macOS 15 Sequoia. Devolutions normally adds a Liquid Glass resource dictionary on macOS 26 and later. The adapter loads the package’s classic control and menu resources directly. [Upstream theme selection](https://github.com/Devolutions/avalonia-extensions/blob/7ef3ab09b1696938009c7923efda44490a848445/src/Devolutions.AvaloniaTheme.MacOS/Internal/MacOsThemeWithGlobalStyles.axaml.cs)
+
+On macOS 26.6.2 with the 15.4 SDK, the AppKit sample used a 13 pt bold section heading and 24 pt rows in both tables. Source-list text starts 16 pt from the leading edge and plain-table text starts 8 pt in. The determinate progress indicator accepted the new value immediately and animated its 6 pt fill for 0.5 s. Equal text roles still produced different widths in the native and Avalonia windows. At 13 pt, “Push buttons” measured 80.0 pt in AppKit and 71.6 pt in Avalonia.
+
+## Avalonia prototype implementation
 
 The desktop host owns the visual roles used by the shell, inspectors and plugin pages. Components.axaml defines navigation and collection rows, selection and focus indicators, and semantic text styles. Each adapter supplies role metrics, colors and typography. Plugin pages apply roles to standard Avalonia controls. Other controls use the active base theme. A future theme replacement can be exercised against the same pages and workflow.
 

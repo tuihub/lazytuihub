@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PluginId>lazytuihub.plugin.tuihub.transferfixture</PluginId>
+    <Title>Transfer review fixture</Title>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PluginEntryPoint Include="ClientGui" Type="$(RootNamespace).TransferPlugin" />
+    <ProjectReference Include="../../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
+  </ItemGroup>
+  <Import Project="../../../src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets" />
+</Project>

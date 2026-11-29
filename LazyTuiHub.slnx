@@ -13,7 +13,7 @@
   <Folder Name="/Frontends/">
     <Project Path="src/LazyTuiHub.Cli/LazyTuiHub.Cli.csproj" />
     <Project Path="src/LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
-    <Project Path="src/LazyTuiHub.Desktop/LazyTuiHub.Desktop.csproj" />
+    <Project Path="src/LazyTuiHub.Desktop/Mac/LazyTuiHub.Desktop.Mac.csproj" />
   </Folder>
   <Folder Name="/Host/">
     <Project Path="src/LazyTuiHub/LazyTuiHub.csproj" />
@@ -29,6 +29,7 @@
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="src/LazyTuiHub.Desktop/LazyTuiHub.Desktop.csproj" />
     <Project Path="tests/RssDemo/RssDemo.csproj" />
     <Project Path="tests/LazyTuiHub.Tests/LazyTuiHub.Tests.csproj" />
   </Folder>

@@ -9,6 +9,7 @@ protoc = "36.2"
 "go:github.com/rhysd/actionlint/cmd/actionlint" = "1.7.12"
 
 [vars]
+workspace_database = "{{config_root}}/.local/workspace/workspace.db"
 aip_repository = "https://github.com/aip-dev/google.aip.dev.git"
 aip_revision = "2ccc61a4e09882bdd63aea1a42dceebc37bf3bd5"
 
@@ -34,20 +35,23 @@ run = "dotnet build LazyTuiHub.slnx"
 
 [tasks.run]
 description = "Run the application"
+env.database = "{{env.database | default(value=vars.workspace_database)}}"
 run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
 
 [tasks."run:desktop"]
 description = "Run the desktop with a local workspace or an HTTPS endpoint"
+env.database = "{{env.database | default(value=vars.workspace_database)}}"
 run = "dotnet run --project src/LazyTuiHub -- --desktop"
 
 [tasks."run:cli"]
 description = "Run the user CLI with local services or an HTTPS endpoint"
+env.database = "{{env.database | default(value=vars.workspace_database)}}"
 run = "dotnet run --project src/LazyTuiHub -- --cli"
 
 [tasks.test]
 description = "Test pipeline execution, RSS, SQLite, and local/HTTP behavior"
 wait_for = ["check:analyzers"]
-run = "dotnet run --project tests/LazyTuiHub.Tests"
+run = "node .agents/scripts/time-test.mjs dotnet run --project tests/LazyTuiHub.Tests --task-args"
 
 [tasks.check]
 description = "Run all checks"
