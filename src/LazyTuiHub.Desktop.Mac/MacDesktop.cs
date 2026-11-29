@@ -19,6 +19,6 @@ public static class MacDesktop
                 host.Dispose();
             }
         });
-        return 0;
+        return Environment.ExitCode;
     }
 }

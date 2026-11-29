@@ -3,7 +3,7 @@ using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Sdk.Ui;
 
-namespace LazyTuiHub.Ui;
+namespace LazyTuiHub.Desktop;
 
 internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? group) : IWorkspacePage
 {

@@ -1,99 +1,25 @@
-using LazyTuiHub.Interaction;
-using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Ui;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Ui;
 
-public sealed class WorkspaceRouter(IServiceProvider services)
+public sealed class WorkspaceRouter(Func<IEnumerable<WorkspaceDestination>> destinations)
 {
-    private readonly Lock sync = new();
-    private readonly Dictionary<string, IWorkspacePage> pagesById = new(StringComparer.Ordinal);
+    private Dictionary<string, WorkspaceDestination> available = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IWorkspacePage> opened = new(StringComparer.Ordinal);
 
-    public void Reset()
+    internal WorkspaceLink[] Navigation()
     {
-        lock (sync)
-            pagesById.Clear();
+        opened.Clear();
+        available = destinations().ToDictionary(page => page.Id, StringComparer.Ordinal);
+        return available.Values.Select(page => new WorkspaceLink(page.Id, page.Title, page.Icon)).ToArray();
     }
 
     public IWorkspacePage Resolve(string id)
     {
-        lock (sync)
-        {
-            var destination = Destinations().First(p => string.Equals(p.Id, id, StringComparison.Ordinal));
-            if (!pagesById.TryGetValue(id, out var page))
-                pagesById[id] = page = destination.Open();
-            return page;
-        }
+        if (!opened.TryGetValue(id, out var page))
+            opened[id] = page = available[id].Open();
+        return page;
     }
 
-    private IEnumerable<WorkspaceDestination> Destinations()
-    {
-        var catalog = services.GetRequiredService<CapabilityCatalog>();
-        var runtime = services.GetService<PluginRuntime>();
-        var signedOut = services.GetService<ClientSession>() is { Token: null };
-        if (runtime is not null && signedOut)
-        {
-            yield return new("operations", "Sign In", "ActionIconAccount", () =>
-                new OperationsWorkspace(catalog, "access")
-            );
-            yield break;
-        }
-        var pages = runtime?.ActivePages.Select(p => (p.Owner, p.Page.Id, p.Page.Title, Icon: p.Page.IconResource))
-            ?? services.GetServices<RemotePage>().Select(p => (p.Owner, p.Id, p.Title, Icon: (string?)p.Icon));
-        foreach (var (owner, id, title, icon) in pages)
-            yield return new(owner + "/" + id, title, icon, () =>
-                services.GetRequiredKeyedService<IWorkspacePage>((owner, id))
-            );
-        if (signedOut)
-            yield return new("signin", "Sign In", "ActionIconAccount", () =>
-                new OperationsWorkspace(catalog, "access")
-            );
-        yield return new("operations", "Operations", "ActionIconSearch", () => new OperationsWorkspace(catalog, null));
-    }
-
-    public async Task<object> DispatchAsync(WorkspaceRequest request, Action<object> update, CancellationToken token)
-    {
-        var destinations = Destinations();
-        if (request.Kind is "navigation")
-            return destinations
-                .Select(p => new
-                {
-                    p.Id,
-                    p.Title,
-                    p.Icon,
-                })
-                .ToArray();
-        var page = Resolve(request.Page);
-        return request.Kind switch
-        {
-            "load" => await page.LoadAsync(new(request.Fields, request.Cursor), token),
-            "batch" when page is IBatchWorkspace batch => await batch.ApplyAsync(
-                request.Action,
-                request.Selected,
-                token
-            ),
-            "observe" => await ObserveAsync(page, request, update, token),
-            "inspect" => await page.InspectAsync(request.Item, token),
-            "invoke" => await page.InvokeAsync(request.Action, request.Item, request.Fields, token),
-            _ => throw new ArgumentException("Unknown workspace request.", nameof(request)),
-        };
-    }
-
-    private static async Task<bool> ObserveAsync(
-        IWorkspacePage page,
-        WorkspaceRequest request,
-        Action<object> update,
-        CancellationToken token
-    )
-    {
-        if (page is IObservableWorkspace observable)
-        {
-            await foreach (
-                var rows in observable.ObserveAsync(new(request.Fields, request.Cursor), token).WithCancellation(token)
-            )
-                update(rows);
-        }
-        return true;
-    }
+    internal bool DisplaysActionResult(string id) => available[id].DisplayActionResult;
 }

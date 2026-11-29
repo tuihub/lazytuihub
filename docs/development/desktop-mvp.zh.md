@@ -23,7 +23,7 @@ mise run run:desktop -- --endpoint https://SERVER
 
 ## 编写插件页面
 
-在插件的 `ClientGui` 入口通过 `AddWorkspace<T>` 注册页面。`IWorkspacePage` 提供带稳定标识的条目、可用操作和筛选项，读取详情并调用业务操作。实现放在插件的 `Gui/` 目录。宿主管理窗口、表单、选择、焦点和主线程。具体功能需要 AppKit 时局部接入，例如通过 NSViewRepresentable 嵌入插件提供的 NSView。条目调整位置或更新进度时沿用原标识。批量操作接收触发时选中的条目，部分成功时可返回需要重新选中的条目。第三方插件也可提供自己的原生视图。[SDK 契约](../../src/LazyTuiHub.Sdk/Ui/) · [macOS 渲染器](../../src/LazyTuiHub.Desktop.Mac/)
+在插件的 `ClientGui` 入口通过 `AddWorkspace<T>` 注册页面。`IWorkspacePage` 提供带稳定标识的条目、可用操作和筛选项，读取详情并调用业务操作。实现放在插件的 `Gui/` 目录。宿主提供页面。Universal 会话按条目标识维护选择集，离开页面时取消请求，决定提交表单后是否将焦点交回列表。SwiftUI 管理表单、文本编辑和键盘焦点。具体功能需要 AppKit 时局部接入，例如通过 NSViewRepresentable 嵌入插件提供的 NSView。条目调整位置或更新进度时沿用原标识。批量操作接收触发时选中的条目，部分成功时可返回需要重新选中的条目。第三方插件也可提供自己的原生视图。[SDK 契约](../../src/LazyTuiHub.Sdk/Ui/) · [macOS 渲染器](../../src/LazyTuiHub.Desktop.Mac/)
 
 操作可能永久删除数据时，通过能力或页面操作的 `DataLossNotice` 写清会丢失哪些数据。表单同时展示说明和输入项，用户明确选择后才执行。
 

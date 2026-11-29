@@ -1,4 +1,3 @@
-using LazyTuiHub.Ui;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Google.Protobuf.Reflection;
@@ -7,6 +6,7 @@ using LazyTuiHub.Access;
 using LazyTuiHub.Api;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Ui;
 
 namespace LazyTuiHub;
 
@@ -111,6 +111,9 @@ public static class ApplicationHost
     private static void ConfigureDesktop(HostApplicationBuilder builder, bool local)
     {
         builder.Services.AddSingleton<DesktopSession>();
+        builder.Services.AddSingleton(provider => new WorkspaceRouter(() =>
+            Desktop.DesktopNavigation.Destinations(provider)
+        ));
         if (
             local
             && !builder.Configuration.GetValue<bool>("demo")

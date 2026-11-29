@@ -11,7 +11,7 @@ public func reviewPriorityView() -> UnsafeMutableRawPointer {
 
 private enum ReviewFailure: Error { case missing(String) }
 
-// Same-process accessibility actions can directly invoke SwiftUI on the calling thread.
+// Same-process accessibility actions can invoke SwiftUI on the calling thread.
 @MainActor private struct Controls {
     let application = AXUIElementCreateApplication(getpid())
 
@@ -27,29 +27,30 @@ private enum ReviewFailure: Error { case missing(String) }
     func children(_ e: AXUIElement) -> [AXUIElement] {
         attribute(e, "AXChildren") as? [AXUIElement] ?? []
     }
-    func find(_ role: String, _ label: String? = nil, containing: Bool = false, in root: AXUIElement? = nil) -> AXUIElement? {
-        func visit(_ e: AXUIElement) -> AXUIElement? {
-            if attribute(e, "AXRole") as? String == role,
-               label.map({ value in strings(e).contains { containing ? $0.contains(value) : $0 == value } }) ?? true { return e }
-            for child in children(e) { if let match = visit(child) { return match } }
-            return nil
-        }
-        if let root { return visit(root) }
-        for window in attribute(application, "AXWindows") as? [AXUIElement] ?? [] {
-            if let match = visit(window) { return match }
+    private func first(in roots: [AXUIElement], matching: (AXUIElement) -> Bool) -> AXUIElement? {
+        var pending = Array(roots.reversed())
+        var visited = Set<AXUIElement>()
+        while let element = pending.popLast() {
+            guard visited.insert(element).inserted, role(element) != "AXApplication" else { continue }
+            if matching(element) { return element }
+            pending.append(contentsOf: children(element).reversed())
         }
         return nil
     }
-    func focusInput(_ title: String, in sheet: AXUIElement) -> Bool {
-        func input(_ e: AXUIElement) -> AXUIElement? {
-            if role(e) == "AXTextField" {
-                let label = attribute(e, "AXTitleUIElement")
-                if strings(e).contains(title) || label.map({ strings($0 as! AXUIElement).contains(title) }) == true { return e }
-            }
-            for child in children(e) { if let match = input(child) { return match } }
-            return nil
+    func find(_ role: String, _ label: String? = nil, containing: Bool = false, in root: AXUIElement? = nil) -> AXUIElement? {
+        let roots = root.map { [$0] } ?? (attribute(application, "AXWindows") as? [AXUIElement] ?? [])
+        return first(in: roots) { e in
+            self.role(e) == role &&
+            (label.map { value in strings(e).contains { containing ? $0.contains(value) : $0 == value } } ?? true)
         }
-        guard let field = input(sheet) else { return false }
+    }
+    func focusInput(_ title: String, in sheet: AXUIElement) -> Bool {
+        let field = first(in: [sheet]) { e in
+            guard role(e) == "AXTextField" else { return false }
+            let label = attribute(e, "AXTitleUIElement")
+            return strings(e).contains(title) || label.map { strings($0 as! AXUIElement).contains(title) } == true
+        }
+        guard let field else { return false }
         return AXUIElementSetAttributeValue(field, "AXFocused" as CFString, kCFBooleanTrue) == .success
     }
     func press(_ button: AXUIElement) -> Bool {

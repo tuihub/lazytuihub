@@ -1,7 +1,7 @@
 import SwiftUI
 
-struct FormRequest: Identifiable {
-    let id = UUID()
+struct FormRequest: Decodable, Identifiable {
+    let id: Int64
     let action: Action
     let item: String
 }
@@ -31,7 +31,7 @@ struct WorkspaceForm: View {
                         if field.secret { SecureField(field.title, text: value).focused($focus, equals: field.id) }
                         else { TextField(field.title, text: value).focused($focus, equals: field.id) }
                     }
-                }.disabled(workspace.actionRequest != nil)
+                }.disabled(workspace.submitting)
             }
             if !workspace.formError.isEmpty { Text(workspace.formError).foregroundStyle(.red) }
             HStack {
@@ -39,9 +39,9 @@ struct WorkspaceForm: View {
                 Button("Cancel") { workspace.dismissForm() }.keyboardShortcut(.cancelAction)
                 if form.action.dataLossNotice == nil {
                     Button(form.action.title, action: submit).keyboardShortcut(.defaultAction)
-                        .disabled(workspace.actionRequest != nil)
+                        .disabled(workspace.submitting)
                 } else {
-                    Button(form.action.title, role: .destructive, action: submit).disabled(workspace.actionRequest != nil)
+                    Button(form.action.title, role: .destructive, action: submit).disabled(workspace.submitting)
                 }
             }
         }
@@ -52,6 +52,6 @@ struct WorkspaceForm: View {
 
     private func submit() {
         if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.hasMarkedText() { return }
-        workspace.invoke(form.action, item: form.item, values: draft)
+        workspace.submit(draft)
     }
 }

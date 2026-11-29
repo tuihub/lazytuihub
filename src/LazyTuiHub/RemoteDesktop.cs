@@ -1,6 +1,5 @@
 using LazyTuiHub.Client;
 using LazyTuiHub.Plugins;
-using LazyTuiHub.Ui;
 
 namespace LazyTuiHub;
 

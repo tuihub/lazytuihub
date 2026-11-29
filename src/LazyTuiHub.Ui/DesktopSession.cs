@@ -45,8 +45,8 @@ public sealed class DesktopSession : IDisposable
             stopped = true;
             tasks = pending.ToArray();
         }
-        await stopping.CancelAsync();
-        await Task.WhenAll(tasks);
+        await stopping.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
     public void Dispose() => stopping.Dispose();

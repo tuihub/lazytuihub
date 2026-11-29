@@ -29,6 +29,8 @@ public static class Program
             var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
             return Desktop.Mac.MacDesktop.Run(() => ApplicationHost.CreateDesktop(options));
         }
+        // CLI and server modes run without the Cocoa event loop.
+        SynchronizationContext.SetSynchronizationContext(null);
 #else
         if (args.Contains("--desktop", StringComparer.Ordinal))
         {

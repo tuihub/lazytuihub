@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using CoreFoundation;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Sdk.Ui.Mac;
 using LazyTuiHub.Ui;
@@ -11,14 +12,12 @@ namespace LazyTuiHub.Desktop.Mac;
 
 internal sealed partial class NativeWorkspace(IServiceProvider services)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly WorkspaceRouter router = new(services);
-    private readonly DesktopSession session = services.GetRequiredService<DesktopSession>();
-    private readonly Dictionary<int, CancellationTokenSource> requests = [];
-    private readonly Lock sync = new();
+    private const string Framework = "@executable_path/../Frameworks/WorkspaceUI.framework/WorkspaceUI";
+    private readonly WorkspaceRouter router = services.GetRequiredService<WorkspaceRouter>();
+    private readonly DesktopSession lifetime = services.GetRequiredService<DesktopSession>();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void Receive(int id, nint message);
+    private delegate void Receive(nint payload);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate nint Mount(nint page, nint slot, nint item);
@@ -26,55 +25,72 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void Shutdown();
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void Run(Receive receive, Mount mount, Shutdown shutdown);
+    [LibraryImport(Framework, EntryPoint = "workspace_run")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial void RunNative(nint receive, nint mount, nint shutdown);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void Reply(int id, [MarshalAs(UnmanagedType.LPUTF8Str)] string json);
-
-    private static readonly nint Framework = NativeLibrary.Load(
-        "@executable_path/../Frameworks/WorkspaceUI.framework/WorkspaceUI",
-        typeof(NativeWorkspace).Assembly,
-        DllImportSearchPath.SafeDirectories
-    );
-
-    private static T Export<T>(string symbol)
-        where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(Framework, symbol));
-
-    private readonly Reply reply = Export<Reply>("workspace_reply");
+    [LibraryImport(Framework, EntryPoint = "workspace_update", StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial void Update(string? state);
 
     public void RunWindow(Action stopHost)
     {
+        var workspace = new WorkspaceSession(router, lifetime, action => DispatchQueue.MainQueue.DispatchAsync(action));
         var identity = services.GetService<ClientSession>();
+        var closed = false;
+        void Changed(object? sender, EventArgs args) =>
+            DispatchQueue.MainQueue.DispatchAsync(() =>
+            {
+                if (!closed)
+                    workspace.Navigate();
+            });
         using var stop = services
             .GetRequiredService<IHostApplicationLifetime>()
-            .ApplicationStopping.Register(() => reply(-1, "null"));
-        void Changed(object? sender, EventArgs args)
-        {
-            router.Reset();
-            reply(0, "null");
-        }
-        if (identity is not null)
-            identity.Changed += Changed;
-        var closed = false;
+            .ApplicationStopping.Register(() =>
+                DispatchQueue.MainQueue.DispatchAsync(() =>
+                {
+                    if (!closed)
+                        Update(null);
+                })
+            );
         void Close()
         {
             if (closed)
                 return;
             closed = true;
-            stop.Dispose();
             if (identity is not null)
                 identity.Changed -= Changed;
+            workspace.Close();
             try
             {
-                session.StopAsync().GetAwaiter().GetResult();
+                lifetime.StopAsync().GetAwaiter().GetResult();
             }
             finally
             {
                 stopHost();
             }
         }
-        void OnTerminate()
+        workspace.Changed += (_, _) =>
+            Update(JsonSerializer.Serialize(workspace.State, WorkspaceJson.Default.WorkspaceState));
+        if (identity is not null)
+            identity.Changed += Changed;
+        Receive receive = payload =>
+        {
+            try
+            {
+                var intent = JsonSerializer.Deserialize(
+                    Marshal.PtrToStringUTF8(payload)!,
+                    WorkspaceJson.Default.WorkspaceIntent
+                )!;
+                Handle(workspace, intent);
+            }
+            catch (Exception error)
+            {
+                workspace.ReportError(error.GetBaseException().Message);
+            }
+        };
+        Mount mount = MountView;
+        Shutdown shutdown = () =>
         {
             try
             {
@@ -85,21 +101,65 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
                 Console.Error.WriteLine($"Desktop shutdown failed: {error}");
                 Environment.ExitCode = 1;
             }
-        }
+        };
         try
         {
-            Export<Run>("workspace_run")(ReceiveRequest, MountView, OnTerminate);
+            RunNative(
+                Marshal.GetFunctionPointerForDelegate(receive),
+                Marshal.GetFunctionPointerForDelegate(mount),
+                Marshal.GetFunctionPointerForDelegate(shutdown)
+            );
         }
         finally
         {
+            GC.KeepAlive(receive);
+            GC.KeepAlive(mount);
+            GC.KeepAlive(shutdown);
             Close();
+        }
+    }
+
+    private static void Handle(WorkspaceSession workspace, WorkspaceIntent intent)
+    {
+        switch (intent.Kind)
+        {
+            case "start":
+                workspace.Navigate();
+                break;
+            case "open":
+                workspace.Open(intent.Key);
+                break;
+            case "load":
+                workspace.Load(intent.Append);
+                break;
+            case "search":
+                workspace.Search(intent.Value);
+                break;
+            case "filter":
+                workspace.Filter(intent.Key, intent.Value);
+                break;
+            case "select":
+                workspace.Select(intent.Selected);
+                break;
+            case "batch":
+                workspace.Batch(intent.Key);
+                break;
+            case "perform":
+                workspace.Perform(intent.Key, intent.Value);
+                break;
+            case "submit":
+                workspace.Submit(intent.Fields);
+                break;
+            case "dismiss":
+                workspace.Dismiss();
+                break;
+            default:
+                throw new ArgumentException("Unknown workspace intent.", nameof(intent));
         }
     }
 
     private nint MountView(nint page, nint slot, nint item)
     {
-        if (!OperatingSystem.IsMacOS())
-            return 0;
         try
         {
             return router.Resolve(Marshal.PtrToStringUTF8(page)!) is IAppKitContent custom
@@ -115,47 +175,4 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not mount plugin AppKit content.")]
     private static partial void LogMountFailure(ILogger logger, Exception error);
-
-    private void ReceiveRequest(int id, nint message)
-    {
-        if (message == 0)
-        {
-            lock (sync)
-                requests.GetValueOrDefault(id)?.Cancel();
-            return;
-        }
-        var payload = Marshal.PtrToStringUTF8(message)!;
-        _ = session.RunAsync(async stopping =>
-        {
-            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
-            lock (sync)
-                requests.Add(id, cancel);
-            try
-            {
-                var result = await Task.Run(
-                        async () =>
-                        {
-                            var request = JsonSerializer.Deserialize<WorkspaceRequest>(payload, Json)!;
-                            return await router.DispatchAsync(
-                                request,
-                                rows => reply(id, JsonSerializer.Serialize(new { update = rows }, Json)),
-                                cancel.Token
-                            );
-                        },
-                        cancel.Token
-                    )
-                    .ConfigureAwait(false);
-                reply(id, JsonSerializer.Serialize(new { result }, Json));
-            }
-            catch (Exception error)
-            {
-                reply(id, JsonSerializer.Serialize(new { error = error.GetBaseException().Message }, Json));
-            }
-            finally
-            {
-                lock (sync)
-                    requests.Remove(id);
-            }
-        });
-    }
 }
