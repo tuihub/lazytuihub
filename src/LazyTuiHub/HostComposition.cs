@@ -11,6 +11,16 @@ namespace LazyTuiHub;
 
 internal static class HostComposition
 {
+    internal static string PluginDirectory(IConfiguration config)
+    {
+#if MACOS
+        var directory = Path.Combine(Foundation.NSBundle.MainBundle.ResourcePath!, "plugins");
+#else
+        var directory = Path.Combine(AppContext.BaseDirectory, "plugins");
+#endif
+        return config["plugin-directory"] ?? directory;
+    }
+
     public static PluginRuntime Configure(
         IServiceCollection services,
         IConfiguration configuration,
@@ -73,7 +83,7 @@ internal static class HostComposition
         var plugins = new PluginRuntime(
             database,
             configuration,
-            configuration["plugin-directory"] ?? Path.Combine(AppContext.BaseDirectory, "plugins"),
+            PluginDirectory(configuration),
             new ResourceAccess(singleAccount: !enabled, sessionPrincipal: () => Volatile.Read(ref principal)),
             Operations.WorkspaceCapabilities.Groups,
             frontend

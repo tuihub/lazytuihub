@@ -1,4 +1,4 @@
-namespace LazyTuiHub.Desktop;
+namespace LazyTuiHub.Ui;
 
 public sealed class DesktopSession : IDisposable
 {

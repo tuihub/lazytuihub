@@ -87,7 +87,7 @@ final class Bridge {
 
 private var activeBridge: Bridge?
 
-@_cdecl("workspace_reply")
+@c(workspace_reply)
 public func workspaceReply(_ id: Int32, _ text: UnsafePointer<CChar>) {
     let data = Data(bytes: text, count: strlen(text))
     DispatchQueue.main.async { activeBridge?.accept(id, data) }
@@ -95,7 +95,7 @@ public func workspaceReply(_ id: Int32, _ text: UnsafePointer<CChar>) {
 
 public typealias Shutdown = @convention(c) () -> Void
 
-@MainActor @_cdecl("workspace_run")
+@MainActor @c(workspace_run)
 public func workspaceRun(_ receive: @escaping Receiver, _ mount: @escaping Mount, _ shutdown: @escaping Shutdown) {
     precondition(Thread.isMainThread)
     let bridge = Bridge(receive, mount)

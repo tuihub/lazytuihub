@@ -3,9 +3,9 @@ using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Ui;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace LazyTuiHub.Desktop.Mac;
+namespace LazyTuiHub.Ui;
 
-internal sealed class WorkspaceRouter(IServiceProvider services)
+public sealed class WorkspaceRouter(IServiceProvider services)
 {
     private readonly Lock sync = new();
     private readonly Dictionary<string, IWorkspacePage> pagesById = new(StringComparer.Ordinal);
@@ -52,7 +52,7 @@ internal sealed class WorkspaceRouter(IServiceProvider services)
         yield return new("operations", "Operations", "ActionIconSearch", () => new OperationsWorkspace(catalog, null));
     }
 
-    internal async Task<object> DispatchAsync(WorkspaceRequest request, Action<object> update, CancellationToken token)
+    public async Task<object> DispatchAsync(WorkspaceRequest request, Action<object> update, CancellationToken token)
     {
         var destinations = Destinations();
         if (request.Kind is "navigation")

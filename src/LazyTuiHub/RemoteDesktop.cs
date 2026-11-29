@@ -1,6 +1,6 @@
 using LazyTuiHub.Client;
-using LazyTuiHub.Desktop;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Ui;
 
 namespace LazyTuiHub;
 
@@ -12,7 +12,7 @@ internal static class RemoteDesktop
         builder.Services.AddSingleton(_ => remote);
         var pages = remote.Configure(
             builder.Services,
-            config["plugin-directory"] ?? Path.Combine(AppContext.BaseDirectory, "plugins"),
+            HostComposition.PluginDirectory(config),
             frontend,
             Console.Error.WriteLine
         );

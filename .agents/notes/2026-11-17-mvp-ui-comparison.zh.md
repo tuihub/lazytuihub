@@ -8,7 +8,7 @@ category: architecture
 
 ## 产品桌面
 
-原生桌面最低支持 macOS 15。SwiftUI 管理窗口场景，NavigationSplitView 提供系统侧栏和开关，searchable 提供页内搜索。工具栏始终使用同一个原生搜索控件。空框失焦时优先采用紧凑宽度，AppKit 负责随焦点变化播放收放动画，并让已有搜索词保持可见。Finder、本地桌面命令和 HTTPS 桌面客户端进入同一个单进程应用。主可执行文件链接项目指定 Xcode 随附的 SDK，在进程内加载 .NET 10。发布包自带 JIT 运行时，冷启动时加载托管插件。采纳或更新 Xcode 时记录版本，部署目标决定可用 API 的下限，链接的 SDK 和实际运行的系统共同决定外观。其他图形端待重构。
+原生桌面最低支持 macOS 15。SwiftUI 管理窗口场景，NavigationSplitView 提供系统侧栏和开关，searchable 提供页内搜索。工具栏始终使用同一个原生搜索控件。空框失焦时优先采用紧凑宽度，AppKit 负责随焦点变化播放收放动画，并让已有搜索词保持可见。Finder、本地桌面命令和 HTTPS 桌面客户端进入同一个单进程应用。通用宿主默认编译为 net10.0。桌面构建选用 net10.0-macos，微软工作负载生成应用包，并通过 XcodeProject 构建 Swift 窗口框架。两种目标共用工作区、服务装配及插件清单。发布包自带 JIT 运行时，冷启动时加载托管插件。采纳或更新 Xcode 时记录版本，部署目标决定可用 API 的下限，链接的 SDK 和实际运行的系统共同决定外观。其他图形端待重构。
 
 官方插件通过共用 SDK 注册 Universal 页面模型。插件负责数据、稳定的条目标识、操作、输入校验和批量操作结果。SwiftUI 呈现列表、选择、焦点、菜单和表单。需要额外的平台能力时再接入 AppKit。阅读器、游戏库和能力目录采用这条边界。可信插件也可为指定位置或整页内容提供一个转移所有权的 NSView，渲染器通过 NSViewRepresentable 嵌入。[开发指南](../../docs/development/desktop-mvp.zh.md)
 

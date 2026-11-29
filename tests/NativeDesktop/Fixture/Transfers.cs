@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading.Channels;
 using LazyTuiHub.Sdk.Ui;
@@ -55,14 +54,6 @@ internal sealed class Transfers : IWorkspacePage, IObservableWorkspace, IBatchWo
         return new("Alpha paused. Beta needs another attempt.", ["b"]);
     }
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate nint MakeView();
-
     [SupportedOSPlatform("macos")]
-    public nint CreateView(string slot, string item) =>
-        slot is "priority"
-            ? Marshal.GetDelegateForFunctionPointer<MakeView>(
-                NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(), "review_priority_view")
-            )()
-            : 0;
+    public nint CreateView(string slot, string item) => slot is "priority" ? ReviewDriver.CreateView() : 0;
 }

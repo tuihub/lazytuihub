@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
+    <TargetFramework>net10.0-macos</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
-    <ProjectReference Include="../../LazyTuiHub.Plugins/LazyTuiHub.Plugins.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Ui/LazyTuiHub.Ui.csproj" />
   </ItemGroup>
 </Project>

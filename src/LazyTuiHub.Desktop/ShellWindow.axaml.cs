@@ -8,6 +8,7 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Ui;
 
 namespace LazyTuiHub.Desktop;
 

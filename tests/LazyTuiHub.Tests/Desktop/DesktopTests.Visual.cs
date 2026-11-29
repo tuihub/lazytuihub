@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using LazyTuiHub.Desktop;
 using LazyTuiHub.Plugin.TuiHub.Games;
 using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

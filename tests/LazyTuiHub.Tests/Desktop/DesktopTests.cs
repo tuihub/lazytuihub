@@ -10,6 +10,7 @@ using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.Ui;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Sdk.Ui.Mac;
+using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -31,9 +32,14 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void Reply(int id, [MarshalAs(UnmanagedType.LPUTF8Str)] string json);
 
+    private static readonly nint Framework = NativeLibrary.Load(
+        "@executable_path/../Frameworks/WorkspaceUI.framework/WorkspaceUI",
+        typeof(NativeWorkspace).Assembly,
+        DllImportSearchPath.SafeDirectories
+    );
+
     private static T Export<T>(string symbol)
-        where T : Delegate =>
-        Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(), symbol));
+        where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(Framework, symbol));
 
     private readonly Reply reply = Export<Reply>("workspace_reply");
 

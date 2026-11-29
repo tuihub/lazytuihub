@@ -96,7 +96,7 @@ Factorio 的可选依赖也会在目标存在且版本不符时阻止声明方�
 
 后端采用 IApplicationPlugin 入口，通过 PluginRegistration 贡献服务、节点、数据类型、默认工作流、命令、路由、任务和可选 hook。PluginRuntime 在宿主构造前暂存服务贡献，在激活前暂存节点和端点声明。清单中的硬依赖决定入口调用顺序，硬依赖和 DAO 需求共同决定本地激活条件。全部节点注册完成后才保存默认工作流并检查任务可执行性。不承诺插件副作用及后续激活失败的全局回滚。
 
-原型使用默认 AssemblyLoadContext 和统一依赖基线，保留共享契约的严格类型身份。AssemblyDependencyResolver 定位附加托管依赖，尚不支持独立依赖版本及任意原生依赖部署。[.NET 官方插件教程](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)为 DLL／依赖处理提供参考，不要求本项目采用私有加载上下文。本轮没有运行中卸载、私有版本求解、市场或热更新。
+原型使用默认 AssemblyLoadContext 和统一依赖基线，保留共享契约的严格类型身份。通用宿主使用 AssemblyDependencyResolver 定位额外的托管依赖。macOS 应用宿主从插件 DLL 所在目录加载托管依赖，从语言子目录加载本地化程序集。两种宿主共用依赖版本，原生依赖仍由插件自行部署。[.NET 官方插件教程](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)为 DLL／依赖处理提供参考，不要求本项目采用私有加载上下文。本轮没有运行中卸载、私有版本求解、市场或热更新。
 
 ## 无损启停与清理 hook
 

@@ -1,10 +1,10 @@
+using LazyTuiHub.Ui;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Google.Protobuf.Reflection;
 using Google.Rpc;
 using LazyTuiHub.Access;
 using LazyTuiHub.Api;
-using LazyTuiHub.Desktop;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Plugins;
 

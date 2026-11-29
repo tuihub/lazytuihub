@@ -1,8 +1,7 @@
-using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
 using Microsoft.Extensions.Configuration;
 
-namespace LazyTuiHub.Cli;
+namespace LazyTuiHub.Client.Cli;
 
 public static class CapabilityConsole
 {

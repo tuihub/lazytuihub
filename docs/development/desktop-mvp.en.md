@@ -13,7 +13,7 @@ mise run run:desktop -- --endpoint https://SERVER
 
 Run one desktop command at a time. The mise tasks pass a workspace path under the checkout’s `.local/workspace/` directory. Local mode uses the same plugins, SQLite workspace and data-protection keys as the CLI. The window and application services share one process. Remote mode opens an HTTPS client and exposes the pages and operations available for that connection. In an authenticated workspace, sign in before opening business pages.
 
-Install the Xcode release recorded in `.xcode-version`. Use `DEVELOPER_DIR` in `mise.local.toml` to select a particular installation. On macOS, the project doctor and native build check the selected Xcode. The build uses its macOS SDK. The desktop deployment target is macOS 15. SwiftUI supplies the system window, navigation, toolbars, search and sheets. The running OS and linked SDK determine their appearance. Windows and other desktop renderers await redesign. [Release guide](release.en.md)
+Run `mise -E development run setup:macos` to install the macOS workload for the pinned SDK. Install the Xcode release recorded in `.xcode-version`. Use `DEVELOPER_DIR` in `mise.local.toml` to select a particular installation. On macOS, the project doctor and native build check the selected Xcode. The build uses its macOS SDK. The desktop deployment target is macOS 15. SwiftUI supplies the system window, navigation, toolbars, search and sheets. The running OS and linked SDK determine their appearance. Windows and other desktop renderers await redesign. [Release guide](release.en.md)
 
 ## Use the workspace
 
@@ -23,7 +23,7 @@ Install the Xcode release recorded in `.xcode-version`. Use `DEVELOPER_DIR` in `
 
 ## Implement a plugin page
 
-Register a page in the plugin’s `ClientGui` entry with `AddWorkspace<T>`. An `IWorkspacePage` implementation returns keyed items, available actions and filters, retrieves details and invokes typed business operations. Put it in the plugin's `Gui/` directory. The shell owns windows, sheets, selection, focus and the main thread. Use AppKit when a feature needs a native facility such as an existing plugin NSView. Embed that view with NSViewRepresentable. Preserve item keys when data moves or a progress value changes. A batch action receives the selection at invocation and may return the subset to reselect after partial success. Third-party plugins can supply their own native views. [SDK contracts](../../src/LazyTuiHub.Sdk/Ui/) · [macOS renderer](../../src/LazyTuiHub.Desktop/Mac/)
+Register a page in the plugin’s `ClientGui` entry with `AddWorkspace<T>`. An `IWorkspacePage` implementation returns keyed items, available actions and filters, retrieves details and invokes typed business operations. Put it in the plugin's `Gui/` directory. The shell owns windows, sheets, selection, focus and the main thread. Use AppKit when a feature needs a native facility such as an existing plugin NSView. Embed that view with NSViewRepresentable. Preserve item keys when data moves or a progress value changes. A batch action receives the selection at invocation and may return the subset to reselect after partial success. Third-party plugins can supply their own native views. [SDK contracts](../../src/LazyTuiHub.Sdk/Ui/) · [macOS renderer](../../src/LazyTuiHub.Desktop.Mac/)
 
 When an operation can permanently delete data, use `DataLossNotice` on its capability or page action to identify what may be lost. The sheet displays that text beside any inputs and requires an explicit choice before proceeding.
 

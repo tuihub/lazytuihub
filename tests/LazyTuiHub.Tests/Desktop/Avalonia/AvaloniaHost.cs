@@ -5,6 +5,7 @@ using LazyTuiHub.Plugin.TuiHub.Articles.Desktop;
 using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 using LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

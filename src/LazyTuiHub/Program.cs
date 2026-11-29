@@ -1,6 +1,5 @@
-using LazyTuiHub.Cli;
+using LazyTuiHub.Client.Cli;
 using LazyTuiHub.Commands;
-using LazyTuiHub.Desktop.Mac;
 using LazyTuiHub.Examples;
 using Microsoft.Extensions.Options;
 
@@ -24,24 +23,19 @@ public static class Program
 
     private static int Run(string[] args)
     {
-        if (
-            args.Contains("--desktop", StringComparer.Ordinal)
-            || (
-                args.Length == 0
-                && OperatingSystem.IsMacOS()
-                && AppContext.BaseDirectory.EndsWith(".app/Contents/MacOS/", StringComparison.OrdinalIgnoreCase)
-            )
-        )
+#if MACOS
+        if (args.Length == 0 || args.Contains("--desktop", StringComparer.Ordinal))
         {
-            if (!OperatingSystem.IsMacOS())
-            {
-                Console.Error.WriteLine("The desktop is currently available on macOS. Use --cli on this platform.");
-                return 1;
-            }
-            MacDesktop.SelectAppHost(args);
             var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
-            return MacDesktop.Run(() => ApplicationHost.CreateDesktop(options));
+            return Desktop.Mac.MacDesktop.Run(() => ApplicationHost.CreateDesktop(options));
         }
+#else
+        if (args.Contains("--desktop", StringComparer.Ordinal))
+        {
+            Console.Error.WriteLine("Use the macOS desktop application or run with --cli.");
+            return 1;
+        }
+#endif
         RunAsync(args).GetAwaiter().GetResult();
         return Environment.ExitCode;
     }
@@ -73,6 +67,7 @@ public static class Program
         options.AddEnvironmentVariables().AddCommandLine(args);
         if (options["endpoint"] is not null && (cli || options["command"] is not null))
         {
+            options["plugin-directory"] ??= HostComposition.PluginDirectory(options);
             Environment.ExitCode = await CapabilityConsole.UntilCancelledAsync(token =>
                 RemoteConsole.RunAsync(options, token)
             );

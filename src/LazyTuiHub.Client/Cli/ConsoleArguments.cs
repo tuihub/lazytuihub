@@ -1,4 +1,4 @@
-namespace LazyTuiHub.Cli;
+namespace LazyTuiHub.Client.Cli;
 
 public static class ConsoleArguments
 {

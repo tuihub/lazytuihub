@@ -13,7 +13,7 @@
   <Folder Name="/Frontends/">
     <Project Path="src/LazyTuiHub.Cli/LazyTuiHub.Cli.csproj" />
     <Project Path="src/LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
-    <Project Path="src/LazyTuiHub.Desktop/Mac/LazyTuiHub.Desktop.Mac.csproj" />
+    <Project Path="src/LazyTuiHub.Ui/LazyTuiHub.Ui.csproj" />
   </Folder>
   <Folder Name="/Host/">
     <Project Path="src/LazyTuiHub/LazyTuiHub.csproj" />

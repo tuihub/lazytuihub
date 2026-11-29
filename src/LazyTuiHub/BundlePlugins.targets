@@ -4,10 +4,10 @@
     <ProjectReference Include="@(BundledPlugin)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
   <Target Name="BundlePlugins" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences" Condition="'$(DesignTimeBuild)' != 'true'">
-    <MSBuild Projects="@(BundledPlugin)" Targets="GetPluginPayload" RemoveProperties="RuntimeIdentifier;SelfContained" BuildInParallel="$(BuildInParallel)">
+    <MSBuild Projects="@(BundledPlugin)" Targets="GetPluginPayload" RemoveProperties="RuntimeIdentifier;SelfContained;TargetFramework" BuildInParallel="$(BuildInParallel)">
       <Output TaskParameter="TargetOutputs" ItemName="_PluginFiles" />
     </MSBuild>
-    <MSBuild Projects="@(HostPluginContract)" Targets="GetHostProvidedAssemblies" Properties="CopyLocalLockFileAssemblies=true" RemoveProperties="RuntimeIdentifier;SelfContained">
+    <MSBuild Projects="@(HostPluginContract)" Targets="GetHostProvidedAssemblies" Properties="CopyLocalLockFileAssemblies=true" RemoveProperties="RuntimeIdentifier;SelfContained;TargetFramework">
       <Output TaskParameter="TargetOutputs" ItemName="_HostProvidedFiles" />
     </MSBuild>
     <PropertyGroup>
@@ -25,7 +25,8 @@
         <Source>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[0])</Source>
         <Link>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[1])</Link>
       </_BundleSource>
-      <Content Condition="'$(StandalonePluginBundle)' != 'true'" Include="@(_BundleSource->'%(Source)')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <BundleResource Condition="'$(TargetFramework)' == 'net10.0-macos'" Include="@(_BundleSource->'%(Source)')" LogicalName="%(_BundleSource.Link)" />
+      <Content Condition="'$(StandalonePluginBundle)' != 'true' and '$(TargetFramework)' != 'net10.0-macos'" Include="@(_BundleSource->'%(Source)')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
   <Target Name="CopyStandalonePlugins" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="BundlePlugins" Condition="'$(StandalonePluginBundle)' == 'true'">

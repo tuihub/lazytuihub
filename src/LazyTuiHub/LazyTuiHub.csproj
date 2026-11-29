@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <TargetFramework Condition="'$(MacDesktopBuild)' == 'true'">net10.0-macos</TargetFramework>
     <OutputType>Exe</OutputType>
     <PublishSelfContained>true</PublishSelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -8,8 +9,7 @@
     <DefineConstants>$(DefineConstants);CI_DISTRIBUTION</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../LazyTuiHub.Cli/LazyTuiHub.Cli.csproj" />
-    <ProjectReference Include="../LazyTuiHub.Desktop/Mac/LazyTuiHub.Desktop.Mac.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Ui/LazyTuiHub.Ui.csproj" />
     <ProjectReference Include="../LazyTuiHub.Api/LazyTuiHub.Api.csproj" />
     <ProjectReference Include="../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
     <ProjectReference Include="../LazyTuiHub.Client/LazyTuiHub.Client.csproj" />

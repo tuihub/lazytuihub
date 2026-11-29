@@ -1,5 +1,5 @@
 using LazyTuiHub.Sdk.Ui;
 
-namespace LazyTuiHub.Desktop.Mac;
+namespace LazyTuiHub.Ui;
 
 internal sealed record WorkspaceDestination(string Id, string Title, string? Icon, Func<IWorkspacePage> Open);

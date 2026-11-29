@@ -17,7 +17,7 @@ public sealed class PluginAssemblies : IDisposable
         }
     }
 
-    private readonly Dictionary<string, AssemblyDependencyResolver> resolvers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<AssemblyName, string?>> resolvers = new(StringComparer.Ordinal);
 
     public PluginAssemblies() => AssemblyLoadContext.Default.Resolving += Resolve;
 
@@ -26,12 +26,25 @@ public sealed class PluginAssemblies : IDisposable
         if (!File.Exists(path))
             throw new FileNotFoundException("Plugin assembly is missing.", path);
         if (!resolvers.ContainsKey(path))
-            resolvers.Add(path, new(path));
+            resolvers.Add(path, CreateResolver(path));
         var name = AssemblyName.GetAssemblyName(path);
         var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(candidate =>
             AssemblyName.ReferenceMatchesDefinition(candidate.GetName(), name)
         ) ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
         return (T)Activator.CreateInstance(assembly.GetType(entryType, throwOnError: true)!)!;
+    }
+
+    private static Func<AssemblyName, string?> CreateResolver(string entryPath)
+    {
+        if (!AppContext.TryGetSwitch("LazyTuiHub.Plugins.UseBundleProbing", out var bundleProbing) || !bundleProbing)
+            return new AssemblyDependencyResolver(entryPath).ResolveAssemblyToPath;
+
+        var directory = Path.GetDirectoryName(entryPath)!;
+        return name =>
+        {
+            var file = Path.Combine(directory, name.CultureName ?? "", name.Name + ".dll");
+            return File.Exists(file) ? file : null;
+        };
     }
 
     private Assembly? Resolve(AssemblyLoadContext context, AssemblyName name)
@@ -40,7 +53,7 @@ public sealed class PluginAssemblies : IDisposable
             return context.LoadFromAssemblyPath(entry);
         foreach (var resolver in resolvers.Values)
         {
-            var path = resolver.ResolveAssemblyToPath(name);
+            var path = resolver(name);
             if (path is not null)
                 return context.LoadFromAssemblyPath(path);
         }

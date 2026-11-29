@@ -1,7 +1,7 @@
 import AppKit
 import ScreenCaptureKit
 
-@_cdecl("review_priority_view")
+@c(review_priority_view)
 public func reviewPriorityView() -> UnsafeMutableRawPointer {
     precondition(Thread.isMainThread)
     let slider = NSSlider()
@@ -437,7 +437,7 @@ private final class Review {
     }
 }
 
-@_cdecl("schedule_workspace_review")
+@c(schedule_workspace_review)
 public func scheduleReview() {
     DispatchQueue.main.async {
         Task { @MainActor in

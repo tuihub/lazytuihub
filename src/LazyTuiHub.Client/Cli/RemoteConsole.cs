@@ -1,11 +1,10 @@
 using Grpc.Core;
-using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace LazyTuiHub.Cli;
+namespace LazyTuiHub.Client.Cli;
 
 public static class RemoteConsole
 {
