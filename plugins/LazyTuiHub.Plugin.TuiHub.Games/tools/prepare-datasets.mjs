@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const site = new URL("https://tuihub.github.io/tuihub-datasets/");
-const cache = resolve(process.argv[2]);
+const cache = fileURLToPath(new URL("../.local/datasets/", import.meta.url));
 
 async function download(name, build) {
   const url = new URL(name, site);
@@ -48,4 +49,20 @@ async function prepare() {
   }
 }
 
-console.log(await prepare());
+const build = await prepare();
+const selector = join(cache, "current.props");
+const selection = `<Project><PropertyGroup><GameDatasetDirectory>$(MSBuildThisFileDirectory)${build}</GameDatasetDirectory></PropertyGroup></Project>\n`;
+const previous = await readFile(selector, "utf8").catch(error => {
+  if (error.code !== "ENOENT") throw error;
+});
+if (previous !== selection) {
+  const staging = await mkdtemp(join(cache, ".select-"));
+  try {
+    const next = join(staging, "current.props");
+    await writeFile(next, selection);
+    await rename(next, selector);
+  } finally {
+    await rm(staging, {recursive: true, force: true});
+  }
+}
+console.log(`Selected Games dataset publication ${build}.`);

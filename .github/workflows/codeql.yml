@@ -48,6 +48,9 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.mode }}
           config-file: ${{ matrix.config }}
+      - name: Prepare game datasets
+        if: matrix.language == 'csharp'
+        run: mise run setup:datasets
       - name: Build the C# solution for extraction
         if: matrix.language == 'csharp'
         run: mise exec -- dotnet build LazyTuiHub.slnx --no-incremental --disable-build-servers

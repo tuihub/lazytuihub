@@ -47,6 +47,8 @@ jobs:
         run: mise exec -- pnpm install --frozen-lockfile
       - name: Restore .NET tools
         run: mise exec -- dotnet tool restore
+      - name: Prepare game datasets
+        run: mise run setup:datasets
       - name: Build
         run: mise run build
       - name: Compare local and HTTP calls

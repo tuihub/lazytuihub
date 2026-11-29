@@ -18,12 +18,16 @@ includes = [".agents/mise-checks.toml"]
 
 [tasks.setup]
 description = "Install repository dependencies and prepare the official AIP references"
-depends = ["setup:aip"]
+depends = ["setup:aip", "setup:datasets"]
 run = ["pnpm install --frozen-lockfile", "dotnet tool restore"]
 
 [tasks."setup:aip"]
 description = "Prepare the pinned official AIP reference checkout"
 run = "node .agents/scripts/setup-aip.mjs {{vars.aip_repository}} {{vars.aip_revision}}"
+
+[tasks."setup:datasets"]
+description = "Download and select the latest published Games datasets"
+run = "node --use-env-proxy plugins/LazyTuiHub.Plugin.TuiHub.Games/tools/prepare-datasets.mjs"
 
 [tasks."setup:hooks"]
 description = "Enable this repository's Git commit-message hook"

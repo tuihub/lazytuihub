@@ -13,14 +13,13 @@
   <ItemGroup>
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
   </ItemGroup>
-  <Target Name="PrepareGameDatasets" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Exec Command="node --use-env-proxy &quot;$(MSBuildProjectDirectory)/tools/prepare-datasets.mjs&quot; &quot;$(BaseIntermediateOutputPath)datasets&quot;"
-          WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="Low">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_GameDatasetBuild" />
-    </Exec>
-    <ItemGroup>
-      <EmbeddedResource Include="$(BaseIntermediateOutputPath)datasets/$(_GameDatasetBuild)/game_detection_rules.json" LogicalName="game_detection_rules.json" />
-      <EmbeddedResource Include="$(BaseIntermediateOutputPath)datasets/$(_GameDatasetBuild)/game_id_list.json" LogicalName="game_id_list.json" />
-    </ItemGroup>
+  <Import Project=".local/datasets/current.props" Condition="'$(GameDatasetDirectory)' == '' and Exists('.local/datasets/current.props')" />
+  <ItemGroup Condition="'$(GameDatasetDirectory)' != ''">
+    <EmbeddedResource Include="$(GameDatasetDirectory)/game_detection_rules.json" LogicalName="game_detection_rules.json" />
+    <EmbeddedResource Include="$(GameDatasetDirectory)/game_id_list.json" LogicalName="game_id_list.json" />
+  </ItemGroup>
+  <Target Name="RequireGameDatasets" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(GameDatasetDirectory)' == '' or !Exists('$(GameDatasetDirectory)/game_detection_rules.json') or !Exists('$(GameDatasetDirectory)/game_id_list.json')"
+           Text="Run mise run setup:datasets to download the Games datasets, or set GameDatasetDirectory to a prepared snapshot." />
   </Target>
 </Project>
