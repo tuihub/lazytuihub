@@ -4,6 +4,7 @@ namespace LazyTuiHub.Ui;
 
 public sealed partial class WorkspaceSession
 {
+    private readonly Action<Uri>? openBrowser;
     private readonly WorkspaceRouter router;
     private readonly WorkspaceJobs jobs;
     private readonly Action<Action> dispatch;
@@ -20,8 +21,14 @@ public sealed partial class WorkspaceSession
         IReadOnlyList<string> Selection
     );
 
-    public WorkspaceSession(WorkspaceRouter router, DesktopSession lifetime, Action<Action> dispatch)
+    public WorkspaceSession(
+        WorkspaceRouter router,
+        DesktopSession lifetime,
+        Action<Action> dispatch,
+        Action<Uri>? openBrowser = null
+    )
     {
+        this.openBrowser = openBrowser;
         this.router = router;
         this.dispatch = dispatch;
         jobs = new(lifetime, dispatch);
@@ -29,34 +36,69 @@ public sealed partial class WorkspaceSession
 
     public WorkspaceState State { get; private set; } = new();
     public event EventHandler? Changed;
+    public event EventHandler? ActionCompleted;
 
     public void ReportError(string message) => SetError(State, message);
 
     public void Close()
     {
+        retainedItem = null;
         observation++;
         jobs.CancelAll();
+        State = State with { Loading = false, Applying = false, Submitting = false, Form = null, FormError = "" };
     }
 
-    public void Navigate()
+    public void ConnectionChanged(string status)
     {
+        State = State with { Connection = status };
+        Publish();
+    }
+
+    public void Navigate(bool resume = false)
+    {
+        var previous = State.Page;
+        if (resume && previous is not null)
+            bookmarks[previous] = new(State.Search, State.Choices, State.Selection);
+        else
+            bookmarks.Clear();
         Close();
-        bookmarks.Clear();
         rows = [];
         State = new() { Destinations = router.Navigation() };
         if (State.Destinations.Count > 0)
-            Open(State.Destinations[0].Id);
+            Open(
+                resume && State.Destinations.Any(d => d.Id.Equals(previous, StringComparison.Ordinal))
+                    ? previous!
+                    : State.Destinations[0].Id
+            );
         else
             Publish();
     }
 
-    public void Open(string id)
+    private string? navigationAction;
+    private string? retainedItem;
+
+    public void OpenAction(string id, IReadOnlyDictionary<string, string> filters, string action)
     {
-        if (
-            string.Equals(id, State.Page, StringComparison.Ordinal)
-            || !State.Destinations.Any(link => string.Equals(link.Id, id, StringComparison.Ordinal))
-        )
+        Open(id, filters);
+        if (id.Equals(State.Page, StringComparison.Ordinal))
+            navigationAction = action;
+    }
+
+    public void Open(string id, IReadOnlyDictionary<string, string>? filters = null)
+    {
+        navigationAction = null;
+        retainedItem = null;
+        if (!State.Destinations.Any(link => string.Equals(link.Id, id, StringComparison.Ordinal)))
             return;
+        if (id.Equals(State.Page, StringComparison.Ordinal))
+        {
+            if (filters is not null)
+            {
+                State = State with { Choices = filters };
+                Load();
+            }
+            return;
+        }
         if (State.Page is { } previous)
             bookmarks[previous] = new(State.Search, State.Choices, State.Selection);
         jobs.CancelAll();
@@ -64,11 +106,14 @@ public sealed partial class WorkspaceSession
         State = new()
         {
             Destinations = State.Destinations,
+            Connection = State.Connection,
             Page = id,
             ReturnToList = State.ReturnToList,
         };
         if (bookmarks.TryGetValue(id, out var bookmark))
             State = State with { Search = bookmark.Search, Choices = bookmark.Filters, Selection = bookmark.Selection };
+        if (filters is not null)
+            State = State with { Choices = filters };
         Load();
     }
 
@@ -76,15 +121,24 @@ public sealed partial class WorkspaceSession
     {
         if (string.Equals(State.Search, value, StringComparison.Ordinal))
             return;
+        navigationAction = null;
+        retainedItem = null;
         State = State with { Search = value };
-        UpdateRows();
-        Publish();
+        if (State.Page is { } id && router.Resolve(id).SearchesCollection)
+            Load();
+        else
+        {
+            UpdateRows();
+            Publish();
+        }
     }
 
     public void Filter(string id, string value)
     {
         if (string.Equals(State.Choices.GetValueOrDefault(id), value, StringComparison.Ordinal))
             return;
+        navigationAction = null;
+        retainedItem = null;
         jobs.Cancel("batch");
         State = State with
         {
@@ -94,15 +148,22 @@ public sealed partial class WorkspaceSession
         Load();
     }
 
-    public void Load(bool append = false)
+    public void Load(bool append = false, bool retainDetail = false)
     {
-        if (State.Page is not { } id)
+        if (State.Page is not { } id || (append && (State.Loading || string.IsNullOrEmpty(State.Content.Next))))
             return;
+        if (retainDetail)
+            retainedItem = SelectedItem;
         var plugin = router.Resolve(id);
-        var query = new UiQuery(State.Choices, append ? State.Content.Next ?? "" : "");
+        var query = new UiQuery(State.Choices, append ? State.Content.Next ?? "" : "", State.Search);
         var revision = ++observation;
         jobs.Cancel("observe");
-        State = State with { Loading = true };
+        State = State with
+        {
+            Loading = true,
+            Notice = State.RetryAppend is null ? State.Notice : "",
+            RetryAppend = null,
+        };
         Publish();
         jobs.Run(
             "load",
@@ -113,11 +174,30 @@ public sealed partial class WorkspaceSession
                     ? rows.Concat(content.Items).DistinctBy(row => row.Id, StringComparer.Ordinal).ToArray()
                     : content.Items;
                 State = State with { Loading = false, Content = content with { Items = State.Content.Items } };
-                UpdateRows(refresh: true);
+                var groups = content.Filters?.Where(f => f.Sidebar).ToArray();
+                if (groups is { Length: > 0 })
+                    State = State with
+                    {
+                        Destinations = State
+                            .Destinations.Select(d =>
+                                d.Id.Equals(id, StringComparison.Ordinal) ? d with { Groups = groups } : d
+                            )
+                            .ToArray(),
+                    };
+                UpdateRows(refresh: !append);
                 Publish();
+                if (navigationAction is { } action)
+                {
+                    navigationAction = null;
+                    Perform(action, "");
+                }
                 Observe(plugin, query with { Cursor = "" }, revision);
             },
-            error => SetError(State with { Loading = false }, error)
+            error =>
+            {
+                navigationAction = null;
+                SetError(State with { Loading = false, RetryAppend = append }, error);
+            }
         );
     }
 

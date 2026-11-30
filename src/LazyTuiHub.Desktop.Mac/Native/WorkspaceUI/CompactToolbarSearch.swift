@@ -1,52 +1,67 @@
 import SwiftUI
 
-struct CompactToolbarSearch: NSViewRepresentable {
-    let hasQuery: Bool
+struct CompactToolbarSearch: NSViewRepresentable, Animatable {
+    nonisolated var width: CGFloat
+    nonisolated var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+    init(expanded: Bool, windowWidth: CGFloat) { width = expanded ? min(240, max(160, windowWidth - 360)) : 36 }
 
     func makeNSView(context: Context) -> ToolbarObserver { ToolbarObserver() }
-    func updateNSView(_ view: ToolbarObserver, context: Context) { view.hasQuery = hasQuery }
+    func updateNSView(_ view: ToolbarObserver, context: Context) {
+        view.update(width: width)
+    }
 
     final class ToolbarObserver: NSView {
         private var restingWidth: NSLayoutConstraint?
-        private weak var searchItem: NSSearchToolbarItem?
-        private var preferredWidth: CGFloat { hasQuery ? searchItem?.preferredWidthForSearchField ?? 0 : 0 }
-        var hasQuery = false {
-            didSet {
-                if hasQuery != oldValue { restingWidth?.constant = preferredWidth }
-            }
-        }
+        private var preferredWidth: CGFloat = 36
 
+        func update(width: CGFloat) {
+            preferredWidth = width
+            if let item = window?.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first { attach(item) }
+        }
+        private func syncItem() {
+            if let sidebar = window?.toolbar?.items.first(where: { $0.itemIdentifier == .toggleSidebar }),
+                sidebar.visibilityPriority != .high
+            {
+                sidebar.visibilityPriority = .high
+            }
+            if let item = window?.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first { attach(item) }
+        }
+        override func layout() {
+            super.layout()
+            syncItem()
+        }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            let notifications = NotificationCenter.default
-            notifications.removeObserver(self, name: NSToolbar.willAddItemNotification, object: nil)
+            NotificationCenter.default.removeObserver(self, name: NSToolbar.willAddItemNotification, object: nil)
             restingWidth?.isActive = false
             restingWidth = nil
-            searchItem = nil
-            guard let window else { return }
-            notifications.addObserver(
+            guard window != nil else { return }
+            NotificationCenter.default.addObserver(
                 self, selector: #selector(willAddItem(_:)),
                 name: NSToolbar.willAddItemNotification, object: nil)
-            if let item = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first {
-                preferCompactWidth(for: item)
-            }
+            DispatchQueue.main.async { [weak self] in self?.syncItem() }
         }
-
-        @objc private func willAddItem(_ notification: Notification) {
-            guard let toolbar = notification.object as? NSToolbar, toolbar === window?.toolbar,
-                let item = notification.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSSearchToolbarItem
+        @objc private func willAddItem(_ note: Notification) {
+            guard let toolbar = note.object as? NSToolbar, toolbar === window?.toolbar,
+                let item = note.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSSearchToolbarItem
             else { return }
-            preferCompactWidth(for: item)
+            attach(item)
+            DispatchQueue.main.async { [weak self] in self?.syncItem() }
         }
-
-        private func preferCompactWidth(for item: NSSearchToolbarItem) {
+        private func attach(_ item: NSSearchToolbarItem) {
             let field = item.searchField
+            if item.preferredWidthForSearchField != preferredWidth {
+                item.preferredWidthForSearchField = preferredWidth
+            }
+            if restingWidth?.constant != preferredWidth { restingWidth?.constant = preferredWidth }
             guard restingWidth?.firstItem !== field else { return }
             restingWidth?.isActive = false
-            searchItem = item
-            // AppKit's button minimum and focused width take precedence over this resting size.
             let width = field.widthAnchor.constraint(equalToConstant: preferredWidth)
-            width.priority = .defaultLow
+            // Allow the toolbar to compress the search field when the other controls need space.
+            width.priority = NSLayoutConstraint.Priority(999)
             width.isActive = true
             restingWidth = width
         }

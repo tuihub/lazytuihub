@@ -5,9 +5,8 @@
 - **Operation ID:** `ArticleService_ListArticles`
 - **Tags:** ArticleService
 
-Lists articles newest-ingested first through the reading pipeline.
-The optional filter supports source equality,
-`read = true` and `read = false`; an empty filter includes both states.
+Lists articles by descending publication time, with ingestion order breaking ties through the reading pipeline.
+Undated entries follow dated entries.
 Pagination is a live keyset traversal, not a snapshot across refreshes or
 read-state changes. A token is bound to the filter.
 
@@ -26,7 +25,8 @@ read-state changes. A token is bound to the filter.
   Optional. An opaque token from a response with the same filter.
 - **`filter`**: `string`
 
-  Optional. Equality on source (a quoted string) and read (true or false).
+  Optional. Combine source or read equality, a quoted literal matching title or
+  content, and a publish_time >= quoted RFC 3339 timestamp with AND.
   Combine the two with AND, for example `source = "feeds/abc" AND read = false`.
 
 ## Responses
@@ -45,3 +45,6 @@ Response for ListArticles.
 - **`nextPageToken`**: `string`
 
   A continuation token, or empty at the end of the collection.
+- **`totalSize`**: `integer`, format: `int32`
+
+  The number of articles visible to the caller that match the filter.

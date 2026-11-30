@@ -9,10 +9,15 @@
 - [GET /v1/articles](operations/ArticleService_ListArticles.md)
 - [GET /v1/articles/{article}](operations/ArticleService_GetArticle.md)
 - [POST /v1/articles/{article}:markRead](operations/ArticleService_MarkArticleRead.md)
+- [POST /v1/articles/{article}:markUnread](operations/ArticleService_MarkArticleUnread.md)
+- [GET /v1/articles:summarize](operations/ArticleService_SummarizeArticles.md)
 - [GET /v1/feeds](operations/RssService_ListFeeds.md)
 - [POST /v1/feeds](operations/RssService_CreateFeed.md)
+- [DELETE /v1/feeds/{feed}](operations/RssService_DeleteFeed.md)
 - [GET /v1/feeds/{feed}](operations/RssService_GetFeed.md)
+- [PATCH /v1/feeds/{feed}](operations/RssService_UpdateFeed.md)
 - [POST /v1/feeds/{feed}:refresh](operations/RssService_RefreshFeed.md)
+- [GET /v1/feeds:checkFeedAccess](operations/RssService_CheckFeedAccess.md)
 - [POST /v1/sessions:authenticateUser](operations/SessionService_AuthenticateUser.md)
 - [POST /v1/sessions:revokeSession](operations/SessionService_RevokeSession.md)
 - [GET /v1:describeWorker](operations/WorkerService_DescribeWorker.md)
@@ -22,8 +27,10 @@
 ## Models
 
 - [Article](models/Article.md)
+- [ArticleSourceCount](models/ArticleSourceCount.md)
 - [AuthenticateUserRequest](models/AuthenticateUserRequest.md)
 - [AuthenticateUserResponse](models/AuthenticateUserResponse.md)
+- [CheckFeedAccessResponse](models/CheckFeedAccessResponse.md)
 - [DescribeWorkerResponse](models/DescribeWorkerResponse.md)
 - [ExecutePacketRequest](models/ExecutePacketRequest.md)
 - [ExecutePacketResponse](models/ExecutePacketResponse.md)
@@ -33,10 +40,12 @@
 - [ListArticlesResponse](models/ListArticlesResponse.md)
 - [ListFeedsResponse](models/ListFeedsResponse.md)
 - [MarkArticleReadRequest](models/MarkArticleReadRequest.md)
+- [MarkArticleUnreadRequest](models/MarkArticleUnreadRequest.md)
 - [RefreshFeedRequest](models/RefreshFeedRequest.md)
 - [RefreshFeedResponse](models/RefreshFeedResponse.md)
 - [RevokeSessionRequest](models/RevokeSessionRequest.md)
 - [RevokeSessionResponse](models/RevokeSessionResponse.md)
+- [SummarizeArticlesResponse](models/SummarizeArticlesResponse.md)
 
 ## Source declarations
 

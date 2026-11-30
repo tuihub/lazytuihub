@@ -17,9 +17,10 @@ mise run run:desktop -- --endpoint https://SERVER
 
 ## 使用工作区
 
-- **Reader** 按来源和阅读状态筛选已保存的文章，打开正文可选取文字或标记已读。**Load More** 获取下一页。装有 RSS 数据源时，**Add Subscription** 接收订阅地址和可选标题。选择来源后可用 **Fetch Articles** 抓取文章。
-- **Games** 同时展示本地安装和在线游戏库，可按可用状态筛选，按标题、最近游玩或游玩时长排序。选中游戏可查看来源、安装位置和元数据。有权限的账户可添加游戏或修改标题。平台账户等操作通过 **Operations** 调用。当前 Games 专用页面使用本地工作区。
-- **Operations** 展示与 CLI 相同的能力目录。选择操作后可查看参数并执行。搜索作用于当前页面已加载的条目。Command-F 聚焦搜索框，Command-R 刷新。
+- **Reader** 默认显示未读文章。侧栏可切换到今天、全部文章或某个订阅源。添加订阅后自动抓取，失败后可选中已保存的订阅源重试。按 Command-F 可跨页搜索已存文章的标题和正文，在 Actions → Search Scope 中切换搜索范围。接近列表尾部时自动加载下一页。标为已读后，当前正文仍保留在阅读区。
+- **Games** 用封面网格或可排序的表格展示本地工作区的已安装游戏和在线游戏。检查器展示安装记录、账户库存、关联目录和手工覆盖的字段。可在这里编辑元数据、识别游戏或单独调整一条记录的归属。窄窗口中，从游戏架进入详情，再用返回按钮回到原卡片。
+- **设置**包含工作区账户、插件提供的数据源设置，以及当前账户可用的插件和存储管理选项。在 Sources 中连接平台账户或选择本地扫描目录。插件启停在重启后生效。
+- **Tools → Run Operation**（Command-K）可检索和调用 CLI 共用的操作。**Tools → Diagnostics** 在独立窗口中打开诊断。主窗口保留原来的选中项。Command-W 关闭窗口，点击 Dock 图标可重新打开工作区。Command-Q 等待任务收尾并停止本地宿主。
 
 ## 编写插件页面
 
@@ -29,4 +30,6 @@ mise run run:desktop -- --endpoint https://SERVER
 
 ## 验收
 
-在有图形会话的 Mac 上运行 `mise -E development run test:appkit`。开发驱动编译产品和测试插件，以临时工作区打开产品窗口，操作原生登录、退出和表单，抓取 RSS 并标记已读，验证游戏落库、异步选择和插件自定义视图。每次结果独立写入 `.local/appkit-review/`。[桌面 UI 自查指南](desktop-ui-review.zh.md)列出了原生窗口和此前渲染器各自适用的检查。
+人工对照设计图时，在 Mac 上运行 `mise -E development run demo:desktop`。阅读器预置六篇文章，游戏库同时展示本地安装、离线 Steam 目录和模拟的 Bangumi 库存。选择 CLANNAD 可查看跨目录匹配、来源和个人修改。临时工作区位于 `.local/appkit-review/`。按 `⌘Q` 退出应用后，本地示例服务随之停止。
+
+在有图形会话的 Mac 上运行 `mise -E development run test:appkit`。开发驱动编译产品和测试插件，以临时工作区打开产品窗口，操作原生登录、退出和表单，抓取 RSS 并标记已读，验证游戏落库、异步选择和插件自定义视图。驱动扫描 42 个本地游戏目录，从离线 Steam 快照关联示例元数据。每次运行的窗口截图保存在 `.local/appkit-review/run.*/`。可将空工作区、阅读器、游戏库、编辑面板、窄屏详情、别名搜索、来源设置和超宽窗口与[六张设计图](../../.agents/notes/2026-11-30-mvp-macos-desktop-design.zh.md)逐项对照。[桌面 UI 自查指南](desktop-ui-review.zh.md)列出了原生窗口和此前渲染器各自适用的检查。

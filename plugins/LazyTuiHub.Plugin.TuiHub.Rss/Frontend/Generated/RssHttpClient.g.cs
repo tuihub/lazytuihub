@@ -336,6 +336,172 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <remarks>
+        /// Unsubscribes from a feed. Previously collected articles remain readable.
+        /// </remarks>
+        /// <param name="feed">The feed id.</param>
+        /// <returns>OK</returns>
+        /// <exception cref="RssApiException">A server side error occurred.</exception>
+        public virtual async System.Threading.Tasks.Task DeleteFeedAsync(string feed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        {
+            if (feed == null)
+                throw new System.ArgumentNullException("feed");
+
+            var client_ = _httpClient;
+            var disposeClient_ = false;
+            try
+            {
+                using (var request_ = new System.Net.Http.HttpRequestMessage())
+                {
+                    request_.Method = new System.Net.Http.HttpMethod("DELETE");
+
+                    var urlBuilder_ = new System.Text.StringBuilder();
+                
+                    // Operation Path: "v1/feeds/{feed}"
+                    urlBuilder_.Append("v1/feeds/");
+                    urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
+
+                    PrepareRequest(client_, request_, urlBuilder_);
+
+                    var url_ = urlBuilder_.ToString();
+                    request_.RequestUri = new System.Uri(url_, System.UriKind.RelativeOrAbsolute);
+
+                    PrepareRequest(client_, request_, url_);
+
+                    var response_ = await client_.SendAsync(request_, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    var disposeResponse_ = true;
+                    try
+                    {
+                        var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                        foreach (var item_ in response_.Headers)
+                            headers_[item_.Key] = item_.Value;
+                        if (response_.Content != null && response_.Content.Headers != null)
+                        {
+                            foreach (var item_ in response_.Content.Headers)
+                                headers_[item_.Key] = item_.Value;
+                        }
+
+                        ProcessResponse(client_, response_);
+
+                        var status_ = (int)response_.StatusCode;
+                        if (status_ == 200)
+                        {
+                            return;
+                        }
+                        else
+                        {
+                            var responseData_ = response_.Content == null ? null : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new RssApiException("The HTTP status code of the response was not expected (" + status_ + ").", status_, responseData_, headers_, null);
+                        }
+                    }
+                    finally
+                    {
+                        if (disposeResponse_)
+                            response_.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                if (disposeClient_)
+                    client_.Dispose();
+            }
+        }
+
+        /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <remarks>
+        /// Updates a subscription label. Collected articles retain their source identity.
+        /// </remarks>
+        /// <param name="feed">The feed id.</param>
+        /// <param name="updateMask">Optional. The fields to update. Only display_name is mutable.</param>
+        /// <returns>OK</returns>
+        /// <exception cref="RssApiException">A server side error occurred.</exception>
+        public virtual async System.Threading.Tasks.Task<Feed> UpdateFeedAsync(string feed, Feed body, string? updateMask = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        {
+            if (feed == null)
+                throw new System.ArgumentNullException("feed");
+
+            if (body == null)
+                throw new System.ArgumentNullException("body");
+
+            var client_ = _httpClient;
+            var disposeClient_ = false;
+            try
+            {
+                using (var request_ = new System.Net.Http.HttpRequestMessage())
+                {
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var content_ = new System.Net.Http.ByteArrayContent(json_);
+                    content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
+                    request_.Content = content_;
+                    request_.Method = new System.Net.Http.HttpMethod("PATCH");
+                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.Parse("application/json"));
+
+                    var urlBuilder_ = new System.Text.StringBuilder();
+                
+                    // Operation Path: "v1/feeds/{feed}"
+                    urlBuilder_.Append("v1/feeds/");
+                    urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
+                    urlBuilder_.Append('?');
+                    if (updateMask != null)
+                    {
+                        urlBuilder_.Append(System.Uri.EscapeDataString("updateMask")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(updateMask, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
+                    }
+                    urlBuilder_.Length--;
+
+                    PrepareRequest(client_, request_, urlBuilder_);
+
+                    var url_ = urlBuilder_.ToString();
+                    request_.RequestUri = new System.Uri(url_, System.UriKind.RelativeOrAbsolute);
+
+                    PrepareRequest(client_, request_, url_);
+
+                    var response_ = await client_.SendAsync(request_, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    var disposeResponse_ = true;
+                    try
+                    {
+                        var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                        foreach (var item_ in response_.Headers)
+                            headers_[item_.Key] = item_.Value;
+                        if (response_.Content != null && response_.Content.Headers != null)
+                        {
+                            foreach (var item_ in response_.Content.Headers)
+                                headers_[item_.Key] = item_.Value;
+                        }
+
+                        ProcessResponse(client_, response_);
+
+                        var status_ = (int)response_.StatusCode;
+                        if (status_ == 200)
+                        {
+                            var objectResponse_ = await ReadObjectResponseAsync<Feed>(response_, headers_, cancellationToken).ConfigureAwait(false);
+                            if (objectResponse_.Object == null)
+                            {
+                                throw new RssApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
+                            }
+                            return objectResponse_.Object;
+                        }
+                        else
+                        {
+                            var responseData_ = response_.Content == null ? null : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new RssApiException("The HTTP status code of the response was not expected (" + status_ + ").", status_, responseData_, headers_, null);
+                        }
+                    }
+                    finally
+                    {
+                        if (disposeResponse_)
+                            response_.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                if (disposeClient_)
+                    client_.Dispose();
+            }
+        }
+
+        /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <remarks>
         /// Fetches one subscription and streams its entries through parsing and storage.
         /// <br/> Waits for this finite pipeline execution. Repeated refreshes upsert entries
         /// <br/> by their source identity and preserve read state; HTTP fetches can repeat.
@@ -405,6 +571,80 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
                         if (status_ == 200)
                         {
                             var objectResponse_ = await ReadObjectResponseAsync<RefreshFeedResponse>(response_, headers_, cancellationToken).ConfigureAwait(false);
+                            if (objectResponse_.Object == null)
+                            {
+                                throw new RssApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
+                            }
+                            return objectResponse_.Object;
+                        }
+                        else
+                        {
+                            var responseData_ = response_.Content == null ? null : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new RssApiException("The HTTP status code of the response was not expected (" + status_ + ").", status_, responseData_, headers_, null);
+                        }
+                    }
+                    finally
+                    {
+                        if (disposeResponse_)
+                            response_.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                if (disposeClient_)
+                    client_.Dispose();
+            }
+        }
+
+        /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <remarks>
+        /// Checks which collection operations the current account may perform.
+        /// </remarks>
+        /// <returns>OK</returns>
+        /// <exception cref="RssApiException">A server side error occurred.</exception>
+        public virtual async System.Threading.Tasks.Task<CheckFeedAccessResponse> CheckFeedAccessAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        {
+            var client_ = _httpClient;
+            var disposeClient_ = false;
+            try
+            {
+                using (var request_ = new System.Net.Http.HttpRequestMessage())
+                {
+                    request_.Method = new System.Net.Http.HttpMethod("GET");
+                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.Parse("application/json"));
+
+                    var urlBuilder_ = new System.Text.StringBuilder();
+                
+                    // Operation Path: "v1/feeds:checkFeedAccess"
+                    urlBuilder_.Append("v1/feeds:checkFeedAccess");
+
+                    PrepareRequest(client_, request_, urlBuilder_);
+
+                    var url_ = urlBuilder_.ToString();
+                    request_.RequestUri = new System.Uri(url_, System.UriKind.RelativeOrAbsolute);
+
+                    PrepareRequest(client_, request_, url_);
+
+                    var response_ = await client_.SendAsync(request_, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    var disposeResponse_ = true;
+                    try
+                    {
+                        var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                        foreach (var item_ in response_.Headers)
+                            headers_[item_.Key] = item_.Value;
+                        if (response_.Content != null && response_.Content.Headers != null)
+                        {
+                            foreach (var item_ in response_.Content.Headers)
+                                headers_[item_.Key] = item_.Value;
+                        }
+
+                        ProcessResponse(client_, response_);
+
+                        var status_ = (int)response_.StatusCode;
+                        if (status_ == 200)
+                        {
+                            var objectResponse_ = await ReadObjectResponseAsync<CheckFeedAccessResponse>(response_, headers_, cancellationToken).ConfigureAwait(false);
                             if (objectResponse_.Object == null)
                             {
                                 throw new RssApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
@@ -636,6 +876,18 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
         public Task<Feed> GetFeedAsync(GetFeedRequest request, CancellationToken cancellationToken = default) =>
             GetFeedAsync(@feed: RssServicePaths.FeedId(request.Name), @cancellationToken: cancellationToken);
+
+        public Task<CheckFeedAccessResponse> CheckFeedAccessAsync(CheckFeedAccessRequest request, CancellationToken cancellationToken = default) =>
+            CheckFeedAccessAsync(@cancellationToken: cancellationToken);
+
+        public Task<Feed> UpdateFeedAsync(UpdateFeedRequest request, CancellationToken cancellationToken = default) =>
+            UpdateFeedAsync(@feed: RssServicePaths.FeedId(request.Feed.Name), @updateMask: request.UpdateMask == null ? null : global::System.Text.Json.JsonSerializer.Deserialize<string>(global::Google.Protobuf.JsonFormatter.Default.Format(request.UpdateMask)), @body: request.Feed, @cancellationToken: cancellationToken);
+
+        public async Task<global::Google.Protobuf.WellKnownTypes.Empty> DeleteFeedAsync(DeleteFeedRequest request, CancellationToken cancellationToken = default)
+        {
+            await DeleteFeedAsync(@feed: RssServicePaths.FeedId(request.Name), @cancellationToken: cancellationToken).ConfigureAwait(false);
+            return new();
+        }
 
         public Task<RefreshFeedResponse> RefreshFeedAsync(RefreshFeedRequest request, CancellationToken cancellationToken = default) =>
             RefreshFeedAsync(@feed: RssServicePaths.FeedId(request.Name), @body: request, @cancellationToken: cancellationToken);

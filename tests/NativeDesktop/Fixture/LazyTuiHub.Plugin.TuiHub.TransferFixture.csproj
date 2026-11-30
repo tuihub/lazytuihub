@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PluginEntryPoint Include="Server" Type="$(RootNamespace).CatalogFixture" />
     <PluginEntryPoint Include="ClientGui" Type="$(RootNamespace).TransferPlugin" />
     <ProjectReference Include="../../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
   </ItemGroup>

@@ -20,7 +20,7 @@ public sealed class RemoteWorkspace : IDisposable
             || !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
         )
             throw new ArgumentException("Provide an HTTPS endpoint.", nameof(endpoint));
-        Session = new ClientSession(session);
+        Session = new ClientSession(session, account);
         handler = new SessionHandler(Session)
         {
             InnerHandler = transport
@@ -55,14 +55,27 @@ public sealed class RemoteWorkspace : IDisposable
 
     private sealed class SessionHandler(ClientSession session) : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken
         )
         {
             if (session.Token is { } bearer)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            return base.SendAsync(request, cancellationToken);
+            try
+            {
+                var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                if (string.Equals(request.Headers.Authorization?.Parameter, session.Token, StringComparison.Ordinal))
+                    session.ReportConnection(
+                        response.StatusCode == System.Net.HttpStatusCode.Unauthorized ? "signin" : "connected"
+                    );
+                return response;
+            }
+            catch (HttpRequestException)
+            {
+                session.ReportConnection("offline");
+                throw;
+            }
         }
     }
 
@@ -77,7 +90,7 @@ public sealed class RemoteWorkspace : IDisposable
                 new() { Username = username, Password = password.Read() },
                 token
             );
-            session.SignIn(result.Token);
+            session.SignIn(result.Token, result.Account);
             return new(result.Token, result.Account, result.ExpireTime.ToDateTimeOffset());
         }
 

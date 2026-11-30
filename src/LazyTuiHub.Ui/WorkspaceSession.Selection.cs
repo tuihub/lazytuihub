@@ -11,7 +11,7 @@ public sealed partial class WorkspaceSession
             ? 0
             : State.Content.Items.TakeWhile(row => !string.Equals(row.Id, old, StringComparison.Ordinal)).Count();
         var visible =
-            State.Search.Length == 0
+            State.Search.Length == 0 || (State.Page is { } page && router.Resolve(page).SearchesCollection)
                 ? rows
                 : rows.Where(row =>
                         row.Title.Contains(State.Search, StringComparison.CurrentCultureIgnoreCase)
@@ -20,11 +20,13 @@ public sealed partial class WorkspaceSession
                     .ToArray();
         State = State with { Content = State.Content with { Items = visible } };
         var keys = VisibleSelection(State.Selection);
+        if (keys.Length == 0 && old is not null && old.Equals(retainedItem, StringComparison.Ordinal))
+            keys = [old];
         if (keys.Length == 0 && State.Content.SelectionActions is null && visible.Count != 0)
             keys = [visible[Math.Min(index, visible.Count - 1)].Id];
         State = State with { Selection = keys };
         if (refresh || !string.Equals(old, SelectedItem, StringComparison.Ordinal))
-            Inspect();
+            Inspect(string.Equals(old, SelectedItem, StringComparison.Ordinal));
     }
 
     private string[] VisibleSelection(IEnumerable<string> keys)
@@ -41,16 +43,18 @@ public sealed partial class WorkspaceSession
             || (selection.Length == 0 && State.Content.SelectionActions is null)
         )
             return;
+        retainedItem = null;
         selectionRevision++;
         State = State with { Selection = selection };
         Inspect();
         Publish();
     }
 
-    private void Inspect()
+    private void Inspect(bool keepBody = false)
     {
         jobs.Cancel("inspect");
-        State = State with { Detail = null, ResultText = null };
+        if (!keepBody)
+            State = State with { Detail = null, ResultText = null };
         if (State.Page is not { } id || SelectedItem is not { } item)
             return;
         var plugin = router.Resolve(id);

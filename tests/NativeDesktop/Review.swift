@@ -200,30 +200,80 @@ private final class Review {
     }
     func run() async throws {
         let window = try await wait("workspace window") { NSApp.windows.first { $0.isVisible && $0.canBecomeMain } }
-        let env = ProcessInfo.processInfo.environment
-        if let username = env["Access__AdminUser"], let password = env["Access__AdminPassword"] {
-            try await account(window, username, password)
-        } else {
-            try await workspace(window)
+        window.setFrame(NSRect(origin: window.frame.origin, size: .init(width: 1120, height: 700)), display: true)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        let lifecycleOnly = ProcessInfo.processInfo.environment["WORKSPACE_REVIEW_LIFECYCLE"] == "1"
+        if !lifecycleOnly {
+            do {
+                let env = ProcessInfo.processInfo.environment
+                if let username = env["Access__AdminUser"], let password = env["Access__AdminPassword"] {
+                    try await account(window, username, password)
+                } else {
+                    try await workspace(window)
+                }
+            } catch {
+                let windows = NSApp.windows.filter(\.isVisible).map { "\($0.title) \($0.frame.size)" }.joined(
+                    separator: ", ")
+                var controlsText = [windows, "Responder " + String(describing: window.firstResponder)]
+                controlsText.append(
+                    contentsOf: (window.toolbar?.items ?? []).map {
+                        "\($0.itemIdentifier.rawValue) \($0.label) \($0.visibilityPriority.rawValue)"
+                    })
+                if let field = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField {
+                    controlsText.append(
+                        "Search width " + String(describing: field.bounds.width) + ", text "
+                            + NSStringFromRect(field.searchTextBounds) + ", editing "
+                            + String(field.currentEditor() != nil))
+                }
+                if let root = window.contentView,
+                    let grid = descendants(root).compactMap({ $0 as? NSCollectionView }).first
+                {
+                    controlsText.append(
+                        "Grid " + NSStringFromRect(grid.bounds) + " selected "
+                            + String(describing: grid.selectionIndexPaths))
+                    for i in 0..<4 {
+                        if let frame = grid.collectionViewLayout?.layoutAttributesForItem(
+                            at: IndexPath(item: i, section: 0))?.frame
+                        {
+                            controlsText.append(NSStringFromRect(frame))
+                        }
+                    }
+                }
+                var visited = Set<AXUIElement>()
+                func describe(_ element: AXUIElement) {
+                    guard visited.insert(element).inserted else { return }
+                    controlsText.append(
+                        controls.role(element) + " " + controls.strings(element).joined(separator: " | "))
+                    for child in controls.children(element) { describe(child) }
+                }
+                if let root = controls.find("AXWindow") { describe(root) }
+                try controlsText.joined(separator: "\n").write(
+                    to: output.appendingPathComponent("failure-controls.txt"), atomically: true, encoding: .utf8)
+                try await snapshotAfterLayout(window, "failure.png")
+                throw error
+            }
         }
-        try Data("passed\n".utf8).write(to: output.appendingPathComponent("result"))
         window.close()
+        guard NSApp.isRunning else { throw ReviewFailure.missing("closing the workspace keeps the host alive") }
+        _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
+        _ = try await wait("reopened workspace") {
+            NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue == "workspace" }
+        }
+        try Data((lifecycleOnly ? "window lifecycle passed\n" : "passed\n").utf8).write(
+            to: output.appendingPathComponent("result"))
+        NSApp.terminate(nil)
     }
 
     func workspace(_ window: NSWindow) async throws {
-        try await select(["Reader"])
-        let field = try await wait("compact Reader search field") {
-            guard let item = window.toolbar?.visibleItems?.last as? NSSearchToolbarItem,
-                item.searchField.searchTextBounds.width < item.searchField.searchButtonBounds.width,
-                item.searchField.currentEditor() == nil
-            else { return nil as NSSearchField? }
-            return item.searchField
-        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try await select(["Unread"])
+        _ = try await element("AXButton", "Add First Subscription…")
+        try await snapshotAfterLayout(window, "empty-workspace.png")
         guard let actions = NSApp.mainMenu?.item(withTitle: "Actions")?.submenu else {
             throw ReviewFailure.missing("Actions menu")
         }
         _ = try await menuItem("Add Subscription…", actions)
-        try await checkSidebarToggle()
         window.toolbar?.isVisible = false
         let subscribe = try await menuItem("Add Subscription…", actions)
         guard subscribe.isEnabled else { throw ReviewFailure.missing("action with toolbar hidden") }
@@ -245,60 +295,59 @@ private final class Review {
         window.makeKey()
         if !window.isKeyWindow { NSApp.activate(ignoringOtherApps: true) }
         _ = try await wait("key workspace for keyboard shortcut") { window.isKeyWindow ? true : nil }
-        if let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu { _ = try await menuItem("Find…", edit) }
-        let shortcut = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: .command,
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)
-        guard let shortcut, NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true else {
-            throw ReviewFailure.missing("Find shortcut")
+        window.toolbar?.isVisible = true
+        try await checkSidebarToggle()
+        try await select(["Unread"])
+        _ = try await element("AXHeading", "A native workspace")
+        if let list = descendants(window.contentView!).compactMap({ $0 as? NSTableView }).first(where: {
+            $0.accessibilityLabel() == "Items"
+        }) {
+            window.makeFirstResponder(list)
         }
-        try await checkSearch(window, field: field)
-        let source = try await wait("persisted source") {
-            self.descendants(window.contentView!).compactMap { $0 as? NSPopUpButton }.first {
-                $0.itemTitles.contains("Workspace Journal")
-            }
-        }
-        if let menu = source.menu, let item = menu.item(withTitle: "Workspace Journal") {
-            menu.performActionForItem(at: menu.index(of: item))
-        }
-        try await click("Fetch Articles")
+        try await snapshotAfterLayout(window, "reader.png")
+        try await inspectReaderWidths(window)
         try await click("Mark as Read")
         _ = try await wait("persisted read state") {
             guard self.controls.hasText("Marked as read.") else { return nil as Bool? }
             return self.controls.find("AXButton", "Mark as Read") == nil ? true : nil
         }
-        try await snapshotAfterLayout(window, "reader.png")
-        try await select(["Games"])
+        try await select(["All Games"])
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        _ = try await element("AXHeading", "CLANNAD")
+        try await snapshotAfterLayout(window, "games.png")
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try await click("Edit Metadata…")
+        let editing = try await wait("metadata sheet") { window.attachedSheet }
+        try await snapshotAfterLayout(editing, "metadata-sheet.png")
+        try await click("Cancel", in: element("AXSheet"))
+        try await captureSettings(window)
+        try await inspectNarrowShelf(window)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         try await click("Add Game…")
         let game = try await wait("game sheet") { window.attachedSheet }
         _ = try await fill("Title", name, sheet: game)
         try await click("Add Game", in: element("AXSheet"))
-        let heading = try await element("AXHeading", name)
-        try await checkFilters(window, heading)
-        try await snapshotAfterLayout(window, "games.png")
+        _ = try await element("AXHeading", name)
+        // Keep the newly created card selected through the resize.
         let frame = window.frame
-        let appearance = window.appearance
-        window.appearance = NSAppearance(named: .darkAqua)
-        try await checkSidebarResize(window, shown: false) { window.setContentSize(.init(width: 700, height: 440)) }
-        guard let items = controls.find("AXOutline", "Items"), controls.selected(items) == [name],
-            controls.find("AXHeading", name) != nil
-        else { throw ReviewFailure.missing("selected game after resize") }
-        try await checkFilters(window, heading)
+        try await resize(window, width: 560, height: 500)
+        do { try await waitForSidebar(shown: false) } catch {
+            try await snapshotAfterLayout(window, "narrow-failure.png")
+            throw ReviewFailure.missing(
+                "compact layout at window width \(window.frame.width), minimum \(window.contentMinSize.width), toolbar \(window.toolbar?.visibleItems?.map(\.label) ?? [])"
+            )
+        }
+        _ = try await wait("narrow shelf releases inspector") {
+            self.controls.find("AXHeading", self.name) == nil ? true : nil
+        }
         try await snapshotAfterLayout(window, "games-dark-narrow.png")
-        try await checkSidebarResize(window, shown: true) { window.setFrame(frame, display: true) }
-        window.appearance = appearance
-
-        try await checkSidebarResize(window, shown: false) { window.setContentSize(.init(width: 700, height: 440)) }
-        try await click("Show Sidebar", in: element("AXToolbar"))
-        try await waitForSidebar(shown: true)
-        try await click("Hide Sidebar", in: element("AXToolbar"))
-        try await waitForSidebar(shown: false)
         window.setFrame(frame, display: true)
-        try await waitForSidebar(shown: false)
-        try await click("Show Sidebar", in: element("AXToolbar"))
         try await waitForSidebar(shown: true)
-        try await select(["Operations"])
+        _ = try await element("AXHeading", name)
+        try await openOperations()
+        let operations = try await wait("active operations window") {
+            NSApp.windows.first { $0.identifier?.rawValue == "operations" && $0.isKeyWindow }
+        }
         try await select(["games · list"], list: "Items")
         try await click("List")
         _ = try await wait("capability result") {
@@ -313,15 +362,164 @@ private final class Review {
         _ = try await element(
             "AXStaticText", "Expired records in tables managed by retention will be permanently deleted.", in: confirm)
         let clean = try await element("AXButton", "Clean", in: confirm)
-        guard let panel = window.attachedSheet, panel.defaultButtonCell?.title != "Clean",
+        guard let panel = operations.attachedSheet, panel.defaultButtonCell?.title != "Clean",
             controls.enabled(clean)
         else { throw ReviewFailure.missing("deliberate cleanup confirmation") }
         try await click("Cancel", in: confirm)
-        _ = try await wait("cancel cleanup") { window.attachedSheet == nil ? true : nil }
+        _ = try await wait("cancel cleanup") { operations.attachedSheet == nil ? true : nil }
         print("Passed: sidebar, search, menus, RSS, game storage and forms.")
+        NSApp.keyWindow?.close()
+        window.makeKeyAndOrderFront(nil)
         try await transfers(window, actions)
+        try await select(["All Articles"])
+        _ = try await element("AXHeading", "A native workspace")
+        try await reviewSearch(window)
     }
 
+    private func resize(_ window: NSWindow, width: CGFloat, height: CGFloat) async throws {
+        // A live drag keeps requesting the target as each split view releases its minimum width.
+        var settled: ContinuousClock.Instant?
+        _ = try await wait("window width " + String(describing: width)) {
+            if window.frame.width != width {
+                settled = nil
+                window.setContentSize(.init(width: width, height: height))
+            } else if let settled {
+                if settled.duration(to: .now) >= .milliseconds(400) { return true }
+            } else {
+                settled = .now
+            }
+            return nil as Bool?
+        }
+    }
+    private func inspectReaderWidths(_ window: NSWindow) async throws {
+        let frame = window.frame
+        for width in [1720, 979, 720, 719, 980] {
+            try await resize(window, width: CGFloat(width), height: 680)
+            try await waitForSidebar(shown: width >= 980)
+            _ = try await wait("Reader columns at " + String(width)) {
+                (self.controls.find("AXHeading", "A native workspace") != nil) == (width >= 720) ? true : nil
+            }
+            if width == 1720 { try await snapshotAfterLayout(window, "reader-wide.png") }
+        }
+        window.setFrame(frame, display: true)
+    }
+    private func key(_ window: NSWindow, code: UInt16, text: String, modifiers: NSEvent.ModifierFlags = []) throws {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard
+                let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: modifiers,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+            else {
+                throw ReviewFailure.missing("keyboard event")
+            }
+            if code == 53 {
+                NSApp.sendEvent(event)
+            } else {
+                window.sendEvent(event)
+            }
+        }
+    }
+    private func inspectNarrowShelf(_ window: NSWindow) async throws {
+        let original = window.frame
+        for width in [1720, 959, 760, 759, 960] {
+            try await resize(window, width: CGFloat(width), height: 680)
+            try await waitForSidebar(shown: width >= 960)
+            _ = try await wait("Games inspector at " + String(width)) {
+                (self.controls.find("AXHeading", "CLANNAD") != nil) == (width >= 760) ? true : nil
+            }
+            if width == 1720 { try await snapshotAfterLayout(window, "games-wide.png") }
+        }
+        try await resize(window, width: 560, height: 560)
+        try await waitForSidebar(shown: false)
+        _ = try await wait("single-column navigation") {
+            self.controls.find("AXHeading", "CLANNAD") == nil ? true : nil
+        }
+        let grid = try await wait("three posters in a 560 pt window") {
+            guard window.frame.width == 560,
+                let grid = self.descendants(window.contentView!).compactMap({ $0 as? NSCollectionView }).first,
+                let layout = grid.collectionViewLayout
+            else { return nil as NSCollectionView? }
+            let frames = (0..<4).compactMap {
+                layout.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame
+            }
+            return frames.count == 4 && frames[0].minY == frames[2].minY && frames[3].minY > frames[2].minY ? grid : nil
+        }
+        window.makeFirstResponder(grid)
+        for i in 1...13 {
+            try key(window, code: 125, text: "\u{f701}", modifiers: [.function, .numericPad])
+            _ = try await wait("keyboard selection in game shelf row " + String(i)) {
+                grid.selectionIndexPaths.first?.item == i * 3 ? true : nil
+            }
+        }
+        try key(window, code: 36, text: "\r")
+        _ = try await element("AXHeading", "Studio collection 34")
+        try await snapshotAfterLayout(window, "narrow-detail.png")
+        try key(window, code: 53, text: "\u{1b}")
+        _ = try await wait("return to the fortieth cover") {
+            guard let restored = window.firstResponder as? NSCollectionView,
+                let selected = restored.selectionIndexPaths.first,
+                let frame = restored.collectionViewLayout?.layoutAttributesForItem(at: selected)?.frame
+            else { return nil as Bool? }
+            return selected.item == 39 && restored.visibleRect.intersects(frame) ? true : nil
+        }
+        try key(window, code: 124, text: "\u{f703}", modifiers: [.function, .numericPad])
+        try key(window, code: 36, text: "\r")
+        _ = try await element("AXHeading", "Studio collection 35")
+        try key(window, code: 53, text: "\u{1b}")
+        guard let field = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField else {
+            throw ReviewFailure.missing("game search")
+        }
+        window.makeFirstResponder(field)
+        let editor = try await wait("game search editor") { field.currentEditor() as? NSTextView }
+        editor.insertText("小镇家族", replacementRange: editor.selectedRange())
+        _ = try await wait("one alias result beside unobstructed grid and sort controls") {
+            guard let shelf = self.descendants(window.contentView!).compactMap({ $0 as? NSCollectionView }).first,
+                shelf.numberOfSections > 0, shelf.numberOfItems(inSection: 0) == 1,
+                self.controls.find("AXStaticText", "小镇家族", containing: true) != nil,
+                let toolbar = self.controls.find("AXToolbar"),
+                let picker = self.controls.find("AXMenuButton", "Library view", in: toolbar).flatMap(
+                    self.controls.frame),
+                let menu = self.controls.find("AXMenuButton", "Sort and filter", in: toolbar).flatMap(
+                    self.controls.frame),
+                let search = self.controls.find("AXTextField", in: toolbar).flatMap(self.controls.frame)
+            else { return nil as Bool? }
+            return picker.maxX <= menu.minX && menu.maxX <= search.minX ? true : nil
+        }
+        try await snapshotAfterLayout(window, "games-narrow-search.png")
+        editor.selectAll(nil)
+        editor.deleteBackward(nil)
+        window.setFrame(original, display: true)
+        try await waitForSidebar(shown: true)
+    }
+    private func captureSettings(_ window: NSWindow) async throws {
+        try await click("Settings")
+        let tab = try await wait("sources settings tab") {
+            self.controls.find("AXRadioButton", "Sources") ?? self.controls.find("AXButton", "Sources")
+        }
+        guard controls.press(tab) else { throw ReviewFailure.missing("open source settings") }
+        _ = try await element("AXHeading", "Online game accounts")
+        let settings = try await wait("Sources window") {
+            NSApp.windows.first { $0.isVisible && $0 !== window && $0.title == "Sources" }
+        }
+        try await snapshotAfterLayout(settings, "sources-settings.png")
+        settings.close()
+        window.makeKeyAndOrderFront(nil)
+    }
+    private func reviewSearch(_ window: NSWindow) async throws {
+        if let edit = NSApp.mainMenu?.item(withTitle: "Edit")?.submenu { _ = try await menuItem("Find…", edit) }
+        let shortcut = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3)
+        guard let shortcut, NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true else {
+            throw ReviewFailure.missing("Find shortcut")
+        }
+        let activeField = try await wait("Reader search field") {
+            window.toolbar?.items.compactMap { $0 as? NSSearchToolbarItem }.first?.searchField
+        }
+        try await checkSearch(window, field: activeField)
+    }
     func checkSearch(_ window: NSWindow, field initialField: NSSearchField) async throws {
         var field = initialField
         func focusedEditor() async throws -> NSTextView {
@@ -339,7 +537,7 @@ private final class Review {
         }
         window.makeFirstResponder(list)
         let frame = window.frame
-        window.setContentSize(.init(width: 540, height: window.contentLayoutRect.height))
+        window.setContentSize(.init(width: 560, height: window.contentLayoutRect.height))
         func visibleQuery() -> NSSearchField? {
             guard let field = (window.toolbar?.visibleItems?.last as? NSSearchToolbarItem)?.searchField,
                 field.currentEditor() == nil, field.stringValue == "example",
@@ -350,13 +548,13 @@ private final class Review {
         }
         _ = try await wait("unfocused search keeps its visible query") { visibleQuery() }
         window.setFrame(frame, display: true)
-        try await select(["Games"])
+        try await select(["All Games"])
         _ = try await wait("Games has its own empty search") {
             guard let item = window.toolbar?.visibleItems?.last as? NSSearchToolbarItem else { return nil as Bool? }
             return item.searchField.placeholderString?.contains("Games") == true && item.searchField.stringValue.isEmpty
                 ? true : nil
         }
-        try await select(["Reader"])
+        try await select(["All Articles"])
         field = try await wait("restored Reader query is visible without focus") { visibleQuery() }
         window.makeFirstResponder(field)
         let editing = try await focusedEditor()
@@ -367,12 +565,23 @@ private final class Review {
                 && field.searchTextBounds.width > field.searchButtonBounds.width
                 ? true : nil
         }
-        func width() -> CGFloat { (field.layer?.presentation()?.bounds.width ?? field.bounds.width).rounded() }
+        let currentList = try await wait("restored article list after clearing search") {
+            guard self.controls.find("AXHeading", "A native workspace") != nil else { return nil as NSTableView? }
+            return self.descendants(window.contentView!).compactMap { $0 as? NSTableView }.first {
+                $0.accessibilityLabel() == "Items"
+            }
+        }
+        func width() -> CGFloat {
+            guard let live = window.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first?.searchField else {
+                return 0
+            }
+            return (live.layer?.presentation()?.bounds.width ?? live.bounds.width).rounded()
+        }
         let expectsMotion: Bool? = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : true
         try await checkTransition(
             "empty search folds on blur", increases: false, expectsMotion: expectsMotion, measure: width
         ) {
-            window.makeFirstResponder(list)
+            window.makeFirstResponder(currentList)
         }
         guard field.searchTextBounds.width < field.searchButtonBounds.width else {
             throw ReviewFailure.missing("compact search icon")
@@ -434,23 +643,14 @@ private final class Review {
         print("Passed: live selection, partial batch failure and plugin NSView.")
     }
 
-    func checkFilters(_ window: NSWindow, _ heading: AXUIElement) async throws {
-        guard let screen = NSScreen.screens.first else { throw ReviewFailure.missing("window screen") }
-        let content = window.convertToScreen(window.contentLayoutRect)
-        let bounds = CGRect(
-            x: content.minX, y: screen.frame.maxY - content.maxY, width: content.width, height: content.height)
-        guard let title = controls.frame(heading), bounds.contains(title) else {
-            throw ReviewFailure.missing("heading below toolbar")
+    func openOperations() async throws {
+        guard let tools = NSApp.mainMenu?.item(withTitle: "Tools")?.submenu else {
+            throw ReviewFailure.missing("Tools menu")
         }
-        for label in ["Library", "Sort"] {
-            let caption = try await element("AXStaticText", label + ":")
-            guard let text = controls.frame(caption),
-                let button = controls.find("AXPopUpButton", label),
-                let box = controls.frame(button), bounds.contains(text), bounds.contains(box), text.maxX <= box.minX + 1
-            else { throw ReviewFailure.missing("visible filter caption and picker: " + label) }
-        }
+        let run = try await menuItem("Run Operation…", tools)
+        tools.performActionForItem(at: tools.index(of: run))
+        _ = try await wait("operation window") { NSApp.keyWindow?.identifier?.rawValue == "operations" ? true : nil }
     }
-
     func account(_ window: NSWindow, _ username: String, _ password: String) async throws {
         let nav = try await element("AXOutline", "Navigation")
         _ = try await wait("signed-out navigation") { self.controls.rows(nav).count == 1 ? true : nil }
@@ -466,9 +666,11 @@ private final class Review {
         _ = try await wait("signed in") {
             self.controls.rows(nav).count > 1 && window.attachedSheet == nil ? true : nil
         }
-        try await select(["Operations"])
+        try await openOperations()
         try await select(["Sign Out"], list: "Items")
         try await click("Sign Out")
+        NSApp.keyWindow?.close()
+        window.makeKeyAndOrderFront(nil)
         _ = try await wait("logout removes privileged pages") { self.controls.rows(nav).count == 1 ? true : nil }
         try await select(["Sign In"])
         print("Passed: secure sign-in, gated navigation and sign-out.")

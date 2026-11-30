@@ -43,14 +43,16 @@ function pathArguments(registry, method, template, openPath, parsers, namesClass
             const match = segments.map(s => s.literal !== undefined ? JSON.stringify(s.literal)
                 : '{ Length: > 0 }' + (s.key === key ? ' id' : '')).join(', ');
             const ref = method.input.fields.find(f => f.name === field);
-            const resource = ref && getOption(ref, registry.getExtension('google.api.resource_reference')).type;
+            const parent = field.split('.').slice(0, -1).reduce((msg, part) => msg?.fields.find(f => f.name === part)?.message, method.input);
+            const resource = ref ? getOption(ref, registry.getExtension('google.api.resource_reference')).type
+                : parent && getOption(parent, registry.getExtension('google.api.resource')).type;
             const type = resource?.split('/').pop() || 'Resource';
             const reason = 'INVALID_' + type.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase() + '_NAME';
             const identity = JSON.stringify([format, key, reason]);
             let parser = parsers.get(identity)?.name;
             if (!parser) {
                 const base = pascal(key) + 'Id';
-                parser = [...parsers.values()].some(p => p.name === base) ? method.name + pascal(field) + base : base;
+                parser = [...parsers.values()].some(p => p.name === base) ? method.name + field.split('.').map(pascal).join('') + base : base;
                 const source = `        internal static string ${parser}(string name) =>
             name.Split('/') is [${match}] ? id : throw global::LazyTuiHub.Api.RpcErrors.Create(
                 global::Grpc.Core.StatusCode.InvalidArgument, "${reason}", "Expected a resource name of the form ${format}.");`;
@@ -82,19 +84,32 @@ export function requestBindings(registry, service, config, paths) {
         const operation = operations[rule.pattern.case];
         const args = pathArguments(registry, method, rule.pattern.value, path, parsers, namesClass);
         for (const parameter of operation.parameters ?? []) {
-            if (parameter.in === 'query') args.set(parameter.name, property(method.input, parameter.name));
+            if (parameter.in !== 'query') continue;
+            const value = property(method.input, parameter.name);
+            const field = method.input.fields.find(f => f.jsonName === parameter.name);
+            args.set(parameter.name, field?.message?.typeName === 'google.protobuf.FieldMask'
+                ? `${value} == null ? null : global::System.Text.Json.JsonSerializer.Deserialize<string>(global::Google.Protobuf.JsonFormatter.Default.Format(${value}))`
+                : value);
         }
         if (rule.body) args.set('body', rule.body === '*' ? 'request' : property(method.input, rule.body));
         // A whole-request body without other arguments already implements the interface.
         if (rule.body === '*' && args.size === 1) continue;
         args.set('cancellationToken', 'cancellationToken');
         const call = [...args].map(([key, value]) => `@${key}: ${value}`).join(', ');
+        if (method.output.typeName === 'google.protobuf.Empty') {
+            methods.push(`        public async Task<global::Google.Protobuf.WellKnownTypes.Empty> ${method.name}Async(${method.input.name} request, CancellationToken cancellationToken = default)
+        {
+            await ${method.name}Async(${call}).ConfigureAwait(false);
+            return new();
+        }`);
+            continue;
+        }
         methods.push(`        public Task<${method.output.name}> ${method.name}Async(${method.input.name} request, CancellationToken cancellationToken = default) =>
             ${method.name}Async(${call});`);
     }
     const protoNamespace = descriptor.file.proto.options.csharpNamespace;
     const forwards = descriptor.methods.map(method =>
-        `        public override Task<${method.output.name}> ${method.name}(${method.input.name} request, global::Grpc.Core.ServerCallContext context) =>
+        `        public override Task<${method.output.typeName === 'google.protobuf.Empty' ? 'global::Google.Protobuf.WellKnownTypes.Empty' : method.output.name}> ${method.name}(${method.input.name} request, global::Grpc.Core.ServerCallContext context) =>
             application.${method.name}Async(request, context.CancellationToken);`);
     const helpers = parsers.size ? `
     internal static class ${namesClass}

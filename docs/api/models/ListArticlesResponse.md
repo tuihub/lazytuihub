@@ -10,6 +10,9 @@ Response for ListArticles.
 - **`nextPageToken`**: `string`
 
   A continuation token, or empty at the end of the collection.
+- **`totalSize`**: `integer`, format: `int32`
+
+  The number of articles visible to the caller that match the filter.
 
 **Example:**
 
@@ -18,6 +21,7 @@ Response for ListArticles.
   "articles": [
     {}
   ],
+  "totalSize": 1,
   "nextPageToken": ""
 }
 ```

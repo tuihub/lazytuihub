@@ -17,9 +17,10 @@ Run `mise -E development run setup:macos` to install the macOS workload for the 
 
 ## Use the workspace
 
-- **Reader** lists stored articles, filters by source and read status, opens the body as selectable text and marks an article read. **Load More** retrieves the next API page. With an RSS source installed, **Add Subscription** accepts a feed URL and an optional title. Select a source to **Fetch Articles**.
-- **Games** lists local and online library entries. Filter by availability or sort by title, recent play or play time. Select a game to see its sources, installations and metadata. Add a personal game or change its title when the account has permission. Provider operations are available through **Operations**. The dedicated Games page currently uses the local workspace.
-- **Operations** discovers the same typed capabilities as the CLI. Choose an operation, review its arguments and run it. Search narrows the loaded items on the current page. Command-F focuses search and Command-R reloads.
+- **Reader** opens on Unread. Choose Today, All Articles or a subscription in the sidebar. Add a subscription to fetch its first articles. If the fetch fails, select the saved source and refresh it. Command-F searches stored titles and content across pages. Choose Actions → Search Scope to search across sources. The list fetches the next page as you approach its end. Marking an article read keeps its body open.
+- **Games** shows the local workspace’s installed and online games as a cover grid or sortable table. The inspector shows installations, account holdings, linked catalogs and personal overrides. Edit metadata, identify a game or reassign an individual record there. At compact widths, open details from the shelf and use Back to return.
+- **Settings** contains workspace accounts, contributed source settings and the available plugin and storage controls. Connect provider accounts or choose a local folder in Sources. Changes to plugin enablement take effect after restart.
+- **Tools → Run Operation** (Command-K) searches the same capabilities as the CLI. **Tools → Diagnostics** opens a separate window. Both keep the main window’s selection. Command-W closes a window. Reopen the workspace from the Dock. Command-Q drains work and stops the local host.
 
 ## Implement a plugin page
 
@@ -29,4 +30,6 @@ When an operation can permanently delete data, use `DataLossNotice` on its capab
 
 ## Verify
 
-On a Mac with a graphical session, run `mise -E development run test:appkit`. The development driver builds the product and a fixture plugin, opens the product window with a temporary workspace, and exercises a complete RSS fetch/read cycle, native sign-in and sign-out, failed and successful forms, persistent games, asynchronous selection and a plugin-owned view. Each run writes its results under `.local/appkit-review/`. The [desktop UI self-review guide](desktop-ui-review.en.md) distinguishes native checks from the previous renderer’s tests.
+For a manual comparison with the plates, run `mise -E development run demo:desktop` on a Mac. Reader opens with six articles. Games combines local installations, an offline Steam catalog and a simulated Bangumi collection. Select CLANNAD to inspect the cross-catalog match, holdings and personal override. The preview uses a fresh workspace under `.local/appkit-review/`. Quit with `⌘Q` to stop the app and its local sample server.
+
+On a Mac with a graphical session, run `mise -E development run test:appkit`. The development driver builds the product and a fixture plugin, opens the product window with a temporary workspace, and exercises a complete RSS fetch/read cycle, native sign-in and sign-out, failed and successful forms, persistent games, asynchronous selection and a plugin-owned view. Each run scans 42 local game folders and links sample metadata through an offline Steam snapshot. It writes window captures under `.local/appkit-review/run.*/`. Compare the empty workspace, Reader, game shelf, metadata sheet, compact detail, alias search, source settings and wide windows with the [six design plates](../../.agents/notes/2026-11-30-mvp-macos-desktop-design.en.md). The [desktop UI self-review guide](desktop-ui-review.en.md) distinguishes native checks from the previous renderer’s tests.

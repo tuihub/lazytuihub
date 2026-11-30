@@ -11,7 +11,9 @@ public sealed class WorkspaceRouter(Func<IEnumerable<WorkspaceDestination>> dest
     {
         opened.Clear();
         available = destinations().ToDictionary(page => page.Id, StringComparer.Ordinal);
-        return available.Values.Select(page => new WorkspaceLink(page.Id, page.Title, page.Icon)).ToArray();
+        return available
+            .Values.Select(page => new WorkspaceLink(page.Id, page.Title, page.Icon, Resolve(page.Id).Navigation))
+            .ToArray();
     }
 
     public IWorkspacePage Resolve(string id)

@@ -16,6 +16,15 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Api
         public override Task<Feed> GetFeed(GetFeedRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.GetFeedAsync(request, context.CancellationToken);
 
+        public override Task<CheckFeedAccessResponse> CheckFeedAccess(CheckFeedAccessRequest request, global::Grpc.Core.ServerCallContext context) =>
+            application.CheckFeedAccessAsync(request, context.CancellationToken);
+
+        public override Task<Feed> UpdateFeed(UpdateFeedRequest request, global::Grpc.Core.ServerCallContext context) =>
+            application.UpdateFeedAsync(request, context.CancellationToken);
+
+        public override Task<global::Google.Protobuf.WellKnownTypes.Empty> DeleteFeed(DeleteFeedRequest request, global::Grpc.Core.ServerCallContext context) =>
+            application.DeleteFeedAsync(request, context.CancellationToken);
+
         public override Task<RefreshFeedResponse> RefreshFeed(RefreshFeedRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.RefreshFeedAsync(request, context.CancellationToken);
     }

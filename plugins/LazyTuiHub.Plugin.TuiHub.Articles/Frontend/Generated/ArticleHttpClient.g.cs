@@ -63,16 +63,16 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <remarks>
-        /// Lists articles newest-ingested first through the reading pipeline.
-        /// <br/> The optional filter supports source equality,
-        /// <br/> `read = true` and `read = false`; an empty filter includes both states.
+        /// Lists articles by descending publication time, with ingestion order breaking ties through the reading pipeline.
+        /// <br/> Undated entries follow dated entries.
         /// <br/> Pagination is a live keyset traversal, not a snapshot across refreshes or
         /// <br/> read-state changes. A token is bound to the filter.
         /// </remarks>
         /// <param name="pageSize">Optional. Number of articles per page. Zero uses 50; negative values return
         /// <br/> INVALID_ARGUMENT. This prototype has no additional maximum.</param>
         /// <param name="pageToken">Optional. An opaque token from a response with the same filter.</param>
-        /// <param name="filter">Optional. Equality on source (a quoted string) and read (true or false).
+        /// <param name="filter">Optional. Combine source or read equality, a quoted literal matching title or
+        /// <br/> content, and a publish_time &gt;= quoted RFC 3339 timestamp with AND.
         /// <br/> Combine the two with AND, for example `source = "feeds/abc" AND read = false`.</param>
         /// <returns>OK</returns>
         /// <exception cref="ArticleApiException">A server side error occurred.</exception>
@@ -326,6 +326,168 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
             }
         }
 
+        /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <remarks>
+        /// Marks an article as unread and returns its current state. Repeating the call
+        /// <br/> has the same effect. Unknown names return NOT_FOUND.
+        /// </remarks>
+        /// <param name="article">The article id.</param>
+        /// <returns>OK</returns>
+        /// <exception cref="ArticleApiException">A server side error occurred.</exception>
+        public virtual async System.Threading.Tasks.Task<Article> MarkArticleUnreadAsync(string article, MarkArticleUnreadRequest body, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        {
+            if (article == null)
+                throw new System.ArgumentNullException("article");
+
+            if (body == null)
+                throw new System.ArgumentNullException("body");
+
+            var client_ = _httpClient;
+            var disposeClient_ = false;
+            try
+            {
+                using (var request_ = new System.Net.Http.HttpRequestMessage())
+                {
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var content_ = new System.Net.Http.ByteArrayContent(json_);
+                    content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
+                    request_.Content = content_;
+                    request_.Method = new System.Net.Http.HttpMethod("POST");
+                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.Parse("application/json"));
+
+                    var urlBuilder_ = new System.Text.StringBuilder();
+                
+                    // Operation Path: "v1/articles/{article}:markUnread"
+                    urlBuilder_.Append("v1/articles/");
+                    urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(article, System.Globalization.CultureInfo.InvariantCulture)));
+                    urlBuilder_.Append(":markUnread");
+
+                    PrepareRequest(client_, request_, urlBuilder_);
+
+                    var url_ = urlBuilder_.ToString();
+                    request_.RequestUri = new System.Uri(url_, System.UriKind.RelativeOrAbsolute);
+
+                    PrepareRequest(client_, request_, url_);
+
+                    var response_ = await client_.SendAsync(request_, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    var disposeResponse_ = true;
+                    try
+                    {
+                        var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                        foreach (var item_ in response_.Headers)
+                            headers_[item_.Key] = item_.Value;
+                        if (response_.Content != null && response_.Content.Headers != null)
+                        {
+                            foreach (var item_ in response_.Content.Headers)
+                                headers_[item_.Key] = item_.Value;
+                        }
+
+                        ProcessResponse(client_, response_);
+
+                        var status_ = (int)response_.StatusCode;
+                        if (status_ == 200)
+                        {
+                            var objectResponse_ = await ReadObjectResponseAsync<Article>(response_, headers_, cancellationToken).ConfigureAwait(false);
+                            if (objectResponse_.Object == null)
+                            {
+                                throw new ArticleApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
+                            }
+                            return objectResponse_.Object;
+                        }
+                        else
+                        {
+                            var responseData_ = response_.Content == null ? null : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new ArticleApiException("The HTTP status code of the response was not expected (" + status_ + ").", status_, responseData_, headers_, null);
+                        }
+                    }
+                    finally
+                    {
+                        if (disposeResponse_)
+                            response_.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                if (disposeClient_)
+                    client_.Dispose();
+            }
+        }
+
+        /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <remarks>
+        /// Counts visible articles by source for the caller's workspace.
+        /// </remarks>
+        /// <returns>OK</returns>
+        /// <exception cref="ArticleApiException">A server side error occurred.</exception>
+        public virtual async System.Threading.Tasks.Task<SummarizeArticlesResponse> SummarizeArticlesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        {
+            var client_ = _httpClient;
+            var disposeClient_ = false;
+            try
+            {
+                using (var request_ = new System.Net.Http.HttpRequestMessage())
+                {
+                    request_.Method = new System.Net.Http.HttpMethod("GET");
+                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.Parse("application/json"));
+
+                    var urlBuilder_ = new System.Text.StringBuilder();
+                
+                    // Operation Path: "v1/articles:summarize"
+                    urlBuilder_.Append("v1/articles:summarize");
+
+                    PrepareRequest(client_, request_, urlBuilder_);
+
+                    var url_ = urlBuilder_.ToString();
+                    request_.RequestUri = new System.Uri(url_, System.UriKind.RelativeOrAbsolute);
+
+                    PrepareRequest(client_, request_, url_);
+
+                    var response_ = await client_.SendAsync(request_, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    var disposeResponse_ = true;
+                    try
+                    {
+                        var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                        foreach (var item_ in response_.Headers)
+                            headers_[item_.Key] = item_.Value;
+                        if (response_.Content != null && response_.Content.Headers != null)
+                        {
+                            foreach (var item_ in response_.Content.Headers)
+                                headers_[item_.Key] = item_.Value;
+                        }
+
+                        ProcessResponse(client_, response_);
+
+                        var status_ = (int)response_.StatusCode;
+                        if (status_ == 200)
+                        {
+                            var objectResponse_ = await ReadObjectResponseAsync<SummarizeArticlesResponse>(response_, headers_, cancellationToken).ConfigureAwait(false);
+                            if (objectResponse_.Object == null)
+                            {
+                                throw new ArticleApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
+                            }
+                            return objectResponse_.Object;
+                        }
+                        else
+                        {
+                            var responseData_ = response_.Content == null ? null : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new ArticleApiException("The HTTP status code of the response was not expected (" + status_ + ").", status_, responseData_, headers_, null);
+                        }
+                    }
+                    finally
+                    {
+                        if (disposeResponse_)
+                            response_.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                if (disposeClient_)
+                    client_.Dispose();
+            }
+        }
+
         protected struct ObjectResponseResult<T>
         {
             public ObjectResponseResult(T responseObject, string responseText)
@@ -523,6 +685,9 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
         static partial void UpdateJsonSerializerSettings(System.Text.Json.JsonSerializerOptions settings) =>
             settings.Converters.Add(new global::LazyTuiHub.Client.ProtobufJsonConverter());
 
+        public Task<SummarizeArticlesResponse> SummarizeArticlesAsync(SummarizeArticlesRequest request, CancellationToken cancellationToken = default) =>
+            SummarizeArticlesAsync(@cancellationToken: cancellationToken);
+
         public Task<ListArticlesResponse> ListArticlesAsync(ListArticlesRequest request, CancellationToken cancellationToken = default) =>
             ListArticlesAsync(@pageSize: request.PageSize, @pageToken: request.PageToken, @filter: request.Filter, @cancellationToken: cancellationToken);
 
@@ -531,5 +696,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
         public Task<Article> MarkArticleReadAsync(MarkArticleReadRequest request, CancellationToken cancellationToken = default) =>
             MarkArticleReadAsync(@article: ArticleServicePaths.ArticleId(request.Name), @body: request, @cancellationToken: cancellationToken);
+
+        public Task<Article> MarkArticleUnreadAsync(MarkArticleUnreadRequest request, CancellationToken cancellationToken = default) =>
+            MarkArticleUnreadAsync(@article: ArticleServicePaths.ArticleId(request.Name), @body: request, @cancellationToken: cancellationToken);
     }
 }

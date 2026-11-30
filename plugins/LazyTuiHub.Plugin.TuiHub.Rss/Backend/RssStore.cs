@@ -18,12 +18,13 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 )]
 internal sealed class RssStore
 {
+    private const string CollectionName = "feeds";
     private const string AccountParameter = "$account";
     private const string FeedParameter = "$feed";
     private readonly IConnectionSource database;
     private readonly BusinessStorage submissions;
     private readonly ResourceAccess access;
-    private string Collection => ResourceUri.InAccount(PluginProject.Id, access.Account, "feeds");
+    private string Collection => ResourceUri.InAccount(PluginProject.Id, access.Account, CollectionName);
     private readonly string feeds;
 
     public RssStore(DaoScope daos, BusinessStorage submissions, ResourceAccess access)
@@ -31,7 +32,7 @@ internal sealed class RssStore
         database = daos.Get<IConnectionSource>("database");
         this.submissions = submissions;
         this.access = access;
-        feeds = DaoNames.Table(daos.Table("feeds"));
+        feeds = DaoNames.Table(daos.Table(CollectionName));
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
@@ -95,6 +96,28 @@ internal sealed class RssStore
             return new BusinessChange<FeedRecord>(feed, [feed.Reference], []);
         });
 
+    public FeedRecord Change(string id, string? title)
+    {
+        var account = access.Account;
+        access.Require(
+            ResourceUri.InAccount(PluginProject.Id, account, CollectionName, id),
+            AccessMode.Read | AccessMode.Write
+        );
+        using var db = database.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = title is null
+            ? $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed RETURNING url,display_name"
+            : $"UPDATE {feeds} SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name";
+        command.AddValue(AccountParameter, account);
+        command.AddValue(FeedParameter, id);
+        if (title is not null)
+            command.AddValue("$title", title);
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? new(id, reader.GetString(0), reader.GetString(1), account)
+            : throw new KeyNotFoundException("The subscription does not exist.");
+    }
+
     public IEnumerable<FeedRecord> ReadFeeds(FeedSelection selection)
     {
         using var connection = database.Open();
@@ -134,7 +157,7 @@ internal sealed class RssStore
         if (!row.Read())
             return null;
         var id = row.GetString(0);
-        access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, "feeds", id), AccessMode.Read);
+        access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, CollectionName, id), AccessMode.Read);
         return new FeedRecord(id, url, row.GetString(1), access.Account);
     }
 

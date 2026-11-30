@@ -12,6 +12,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Application;
 
 internal sealed class RssApplication(
     RssOperations workspace,
+    RssStore store,
     IWorkflowExecutor workflows,
     IDataProtectionProvider protection,
     ILogger<RssApplication> logger,
@@ -79,6 +80,51 @@ internal sealed class RssApplication(
             return response;
         });
 
+    public Task<CheckFeedAccessResponse> CheckFeedAccessAsync(
+        CheckFeedAccessRequest request,
+        CancellationToken cancellationToken = default
+    ) =>
+        RunAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(
+                new CheckFeedAccessResponse
+                {
+                    CanSubscribe = access.Allows(
+                        ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection),
+                        AccessMode.Read | AccessMode.Write
+                    ),
+                }
+            );
+        });
+
+    public Task<Feed> UpdateFeedAsync(UpdateFeedRequest request, CancellationToken cancellationToken = default) =>
+        RunAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var feed = request.Feed
+                ?? throw RpcErrors.Create(StatusCode.InvalidArgument, "MISSING_FEED", "Provide a feed.");
+            if (request.UpdateMask?.Paths.Any(p => p is not ("display_name" or "displayName" or "*")) == true)
+                throw RpcErrors.Create(
+                    StatusCode.InvalidArgument,
+                    "INVALID_UPDATE_MASK",
+                    "Only display_name is mutable."
+                );
+            var record = store.Change(RssServicePaths.FeedId(feed.Name), feed.DisplayName);
+            return Task.FromResult(ToFeed(record));
+        });
+
+    public Task<Google.Protobuf.WellKnownTypes.Empty> DeleteFeedAsync(
+        DeleteFeedRequest request,
+        CancellationToken cancellationToken = default
+    ) =>
+        RunAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            store.Change(RssServicePaths.FeedId(request.Name), null);
+            return Task.FromResult(new Google.Protobuf.WellKnownTypes.Empty());
+        });
+
     public Task<Feed> GetFeedAsync(GetFeedRequest request, CancellationToken cancellationToken = default) =>
         RunAsync(async () => ToFeed(await FindFeedAsync(RssServicePaths.FeedId(request.Name), cancellationToken)));
 
@@ -124,12 +170,16 @@ internal sealed class RssApplication(
         return id.ToString("D");
     }
 
-    private static Feed ToFeed(FeedRecord feed) =>
+    private Feed ToFeed(FeedRecord feed) =>
         new()
         {
             Name = $"feeds/{feed.Id}",
             Uri = feed.Url,
             DisplayName = feed.DisplayName,
+            CanManage = access.Allows(
+                ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection, feed.Id),
+                AccessMode.Read | AccessMode.Write
+            ),
         };
 
     private Task<T> RunAsync<T>(Func<Task<T>> run) => ApiErrors.RunAsync(run, logger, error => error switch

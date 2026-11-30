@@ -110,6 +110,14 @@ public static class RssDemo
         var article = articles.Articles[0];
         await remoteArticles.MarkArticleReadAsync(new() { Name = article.Name }, cancellationToken);
         await remote.RefreshFeedAsync(new() { Name = feed.Name }, cancellationToken);
+        var counts = await remoteArticles.SummarizeArticlesAsync(new(), cancellationToken);
+        var source = counts.SourceCounts.Single(c => c.Source.Equals(feed.Name, StringComparison.Ordinal));
+        Require(
+            counts.Equals(await localArticles.SummarizeArticlesAsync(new(), cancellationToken))
+                && source.ArticleCount == fixtureEntries
+                && source.UnreadCount == fixtureEntries - 1,
+            "Source counts disagree with the visible articles."
+        );
         Require(
             (await localArticles.GetArticleAsync(new() { Name = article.Name }, cancellationToken)).Read,
             "Refresh lost read state."
@@ -121,6 +129,32 @@ public static class RssDemo
         Require(
             headlineCount() == fixtureEntries * refreshAttempts,
             "The cross-business branch did not receive every parsed entry."
+        );
+        await remoteArticles.MarkArticleUnreadAsync(new() { Name = article.Name }, cancellationToken);
+        Require(
+            !(await localArticles.GetArticleAsync(new() { Name = article.Name }, cancellationToken)).Read,
+            "Unread did not cross the HTTP boundary."
+        );
+        var renamed = await remote.UpdateFeedAsync(
+            new UpdateFeedRequest
+            {
+                Feed = new() { Name = feed.Name, DisplayName = "Renamed fixture" },
+                UpdateMask = new() { Paths = { "display_name" } },
+            },
+            cancellationToken
+        );
+        Require(
+            renamed.DisplayName is "Renamed fixture" && renamed.Uri.Equals(feed.Uri, StringComparison.Ordinal),
+            "Updating the label changed other feed fields."
+        );
+        await remote.DeleteFeedAsync(new DeleteFeedRequest { Name = feed.Name }, cancellationToken);
+        Require(
+            (await local.ListFeedsAsync(new(), cancellationToken)).Feeds.Count == 0,
+            "Unsubscribe left a live feed."
+        );
+        Require(
+            (await remoteArticles.ListArticlesAsync(query, cancellationToken)).Articles.Count == fixtureEntries,
+            "Unsubscribing removed collected articles."
         );
         Console.WriteLine(
             "RSS MVP: local = HTTP; SQLite deduplication and read state preserved; cross-business branch received every entry."

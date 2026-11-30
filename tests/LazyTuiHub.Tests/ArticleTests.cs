@@ -46,6 +46,29 @@ public sealed class ArticleTests
         var revised = Assert.Single((await api.ListArticlesAsync(new() { Filter = query }, token)).Articles);
         Assert.Equal(article.Name, revised.Name);
         Assert.Equal("Revised", revised.Title);
+        await api.MarkArticleUnreadAsync(new() { Name = article.Name }, token);
+        var filter = ArticleFilters.ForSource(first.Source, "read = false AND \"Body\"");
+        var found = await api.ListArticlesAsync(new() { Filter = filter, PageSize = 1 }, token);
+        Assert.Equal(1, found.TotalSize);
+        Assert.Equal(article.Name, Assert.Single(found.Articles).Name);
+        var late = first with
+        {
+            EntryId = "late",
+            Title = "Later publication",
+            PublishedAt = DateTimeOffset.UnixEpoch.AddDays(2),
+        };
+        await workflows.RunAsync("notes.import", new(late), token);
+        await workflows.RunAsync(
+            "notes.import",
+            new(late with { EntryId = "early", Title = "Earlier publication", PublishedAt = DateTimeOffset.UnixEpoch }),
+            token
+        );
+        var newest = await api.ListArticlesAsync(new() { PageSize = 1 }, token);
+        Assert.Equal(late.Title, Assert.Single(newest.Articles).Title);
+        var next = await api.ListArticlesAsync(new() { PageSize = 1, PageToken = newest.NextPageToken }, token);
+        Assert.Equal("Earlier publication", Assert.Single(next.Articles).Title);
+        var undated = await api.ListArticlesAsync(new() { PageToken = next.NextPageToken }, token);
+        Assert.Equal(2, undated.Articles.Count);
         Assert.Single(app.Services.GetRequiredService<ArticleStore>().Search("Revised"));
         Assert.Empty(app.Services.GetRequiredService<ArticleStore>().Search("Alpha"));
     }

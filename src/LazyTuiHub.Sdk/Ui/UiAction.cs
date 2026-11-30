@@ -5,5 +5,7 @@ public sealed record UiAction(
     string Title,
     IReadOnlyList<UiField>? Fields = null,
     string? Icon = null,
-    string? DataLossNotice = null
+    string? DataLossNotice = null,
+    bool RetainDetail = false,
+    string? Role = null
 );

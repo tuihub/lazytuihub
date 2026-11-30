@@ -97,6 +97,10 @@ run = "node .agents/prototypes/design-baselines/baseline.mjs render avalonia"
 description = "Exercise the native macOS window with real plugins and an isolated workspace"
 run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/run.sh --task-args"
 
+[tasks."demo:desktop"]
+description = "Open the macOS design review workspace with sample articles, covers and account holdings"
+run = "sh tests/NativeDesktop/run.sh --preview"
+
 [tasks."setup:macos"]
 description = "Install the macOS workload for the project SDK"
 run = 'dotnet workload install macos --version "$(dotnet --version)"'

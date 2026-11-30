@@ -25,8 +25,12 @@
         <Source>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[0])</Source>
         <Link>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[1])</Link>
       </_BundleSource>
-      <BundleResource Condition="'$(TargetFramework)' == 'net10.0-macos'" Include="@(_BundleSource->'%(Source)')" LogicalName="%(_BundleSource.Link)" />
+
       <Content Condition="'$(StandalonePluginBundle)' != 'true' and '$(TargetFramework)' != 'net10.0-macos'" Include="@(_BundleSource->'%(Source)')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Copy Condition="'$(TargetFramework)' == 'net10.0-macos'" SourceFiles="@(_BundleSource->'%(Source)')" DestinationFiles="@(_BundleSource->'$(_Bundle)/%(Link)')" SkipUnchangedFiles="true" />
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-macos'">
+      <BundleResource Include="@(_BundleSource->'$(_Bundle)/%(Link)')" LogicalName="%(_BundleSource.Link)" />
     </ItemGroup>
   </Target>
   <Target Name="CopyStandalonePlugins" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="BundlePlugins" Condition="'$(StandalonePluginBundle)' == 'true'">

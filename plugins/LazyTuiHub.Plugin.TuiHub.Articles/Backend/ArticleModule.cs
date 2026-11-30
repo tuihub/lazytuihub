@@ -52,6 +52,13 @@ internal static class ArticleModule
             (context, _) => One(store.GetArticle((string)context.Run.Input!, markRead: true)),
             ExecutionTopology.PrimaryWorkspace
         );
+        StreamNodes.Source<ArticleRecord>(
+            registry,
+            "articles.mark-unread",
+            Module,
+            (context, _) => One(store.GetArticle((string)context.Run.Input!, markRead: false)),
+            ExecutionTopology.PrimaryWorkspace
+        );
     }
 
     public static IEnumerable<PipelineDefinition> Pipelines()
@@ -62,6 +69,7 @@ internal static class ArticleModule
                 ("articles.list", "articles.read-articles"),
                 ("articles.get", "articles.read-article"),
                 ("articles.mark-read", "articles.mark-read"),
+                ("articles.mark-unread", "articles.mark-unread"),
             }
         )
             yield return StreamWorkflow.Chain(

@@ -5,11 +5,12 @@ using LazyTuiHub.Sdk.Ui;
 
 namespace LazyTuiHub.Desktop;
 
-internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? group) : IWorkspacePage
+internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? group, ClientSession? account = null)
+    : IWorkspacePage
 {
     private IEnumerable<Capability> Actions =>
         catalog
-            .Groups.Where(g => group is null || string.Equals(group, g.Name, StringComparison.Ordinal))
+            .Groups.Where(g => g.Available && (group is null || string.Equals(group, g.Name, StringComparison.Ordinal)))
             .SelectMany(g => g.Actions);
 
     public Task<UiPageContent> LoadAsync(UiQuery query, CancellationToken token)
@@ -24,7 +25,18 @@ internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? gro
                         action.Description
                     ))
                     .ToArray(),
-                "No available operations."
+                "No available operations.",
+                account is null
+                    ? []
+                    : Actions
+                        .Where(a =>
+                            a.Name.Equals(
+                                account.Token is null || account.Connection is "signin" ? "login" : "logout",
+                                StringComparison.Ordinal
+                            )
+                        )
+                        .Select(a => Command(a, Key(a)))
+                        .ToArray()
             )
         );
     }
@@ -34,18 +46,21 @@ internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? gro
         token.ThrowIfCancellationRequested();
         var action = Find(item);
         var accountCommand = AccountCommand(action);
-        var fields = action
-            .Parameters.Where(p => p.IsInput)
-            .Select(p => new UiField(p.Name, Label(p.Name) + (p.Optional ? " (optional)" : string.Empty), p.IsSecret))
-            .ToArray();
         return Task.FromResult(
-            new UiDetail(
-                accountCommand ?? action.ToString(),
-                action.Description,
-                [new("run", accountCommand ?? Label(action.Name), fields, DataLossNotice: action.DataLossNotice)]
-            )
+            new UiDetail(accountCommand ?? action.ToString(), action.Description, [Command(action, "run")])
         );
     }
+
+    private static UiAction Command(Capability action, string id) =>
+        new(
+            id,
+            AccountCommand(action) ?? Label(action.Name),
+            action
+                .Parameters.Where(p => p.IsInput)
+                .Select(p => new UiField(p.Name, Label(p.Name) + (p.Optional ? " (optional)" : ""), p.IsSecret))
+                .ToArray(),
+            DataLossNotice: action.DataLossNotice
+        );
 
     public async Task<string> InvokeAsync(
         string action,
@@ -54,7 +69,7 @@ internal sealed class OperationsWorkspace(CapabilityCatalog catalog, string? gro
         CancellationToken token
     )
     {
-        var operation = Find(item);
+        var operation = Find(item.Length == 0 ? action : item);
         List<string> lines = [];
         var result = await operation.InvokeAsync(
             key => fields.TryGetValue(key, out var s) && s.Length > 0 ? s : null,

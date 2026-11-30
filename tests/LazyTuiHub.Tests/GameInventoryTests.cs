@@ -47,6 +47,19 @@ public sealed class GameInventoryTests
         var game = Assert.Single(games.Shelf());
         Assert.Equal((2, 1), (game.Accounts, game.Installations));
         var view = games.Show(game.Id);
+        var operations = app.Services.GetRequiredService<GameOperations>();
+        var inspector = await new LazyTuiHub.Plugin.TuiHub.Games.Desktop.GameWorkspace(operations).InspectAsync(
+            game.Id,
+            ct
+        );
+        var mapping = Assert.Single(
+            inspector.Sections!.Single(section => section.Title == "Cross-catalog matches").Records
+        );
+        Assert.Equal(("Unique dataset match", "bangumi 13 ↔ steam 324160 ↔ vndb v4"), (mapping.Title, mapping.Text));
+        var counts = games
+            .Origins()
+            .ToDictionary(origin => origin.Id, origin => origin.GameCount, StringComparer.Ordinal);
+        Assert.Equal((1, 1), (counts[bgm.Id], counts[vn.Id]));
         Assert.Contains(view.Availability, a => a.Status == "Playing");
         Assert.Contains(view.Availability, a => a.Status == "Finished");
         Assert.Contains(view.Availability, a => a.Location == Path.Combine(apps, "common", "CLANNAD"));
@@ -58,6 +71,7 @@ public sealed class GameInventoryTests
         platform.Empty = true;
         await connections.SyncAsync(bgm.Id, ct);
         Assert.Equal((1, 1), (games.Shelf()[0].Accounts, games.Shelf()[0].Installations));
+        Assert.Equal(0, games.Origins().Single(origin => origin.Id == bgm.Id).GameCount);
         games.Disconnect(vn.Id);
         Assert.Contains(games.Show(game.Id).Availability, a =>
             a.Status.Contains("disconnected", StringComparison.Ordinal)

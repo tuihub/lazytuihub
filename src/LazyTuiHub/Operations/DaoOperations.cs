@@ -6,6 +6,8 @@ namespace LazyTuiHub.Operations;
 
 internal sealed class DaoOperations(PluginRuntime runtime)
 {
+    internal const string CleanupNotice = "Expired records in tables managed by retention will be permanently deleted.";
+
     [Capability("Inspect storage providers, plugin requirements and retention.")]
     public object List() =>
         new
@@ -23,10 +25,7 @@ internal sealed class DaoOperations(PluginRuntime runtime)
             Retention = runtime.Retention.List(),
         };
 
-    [Capability(
-        "Clean expired records from explicitly delegated tables.",
-        DataLossNotice = "Expired records in tables managed by retention will be permanently deleted."
-    )]
+    [Capability("Clean expired records from explicitly delegated tables.", DataLossNotice = CleanupNotice)]
     public object Clean(CancellationToken token) => runtime.Retention.Clean(DateTimeOffset.UtcNow, token);
 
     [Capability("Pause retention for a table.")]

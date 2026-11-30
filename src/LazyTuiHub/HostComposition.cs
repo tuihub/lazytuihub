@@ -70,7 +70,7 @@ internal static class HostComposition
         AccessPrincipal? principal = null;
         if (frontend != FrontendKind.None && authority is not null)
         {
-            var session = new ClientSession(configuration["Access:Session"]);
+            var session = new ClientSession(configuration["Access:Session"], configuration["Access:Account"]);
             void SetPrincipal() =>
                 Volatile.Write(
                     ref principal,

@@ -111,6 +111,12 @@ public static class ApplicationHost
     private static void ConfigureDesktop(HostApplicationBuilder builder, bool local)
     {
         builder.Services.AddSingleton<DesktopSession>();
+        builder.Services.AddSingleton(provider => new DesktopWindows(
+            builder.Configuration["endpoint"]
+                ?? Path.GetFileName(builder.Configuration["database"])
+                ?? "Local workspace",
+            surface => new WorkspaceRouter(() => Desktop.DesktopNavigation.Utility(provider, surface))
+        ));
         builder.Services.AddSingleton(provider => new WorkspaceRouter(() =>
             Desktop.DesktopNavigation.Destinations(provider)
         ));

@@ -174,6 +174,11 @@ public sealed class AccessTests
         var id = Assert.Single(page.Articles).Name.Split('/')[1];
         Assert.NotEmpty(page.NextPageToken);
         Assert.Empty((await adminApi.ListArticlesAsync(null, null, null, Token)).Articles);
+        Assert.Empty((await adminApi.SummarizeArticlesAsync(Token)).SourceCounts);
+        Assert.Equal(
+            page.TotalSize,
+            (await readerApi.SummarizeArticlesAsync(Token)).SourceCounts.Sum(s => s.ArticleCount)
+        );
         var hidden = await Assert.ThrowsAsync<ArticleApiException>(() => adminApi.GetArticleAsync(id, Token));
         Assert.Equal((int)HttpStatusCode.NotFound, hidden.StatusCode);
         var invalid = await Assert.ThrowsAsync<ArticleApiException>(() =>

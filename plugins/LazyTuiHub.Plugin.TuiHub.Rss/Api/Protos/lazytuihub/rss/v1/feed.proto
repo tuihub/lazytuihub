@@ -29,4 +29,6 @@ message Feed {
 
   // Optional. A reader-facing label. An omitted or empty value uses the URI host.
   string display_name = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Output only. Whether the caller can update, refresh or unsubscribe from this feed.
+  bool can_manage = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

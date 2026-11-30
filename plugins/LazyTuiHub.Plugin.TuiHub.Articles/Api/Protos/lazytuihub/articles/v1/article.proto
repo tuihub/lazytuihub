@@ -43,4 +43,7 @@ message Article {
   // Output only. The source resource name supplied by the producer, such as `feeds/{feed}`.
   string source = 7 [(google.api.field_behavior) = OUTPUT_ONLY,
     (google.api.resource_reference).type = "*"];
+
+  // Output only. Whether the caller can change the read state.
+  bool can_change_read_state = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

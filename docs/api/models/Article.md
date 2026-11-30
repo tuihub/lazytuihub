@@ -4,6 +4,9 @@
 
 An article collected from a source in this workspace.
 
+- **`canChangeReadState`**: `boolean`, readOnly
+
+  Output only. Whether the caller can change the read state.
 - **`content`**: `string`, readOnly
 
   Output only. The entry content or summary. It may contain untrusted HTML;
@@ -37,6 +40,7 @@ An article collected from a source in this workspace.
   "content": "",
   "publishTime": "2000-01-01T00:00:00.000Z",
   "read": true,
-  "source": ""
+  "source": "",
+  "canChangeReadState": true
 }
 ```

@@ -43,6 +43,71 @@ public sealed class WorkspaceSessionTests
         }
     }
 
+    [Fact]
+    public async Task MarkingAnItemRetainsItsDetailUntilTheReaderSelectsAnotherItem()
+    {
+        using var lifetime = new DesktopSession();
+        var reader = new Reader();
+        var callbacks = Channel.CreateUnbounded<Action>();
+        var session = new WorkspaceSession(new(() => [new("reader", "Reader", null, () => reader)]), lifetime, action =>
+            callbacks.Writer.TryWrite(action)
+        );
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            session.Navigate();
+            await UntilAsync(() => session.State.Detail?.Title == "first");
+            session.Perform("mark", "first");
+            await UntilAsync(() =>
+                !session.State.Submitting && !session.State.Loading && session.State.Content.Items.Count == 1
+            );
+            session.Load();
+            await UntilAsync(() => !session.State.Loading);
+            Assert.Equal(["first"], session.State.Selection);
+            Assert.Equal("first", session.State.Detail?.Title);
+            session.Select(["second"]);
+            await UntilAsync(() => session.State.Detail?.Title == "second");
+            Assert.Equal(["second"], session.State.Selection);
+        }
+        finally
+        {
+            session.Close();
+            await lifetime.StopAsync();
+        }
+        async Task UntilAsync(Func<bool> condition)
+        {
+            while (!condition())
+                (await callbacks.Reader.ReadAsync(token))();
+        }
+    }
+
+    private sealed class Reader : IWorkspacePage
+    {
+        private bool read;
+
+        public Task<UiPageContent> LoadAsync(UiQuery query, CancellationToken token) =>
+            Task.FromResult(
+                new UiPageContent(
+                    read ? [new("second", "Second")] : [new("first", "First"), new("second", "Second")],
+                    ""
+                )
+            );
+
+        public Task<UiDetail> InspectAsync(string item, CancellationToken token) =>
+            Task.FromResult(new UiDetail(item, "", [new("mark", "Mark as read", RetainDetail: true)]));
+
+        public Task<string> InvokeAsync(
+            string action,
+            string item,
+            IReadOnlyDictionary<string, string> fields,
+            CancellationToken token
+        )
+        {
+            read = true;
+            return Task.FromResult("Marked as read.");
+        }
+    }
+
     private sealed class Transfers : IWorkspacePage, IBatchWorkspace
     {
         public TaskCompletionSource<IReadOnlyList<string>> Targets { get; } =

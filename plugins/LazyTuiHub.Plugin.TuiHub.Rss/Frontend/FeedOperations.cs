@@ -6,6 +6,9 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
 
 public class FeedOperations(IRssApi api)
 {
+    [Capability("Check subscription permissions.")]
+    public Task<CheckFeedAccessResponse> Access(CancellationToken token) => api.CheckFeedAccessAsync(new(), token);
+
     [Capability("List RSS subscriptions.")]
     public Task<ListFeedsResponse> Feeds(CancellationToken token, string pageToken = "") =>
         api.ListFeedsAsync(new() { PageToken = pageToken }, token);
@@ -27,6 +30,23 @@ public class FeedOperations(IRssApi api)
             },
             token
         );
+
+    [Capability("Rename a subscription.")]
+    public Task<Feed> Rename(string name, string title, CancellationToken token) =>
+        api.UpdateFeedAsync(
+            new()
+            {
+                Feed = new() { Name = name, DisplayName = title },
+                UpdateMask = new() { Paths = { "display_name" } },
+            },
+            token
+        );
+
+    [Capability(
+        "Unsubscribe and keep collected articles.",
+        DataLossNotice = "This feed will stop updating. Collected articles stay in Reader."
+    )]
+    public Task Unsubscribe(string name, CancellationToken token) => api.DeleteFeedAsync(new() { Name = name }, token);
 
     [Capability("Open a subscription by its resource name.")]
     public Task<Feed> Get(string name, CancellationToken token) => api.GetFeedAsync(new() { Name = name }, token);

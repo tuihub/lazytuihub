@@ -33,17 +33,122 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial void Update(string? state);
 
-    public void RunWindow(Action stopHost)
+    private System.Diagnostics.ProcessStartInfo? relaunch;
+    private readonly DesktopWindows windows = services.GetRequiredService<DesktopWindows>();
+    private readonly Dictionary<string, WorkspaceSession> sessions = new Dictionary<string, WorkspaceSession>(
+        StringComparer.Ordinal
+    );
+
+    private void Send(NativeScene scene) =>
+        Update(
+            JsonSerializer.Serialize(
+                scene with
+                {
+                    AccountAction = identity switch
+                    {
+                        null => null,
+                        { Token: null } or { Connection: "signin" } => "login",
+                        _ => "logout",
+                    },
+                },
+                WorkspaceJson.Default.NativeScene
+            )
+        );
+
+    private WorkspaceSession Session(string surface)
     {
-        var workspace = new WorkspaceSession(router, lifetime, action => DispatchQueue.MainQueue.DispatchAsync(action));
-        var identity = services.GetService<ClientSession>();
-        var closed = false;
-        void Changed(object? sender, EventArgs args) =>
-            DispatchQueue.MainQueue.DispatchAsync(() =>
+        if (sessions.TryGetValue(surface, out var existing))
+            return existing;
+        var session = new WorkspaceSession(
+            surface is "workspace" ? router : windows.Open(surface),
+            lifetime,
+            action => DispatchQueue.MainQueue.DispatchAsync(action),
+            uri => Send(new(surface, windows.Location, Browser: uri))
+        );
+        session.Changed += (_, _) => Send(new(surface, windows.Location, session.State));
+        if (surface is "settings")
+            session.ActionCompleted += (_, _) =>
             {
-                if (!closed)
-                    workspace.Navigate();
-            });
+                if (sessions.TryGetValue("workspace", out var main) && main.State.Page is not null)
+                    main.Load();
+            };
+        return sessions[surface] = session;
+    }
+
+    private readonly ClientSession? identity = services.GetService<ClientSession>();
+    private string? account;
+    private Task? shutdownTask;
+    private bool closed;
+
+    private void ConnectionChanged(object? sender, EventArgs args) =>
+        DispatchQueue.MainQueue.DispatchAsync(() =>
+        {
+            if (!closed && identity is not null)
+                foreach (var session in sessions.Values.ToArray())
+                    session.ConnectionChanged(identity.Connection);
+        });
+
+    private void Changed(object? sender, EventArgs args) =>
+        DispatchQueue.MainQueue.DispatchAsync(() =>
+        {
+            if (closed)
+                return;
+            var next = identity?.Account;
+            var resume = next is not null && next.Equals(account, StringComparison.Ordinal);
+            account = next;
+            foreach (var session in sessions.Values.ToArray())
+                session.Navigate(resume);
+        });
+
+    [LibraryImport(Framework, EntryPoint = "workspace_stopped")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial void DidStop();
+
+    private Task CloseAsync(Func<Task> stopHost)
+    {
+        if (shutdownTask is not null)
+            return shutdownTask;
+        closed = true;
+        if (identity is not null)
+        {
+            identity.Changed -= Changed;
+            identity.ConnectionChanged -= ConnectionChanged;
+        }
+        foreach (var session in sessions.Values)
+            session.Close();
+        shutdownTask = Task.Run(async () =>
+        {
+            try
+            {
+                try
+                {
+                    await lifetime.StopAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    await stopHost().ConfigureAwait(false);
+                }
+                if (relaunch is not null)
+                    System.Diagnostics.Process.Start(relaunch)?.Dispose();
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Desktop shutdown failed: {error}");
+                Environment.ExitCode = 1;
+            }
+        });
+        return shutdownTask;
+    }
+
+    private async Task ReplyWhenStoppedAsync(Func<Task> stopHost)
+    {
+        await CloseAsync(stopHost).ConfigureAwait(false);
+        DidStop();
+    }
+
+    public void RunWindow(Func<Task> stopHost)
+    {
+        account = identity?.Account;
         using var stop = services
             .GetRequiredService<IHostApplicationLifetime>()
             .ApplicationStopping.Register(() =>
@@ -53,27 +158,11 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
                         Update(null);
                 })
             );
-        void Close()
-        {
-            if (closed)
-                return;
-            closed = true;
-            if (identity is not null)
-                identity.Changed -= Changed;
-            workspace.Close();
-            try
-            {
-                lifetime.StopAsync().GetAwaiter().GetResult();
-            }
-            finally
-            {
-                stopHost();
-            }
-        }
-        workspace.Changed += (_, _) =>
-            Update(JsonSerializer.Serialize(workspace.State, WorkspaceJson.Default.WorkspaceState));
         if (identity is not null)
+        {
             identity.Changed += Changed;
+            identity.ConnectionChanged += ConnectionChanged;
+        }
         Receive receive = payload =>
         {
             try
@@ -82,26 +171,15 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
                     Marshal.PtrToStringUTF8(payload)!,
                     WorkspaceJson.Default.WorkspaceIntent
                 )!;
-                Handle(workspace, intent);
+                DispatchIntent(intent);
             }
             catch (Exception error)
             {
-                workspace.ReportError(error.GetBaseException().Message);
+                Session("workspace").ReportError(error.GetBaseException().Message);
             }
         };
         Mount mount = MountView;
-        Shutdown shutdown = () =>
-        {
-            try
-            {
-                Close();
-            }
-            catch (Exception error)
-            {
-                Console.Error.WriteLine($"Desktop shutdown failed: {error}");
-                Environment.ExitCode = 1;
-            }
-        };
+        Shutdown shutdown = () => _ = ReplyWhenStoppedAsync(stopHost);
         try
         {
             RunNative(
@@ -115,19 +193,43 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
             GC.KeepAlive(receive);
             GC.KeepAlive(mount);
             GC.KeepAlive(shutdown);
-            Close();
+            CloseAsync(stopHost).GetAwaiter().GetResult();
         }
+    }
+
+    private void DispatchIntent(WorkspaceIntent intent)
+    {
+        if (intent.Kind is "relaunch" && intent.Surface is "settings")
+        {
+            try
+            {
+                relaunch = WorkspaceRelaunch.Prepare(intent.Key, intent.Value);
+                Update(null);
+            }
+            catch (ArgumentException error)
+            {
+                Session(intent.Surface).ReportError(error.Message);
+            }
+            return;
+        }
+        Handle(Session(intent.Surface), intent);
     }
 
     private static void Handle(WorkspaceSession workspace, WorkspaceIntent intent)
     {
         switch (intent.Kind)
         {
+            case "suspend":
+                workspace.Close();
+                break;
             case "start":
                 workspace.Navigate();
                 break;
+            case "open-action":
+                workspace.OpenAction(intent.Key, intent.Fields, intent.Value);
+                break;
             case "open":
-                workspace.Open(intent.Key);
+                workspace.Open(intent.Key, intent.Fields.Count > 0 ? intent.Fields : null);
                 break;
             case "load":
                 workspace.Load(intent.Append);
@@ -146,6 +248,9 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
                 break;
             case "perform":
                 workspace.Perform(intent.Key, intent.Value);
+                break;
+            case "lookup":
+                workspace.Lookup(intent.Fields);
                 break;
             case "submit":
                 workspace.Submit(intent.Fields);

@@ -37,6 +37,25 @@ internal sealed class GameCuration(
         );
     }
 
+    internal Task<(CatalogKey[] Keys, bool Unique)[]> MappingsAsync(GameDetails game, CancellationToken token) =>
+        Task.Run(
+            () =>
+                Anchors(game)
+                    .Select(index.Match)
+                    .Where(match => match.Candidates.Length > 1)
+                    .Select(match =>
+                        (
+                            Keys: match
+                                .Candidates.OrderBy(key => key.Provider, StringComparer.Ordinal)
+                                .ThenBy(key => key.Id, StringComparer.Ordinal)
+                                .ToArray(),
+                            match.Unique
+                        )
+                    )
+                    .ToArray(),
+            token
+        );
+
     public async Task<int> FillAsync(string game, CancellationToken token)
     {
         var detail = library.Show(game);

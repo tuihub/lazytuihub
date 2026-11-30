@@ -11,6 +11,7 @@ internal sealed record GameOrigin(
     long Revision
 )
 {
+    public int GameCount { get; init; }
     public string? CurrentDevicePath =>
         Local && ExternalId.StartsWith(Environment.MachineName + "/", StringComparison.Ordinal)
             ? ExternalId[(Environment.MachineName.Length + 1)..]

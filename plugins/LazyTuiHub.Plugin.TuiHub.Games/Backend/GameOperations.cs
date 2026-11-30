@@ -131,9 +131,16 @@ internal sealed class GameOperations(
     [Capability("Find metadata candidates for a game.")]
     public Task<CatalogKey[]> Candidates(string game, CancellationToken token) => curation.CandidatesAsync(game, token);
 
+    internal Task<(CatalogKey[] Keys, bool Unique)[]> MappingsAsync(GameDetails game, CancellationToken token) =>
+        curation.MappingsAsync(game, token);
+
     [Capability("Search a provider catalog by title.")]
     public Task<GameMetadata[]> Search(string provider, string query, CancellationToken token) =>
         curation.SearchAsync(provider, query, token);
+
+    [Capability("Look up one catalog entry by its external ID.")]
+    public Task<GameMetadata> Lookup(string provider, string sourceId, CancellationToken token) =>
+        curation.LookupAsync(new(provider, sourceId), token);
 
     [Capability("Link or refresh a catalog entry.")]
     public Task Link(string game, string provider, string sourceId, CancellationToken token) =>

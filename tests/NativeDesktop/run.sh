@@ -32,9 +32,12 @@ const manifest = JSON.parse(readFileSync(source));
 manifest.push({id: "lazytuihub.plugin.tuihub.transferfixture", assembly: basename(dll), required: false});
 writeFileSync(target, JSON.stringify(manifest));
 JS
+if [ "${1:-}" = "--preview" ]; then
+    WORKSPACE_REVIEW_PREVIEW=1 WORKSPACE_REVIEW_OUTPUT="$run" exec node tests/NativeDesktop/feed.mjs "$executable" --desktop --plugin-directory "$stage/plugins" --database "$run/workspace.db"
+fi
 xcodebuild -quiet -project src/LazyTuiHub.Desktop.Mac/Native/WorkspaceUI.xcodeproj -scheme WorkspaceReview \
-    -configuration Debug -derivedDataPath "$run/xcode" build
-cp "$run/xcode/Build/Products/Debug/libWorkspaceReview.dylib" "$stage/plugins/lazytuihub.plugin.tuihub.transferfixture/"
+    -configuration Debug -derivedDataPath "$out/xcode" build
+cp "$out/xcode/Build/Products/Debug/libWorkspaceReview.dylib" "$stage/plugins/lazytuihub.plugin.tuihub.transferfixture/"
 WORKSPACE_REVIEW_OUTPUT="$run" node tests/NativeDesktop/feed.mjs "$executable" --desktop --plugin-directory "$stage/plugins" --database "$run/workspace.db"
 test -f "$run/result"
 mkdir "$run/account"

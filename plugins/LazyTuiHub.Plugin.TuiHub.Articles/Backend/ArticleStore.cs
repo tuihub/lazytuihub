@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -108,21 +109,60 @@ internal sealed class ArticleStore
             );
         });
 
+    private const string VisibilityFilter = """
+        account_id = $account AND ($source IS NULL OR source = $source)
+                AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+                AND ($read IS NULL OR is_read = $read) AND ($text IS NULL OR instr(lower(title),lower($text)) > 0 OR instr(lower(content),lower($text)) > 0)
+                AND ($since IS NULL OR julianday(published_at) >= julianday($since))
+        """;
+
+    private void BindFilter(DbCommand command, ArticleQuery query)
+    {
+        command.AddValue("$account", access.Account);
+        command.AddValue("$allowed", ScopeParameter());
+        command.AddValue(SourceParameter, (object?)query.Source ?? DBNull.Value);
+        command.AddValue("$read", query.Read is { } read ? read : DBNull.Value);
+        command.AddValue("$text", (object?)query.Text ?? DBNull.Value);
+        command.AddValue("$since", (object?)query.Since ?? DBNull.Value);
+    }
+
+    public IEnumerable<(string Source, int Articles, int Unread)> SourceCounts()
+    {
+        using var db = database.Open();
+        using var command = db.CreateCommand();
+        command.CommandText =
+            $"SELECT source, COUNT(*) AS article_count, SUM(CASE WHEN is_read=0 THEN 1 ELSE 0 END) AS unread_count FROM {articles} WHERE {VisibilityFilter} GROUP BY source ORDER BY source";
+        BindFilter(command, new ArticleQuery());
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            yield return (
+                reader.GetString("source"),
+                reader.GetInt32("article_count"),
+                reader.GetInt32("unread_count")
+            );
+    }
+
+    public int Count(ArticleQuery query)
+    {
+        using var db = database.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {articles} WHERE {VisibilityFilter}";
+        BindFilter(command, query);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     public IEnumerable<ArticleRecord> ReadArticles(ArticleQuery query)
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT sequence, id, account_id, source, entry_id, title, url, content, published_at, is_read
-            FROM {articles} WHERE account_id = $account AND ($source IS NULL OR source = $source)
-                AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
-                AND ($read IS NULL OR is_read = $read) AND sequence < $before
-            ORDER BY sequence DESC LIMIT $count
+            FROM {articles} WHERE {VisibilityFilter}
+                AND ($date IS NULL OR (coalesce(julianday(published_at),-1),sequence) < (coalesce(julianday($date),-1),$before))
+            ORDER BY julianday(published_at) DESC, sequence DESC LIMIT $count
             """;
-        command.AddValue("$account", access.Account);
-        command.AddValue("$allowed", ScopeParameter());
-        command.AddValue(SourceParameter, (object?)query.Source ?? DBNull.Value);
-        command.AddValue("$read", query.Read is { } read ? read : DBNull.Value);
+        BindFilter(command, query);
+        command.AddValue("$date", (object?)query.BeforeDate ?? DBNull.Value);
         command.AddValue("$before", query.BeforeSequence);
         command.AddValue("$count", query.Count);
         using var reader = command.ExecuteReader();
@@ -130,17 +170,20 @@ internal sealed class ArticleStore
             yield return ReadArticle(reader);
     }
 
-    public ArticleRecord GetArticle(string id, bool markRead = false)
+    public ArticleRecord GetArticle(string id, bool? markRead = null)
     {
         var uri = ResourceUri.InAccount(PluginProject.Id, access.Account, CollectionName, id);
-        access.Require(uri, markRead ? AccessMode.Read | AccessMode.Write : AccessMode.Read);
+        access.Require(uri, markRead.HasValue ? AccessMode.Read | AccessMode.Write : AccessMode.Read);
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        if (markRead)
+        if (markRead.HasValue)
+        {
+            command.AddValue("$state", markRead.Value);
             command.CommandText = $"""
-                UPDATE {articles} SET is_read = 1 WHERE account_id = $account AND id = $id
+                UPDATE {articles} SET is_read = $state WHERE account_id = $account AND id = $id
                 RETURNING sequence, id, account_id, source, entry_id, title, url, content, published_at, is_read
                 """;
+        }
         else
             command.CommandText = $"""
                 SELECT sequence, id, account_id, source, entry_id, title, url, content, published_at, is_read

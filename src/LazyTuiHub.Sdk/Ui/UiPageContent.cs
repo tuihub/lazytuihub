@@ -7,5 +7,10 @@ public sealed record UiPageContent(
     IReadOnlyList<UiFilter>? Filters = null,
     string? Next = null,
     string? CustomView = null,
-    IReadOnlyList<UiChoice>? SelectionActions = null
+    IReadOnlyList<UiChoice>? SelectionActions = null,
+    string? Presentation = null,
+    UiChoice? EmptyAction = null,
+    IReadOnlyList<UiChoice>? SettingsLinks = null,
+    int? Total = null,
+    IReadOnlyList<UiSection>? Sections = null
 );

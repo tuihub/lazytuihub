@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkspaceState: Decodable {
     let destinations: [Choice]
     let page: String?
+    let connection: String
     let search: String
     let choices: [String: String]
     let content: CollectionPage
@@ -11,21 +12,60 @@ struct WorkspaceState: Decodable {
     let resultText: String?
     let form: FormRequest?
     let notice, formError: String
+    let retryAppend: Bool?
     let loading, applying, submitting: Bool
     let returnToList: Int64
 }
 
 @MainActor @Observable
 final class WorkspaceSession {
-    static var current: WorkspaceSession?
+    static var sessions: [String: WorkspaceSession] = [:]
+    static var current: WorkspaceSession? { sessions["workspace"] }
+    @ObservationIgnored var shelfOffset: CGFloat?
+    var accountAction: String?
+    static func requestAccount(_ action: String) {
+        guard let settings = sessions["settings"] else { return }
+        settings.start()
+        settings.bridge.send("open-action", key: "account", value: "access/" + action)
+    }
+    var httpIdentity: String?
+    var location = "Local workspace"
     private let bridge: Bridge
     private var state: WorkspaceState?
     private var started = false
+    private var suspended = false
     private var pageSlot: Slot?
     private var detailSlot: Slot?
     private(set) var customPage: NSView?
     private(set) var customDetail: NSView?
     var findRequest = 0
+    var inspectorVisible = true
+    var tableView = false
+    var focusCycle = 0
+    var presentation: String? { state?.content.presentation }
+    var emptyAction: Choice? { state?.content.emptyAction }
+    var pageActions: [Action] { state?.content.actions ?? [] }
+    var retryAppend: Bool? { state?.retryAppend }
+    var settingsLinks: [Choice] { state?.content.settingsLinks ?? [] }
+    func showSettings(_ link: Choice) {
+        guard let settings = Self.sessions["settings"], let page else { return }
+        settings.start()
+        if link.id.isEmpty {
+            settings.openPage(page)
+        } else {
+            settings.bridge.send("open-action", key: page, value: link.id)
+        }
+    }
+    var loading: Bool { state?.loading == true }
+    func open(_ id: String, filter: String, value: String) { bridge.send("open", key: id, fields: [filter: value]) }
+    func openAction(_ page: String, filter: String, value: String, action: String) {
+        bridge.send("open-action", key: page, value: action, fields: [filter: value])
+    }
+    func lookup(_ fields: [String: String]) { bridge.send("lookup", fields: fields) }
+    func prefetch(_ row: Item) {
+        guard !loading, !cursor.isEmpty, visibleRows.suffix(5).contains(where: { $0.id == row.id }) else { return }
+        load(append: true)
+    }
 
     private struct Slot: Equatable {
         let page, name, item: String
@@ -35,6 +75,9 @@ final class WorkspaceSession {
 
     func present(_ next: WorkspaceState) {
         let previousNotice = notice
+        let earlierError = formError
+        let earlierConnection = connection
+        if next.page != page || next.choices != choices || next.search != search { shelfOffset = nil }
         state = next
         let pageView = next.page.flatMap { page in next.content.customView.map { Slot(page: page, name: $0, item: "") }
         }
@@ -49,10 +92,19 @@ final class WorkspaceSession {
             detailSlot = detailView
             customDetail = detailView.flatMap { bridge.custom(page: $0.page, slot: $0.name, item: $0.item) }
         }
-        if previousNotice != notice, !notice.isEmpty, let window = NSApp.mainWindow {
+        var announcement = previousNotice != notice ? notice : ""
+        if earlierError != formError && !formError.isEmpty { announcement = formError }
+        if earlierConnection != connection {
+            switch connection {
+            case "offline": announcement = "Workspace offline."
+            case "signin": announcement = "Sign in to reconnect."
+            default: announcement = "Workspace connected."
+            }
+        }
+        if !announcement.isEmpty, let window = NSApp.keyWindow {
             NSAccessibility.post(
                 element: window, notification: .announcementRequested,
-                userInfo: [.announcement: notice, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+                userInfo: [.announcement: announcement, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
     }
 
@@ -61,6 +113,8 @@ final class WorkspaceSession {
     var title: String { destinations.first { $0.id == page }?.title ?? "LazyTuiHub" }
     var search: String { state?.search ?? "" }
     var empty: String { state?.content.empty ?? "" }
+    var total: Int? { state?.content.total }
+    var sections: [DetailSection] { state?.content.sections ?? [] }
     var cursor: String { state?.content.next ?? "" }
     var notice: String { state?.notice ?? "" }
     var formError: String { state?.formError ?? "" }
@@ -75,7 +129,12 @@ final class WorkspaceSession {
     var form: FormRequest? { state?.form }
     var submitting: Bool { state?.submitting == true }
     var focusListRequest: Int64 { state?.returnToList ?? 0 }
-    var canAct: Bool { page != nil && form == nil && !submitting }
+    var connection: String { state?.connection ?? "connected" }
+    var canAct: Bool {
+        (connection == "connected" || (bridge.surface == "settings" && page == "account") || title == "Sign In")
+            && page != nil && form == nil
+            && !submitting
+    }
     var canReload: Bool { page != nil && form == nil && state?.loading == false }
     var busy: Bool { state?.loading == true || state?.applying == true || submitting }
 
@@ -97,10 +156,20 @@ final class WorkspaceSession {
             }
     }
 
+    func relaunch(_ mode: String, value: String = "") { bridge.send("relaunch", key: mode, value: value) }
     func start() {
+        if suspended {
+            suspended = false
+            load()
+            return
+        }
         guard !started else { return }
         started = true
         bridge.send("start")
+    }
+    func suspend() {
+        suspended = true
+        bridge.send("suspend")
     }
     func openPage(_ id: String) { bridge.send("open", key: id) }
     func load(append: Bool = false) { bridge.send("load", append: append) }
@@ -109,5 +178,6 @@ final class WorkspaceSession {
     func select(_ ids: Set<String>) { bridge.send("select", selected: Array(ids)) }
     func perform(_ action: Action, item: String) { bridge.send("perform", key: action.id, value: item) }
     func submit(_ fields: [String: String]) { bridge.send("submit", fields: fields) }
+    func cancel() { bridge.send("dismiss") }
     func dismissForm() { if form != nil { bridge.send("dismiss") } }
 }

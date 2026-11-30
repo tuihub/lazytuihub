@@ -7,6 +7,9 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Api
     internal sealed class ArticleServiceEndpoint(global::LazyTuiHub.Plugin.TuiHub.Articles.Api.IArticleApi application)
         : global::LazyTuiHub.Api.Articles.V1.ArticleService.ArticleServiceBase
     {
+        public override Task<SummarizeArticlesResponse> SummarizeArticles(SummarizeArticlesRequest request, global::Grpc.Core.ServerCallContext context) =>
+            application.SummarizeArticlesAsync(request, context.CancellationToken);
+
         public override Task<ListArticlesResponse> ListArticles(ListArticlesRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.ListArticlesAsync(request, context.CancellationToken);
 
@@ -15,6 +18,9 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Api
 
         public override Task<Article> MarkArticleRead(MarkArticleReadRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.MarkArticleReadAsync(request, context.CancellationToken);
+
+        public override Task<Article> MarkArticleUnread(MarkArticleUnreadRequest request, global::Grpc.Core.ServerCallContext context) =>
+            application.MarkArticleUnreadAsync(request, context.CancellationToken);
     }
 
     internal static class ArticleServicePaths

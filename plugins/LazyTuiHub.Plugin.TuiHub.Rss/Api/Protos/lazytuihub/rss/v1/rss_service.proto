@@ -7,6 +7,8 @@ import "google/api/client.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
 import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
 import "lazytuihub/rss/v1/feed.proto";
 
 option csharp_namespace = "LazyTuiHub.Api.Rss.V1";
@@ -50,6 +52,24 @@ service RssService {
   // return NOT_FOUND.
   rpc GetFeed(GetFeedRequest) returns (Feed) {
     option (google.api.http) = { get: "/v1/{name=feeds/*}" };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Checks which collection operations the current account may perform.
+  rpc CheckFeedAccess(CheckFeedAccessRequest) returns (CheckFeedAccessResponse) {
+    option (google.api.http) = { get: "/v1/feeds:checkFeedAccess" };
+    option (google.api.method_signature) = "";
+  }
+
+  // Updates a subscription label. Collected articles retain their source identity.
+  rpc UpdateFeed(UpdateFeedRequest) returns (Feed) {
+    option (google.api.http) = { patch: "/v1/{feed.name=feeds/*}" body: "feed" };
+    option (google.api.method_signature) = "feed,update_mask";
+  }
+
+  // Unsubscribes from a feed. Previously collected articles remain readable.
+  rpc DeleteFeed(DeleteFeedRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = { delete: "/v1/{name=feeds/*}" };
     option (google.api.method_signature) = "name";
   }
 
@@ -118,4 +138,28 @@ message RefreshFeedRequest {
 message RefreshFeedResponse {
   // Number of entries processed, including existing entries that were updated.
   int32 processed_article_count = 1;
+}
+
+// Request for UpdateFeed.
+message UpdateFeedRequest {
+  // Required. The subscription with its new display name.
+  Feed feed = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. The fields to update. Only display_name is mutable.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteFeed.
+message DeleteFeedRequest {
+  // Required. The subscription name, `feeds/{feed}`.
+  string name = 1 [(google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Feed"];
+}
+
+// Request for CheckFeedAccess.
+message CheckFeedAccessRequest {}
+
+// Response for CheckFeedAccess.
+message CheckFeedAccessResponse {
+  // Whether the caller can add subscriptions to this workspace.
+  bool can_subscribe = 1;
 }

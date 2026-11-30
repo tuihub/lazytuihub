@@ -16,9 +16,14 @@ option java_package = "io.github.tuihub.lazytuihub.articles.v1";
 
 // Manages articles collected from any source in this workspace.
 service ArticleService {
-  // Lists articles newest-ingested first through the reading pipeline.
-  // The optional filter supports source equality,
-  // `read = true` and `read = false`; an empty filter includes both states.
+  // Counts visible articles by source for the caller's workspace.
+  rpc SummarizeArticles(SummarizeArticlesRequest) returns (SummarizeArticlesResponse) {
+    option (google.api.http) = { get: "/v1/articles:summarize" };
+    option (google.api.method_signature) = "";
+  }
+
+  // Lists articles by descending publication time, with ingestion order breaking ties through the reading pipeline.
+  // Undated entries follow dated entries.
   // Pagination is a live keyset traversal, not a snapshot across refreshes or
   // read-state changes. A token is bound to the filter.
   rpc ListArticles(ListArticlesRequest) returns (ListArticlesResponse) {
@@ -39,6 +44,13 @@ service ArticleService {
     option (google.api.http) = { post: "/v1/{name=articles/*}:markRead" body: "*" };
     option (google.api.method_signature) = "name";
   }
+
+  // Marks an article as unread and returns its current state. Repeating the call
+  // has the same effect. Unknown names return NOT_FOUND.
+  rpc MarkArticleUnread(MarkArticleUnreadRequest) returns (Article) {
+    option (google.api.http) = { post: "/v1/{name=articles/*}:markUnread" body: "*" };
+    option (google.api.method_signature) = "name";
+  }
 }
 
 // Request for ListArticles.
@@ -48,7 +60,8 @@ message ListArticlesRequest {
   int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
   // Optional. An opaque token from a response with the same filter.
   string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Optional. Equality on source (a quoted string) and read (true or false).
+  // Optional. Combine source or read equality, a quoted literal matching title or
+  // content, and a publish_time >= quoted RFC 3339 timestamp with AND.
   // Combine the two with AND, for example `source = "feeds/abc" AND read = false`.
   string filter = 3 [(google.api.field_behavior) = OPTIONAL];
 }
@@ -57,6 +70,8 @@ message ListArticlesRequest {
 message ListArticlesResponse {
   // The articles in this page.
   repeated Article articles = 1;
+  // The number of articles visible to the caller that match the filter.
+  int32 total_size = 3;
   // A continuation token, or empty at the end of the collection.
   string next_page_token = 2;
 }
@@ -73,4 +88,30 @@ message MarkArticleReadRequest {
   // Required. The article name, `articles/{article}`.
   string name = 1 [(google.api.field_behavior) = REQUIRED,
     (google.api.resource_reference).type = "lazytuihub.tuihub.org/Article"];
+}
+
+// Request for MarkArticleUnread.
+message MarkArticleUnreadRequest {
+  // Required. The article name, `articles/{article}`.
+  string name = 1 [(google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Article"];
+}
+
+// Request for SummarizeArticles.
+message SummarizeArticlesRequest {}
+
+// Response for SummarizeArticles.
+message SummarizeArticlesResponse {
+  // Counts grouped by source. Sources with no visible articles are omitted.
+  repeated ArticleSourceCount source_counts = 1;
+}
+
+// Article counts for a single origin.
+message ArticleSourceCount {
+  // The origin identifier recorded on the articles.
+  string source = 1;
+  // Number of visible articles from the origin.
+  int32 article_count = 2;
+  // Number of visible unread articles from the origin.
+  int32 unread_count = 3;
 }

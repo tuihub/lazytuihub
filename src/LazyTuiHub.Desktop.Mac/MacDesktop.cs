@@ -8,11 +8,11 @@ public static class MacDesktop
     {
         using var host = createHost();
         host.StartAsync().GetAwaiter().GetResult();
-        new NativeWorkspace(host.Services).RunWindow(() =>
+        new NativeWorkspace(host.Services).RunWindow(async () =>
         {
             try
             {
-                host.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+                await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
             }
             finally
             {
