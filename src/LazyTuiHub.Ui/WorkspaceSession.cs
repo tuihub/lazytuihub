@@ -84,7 +84,7 @@ public sealed partial class WorkspaceSession
             navigationAction = action;
     }
 
-    public void Open(string id, IReadOnlyDictionary<string, string>? filters = null)
+    public void Open(string id, IReadOnlyDictionary<string, string>? filters = null, bool clearSearch = false)
     {
         navigationAction = null;
         retainedItem = null;
@@ -94,7 +94,7 @@ public sealed partial class WorkspaceSession
         {
             if (filters is not null)
             {
-                State = State with { Choices = filters };
+                State = State with { Choices = filters, Search = clearSearch ? "" : State.Search };
                 Load();
             }
             return;

@@ -12,5 +12,6 @@ public sealed record UiPageContent(
     UiChoice? EmptyAction = null,
     IReadOnlyList<UiChoice>? SettingsLinks = null,
     int? Total = null,
-    IReadOnlyList<UiSection>? Sections = null
+    IReadOnlyList<UiSection>? Sections = null,
+    UiDocument? Document = null
 );

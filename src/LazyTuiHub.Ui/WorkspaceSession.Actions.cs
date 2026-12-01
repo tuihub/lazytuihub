@@ -21,8 +21,8 @@ public sealed partial class WorkspaceSession
             .Content.Sections?.SelectMany(s => s.Records)
             .FirstOrDefault(r => r.Id.Equals(item, StringComparison.Ordinal))
             ?.Actions?.FirstOrDefault(a => a.Id.Equals(actionId, StringComparison.Ordinal));
-        action = rowAction ?? action;
-        if (action is null)
+        action = rowAction ?? action ?? FindComponentAction(actionId, item);
+        if (action is not { Enabled: true })
             return;
         if (action.Fields is { Count: > 0 } || action.DataLossNotice is not null)
         {

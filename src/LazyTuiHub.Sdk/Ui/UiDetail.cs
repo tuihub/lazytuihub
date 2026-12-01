@@ -8,5 +8,6 @@ public sealed record UiDetail(
     IReadOnlyList<UiBlock>? Blocks = null,
     IReadOnlyList<UiSection>? Sections = null,
     string? Link = null,
-    UiByline? Byline = null
+    UiByline? Byline = null,
+    UiInspector? Inspector = null
 );

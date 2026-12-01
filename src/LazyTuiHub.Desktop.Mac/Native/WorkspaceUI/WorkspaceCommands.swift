@@ -22,8 +22,13 @@ struct WorkspaceCommandButton: View {
     }
 }
 
+private struct ActiveWorkspace: FocusedValueKey { typealias Value = WorkspaceSession }
 private struct BackCommand: FocusedValueKey { typealias Value = () -> Void }
 extension FocusedValues {
+    var activeWorkspace: WorkspaceSession? {
+        get { self[ActiveWorkspace.self] }
+        set { self[ActiveWorkspace.self] = newValue }
+    }
     var workspaceBack: (() -> Void)? {
         get { self[BackCommand.self] }
         set { self[BackCommand.self] = newValue }
@@ -32,7 +37,9 @@ extension FocusedValues {
 
 struct WorkspaceCommands: Commands {
     @FocusedValue(\.workspaceBack) private var back
-    let workspace: WorkspaceSession
+    let mainWorkspace: WorkspaceSession
+    @FocusedValue(\.activeWorkspace) private var activeWorkspace
+    private var workspace: WorkspaceSession { activeWorkspace ?? mainWorkspace }
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openURL) private var openURL
@@ -133,12 +140,6 @@ struct WorkspaceCommands: Commands {
 
 extension Choice {
     var symbol: String {
-        switch icon {
-        case "ActionIconBook": "book"
-        case "ActionIconGames": "gamecontroller"
-        case "ActionIconSearch": "magnifyingglass"
-        case "ActionIconAccount": "person.crop.circle"
-        default: "square.grid.2x2"
-        }
+        icon.map(ComponentSymbol.name) ?? "square.grid.2x2"
     }
 }

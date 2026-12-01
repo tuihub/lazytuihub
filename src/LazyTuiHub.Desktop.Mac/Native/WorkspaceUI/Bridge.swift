@@ -11,6 +11,8 @@ struct Choice: Identifiable, Decodable, Equatable {
     var commands: [Choice]?
     var copyValue: String?
     var count: Int?
+    var section: String?
+    var family: String?
     var groups: [Filter]?
 }
 struct Field: Identifiable, Decodable {
@@ -23,6 +25,7 @@ struct Action: Identifiable, Decodable {
     let id, title: String
     let fields: [Field]?
     let icon, dataLossNotice, role: String?
+    let enabled: Bool
     var opensSheet: Bool { !(fields ?? []).isEmpty || dataLossNotice != nil }
     var commandTitle: String { title + (opensSheet ? "…" : "") }
 }
@@ -46,6 +49,7 @@ struct Record: Identifiable, Decodable {
     let id, title, text: String
     let icon, attribution: String?
     let connected: Bool?
+    let status: String?
     let actions: [Action]?
 }
 struct DetailSection: Decodable {
@@ -62,6 +66,7 @@ struct Item: Identifiable, Decodable, Equatable {
 struct CollectionPage: Decodable {
     let items: [Item], empty: String
     let presentation: String?
+    let document: Document?
     let emptyAction: Choice?
     let total: Int?, sections: [DetailSection]?
     let selectionActions, settingsLinks: [Choice]?
@@ -69,6 +74,7 @@ struct CollectionPage: Decodable {
 }
 struct Detail: Decodable {
     let byline: Byline?
+    let inspector: Inspector?
     let title, text: String
     let blocks: [Block]?, sections: [DetailSection]?, link: String?
     let actions: [Action]?
@@ -104,8 +110,10 @@ final class Bridge {
         } catch { NSApp.presentError(error) }
     }
 
-    func custom(page: String, slot: String, item: String) -> NSView? {
-        guard let pointer = mount(page, slot, item) else { return nil }
+    func child(_ surface: String) -> Bridge { Bridge(surface, receive, mount) }
+
+    func custom(slot: String, item: String) -> NSView? {
+        guard let pointer = mount(surface, slot, item) else { return nil }
         return Unmanaged<NSView>.fromOpaque(pointer).takeRetainedValue()
     }
 }

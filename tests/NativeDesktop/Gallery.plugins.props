@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup>
+    <_RequiredGalleryPlugin Include="@(BundledPlugin->WithMetadataValue('Required', 'true'))" />
+    <BundledPlugin Remove="@(BundledPlugin)" />
+    <BundledPlugin Include="@(_RequiredGalleryPlugin)" />
+    <BundledPlugin Include="$(MSBuildThisFileDirectory)../../plugins/LazyTuiHub.Plugin.TuiHub.UiGallery/LazyTuiHub.Plugin.TuiHub.UiGallery.csproj" />
+  </ItemGroup>
+</Project>

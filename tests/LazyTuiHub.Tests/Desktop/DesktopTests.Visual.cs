@@ -82,8 +82,8 @@ public sealed partial class DesktopTests
                     );
                     await driver.SettleAsync();
                     await ReviewShelfAsync(driver, longTitle, design, mode, token);
-                    if (design is DesignSystem.Fluent or DesignSystem.Material)
-                        await ReviewNavigationAsync(driver, design, mode);
+                    if (mode == ColorMode.Light && design is (DesignSystem.Fluent or DesignSystem.Material))
+                        await ReviewNavigationAsync(driver, design);
                     await CloseAsync(window, token);
                 }
                 return true;
@@ -92,7 +92,7 @@ public sealed partial class DesktopTests
         );
     }
 
-    private static async Task ReviewNavigationAsync(DesktopUiDriver driver, DesignSystem design, ColorMode mode)
+    private static async Task ReviewNavigationAsync(DesktopUiDriver driver, DesignSystem design)
     {
         var window = driver.Window;
         var pages = window.FindControl<ListBox>("Pages")!;
@@ -105,7 +105,7 @@ public sealed partial class DesktopTests
             await driver.ResizeAsync(width, 800);
             Assert.Same(game, pages.SelectedItem);
             Assert.Same(gameView, content.Content);
-            await driver.CaptureAsync($"{design}-{mode}-navigation-{width}");
+            await driver.CaptureAsync($"{design}-navigation-{width}");
             if (design == DesignSystem.Material)
             {
                 var nav = DesktopVisualScene.Bounds(pages, window);

@@ -3,104 +3,197 @@ import SwiftUI
 struct MetadataEditor: View {
     let fields: [Field]
     @Binding var draft: [String: String]
+    @State private var addingTag = false
     @State private var newTag = ""
     @FocusState private var focused: String?
+    @FocusState private var tagInputFocused: Bool
+
     var body: some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 14) {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 14) {
             ForEach(fields) { field in
-                GridRow {
-                    Text(field.title).gridColumnAlignment(.trailing).padding(.top, 4)
-                    VStack(alignment: .leading, spacing: 4) {
+                GridRow(alignment: field.kind == "multiline" || field.kind == "tags" ? .top : .firstTextBaseline) {
+                    Text(field.title + ":")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .gridColumnAlignment(.trailing)
+                        .padding(.top, field.kind == "multiline" ? 6 : (field.kind == "tags" ? 4 : 0))
+                    VStack(alignment: .leading, spacing: 5) {
                         input(field)
-                        if let source = field.sourceValue, !source.isEmpty || !draft[field.id, default: ""].isEmpty {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(sourceDescription(field)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                Spacer(minLength: 3)
-                                if !draft[field.id, default: ""].isEmpty {
-                                    Button("Restore Source") { draft[field.id] = "" }.controlSize(.small).help(source)
-                                }
-                            }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                        provenanceRow(field)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(2).onAppear { focused = fields.first?.id }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { focused = fields.first?.id }
     }
-    private func sourceDescription(_ field: Field) -> String {
-        let label = field.sourceLabel ?? "Source"
-        if draft[field.id, default: ""].isEmpty { return "Following " + label }
-        return
-            (field.sourceValue?.isEmpty == false
-            ? "Personal override · " + label + " · " + (field.sourceValue ?? "") : "Personal override")
-    }
-    @ViewBuilder private func input(_ field: Field) -> some View {
-        let value = Binding(get: { draft[field.id, default: ""] }, set: { draft[field.id] = $0 })
-        if field.kind == "tags" {
-            let tags = value.wrappedValue.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter {
-                !$0.isEmpty
-            }
-            TagFlow {
-                ForEach(Array(tags.enumerated()), id: \.offset) { i, tag in
+
+    @ViewBuilder
+    private func provenanceRow(_ field: Field) -> some View {
+        let current = draft[field.id, default: ""]
+        if let source = field.sourceValue, !source.isEmpty || !current.isEmpty {
+            let isOverridden = !current.isEmpty
+            let label = field.sourceLabel ?? "Source"
+            HStack(alignment: .center, spacing: 8) {
+                Text(provenanceText(overridden: isOverridden, label: label, source: source))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(isOverridden ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                if isOverridden {
                     Button {
-                        var next = tags
-                        next.remove(at: i)
-                        value.wrappedValue = next.joined(separator: ", ")
+                        draft[field.id] = ""
                     } label: {
                         HStack(spacing: 4) {
-                            Text(tag)
-                            Image(systemName: "xmark").font(.caption2)
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("Restore Source")
                         }
-                    }.buttonStyle(.borderless).padding(.horizontal, 7).padding(.vertical, 3).background(
-                        .tint.opacity(0.12), in: Capsule()
-                    ).accessibilityLabel("Remove " + tag)
-                }
-                HStack(spacing: 3) {
-                    TextField("New tag", text: $newTag).frame(width: 75).onSubmit { addTag(tags, value) }
-                    Button("Add tag", systemImage: "plus") { addTag(tags, value) }.labelStyle(.iconOnly).disabled(
-                        newTag.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.tint)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3.5)
+                        .background(.tint.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(source.isEmpty ? "Clear personal override" : "Restore upstream value: \(source)")
                 }
             }
+        }
+    }
+
+    private func provenanceText(overridden: Bool, label: String, source: String) -> String {
+        if !overridden { return "Following \(label)" }
+        return source.isEmpty ? "Personal override" : "Personal override · Upstream \(label): “\(source)”"
+    }
+
+    @ViewBuilder
+    private func input(_ field: Field) -> some View {
+        let value = Binding(get: { draft[field.id, default: ""] }, set: { draft[field.id] = $0 })
+        if field.kind == "tags" {
+            tagEditor(value)
+        } else if field.kind == "multiline" {
+            TextField(
+                field.title,
+                text: value,
+                prompt: field.sourceValue.map { Text($0) },
+                axis: .vertical
+            )
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .lineSpacing(3)
+            .lineLimit(3...6)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.16), lineWidth: 0.75)
+            }
+            .accessibilityLabel(field.title)
+            .focused($focused, equals: field.id)
         } else {
             TextField(
-                field.title, text: value, prompt: field.sourceValue.map { Text($0) },
-                axis: field.kind == "multiline" ? .vertical : .horizontal
+                field.title,
+                text: value,
+                prompt: field.sourceValue.map { Text($0) }
             )
-            .labelsHidden().lineLimit(field.kind == "multiline" ? 3...6 : 1...1).focused($focused, equals: field.id)
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .accessibilityLabel(field.title)
+            .focused($focused, equals: field.id)
         }
     }
-    private func addTag(_ tags: [String], _ value: Binding<String>) {
-        let name = newTag.trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty && !tags.contains(name) { value.wrappedValue = (tags + [name]).joined(separator: ", ") }
-        newTag = ""
-    }
-}
 
-private struct TagFlow: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        layout(subviews, width: proposal.width ?? .infinity, origin: .zero, place: false)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        _ = layout(subviews, width: bounds.width, origin: bounds.origin, place: true)
-    }
-    private func layout(_ views: Subviews, width: CGFloat, origin: CGPoint, place: Bool) -> CGSize {
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var line: CGFloat = 0
-        var w: CGFloat = 0
-        for view in views {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0 && x + size.width > width {
-                x = 0
-                y += line + 5
-                line = 0
+    private func tagEditor(_ value: Binding<String>) -> some View {
+        let tags = value.wrappedValue
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        return WrappingLayout {
+            ForEach(Array(tags.enumerated()), id: \.offset) { index, tag in
+                Button {
+                    var next = tags
+                    next.remove(at: index)
+                    value.wrappedValue = next.joined(separator: ", ")
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(tag)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .opacity(0.75)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.tint)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.tint.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove " + tag)
             }
-            if place {
-                view.place(at: CGPoint(x: origin.x + x, y: origin.y + y), anchor: .topLeading, proposal: .unspecified)
+
+            if addingTag {
+                HStack(spacing: 4) {
+                    TextField("Category", text: $newTag)
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .frame(width: 92)
+                        .focused($tagInputFocused)
+                        .onSubmit {
+                            commitTag(tags, value)
+                        }
+                    Button {
+                        commitTag(tags, value)
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.tint)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(newTag.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityLabel("Add category")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3.5)
+                .background(Color(nsColor: .textBackgroundColor), in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 1)
+                }
+            } else {
+                Button {
+                    addingTag = true
+                    tagInputFocused = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text("Add Category")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.quaternary.opacity(0.55), in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+                    }
+                }
+                .buttonStyle(.plain)
             }
-            line = max(line, size.height)
-            w = max(w, x + size.width)
-            x += size.width + 6
         }
-        return CGSize(width: w, height: y + line)
+    }
+
+    private func commitTag(_ tags: [String], _ value: Binding<String>) {
+        let name = newTag.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty && !tags.contains(name) {
+            value.wrappedValue = (tags + [name]).joined(separator: ", ")
+        }
+        newTag = ""
+        addingTag = false
     }
 }

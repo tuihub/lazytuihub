@@ -12,6 +12,8 @@ internal sealed class TransferPlugin : IPluginFrontend
         )
             return;
         ReviewDriver.Schedule();
+        if (Environment.GetEnvironmentVariable("WORKSPACE_REVIEW_GALLERY") is "1")
+            return;
         registration.AddWorkspace<Transfers>("transfers", "Transfers");
     }
 }

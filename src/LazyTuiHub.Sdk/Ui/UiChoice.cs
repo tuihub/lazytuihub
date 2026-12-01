@@ -6,5 +6,7 @@ public sealed record UiChoice(
     string? Icon = null,
     int? Count = null,
     IReadOnlyList<UiChoice>? Commands = null,
-    string? CopyValue = null
+    string? CopyValue = null,
+    string? Section = null,
+    string? Family = null
 );

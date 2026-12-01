@@ -7,5 +7,6 @@ public sealed record UiRecord(
     IReadOnlyList<UiAction>? Actions = null,
     string? Icon = null,
     string? Attribution = null,
-    bool? Connected = null
+    bool? Connected = null,
+    string? Status = null
 );

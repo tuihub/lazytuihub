@@ -28,6 +28,12 @@ mise run run:desktop -- --endpoint https://SERVER
 
 操作可能永久删除数据时，通过能力或页面操作的 `DataLossNotice` 写清会丢失哪些数据。表单同时展示说明和输入项，用户明确选择后才执行。
 
+## 验收通用组件
+
+在 macOS 上运行 `mise -E development run demo:gallery`。从侧栏直接打开 **Layout → Grid**，比较 640 与 320 pt 的排布。工具栏支持按契约名（如 **UiBreadcrumbs**）和别名（如 **accordion**）搜索。**Navigation → Toolbar** 展示窗口命令，**Page templates → Game library** 可打开独立的游戏库窗口。展开预览下方的 **C# usage** 即可阅读或复制代码。
+
+新增组件时，在 SDK 的 `Ui/Components/<用途>/` 声明公共接口，在 `WorkspaceUI/Components/<用途>/` 实现 macOS 渲染。将可编译的示例放入 Gallery 插件的 `Examples/`，在 `Catalogue` 登记。直接调用平台控件的组件也需提供示例。运行 `mise -E development run test:gallery` 可检查原生按钮、源码展开和独立示例窗口的交互。[组件库 Note](../../.agents/notes/2026-12-01-mvp-ui-components.zh.md)
+
 ## 验收
 
 人工对照设计图时，在 Mac 上运行 `mise -E development run demo:desktop`。阅读器预置六篇文章，游戏库同时展示本地安装、离线 Steam 目录和模拟的 Bangumi 库存。选择 CLANNAD 可查看跨目录匹配、来源和个人修改。临时工作区位于 `.local/appkit-review/`。按 `⌘Q` 退出应用后，本地示例服务随之停止。

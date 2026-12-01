@@ -1,38 +1,39 @@
 import SwiftUI
 
-struct CompactToolbarSearch: NSViewRepresentable, Animatable {
-    nonisolated var width: CGFloat
-    nonisolated var animatableData: CGFloat {
-        get { width }
-        set { width = newValue }
-    }
-    init(expanded: Bool, windowWidth: CGFloat) { width = expanded ? min(240, max(160, windowWidth - 360)) : 36 }
+struct CompactToolbarSearch: NSViewRepresentable {
+    let expanded: Bool
+    let expandedWidth: CGFloat
 
     func makeNSView(context: Context) -> ToolbarObserver { ToolbarObserver() }
     func updateNSView(_ view: ToolbarObserver, context: Context) {
-        view.update(width: width)
+        context.animate { view.update(expanded: expanded, width: expandedWidth) }
     }
 
     final class ToolbarObserver: NSView {
         private var restingWidth: NSLayoutConstraint?
         private var preferredWidth: CGFloat = 36
 
-        func update(width: CGFloat) {
-            preferredWidth = width
-            if let item = window?.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first { attach(item) }
+        private var expandedWidth: CGFloat = 240
+        func update(expanded: Bool, width: CGFloat) {
+            expandedWidth = width
+            preferredWidth = expanded ? width : 36
+            syncItem()
+            searchItem()?.searchField.superview?.layoutSubtreeIfNeeded()
         }
+
+        private func searchItem() -> NSSearchToolbarItem? {
+            window?.toolbar?.items.compactMap { $0 as? NSSearchToolbarItem }.first
+        }
+
         private func syncItem() {
-            if let sidebar = window?.toolbar?.items.first(where: { $0.itemIdentifier == .toggleSidebar }),
-                sidebar.visibilityPriority != .high
-            {
-                sidebar.visibilityPriority = .high
-            }
-            if let item = window?.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first { attach(item) }
+            if let item = searchItem() { attach(item) }
         }
+
         override func layout() {
             super.layout()
             syncItem()
         }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self, name: NSToolbar.willAddItemNotification, object: nil)
@@ -44,6 +45,7 @@ struct CompactToolbarSearch: NSViewRepresentable, Animatable {
                 name: NSToolbar.willAddItemNotification, object: nil)
             DispatchQueue.main.async { [weak self] in self?.syncItem() }
         }
+
         @objc private func willAddItem(_ note: Notification) {
             guard let toolbar = note.object as? NSToolbar, toolbar === window?.toolbar,
                 let item = note.userInfo?[NSToolbarUserInfoKey.itemKey] as? NSSearchToolbarItem
@@ -51,19 +53,19 @@ struct CompactToolbarSearch: NSViewRepresentable, Animatable {
             attach(item)
             DispatchQueue.main.async { [weak self] in self?.syncItem() }
         }
+
         private func attach(_ item: NSSearchToolbarItem) {
             let field = item.searchField
-            if item.preferredWidthForSearchField != preferredWidth {
-                item.preferredWidthForSearchField = preferredWidth
+            if item.preferredWidthForSearchField != expandedWidth {
+                item.preferredWidthForSearchField = expandedWidth
             }
             if restingWidth?.constant != preferredWidth { restingWidth?.constant = preferredWidth }
             guard restingWidth?.firstItem !== field else { return }
             restingWidth?.isActive = false
-            let width = field.widthAnchor.constraint(equalToConstant: preferredWidth)
-            // Allow the toolbar to compress the search field when the other controls need space.
-            width.priority = NSLayoutConstraint.Priority(999)
-            width.isActive = true
-            restingWidth = width
+            let constraint = field.widthAnchor.constraint(equalToConstant: preferredWidth)
+            constraint.priority = .defaultLow
+            constraint.isActive = true
+            restingWidth = constraint
         }
     }
 }

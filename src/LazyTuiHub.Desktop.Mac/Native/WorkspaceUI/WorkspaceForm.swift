@@ -8,130 +8,238 @@ struct FormRequest: Decodable, Identifiable {
 struct WorkspaceForm: View {
     let form: FormRequest
     let workspace: WorkspaceSession
+    let preview: Bool
     @State private var draft: [String: String]
     @FocusState private var focus: String?
-    init(form: FormRequest, workspace: WorkspaceSession) {
+
+    init(form: FormRequest, workspace: WorkspaceSession, preview: Bool = false) {
+        self.preview = preview
         self.form = form
         self.workspace = workspace
         _draft = State(
             initialValue: Dictionary(
-                uniqueKeysWithValues: (form.action.fields ?? []).map { ($0.id, $0.secret ? "" : $0.value ?? "") }))
+                uniqueKeysWithValues: (form.action.fields ?? []).map { ($0.id, $0.secret ? "" : $0.value ?? "") }
+            )
+        )
     }
-    private var modified: Bool { (form.action.fields ?? []).contains { draft[$0.id, default: ""] != ($0.value ?? "") } }
-    private var request: FormRequest { workspace.form ?? form }
+
+    private var isEditing: Bool { form.action.role == "edit" }
+    private var isDestructive: Bool { form.action.dataLossNotice != nil }
+    private var modified: Bool {
+        (form.action.fields ?? []).contains { draft[$0.id, default: ""] != ($0.value ?? "") }
+    }
+    private var request: FormRequest { preview ? form : workspace.form ?? form }
     private var lookup: Field? { form.action.fields?.first(where: { $0.kind == "lookup" }) }
     private var searchInputs: [String: String] { draft.filter { $0.key != lookup?.id } }
-    var body: some View {
-        let editing = form.action.role == "edit"
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(form.action.title).font(.headline)
-                if editing {
-                    Text("Personal changes override linked catalogs. Restore a field to follow its source again.").font(
-                        .callout
-                    ).foregroundStyle(.secondary)
-                }
-            }.padding(18)
-            Divider()
-            VStack(alignment: .leading, spacing: 12) {
-                if let notice = form.action.dataLossNotice { Text(notice) }
-                if let fields = form.action.fields, !fields.isEmpty {
-                    if editing {
-                        ScrollView { MetadataEditor(fields: fields, draft: $draft) }.frame(
-                            minHeight: 200, idealHeight: 360, maxHeight: 400)
-                    } else {
-                        ViewThatFits(in: .vertical) {
-                            fieldsView(fields)
-                            ScrollView { fieldsView(fields) }
-                        }
-                    }
-                }
-                if workspace.submitting { ProgressView().controlSize(.small) }
-                if !workspace.formError.isEmpty {
-                    Text(workspace.formError).foregroundStyle(.red).textSelection(.enabled)
-                }
-            }.padding(18)
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel") { workspace.dismissForm() }.keyboardShortcut(.cancelAction)
-                if form.action.dataLossNotice == nil {
-                    Button(editing ? "Save Changes" : form.action.title, action: submit).keyboardShortcut(
-                        .defaultAction
-                    )
-                    .disabled(
-                        workspace.submitting || (editing && !modified)
-                            || (lookup.map { draft[$0.id, default: ""].isEmpty } ?? false))
-                } else {
-                    Button(form.action.title, role: .destructive, action: submit).disabled(workspace.submitting)
-                }
-            }.padding(14)
-        }.frame(width: min(editing ? 600 : 440, max(340, (NSApp.mainWindow?.frame.width ?? 660) - 32)))
-            .onAppear { focus = form.action.fields?.first?.id }
-            .task(id: searchInputs) {
-                guard let lookup else { return }
-                draft[lookup.id] = ""
-                do {
-                    try await Task.sleep(for: .milliseconds(200))
-                    workspace.lookup(searchInputs)
-                } catch {}
-            }
+
+    private var sheetWidth: CGFloat {
+        let ideal: CGFloat = isEditing ? 600 : (lookup != nil ? 520 : 440)
+        let hostWidth = NSApp.mainWindow?.frame.width ?? 660
+        return min(ideal, max(340, hostWidth - 36))
     }
-    private func fieldsView(_ fields: [Field]) -> some View {
-        Form {
-            ForEach(fields) { field in
-                let value = Binding(get: { draft[field.id, default: ""] }, set: { draft[field.id] = $0 })
-                if field.secret {
-                    SecureField(field.title, text: value).focused($focus, equals: field.id)
-                } else if let choices = field.choices {
-                    Picker(field.title, selection: value) { ForEach(choices) { Text($0.title).tag($0.id) } }
-                } else if field.kind == "folder" {
-                    LabeledContent(field.title) {
-                        Text(value.wrappedValue).lineLimit(1).truncationMode(.middle)
-                        Button("Choose…") {
-                            let panel = NSOpenPanel()
-                            panel.canChooseDirectories = true
-                            panel.canChooseFiles = false
-                            panel.begin { response in
-                                if response == .OK, let path = panel.url?.path { value.wrappedValue = path }
-                            }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sheetHeader
+            Divider()
+            sheetContent
+            Divider()
+            sheetFooter
+        }
+        .frame(idealWidth: sheetWidth, maxWidth: sheetWidth)
+        .onAppear { if !preview { focus = form.action.fields?.first?.id } }
+        .task(id: searchInputs) {
+            guard !preview, let lookup else { return }
+            draft[lookup.id] = ""
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+                workspace.lookup(searchInputs)
+            } catch {}
+        }
+    }
+
+    private var sheetHeader: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if isDestructive {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.orange)
+                    .padding(.top, 1)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(form.action.title)
+                    .font(.system(size: 16.5, weight: .bold))
+                if isEditing {
+                    Text("Personal changes override linked catalogs. Restore a field to follow its source again.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
+    }
+
+    private var sheetContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let notice = form.action.dataLossNotice {
+                Text(notice)
+                    .font(.system(size: 13))
+                    .lineSpacing(3)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let fields = form.action.fields, !fields.isEmpty {
+                if isEditing {
+                    ViewThatFits(in: .vertical) {
+                        MetadataEditor(fields: fields, draft: $draft)
+                        ScrollView {
+                            MetadataEditor(fields: fields, draft: $draft)
+                                .padding(.trailing, 10)
+                        }
+                        .frame(maxHeight: 420)
+                    }
+                } else if lookup != nil {
+                    lookupFieldsView(fields)
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        standardFieldsView(fields)
+                        ScrollView { standardFieldsView(fields) }
+                            .frame(maxHeight: 380)
+                    }
+                }
+            }
+
+            if !preview && !workspace.formError.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                        .padding(.top, 1)
+                    Text(workspace.formError)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(.red.opacity(0.24), lineWidth: 0.75)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
+        .disabled(workspace.submitting)
+    }
+
+    private var sheetFooter: some View {
+        HStack(spacing: 10) {
+            if workspace.submitting {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Working…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if isEditing {
+                Text("Press Esc to cancel · Validation errors keep your draft")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("Cancel") { workspace.dismissForm() }
+                .keyboardShortcut(preview ? nil : .cancelAction)
+            if isDestructive {
+                Button(form.action.title, role: .destructive, action: submit)
+                    .disabled(workspace.submitting)
+            } else {
+                Button(isEditing ? "Save Changes" : form.action.title, action: submit)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(preview ? nil : .defaultAction)
+                    .disabled(
+                        workspace.submitting || (isEditing && !modified)
+                            || (lookup.map { draft[$0.id, default: ""].isEmpty } ?? false)
+                    )
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+    }
+
+    private func standardFieldsView(_ fields: [Field]) -> some View {
+        FormFields(fields: fields, draft: $draft, focus: $focus)
+    }
+
+    private func lookupFieldsView(_ fields: [Field]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let controls = fields.filter { $0.kind != "lookup" }
+            if !controls.isEmpty {
+                standardFieldsView(controls)
+            }
+            if let lookupField = lookup {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(lookupField.title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if request.searching == true {
+                            ProgressView().controlSize(.mini)
+                        }
+                        Spacer()
+                        if let count = request.candidates?.count, request.searching != true {
+                            Text("\(count) \(count == 1 ? "match" : "matches")")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
                         }
                     }
-                } else if field.kind == "lookup" {
-                    if request.searching == true { ProgressView().controlSize(.small) }
                     List(
                         request.candidates ?? [],
-                        selection: Binding<String?>(get: { draft[field.id] }, set: { draft[field.id] = $0 })
+                        selection: Binding<String?>(
+                            get: { draft[lookupField.id] },
+                            set: { draft[lookupField.id] = $0 ?? "" }
+                        )
                     ) { item in
-                        HStack {
-                            if item.shelf?.artwork != nil { Cover(row: item).frame(width: 32) }
-                            VStack(alignment: .leading) {
-                                Text(item.title)
-                                Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            if item.shelf?.artwork != nil {
+                                Cover(row: item, compact: true)
+                                    .frame(width: 34)
                             }
-                        }.tag(item.id)
-                    }.frame(minHeight: 120).accessibilityLabel(field.title)
-                } else {
-                    VStack(alignment: .leading) {
-                        TextField(
-                            field.title, text: value, prompt: field.sourceValue.map { Text($0) },
-                            axis: field.kind == "multiline" ? .vertical : .horizontal
-                        ).focused($focus, equals: field.id)
-                        if let source = field.sourceValue {
-                            Text(source.isEmpty ? "No source value" : "Source: " + source).font(.caption)
-                                .foregroundStyle(.secondary).lineLimit(2)
-                            Button("Restore Source Value") { value.wrappedValue = "" }.controlSize(.small).disabled(
-                                value.wrappedValue.isEmpty)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .lineLimit(1)
+                                if !item.subtitle.isEmpty {
+                                    Text(item.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
                         }
+                        .padding(.vertical, 3)
+                        .tag(item.id)
                     }
+                    .frame(height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(.primary.opacity(0.12), lineWidth: 0.75)
+                    }
+                    .accessibilityLabel(lookupField.title)
                 }
             }
-        }.disabled(workspace.submitting)
+        }
     }
+
     private func submit() {
         if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.hasMarkedText() { return }
         var fields = draft
-        if form.action.role == "edit" {
+        if isEditing {
             for field in form.action.fields ?? []
             where field.sourceValue != nil && draft[field.id] == (field.value ?? "") {
                 fields.removeValue(forKey: field.id)

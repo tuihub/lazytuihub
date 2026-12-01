@@ -28,6 +28,12 @@ Register a page in the plugin’s `ClientGui` entry with `AddWorkspace<T>`. An `
 
 When an operation can permanently delete data, use `DataLossNotice` on its capability or page action to identify what may be lost. The sheet displays that text beside any inputs and requires an explicit choice before proceeding.
 
+## Review Universal components
+
+Run `mise -E development run demo:gallery` on macOS. Open **Layout → Grid** directly in the sidebar and compare 640 and 320 pt. Search by contract name (such as **UiBreadcrumbs**) or by alias (**accordion**). Open **Navigation → Toolbar** for window commands, or **Page templates → Game library** for a working library in its own window. Expand **C# usage** below a preview to read or copy the code.
+
+Add a new component under the SDK’s `Ui/Components/<purpose>/` and put its macOS implementation under `WorkspaceUI/Components/<purpose>/`. Add a compiled example under the Gallery plugin’s `Examples/` and register it in `Catalogue`. Include examples for controls supplied by the platform. Run `mise -E development run test:gallery` for the native button, source disclosure and secondary-window interaction check. [Component library Note](../../.agents/notes/2026-12-01-mvp-ui-components.en.md)
+
 ## Verify
 
 For a manual comparison with the plates, run `mise -E development run demo:desktop` on a Mac. Reader opens with six articles. Games combines local installations, an offline Steam catalog and a simulated Bangumi collection. Select CLANNAD to inspect the cross-catalog match, holdings and personal override. The preview uses a fresh workspace under `.local/appkit-review/`. Quit with `⌘Q` to stop the app and its local sample server.

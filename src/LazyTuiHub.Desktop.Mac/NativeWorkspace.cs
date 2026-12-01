@@ -20,7 +20,7 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
     private delegate void Receive(nint payload);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate nint Mount(nint page, nint slot, nint item);
+    private delegate nint Mount(nint surface, nint slot, nint item);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void Shutdown();
@@ -55,12 +55,12 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
             )
         );
 
-    private WorkspaceSession Session(string surface)
+    private WorkspaceSession Session(string surface, WorkspaceRouter? windowRouter = null)
     {
         if (sessions.TryGetValue(surface, out var existing))
             return existing;
         var session = new WorkspaceSession(
-            surface is "workspace" ? router : windows.Open(surface),
+            windowRouter ?? (surface is "workspace" ? router : windows.Open(surface)),
             lifetime,
             action => DispatchQueue.MainQueue.DispatchAsync(action),
             uri => Send(new(surface, windows.Location, Browser: uri))
@@ -199,6 +199,22 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
 
     private void DispatchIntent(WorkspaceIntent intent)
     {
+        if (intent.Kind is "start-window")
+        {
+            var parent = Session(intent.Fields["parent"]);
+            var windowRouter = parent.CreateWindowRouter(intent.Fields["page"], intent.Key, intent.Value);
+            var child = Session(intent.Surface, windowRouter);
+            child.Navigate();
+            if (intent.Fields.TryGetValue("action", out var action))
+                child.OpenAction(intent.Key, new Dictionary<string, string>(StringComparer.Ordinal), action);
+            return;
+        }
+        if (intent.Kind is "close-window")
+        {
+            if (sessions.Remove(intent.Surface, out var child))
+                child.Close();
+            return;
+        }
         if (intent.Kind is "relaunch" && intent.Surface is "settings")
         {
             try
@@ -227,6 +243,9 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
                 break;
             case "open-action":
                 workspace.OpenAction(intent.Key, intent.Fields, intent.Value);
+                break;
+            case "navigate":
+                workspace.Open(intent.Key, intent.Fields, clearSearch: true);
                 break;
             case "open":
                 workspace.Open(intent.Key, intent.Fields.Count > 0 ? intent.Fields : null);
@@ -263,11 +282,11 @@ internal sealed partial class NativeWorkspace(IServiceProvider services)
         }
     }
 
-    private nint MountView(nint page, nint slot, nint item)
+    private nint MountView(nint surface, nint slot, nint item)
     {
         try
         {
-            return router.Resolve(Marshal.PtrToStringUTF8(page)!) is IAppKitContent custom
+            return sessions.GetValueOrDefault(Marshal.PtrToStringUTF8(surface)!)?.CurrentPage is IAppKitContent custom
                 ? custom.CreateView(Marshal.PtrToStringUTF8(slot)!, Marshal.PtrToStringUTF8(item)!)
                 : 0;
         }

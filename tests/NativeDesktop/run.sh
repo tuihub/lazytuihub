@@ -38,6 +38,12 @@ fi
 xcodebuild -quiet -project src/LazyTuiHub.Desktop.Mac/Native/WorkspaceUI.xcodeproj -scheme WorkspaceReview \
     -configuration Debug -derivedDataPath "$out/xcode" build
 cp "$out/xcode/Build/Products/Debug/libWorkspaceReview.dylib" "$stage/plugins/lazytuihub.plugin.tuihub.transferfixture/"
+if [ "${WORKSPACE_REVIEW_GALLERY:-}" = 1 ]; then
+    WORKSPACE_REVIEW_OUTPUT="$run" "$executable" --desktop --plugin-directory "$stage/plugins" --database "$run/workspace.db"
+    test -f "$run/result"
+    echo "Gallery review: $run"
+    exit 0
+fi
 WORKSPACE_REVIEW_OUTPUT="$run" node tests/NativeDesktop/feed.mjs "$executable" --desktop --plugin-directory "$stage/plugins" --database "$run/workspace.db"
 test -f "$run/result"
 mkdir "$run/account"

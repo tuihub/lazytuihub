@@ -7,5 +7,6 @@ public sealed record UiAction(
     string? Icon = null,
     string? DataLossNotice = null,
     bool RetainDetail = false,
-    string? Role = null
+    string? Role = null,
+    bool Enabled = true
 );

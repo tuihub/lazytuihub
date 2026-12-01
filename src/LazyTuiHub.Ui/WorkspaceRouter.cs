@@ -23,5 +23,7 @@ public sealed class WorkspaceRouter(Func<IEnumerable<WorkspaceDestination>> dest
         return page;
     }
 
+    internal bool Contains(string id) => available.ContainsKey(id);
+
     internal bool DisplaysActionResult(string id) => available[id].DisplayActionResult;
 }

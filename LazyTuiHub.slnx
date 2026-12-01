@@ -26,6 +26,7 @@
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Steam/LazyTuiHub.Plugin.TuiHub.Steam.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite.csproj" />
+    <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.UiGallery/LazyTuiHub.Plugin.TuiHub.UiGallery.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />
   </Folder>
   <Folder Name="/Tests/">

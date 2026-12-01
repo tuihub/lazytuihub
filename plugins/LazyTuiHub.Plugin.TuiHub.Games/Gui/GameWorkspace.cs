@@ -194,7 +194,8 @@ internal sealed partial class GameWorkspace(GameOperations games) : IWorkspacePa
                     ids,
                     match.Unique ? "Unique dataset match" : "Possible catalog matches",
                     ids,
-                    Icon: "link"
+                    Icon: "link",
+                    Status: match.Unique ? "confirmed" : "possible"
                 );
             })
             .DistinctBy(record => record.Id, StringComparer.Ordinal)
@@ -209,7 +210,14 @@ internal sealed partial class GameWorkspace(GameOperations games) : IWorkspacePa
                 new("Cross-catalog matches", mappings),
                 new("Linked catalogs", catalogs),
                 new("Metadata", fields),
-            ]
+            ],
+            Inspector: new UiInspector(
+                new UiActionGroup(
+                    actions.Find(action => action.Id is Edit),
+                    actions.Find(action => action.Id is Identify),
+                    actions.Where(action => action.Id is not (Edit or Identify)).ToArray()
+                )
+            )
         );
     }
 

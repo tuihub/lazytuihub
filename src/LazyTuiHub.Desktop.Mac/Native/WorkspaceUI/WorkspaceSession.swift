@@ -38,15 +38,31 @@ final class WorkspaceSession {
     private var detailSlot: Slot?
     private(set) var customPage: NSView?
     private(set) var customDetail: NSView?
+    private var noticeDismissed = false
     var findRequest = 0
     var inspectorVisible = true
     var tableView = false
     var focusCycle = 0
+
+    var surfaceKind: WorkspaceSurfaceKind { WorkspaceSurfaceKind(presentation: presentation) }
     var presentation: String? { state?.content.presentation }
+    var document: Document? { state?.content.document }
+    private(set) var documentNavigation = 0
+    func openFilters(_ fields: [String: String]) {
+        documentNavigation += 1
+        dismissNotice()
+        if let page { bridge.send("navigate", key: page, fields: fields) }
+    }
     var emptyAction: Choice? { state?.content.emptyAction }
     var pageActions: [Action] { state?.content.actions ?? [] }
     var retryAppend: Bool? { state?.retryAppend }
     var settingsLinks: [Choice] { state?.content.settingsLinks ?? [] }
+    var visibleNotice: String { noticeDismissed ? "" : notice }
+
+    func dismissNotice() {
+        noticeDismissed = true
+    }
+
     func showSettings(_ link: Choice) {
         guard let settings = Self.sessions["settings"], let page else { return }
         settings.start()
@@ -56,6 +72,7 @@ final class WorkspaceSession {
             settings.bridge.send("open-action", key: page, value: link.id)
         }
     }
+
     var loading: Bool { state?.loading == true }
     func open(_ id: String, filter: String, value: String) { bridge.send("open", key: id, fields: [filter: value]) }
     func openAction(_ page: String, filter: String, value: String, action: String) {
@@ -77,7 +94,11 @@ final class WorkspaceSession {
         let previousNotice = notice
         let earlierError = formError
         let earlierConnection = connection
+        let wasSubmitting = submitting
         if next.page != page || next.choices != choices || next.search != search { shelfOffset = nil }
+        if next.notice != previousNotice || (wasSubmitting && !next.submitting && !next.notice.isEmpty) {
+            noticeDismissed = false
+        }
         state = next
         let pageView = next.page.flatMap { page in next.content.customView.map { Slot(page: page, name: $0, item: "") }
         }
@@ -86,11 +107,11 @@ final class WorkspaceSession {
         }
         if pageSlot != pageView {
             pageSlot = pageView
-            customPage = pageView.flatMap { bridge.custom(page: $0.page, slot: $0.name, item: $0.item) }
+            customPage = pageView.flatMap { bridge.custom(slot: $0.name, item: $0.item) }
         }
         if detailSlot != detailView {
             detailSlot = detailView
-            customDetail = detailView.flatMap { bridge.custom(page: $0.page, slot: $0.name, item: $0.item) }
+            customDetail = detailView.flatMap { bridge.custom(slot: $0.name, item: $0.item) }
         }
         var announcement = previousNotice != notice ? notice : ""
         if earlierError != formError && !formError.isEmpty { announcement = formError }
@@ -124,6 +145,7 @@ final class WorkspaceSession {
     var multiple: Bool { state?.content.selectionActions != nil }
     var selection: Set<String> { Set(state?.selection ?? []) }
     var selectedItem: String? { state?.selection.first }
+    var selectedRow: Item? { visibleRows.first { $0.id == selectedItem } }
     var detail: Detail? { state?.detail }
     var resultText: String? { state?.resultText }
     var form: FormRequest? { state?.form }
@@ -143,7 +165,7 @@ final class WorkspaceSession {
         return (state?.content.actions ?? []).map { action in
             WorkspaceCommand(
                 id: action.id, title: action.commandTitle, symbol: action.icon.flatMap { symbols[$0] },
-                isEnabled: { self.canAct }
+                isEnabled: { self.canAct && action.enabled }
             ) { self.perform(action, item: "") }
         }
             + (state?.content.selectionActions ?? []).map { action in
@@ -171,12 +193,22 @@ final class WorkspaceSession {
         suspended = true
         bridge.send("suspend")
     }
+    func makeWindow(_ surface: String) -> WorkspaceSession { WorkspaceSession(bridge: bridge.child(surface)) }
+    func openWindow(_ route: ComponentWindowRoute) {
+        var fields = ["parent": route.parent, "page": route.page]
+        fields["action"] = route.initialAction
+        bridge.send("start-window", key: route.key, value: route.title, fields: fields)
+    }
+    func closeWindow() { bridge.send("close-window") }
+    var surface: String { bridge.surface }
     func openPage(_ id: String) { bridge.send("open", key: id) }
     func load(append: Bool = false) { bridge.send("load", append: append) }
     func filterText(_ value: String) { bridge.send("search", value: value) }
     func setFilter(_ id: String, value: String) { bridge.send("filter", key: id, value: value) }
     func select(_ ids: Set<String>) { bridge.send("select", selected: Array(ids)) }
-    func perform(_ action: Action, item: String) { bridge.send("perform", key: action.id, value: item) }
+    func perform(_ action: Action, item: String) {
+        if action.enabled { bridge.send("perform", key: action.id, value: item) }
+    }
     func submit(_ fields: [String: String]) { bridge.send("submit", fields: fields) }
     func cancel() { bridge.send("dismiss") }
     func dismissForm() { if form != nil { bridge.send("dismiss") } }

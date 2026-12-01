@@ -81,6 +81,8 @@ Sign-in names the local workspace or remote host, accepts a username and passwor
 
 ## Six extensions to the Universal contract
 
+The [UI component library and development gallery](2026-12-01-mvp-ui-components.en.md) proposal describes how pages compose these capabilities and how to exercise them in a native window.
+
 | User need | Semantics shared by the plugin and framework |
 | --- | --- |
 | Navigate by source | Grouped child destinations with stable IDs, icon roles, counts and node actions. |

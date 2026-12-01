@@ -97,6 +97,14 @@ run = "node .agents/prototypes/design-baselines/baseline.mjs render avalonia"
 description = "Exercise the native macOS window with real plugins and an isolated workspace"
 run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/run.sh --task-args"
 
+[tasks."test:gallery"]
+description = "Exercise the native UI Gallery and its managed example windows"
+run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/gallery.sh --review --task-args"
+
+[tasks."demo:gallery"]
+description = "Explore Universal components and their compiled C# examples in a native workspace"
+run = "sh tests/NativeDesktop/gallery.sh"
+
 [tasks."demo:desktop"]
 description = "Open the macOS design review workspace with sample articles, covers and account holdings"
 run = "sh tests/NativeDesktop/run.sh --preview"

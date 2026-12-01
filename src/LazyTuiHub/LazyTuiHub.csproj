@@ -27,6 +27,7 @@
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Bangumi/LazyTuiHub.Plugin.TuiHub.Bangumi.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />
   </ItemGroup>
+  <Import Project="$(PluginSelectionFile)" Condition="'$(PluginSelectionFile)' != ''" />
   <Import Project="MacDesktop.targets" />
   <Import Project="BundlePlugins.targets" />
 </Project>
