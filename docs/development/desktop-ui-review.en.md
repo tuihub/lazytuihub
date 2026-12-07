@@ -2,15 +2,13 @@
 
 English | [中文](desktop-ui-review.zh.md)
 
-## Review the native window
+## Review the product interaction
 
-Consult the relevant topic in Apple’s [Human Interface Guidelines](../../.agents/skills/apple-hig/SKILL.md). For example, when a plugin adds a toolbar command, hide the toolbar and invoke the command from the menu bar. Check that both entry points respond to changes in selection.
+Review an actual plugin-owned Avalonia page through its public controls and bound state. Use representative data and the lifecycle affected by the change: selection after an update, a failed draft, narrow detail/back navigation, command availability or shutdown. A component demo or successful internal call alone does not establish that a user can finish the task. The [framework usability standard](../../.agents/notes/2026-12-07-framework-usability.en.md) applies to UI as well as other framework facilities.
 
-When a control changes the layout, follow the interaction in both directions. In a SwiftUI split view, check the system toggle at the trailing edge of the expanded sidebar. Collapse the sidebar and use the visible toggle near the window controls to reopen it. Narrow and widen the window with an item selected. Check that the item and its detail remain visible and that widening restores only an automatically hidden sidebar. Sample the content position during a transition to distinguish movement from a jump between endpoints. With Reduce Motion enabled, the sidebar should switch directly. For toolbar search, sample the field width when clicking the magnifier and when an empty field loses focus. Both transitions should pass through intermediate widths when motion is enabled. With a query, moving focus to the list should keep the text visible.
+The following headless scenes exercise the restored Avalonia desktop. For a platform-specific question, also inspect a real window at the intended scale, appearance and activation state. Use Apple HIG and the independent native specimens when reviewing macOS behavior; an Avalonia theme does not establish AppKit equivalence. Use actual input methods or assistive technology when those are part of the change. The previous SwiftUI product driver and its tasks have been retired. The [native design plates](../../.agents/notes/2026-11-30-mvp-macos-desktop-design.en.md) remain reference material, not evidence that the restored UI implements every native interaction.
 
-Run `mise -E development run test:appkit` in a macOS desktop session. Extend the [AppKit driver](../../tests/NativeDesktop/Review.swift) when a new interaction needs coverage. Drive the actual controls and inspect a WindowServer capture at the size, appearance and activation state under review. Check titles and filters against the window’s content layout rectangle when a unified toolbar shares the title bar. Record the runtime OS, linked SDK and deployment target separately. Establish runtime compatibility on the oldest target by running the application there. Use a live input method or assistive technology when it is part of the change.
-
-## Review the Avalonia prototypes
+## Exercise the Avalonia page
 
 When adding a page or changing a shared control, exercise the interaction whose appearance or layout changed. Run it against the actual plugin page and its active themes. The [reader toolbar](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Layout.cs) shows the smallest integration. The [game shelf](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Visual.cs) also measures typography, artwork, text contrast and motion.
 

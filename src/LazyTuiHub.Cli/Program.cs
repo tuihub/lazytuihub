@@ -1,4 +1,4 @@
-using LazyTuiHub.Client.Cli;
+using LazyTuiHub.Cli;
 using Microsoft.Extensions.Configuration;
 
 using var options = new ConfigurationManager();

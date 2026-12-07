@@ -10,7 +10,6 @@ using Avalonia.VisualTree;
 using LazyTuiHub.Desktop;
 using LazyTuiHub.Plugin.TuiHub.Games;
 using LazyTuiHub.Sdk.Avalonia;
-using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -41,7 +40,6 @@ public sealed partial class DesktopTests
                         workspace.Plugins,
                         configure: services =>
                         {
-                            RegisterAvaloniaPages(services);
                             services.AddSingleton<DesktopSession>();
                             services.AddSingleton<RunDesktopOperation>(provider =>
                                 provider.GetRequiredService<DesktopSession>().RunAsync
@@ -82,8 +80,8 @@ public sealed partial class DesktopTests
                     );
                     await driver.SettleAsync();
                     await ReviewShelfAsync(driver, longTitle, design, mode, token);
-                    if (mode == ColorMode.Light && design is (DesignSystem.Fluent or DesignSystem.Material))
-                        await ReviewNavigationAsync(driver, design);
+                    if (design is DesignSystem.Fluent or DesignSystem.Material)
+                        await ReviewNavigationAsync(driver, design, mode);
                     await CloseAsync(window, token);
                 }
                 return true;
@@ -92,7 +90,7 @@ public sealed partial class DesktopTests
         );
     }
 
-    private static async Task ReviewNavigationAsync(DesktopUiDriver driver, DesignSystem design)
+    private static async Task ReviewNavigationAsync(DesktopUiDriver driver, DesignSystem design, ColorMode mode)
     {
         var window = driver.Window;
         var pages = window.FindControl<ListBox>("Pages")!;
@@ -105,7 +103,7 @@ public sealed partial class DesktopTests
             await driver.ResizeAsync(width, 800);
             Assert.Same(game, pages.SelectedItem);
             Assert.Same(gameView, content.Content);
-            await driver.CaptureAsync($"{design}-navigation-{width}");
+            await driver.CaptureAsync($"{design}-{mode}-navigation-{width}");
             if (design == DesignSystem.Material)
             {
                 var nav = DesktopVisualScene.Bounds(pages, window);

@@ -4,12 +4,10 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Avalonia;
-using LazyTuiHub.Ui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -42,11 +40,7 @@ public sealed partial class ShellWindow : Window
             [
                 .. host
                     .Services.GetServices<RemotePage>()
-                    .Select(p => new NavigationPage(
-                        p.Title,
-                        () => DesktopPages.Resolve(host.Services, p.Owner, p.Id),
-                        NavigationIcon(p.Icon)
-                    )),
+                    .Select(p => new NavigationPage(p.Title, () => p.Create(host.Services), NavigationIcon(p.Icon))),
                 new("Operations", Operations, NavigationIcon("ActionIconSearch")),
             ];
         else if (identity is { Token: null })

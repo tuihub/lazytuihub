@@ -1,14 +1,13 @@
 <Project>
   <ItemGroup>
     <HostPluginContract Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk.Avalonia/LazyTuiHub.Sdk.Avalonia.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Nodes/LazyTuiHub.Nodes.csproj" />
-    <ProjectReference Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk.Avalonia/LazyTuiHub.Sdk.Avalonia.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
     <ProjectReference Include="@(BundledPlugin)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
   <Target Name="BundlePlugins" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences" Condition="'$(DesignTimeBuild)' != 'true'">
-    <MSBuild Projects="@(BundledPlugin)" Targets="GetPluginPayload" RemoveProperties="RuntimeIdentifier;SelfContained;TargetFramework" BuildInParallel="$(BuildInParallel)">
+    <MSBuild Projects="@(BundledPlugin)" Targets="GetPluginPayload" RemoveProperties="RuntimeIdentifier;SelfContained" BuildInParallel="$(BuildInParallel)">
       <Output TaskParameter="TargetOutputs" ItemName="_PluginFiles" />
     </MSBuild>
-    <MSBuild Projects="@(HostPluginContract)" Targets="GetHostProvidedAssemblies" Properties="CopyLocalLockFileAssemblies=true" RemoveProperties="RuntimeIdentifier;SelfContained;TargetFramework">
+    <MSBuild Projects="@(HostPluginContract)" Targets="GetHostProvidedAssemblies" Properties="CopyLocalLockFileAssemblies=true" RemoveProperties="RuntimeIdentifier;SelfContained">
       <Output TaskParameter="TargetOutputs" ItemName="_HostProvidedFiles" />
     </MSBuild>
     <PropertyGroup>
@@ -26,12 +25,7 @@
         <Source>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[0])</Source>
         <Link>$([System.String]::Copy('%(_PluginMapping.Identity)').Split('|')[1])</Link>
       </_BundleSource>
-
-      <Content Condition="'$(StandalonePluginBundle)' != 'true' and '$(TargetFramework)' != 'net10.0-macos'" Include="@(_BundleSource->'%(Source)')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    </ItemGroup>
-    <Copy Condition="'$(TargetFramework)' == 'net10.0-macos'" SourceFiles="@(_BundleSource->'%(Source)')" DestinationFiles="@(_BundleSource->'$(_Bundle)/%(Link)')" SkipUnchangedFiles="true" />
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-macos'">
-      <BundleResource Include="@(_BundleSource->'$(_Bundle)/%(Link)')" LogicalName="%(_BundleSource.Link)" />
+      <Content Condition="'$(StandalonePluginBundle)' != 'true'" Include="@(_BundleSource->'%(Source)')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
   <Target Name="CopyStandalonePlugins" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="BundlePlugins" Condition="'$(StandalonePluginBundle)' == 'true'">

@@ -1,5 +1,6 @@
-using LazyTuiHub.Client.Cli;
+using LazyTuiHub.Cli;
 using LazyTuiHub.Commands;
+using LazyTuiHub.Desktop;
 using LazyTuiHub.Examples;
 using Microsoft.Extensions.Options;
 
@@ -23,21 +24,19 @@ public static class Program
 
     private static int Run(string[] args)
     {
-#if MACOS
-        if (args.Length == 0 || args.Contains("--desktop", StringComparer.Ordinal))
+        if (
+            args.Contains("--desktop", StringComparer.Ordinal)
+            || (
+                args.Length == 0
+                && OperatingSystem.IsMacOS()
+                && AppContext.BaseDirectory.EndsWith(".app/Contents/MacOS/", StringComparison.OrdinalIgnoreCase)
+            )
+        )
         {
             var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
-            return Desktop.Mac.MacDesktop.Run(() => ApplicationHost.CreateDesktop(options));
+            using var host = ApplicationHost.CreateDesktop(options);
+            return DesktopLauncher.Run(host, options);
         }
-        // CLI and server modes run without the Cocoa event loop.
-        SynchronizationContext.SetSynchronizationContext(null);
-#else
-        if (args.Contains("--desktop", StringComparer.Ordinal))
-        {
-            Console.Error.WriteLine("Use the macOS desktop application or run with --cli.");
-            return 1;
-        }
-#endif
         RunAsync(args).GetAwaiter().GetResult();
         return Environment.ExitCode;
     }

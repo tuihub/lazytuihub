@@ -2,7 +2,6 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 
 internal sealed record GameShelfItem(string Id, string Title, int Accounts, int Installations, string? Cover = null)
 {
-    public string? Detection { get; init; }
     public string? IconUrl { get; init; }
     public long? TotalMinutes { get; init; }
     public DateTimeOffset? LastPlayed { get; init; }

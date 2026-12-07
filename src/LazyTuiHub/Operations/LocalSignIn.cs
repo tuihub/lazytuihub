@@ -12,7 +12,7 @@ internal class LocalSignIn(AccountAuthority authority, ClientSession session)
     public IssuedSession Login(string username, SecretInput password)
     {
         var credential = Authority.Login(username, password.Read());
-        Identity.SignIn(credential.Token, credential.Account);
+        Identity.SignIn(credential.Token);
         return credential;
     }
 }

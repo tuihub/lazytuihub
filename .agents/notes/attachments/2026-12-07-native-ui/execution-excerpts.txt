@@ -1,0 +1,39 @@
+.local/gallery-bound-text-review.log
+85:       Mounted text input term on workspace with native object 42855378320.
+87:       Mounted text input term on workspace with native object 42855378320.
+89:       Mounted text input term on workspace with native object 42855378320.
+90: Native desktop review failed: missing("six cells arranged in 4 equal columns")
+91: Passed: live native text, plugin result changes, input identity and focus.
+
+.local/appkit-review/run.4QPEGl/failure-controls.txt
+254: AXTextField Search items | gAm {{775, 634}, {340, 24}}
+257: AXUnknown Gamma {{775, 664}, {46.5, 16}}
+
+.local/gallery-review-20261207-key-window.log
+76: Passed: live native text, plugin result changes, input identity and focus.
+77: Gallery review: .local/appkit-review/run.pFKCjC
+78: Test task "test:gallery" ran for 44.807 seconds.
+
+.local/appkit-review-20261207-search-constraint.ips
+{
+  "timestamp": "2026-12-07 23:20:18.00 +0800",
+  "os_version": "macOS 26.6.2 (25G83)",
+  "exception": {
+    "codes": "0x0000000000000001, 0x0000719239894308",
+    "rawCodes": [
+      1,
+      124872844460808
+    ],
+    "type": "EXC_BAD_ACCESS",
+    "signal": "SIGSEGV",
+    "subtype": "KERN_INVALID_ADDRESS at 0x0000719239894308"
+  },
+  "faulting_frames": [
+    "objc_retain",
+    "CompactToolbarSearch.ToolbarObserver.attach(_:)",
+    "partial apply for closure #1 in CompactToolbarSearch.ToolbarObserver.viewDidMoveToWindow()",
+    "thunk for @escaping @callee_guaranteed @Sendable () -> ()",
+    "_dispatch_call_block_and_release",
+    "_dispatch_client_callout"
+  ]
+}

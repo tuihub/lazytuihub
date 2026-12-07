@@ -16,9 +16,6 @@ internal sealed class GameCuration(
     public Task<GameMetadata[]> SearchAsync(string provider, string query, CancellationToken token) =>
         Provider(provider).Search(query, token);
 
-    public Task<GameMetadata> LookupAsync(CatalogKey key, CancellationToken token) =>
-        Provider(key.Provider).Lookup(key.Id, token);
-
     public Task LinkAsync(string game, CatalogKey source, CancellationToken token) =>
         Provider(source.Provider).Import(source.Id, token, game);
 
@@ -36,25 +33,6 @@ internal sealed class GameCuration(
             token
         );
     }
-
-    internal Task<(CatalogKey[] Keys, bool Unique)[]> MappingsAsync(GameDetails game, CancellationToken token) =>
-        Task.Run(
-            () =>
-                Anchors(game)
-                    .Select(index.Match)
-                    .Where(match => match.Candidates.Length > 1)
-                    .Select(match =>
-                        (
-                            Keys: match
-                                .Candidates.OrderBy(key => key.Provider, StringComparer.Ordinal)
-                                .ThenBy(key => key.Id, StringComparer.Ordinal)
-                                .ToArray(),
-                            match.Unique
-                        )
-                    )
-                    .ToArray(),
-            token
-        );
 
     public async Task<int> FillAsync(string game, CancellationToken token)
     {

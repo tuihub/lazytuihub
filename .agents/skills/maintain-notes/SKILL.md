@@ -48,6 +48,10 @@ The reference graph permits multiple targets and shared targets. Cross-language 
 
 Keep implemented Notes accurate descriptions of the current project and keep uncovered content in superseded Notes accurate. If a frozen Note becomes inaccurate, create a proposed correction or replacement and apply the appropriate coverage transition. Do not rewrite its body, weaken a gate, or rewrite Git history to conceal the mismatch. A successor may be fully archived without archiving its partial ancestors or rewriting their references. For example, `A superseded -> B archived -> C superseded -> D implemented` is valid. Trace effective successors to confirm inherited coverage remains represented; archived reference lists stay frozen as historical links.
 
+## Historical source links
+
+A completely archived Note retains its frozen body, including references to implementation files later removed. The Markdown checker treats only missing relative non-Markdown source/configuration links in archived Notes as historical. It still checks Markdown/Note links, images and every existing target. Superseded Notes receive no exception because their uncovered content remains effective. A complete successor should link a fixed Git revision when readers need the withdrawn implementation; do not retain dummy files or edit a frozen body to satisfy current source paths.
+
 ## Find Notes and run checks
 
 Use the existing [generic frontmatter filter](../../scripts/filter-frontmatter.mjs) through the project task, for example:

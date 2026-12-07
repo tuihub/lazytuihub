@@ -5,7 +5,6 @@ using Avalonia.Threading;
 using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
-using LazyTuiHub.Ui;
 
 namespace LazyTuiHub.Desktop;
 
@@ -58,6 +57,9 @@ public sealed partial class OperationsPage : UserControl
         Result.IsVisible = false;
         Status.Text = null;
         var operation = Choices.SelectedItem as Capability;
+        DataLossNotice.Text = operation?.DataLossNotice;
+        DataLossWarning.IsVisible = operation?.DataLossNotice is not null;
+        ConfirmDataLoss.IsChecked = false;
         Execute.IsEnabled = operation is not null;
         Description.Text = operation?.Description;
         if (operation is null)
@@ -79,6 +81,11 @@ public sealed partial class OperationsPage : UserControl
     {
         if (Choices.SelectedItem is not Capability operation || running is not null)
             return;
+        if (operation.DataLossNotice is not null && ConfirmDataLoss.IsChecked != true)
+        {
+            Status.Text = "Confirm the data loss notice before running this operation.";
+            return;
+        }
         var values = inputs
             .Where(p => !string.IsNullOrEmpty(p.Value.Text))
             .ToDictionary(p => p.Key.Name, p => p.Value.Text!, StringComparer.Ordinal);
@@ -132,6 +139,7 @@ public sealed partial class OperationsPage : UserControl
             finally
             {
                 values.Clear();
+                ConfirmDataLoss.IsChecked = false;
                 running = null;
                 Search.IsEnabled = Choices.IsEnabled = Fields.IsEnabled = Execute.IsEnabled = true;
                 Stop.IsVisible = false;

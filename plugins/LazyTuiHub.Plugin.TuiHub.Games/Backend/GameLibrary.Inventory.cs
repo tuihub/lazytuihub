@@ -32,20 +32,11 @@ internal sealed partial class GameLibrary
     public IReadOnlyList<GameOrigin> Origins()
     {
         RequireOrigins(AccessMode.Read);
-        var visible = access.ReadableChildren(ResourceUri.InAccount(PluginProject.Id, access.Account, Collection));
         using var connection = database.Open();
         using var cmd = Command(
             connection,
             null,
-            $"""
-            SELECT id,provider,external,label,local,connected,synced,revision,coalesce(counts.games,0) AS games
-            FROM {origins} LEFT JOIN (
-                SELECT origin,count(DISTINCT game) AS games FROM {holdings}
-                WHERE account=$account AND present=1 AND ($ids IS NULL OR game IN (SELECT value FROM json_each($ids)))
-                GROUP BY origin
-            ) counts ON counts.origin=id WHERE account=$account ORDER BY local,label
-            """,
-            ("$ids", visible is null ? null : JsonSerializer.Serialize(visible))
+            $"SELECT id,provider,external,label,local,connected,synced,revision FROM {origins} WHERE account=$account ORDER BY local,label"
         );
         using var rows = cmd.ExecuteReader();
         var output = new List<GameOrigin>();
@@ -61,9 +52,6 @@ internal sealed partial class GameLibrary
                     rows.IsDBNull(SyncColumn) ? null : rows.GetString(SyncColumn),
                     rows.GetInt64("revision")
                 )
-                {
-                    GameCount = rows.GetInt32("games"),
-                }
             );
         return output;
     }
@@ -341,8 +329,7 @@ internal sealed partial class GameLibrary
         int Installs,
         long? Minutes,
         DateTimeOffset? LastPlayed,
-        string? Icon,
-        string? Detection
+        string? Icon
     );
 
     private Dictionary<string, InventorySummary> InventorySummaries(string? origin)
@@ -358,8 +345,7 @@ internal sealed partial class GameLibrary
             SELECT h.game,count(DISTINCT CASE WHEN NOT h.local THEN h.origin END) AS accounts,count(DISTINCT h.physical) AS installs,
                    sum(json_extract(a.snapshot,'$.TotalMinutes')) AS minutes,
                    max(json_extract(a.snapshot,'$.LastPlayed')) AS last_played,
-                   min(json_extract(a.snapshot,'$.IconUrl')) AS icon,
-                   group_concat(DISTINCT coalesce(json_extract(h.detail,'$.Engine'),json_extract(h.detail,'$.Store'))) AS detection
+                   min(json_extract(a.snapshot,'$.IconUrl')) AS icon
             FROM {observations} h
             LEFT JOIN {activity} a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
             WHERE h.account=$account AND h.present=1 AND ($origin IS NULL OR h.origin=$origin) GROUP BY h.game
@@ -377,8 +363,7 @@ internal sealed partial class GameLibrary
                     rows.IsDBNull("last_played")
                         ? null
                         : DateTimeOffset.Parse(rows.GetString("last_played"), CultureInfo.InvariantCulture),
-                    rows.IsDBNull("icon") ? null : rows.GetString("icon"),
-                    rows.IsDBNull("detection") ? null : rows.GetString("detection")
+                    rows.IsDBNull("icon") ? null : rows.GetString("icon")
                 )
             );
         return counts;
@@ -454,7 +439,6 @@ internal sealed partial class GameLibrary
                     fields.GetValueOrDefault("Cover")
                 )
                 {
-                    Detection = count.Detection,
                     IconUrl = count.Icon,
                     TotalMinutes = count.Minutes,
                     LastPlayed = count.LastPlayed,
@@ -483,7 +467,7 @@ internal sealed partial class GameLibrary
             db,
             tx,
             $"""
-            SELECT h.origin AS id,h.evidence,h.provider,CASE WHEN h.local THEN h.device ELSE h.label END AS label,
+            SELECT h.origin AS id,h.provider,CASE WHEN h.local THEN h.device ELSE h.label END AS label,
                    h.external,h.status,h.path,h.connected,h.detail,a.snapshot,h.physical FROM {observations} h
             LEFT JOIN {activity} a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
             WHERE h.account=$account AND h.game=$id AND h.present=1 ORDER BY h.local DESC,h.connected DESC,
@@ -499,7 +483,6 @@ internal sealed partial class GameLibrary
             list.Add(
                 new(
                     rows.GetString("id"),
-                    rows.GetString("evidence"),
                     rows.GetString("provider"),
                     rows.GetString("label"),
                     rows.GetString("external"),

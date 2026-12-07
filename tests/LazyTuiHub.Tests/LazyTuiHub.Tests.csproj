@@ -4,8 +4,6 @@
     <Title>Compatibility probe</Title>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
@@ -15,13 +13,10 @@
     <EmbeddedResource Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/tests/game_detection_cases.json" LogicalName="game_detection_cases.json" />
     <EmbeddedResource Include="Fixtures/review-cover.png" LogicalName="review-cover.png" />
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
-    <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.UiGallery/LazyTuiHub.Plugin.TuiHub.UiGallery.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"
                       PluginRelation="CompatibleWith" PluginVersionRange="[2.0.0,3.0.0)" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
-    <ProjectReference Include="../../src/LazyTuiHub.Desktop/LazyTuiHub.Desktop.csproj" />
-    <PackageReference Include="Avalonia.Controls.ItemsRepeater" Version="12.0.0" />
     <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>

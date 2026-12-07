@@ -10,7 +10,6 @@ using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk.Avalonia;
-using LazyTuiHub.Ui;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -256,10 +255,7 @@ public sealed partial class DesktopTests
                 filter,
                 Assert.IsType<ComboBoxItem>(page.FindControl<ComboBox>("ReadFilter")!.SelectedItem).Tag
             );
-            var feedUriInput = page.FindControl<TextBox>("FeedUriInput")!;
-            Assert.Equal(model.FeedUri, feedUriInput.Text);
-            if (design == DesignSystem.MacOS)
-                Assert.Equal(new CornerRadius(0), feedUriInput.CornerRadius);
+            Assert.Equal(model.FeedUri, page.FindControl<TextBox>("FeedUriInput")!.Text);
             Assert.True(page.Model.AddingSubscription);
             Assert.NotNull(page.FindControl<ComboBox>("FeedPicker")!.Template);
             Assert.False(session.IsStopping);
@@ -353,7 +349,7 @@ public sealed partial class DesktopTests
     }
 
     private static IHost CreateHost(PluginWorkspace workspace, bool backgroundTasks = false) =>
-        CreateAvaloniaHost([
+        ApplicationHost.CreateDesktop([
             "--database",
             workspace.Database,
             "--desktop-settings",

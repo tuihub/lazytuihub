@@ -16,7 +16,7 @@
       }
     ],
     [
-      "remark-validate-links",
+      "./.agents/scripts/remark-note-links.mjs",
       {
         "repository": false,
         "urlConfig": {

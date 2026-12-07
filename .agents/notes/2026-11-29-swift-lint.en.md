@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-07-native-ui-tooling-retirement.en.md
 category: repository
 ---
 # Swift source checks

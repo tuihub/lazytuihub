@@ -17,7 +17,6 @@ internal sealed class RssArticleSources(FeedOperations feeds) : IArticleSources
                 page.Feeds.Select(feed => new ArticleSource(
                     feed.Name,
                     string.IsNullOrEmpty(feed.DisplayName) ? feed.Uri : feed.DisplayName,
-                    feed.Uri,
                     feed.CanManage
                 ))
             );
@@ -25,10 +24,6 @@ internal sealed class RssArticleSources(FeedOperations feeds) : IArticleSources
         } while (!string.IsNullOrEmpty(next));
         return new(result, access.CanSubscribe);
     }
-
-    public Task RenameAsync(string name, string title, CancellationToken token) => feeds.Rename(name, title, token);
-
-    public Task UnsubscribeAsync(string name, CancellationToken token) => feeds.Unsubscribe(name, token);
 
     public async Task<string> SubscribeAsync(string url, string title, CancellationToken token) =>
         (await feeds.Add(url, token, title)).Name;

@@ -71,7 +71,7 @@ public sealed partial class DesktopTests
     public async Task RemoteDesktopLoadsTheReaderWithoutOpeningALocalDatabase()
     {
         using var workspace = new PluginWorkspace();
-        using var host = CreateAvaloniaHost([
+        using var host = ApplicationHost.CreateDesktop([
             "--endpoint",
             "https://localhost",
             "--database",

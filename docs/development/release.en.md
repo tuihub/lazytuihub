@@ -20,8 +20,10 @@ open -n .local/release/osx-arm64/LazyTuiHub.app --args --desktop --database "$PW
 
 | Package | Entry point |
 | --- | --- |
-| Windows and Linux host | Run the executable in `host/` for the server or with `--cli` for interactive commands. The graphical frontend awaits redesign. Keep the adjacent `plugins/` directory. |
-| macOS host | Start the desktop with the command above for a local build, or open the CI distribution in Finder. Run `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` for local commands. The desktop requires macOS 15 or later. Install the matching workload with `mise -E development run setup:macos`. Build on macOS with the project Xcode. The .NET macOS SDK bundles CoreCLR, the SwiftUI framework and the plugins. Developer ID signing and notarization are separate distribution steps. |
+| Windows and Linux host | Run the executable in `host/` for the server or with `--cli` for interactive commands. Use `--desktop` for the Avalonia GUI. Keep the adjacent `plugins/` directory. |
+| macOS host | Start the desktop with the command above for a local build, or open the CI distribution in Finder. Run `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` for local commands. The release task wraps the self-contained Avalonia host and its plugins in an `.app` directory with `Info.plist`. No product Swift build or .NET macOS workload is required. Developer ID signing and notarization are separate distribution steps. |
 | Remote CLI | Run the executable in `cli/` with `--endpoint https://SERVER`. Keep its adjacent plugins/ directory. The CLI loads the Client and ClientCli entry points. The remote host runs the backend. |
+
+The available entry points do not establish that every RID has passed desktop interaction and packaging review. Consult the [desktop guide](desktop-mvp.en.md) for the current verification boundaries.
 
 A runtime security update reaches users when the maintainer republishes the packages with the updated SDK. See the [delivery decision](../../.agents/notes/2026-11-24-dotnet-delivery.en.md) and the [Windows 7 prerequisites](../../.agents/notes/2026-11-23-mvp-win7-cli.en.md).

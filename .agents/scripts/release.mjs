@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {cp, mkdir, mkdtempDisposable, rename} from 'node:fs/promises';
+import {mkdir, mkdtempDisposable, rename, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 
 const host = 'src/LazyTuiHub/LazyTuiHub.csproj';
@@ -25,15 +25,26 @@ async function release() {
     await using stage = await mkdtempDisposable(join(root, '.publish-'));
     const output = join(stage.path, 'release');
     const mac = rid.startsWith('osx-');
-    if (mac) {
-        const properties = ['-p:MacDesktopBuild=true', '-p:Configuration=Release', `-p:RuntimeIdentifier=${rid}`];
-        dotnet('publish', host, ...properties, '--self-contained');
-        const target = execFileSync('dotnet', ['msbuild', host, ...properties, '-getProperty:TargetDir'], {encoding: 'utf8'}).trim();
-        await cp(join(target, 'LazyTuiHub.app'), join(output, 'LazyTuiHub.app'), {recursive: true, verbatimSymlinks: true});
-    } else {
-        publishHost(rid, join(output, 'host'));
-    }
+    const contents = join(output, 'LazyTuiHub.app', 'Contents');
+    const hostOutput = mac ? join(contents, 'MacOS') : join(output, 'host');
+
+    publishHost(rid, hostOutput);
     dotnet('publish', client, '-c', 'Release', '-r', rid, '--self-contained', '-o', join(output, 'cli'));
+    if (mac) {
+        const version = execFileSync('dotnet', ['msbuild', host, '-p:Configuration=Release', '-target:GetAssemblyVersion', '-getProperty:AssemblyVersion'], {encoding: 'utf8'}).trim().split('.').slice(0, 3).join('.');
+        await writeFile(join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>dev.tuihub.lazytuihub</string>
+  <key>CFBundleName</key><string>LazyTuiHub</string>
+  <key>CFBundleExecutable</key><string>LazyTuiHub</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+`);
+    }
 
     const destination = join(root, rid);
     const previous = join(stage.path, 'previous');

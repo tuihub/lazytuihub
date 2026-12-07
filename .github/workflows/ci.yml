@@ -43,21 +43,6 @@ jobs:
           persist-credentials: false
       - name: Install project tools
         uses: jdx/mise-action@v5
-      - name: Check native Swift sources
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          expected=$(cat .xcode-version)
-          if [[ -d "/Applications/Xcode_${expected}.app" ]]; then
-            export DEVELOPER_DIR="/Applications/Xcode_${expected}.app/Contents/Developer"
-          fi
-          if [[ "$(xcodebuild -version | head -1)" == "Xcode $expected" ]]; then
-            mise run check:swift
-          else
-            message="Native Swift lint did not run. This runner does not provide Xcode $expected."
-            echo "::warning::$message"
-            echo "$message" >> "$GITHUB_STEP_SUMMARY"
-          fi
       - name: Install Node dependencies
         run: mise exec -- pnpm install --frozen-lockfile
       - name: Restore .NET tools

@@ -4,6 +4,8 @@
     <Title>Article Library</Title>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <PluginProtoRoot>Api/Protos</PluginProtoRoot>
   </PropertyGroup>
   <ItemGroup>
@@ -12,8 +14,8 @@
     <PluginEntryPoint Include="ClientGui" Type="$(RootNamespace).Desktop.ArticleDesktopPlugin" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="HtmlAgilityPack" Version="1.13.1" PrivateAssets="all" />
     <ProjectReference Include="../../src/LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
+    <ProjectReference Include="../../src/LazyTuiHub.Sdk.Avalonia/LazyTuiHub.Sdk.Avalonia.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
   </ItemGroup>
   <Import Project="../../src/LazyTuiHub.Api/ProtoContracts.props" />

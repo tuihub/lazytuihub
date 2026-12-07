@@ -8,13 +8,11 @@ category: architecture
 
 ## 产品桌面
 
-原生桌面最低支持 macOS 15。SwiftUI 管理窗口场景，NavigationSplitView 提供系统侧栏和开关，searchable 提供页内搜索。工具栏始终使用同一个原生搜索控件。空框失焦时优先采用紧凑宽度，AppKit 负责随焦点变化播放收放动画，并让已有搜索词保持可见。Finder、本地桌面命令和 HTTPS 桌面客户端进入同一个单进程应用。通用宿主默认编译为 net10.0。桌面构建选用 net10.0-macos，微软工作负载生成应用包，并通过 XcodeProject 构建 Swift 窗口框架。两种目标共用工作区、服务装配及插件清单。发布包自带 JIT 运行时，冷启动时加载托管插件。采纳或更新 Xcode 时记录版本，部署目标决定可用 API 的下限，链接的 SDK 和实际运行的系统共同决定外观。其他图形端待重构。
+Avalonia 重新作为产品桌面与官方 GUI 插件框架。插件通过 `LazyTuiHub.Sdk.Avalonia` 注册 `AddDesktopPage<TPage>`，提供用 C#/AXAML 编写的 Avalonia `Control`，维护页面布局、绑定和状态。宿主挂载并缓存页面、接入导航、跟踪桌面操作。服务、DAO、HTTP 和 CLI 保持独立。本地桌面在同一进程共享工作区和服务，不启动 HTTP 监听；HTTPS 前端先按连接选择可用能力，再组合页面。[桌面指南](../../docs/development/desktop-mvp.zh.md)
 
-官方插件通过共用 SDK 注册 Universal 页面模型。插件负责数据、稳定的条目标识、操作、输入校验和批量操作结果。宿主提供本地或远程页面。LazyTuiHub.Ui 只依赖插件 SDK，维护导航状态、选择集、订阅、在途操作和逻辑焦点返回位置。macOS 渲染器将用户操作交给会话，按会话状态显示页面。SwiftUI 负责窗口、原生手势、键盘焦点、输入法组合、菜单和表单。需要额外的平台能力时再接入 AppKit。阅读器、游戏库和能力目录采用这条边界。可信插件也可为指定位置或整页内容提供一个转移所有权的 NSView，渲染器通过 NSViewRepresentable 嵌入。[开发指南](../../docs/development/desktop-mvp.zh.md)
+[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md) 后，撤回 SwiftUI/AppKit 产品、macOS 绑定层及不依赖渲染器的 Universal/Gallery 契约。修正后的原生文本绑定与 Gallery 确实工作；本次取舍针对公共框架未来的维护和使用者可用性，不是技术不可能或已有投入。产品 Swift 工具通过独立的[仓库后继 Note](2026-12-07-native-ui-tooling-retirement.zh.md) 退役。
 
-集合更新时按标识恢复可见的选中项。批量操作提交时记录选中项，部分失败后可选中待重试的条目。用户在等待期间更改选择、页面或身份时，以新状态为准。表单校验失败后保留可编辑的输入。关窗时结束随该窗口运行的界面任务。[macOS 桌面产品设计](2026-11-30-mvp-macos-desktop-design.zh.md) 约定最后一个窗口关闭后保留工作区宿主，退出应用时再等待任务排空并释放服务。
-
-macOS 原生验收夹具操作真实控件，验证 SQLite 工作区、能力调用、实时更新和自定义原生视图。对照系统合成截图检查布局。VoiceOver、输入法组合和其他平台特有行为需按具体改动单独验证。[桌面自查](../../docs/development/desktop-ui-review.zh.md)
+恢复的桌面使用 Avalonia 响应式分栏、主题与页面生命周期，不承诺原生 AppKit/SwiftUI 控件，也不承诺复现原生实验的全部功能。[设计系统评估](2026-11-18-mvp-design-systems.zh.md) 区分主题行为、原生证据和平台边界。真实页面仍需提供清楚的错误、插件可用状态、数据归属和有目的的选择与焦点行为，通过受支持的 Avalonia API 和 [UI 自查流程](../../docs/development/desktop-ui-review.zh.md) 检查。
 
 ## 早期框架比较
 

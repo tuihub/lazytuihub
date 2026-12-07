@@ -3,8 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace LazyTuiHub.Desktop;
 
-public sealed class AppearanceSettings(string filename)
+public sealed class AppearanceSettings(string? filename)
 {
+    private AppearancePreferences current = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -17,6 +18,8 @@ public sealed class AppearanceSettings(string filename)
 
     public AppearancePreferences Load()
     {
+        if (filename is null)
+            return current;
         try
         {
             return JsonSerializer.Deserialize<AppearancePreferences>(File.ReadAllText(filename), JsonOptions)
@@ -34,6 +37,11 @@ public sealed class AppearanceSettings(string filename)
 
     public void Save(AppearancePreferences preferences)
     {
+        if (filename is null)
+        {
+            current = preferences;
+            return;
+        }
         var path = Path.GetFullPath(filename);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

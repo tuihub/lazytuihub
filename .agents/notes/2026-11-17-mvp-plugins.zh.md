@@ -43,7 +43,7 @@ Server 注册业务服务、节点和后台任务。Client 注册两种界面共
 
 基础 SDK 的 `StreamWorkflow.Chain` 按声明顺序连接标准流端口，生成普通节点和边，保留节点归属、设置和资源要求。手工连线与顺序连线共用框架的规划器和执行器。API 构建工具生成插件自有的传输适配。业务插件定义 provider 操作及其预期结果。
 
-ClientGui 入口通过 `LazyTuiHub.Sdk.Ui` 的 `AddWorkspace<T>` 注册 Universal 页面。插件提供业务内容和操作，渲染器负责控件和导航。可信插件可以向特定渲染器提供原生视图。服务端和 CLI 入口可独立于图形组件库加载。
+ClientGui 入口引用 `LazyTuiHub.Sdk.Avalonia`，调用 `AddDesktopPage<TPage>`，其中 `TPage : Avalonia.Controls.Control`。插件在 `Gui/` 维护 C#/AXAML 页面组合、绑定和状态，桌面宿主接入导航、解析控件工厂并缓存已挂载页面。服务端和 CLI 入口可独立于图形组件库加载。不依赖渲染器的 Universal 契约和原生视图契约已撤回，见[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)。
 
 插件优先通过工作流节点提供可复用能力，允许其他插件直接引用其有意公开的 public 类型。直接引用由双方维护语义与兼容性，框架仅核对显式声明的插件依赖。插件自己决定如何组织公开类型。例如，[游戏插件的 provider 类型](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)供 Steam、Bangumi 和 VNDB 直接引用。文章插件公开文章草稿和订阅来源接口，RSS 实现该接口，阅读器按服务可用性显示订阅功能。
 
@@ -96,7 +96,7 @@ Factorio 的可选依赖也会在目标存在且版本不符时阻止声明方�
 
 后端采用 IApplicationPlugin 入口，通过 PluginRegistration 贡献服务、节点、数据类型、默认工作流、命令、路由、任务和可选 hook。PluginRuntime 在宿主构造前暂存服务贡献，在激活前暂存节点和端点声明。清单中的硬依赖决定入口调用顺序，硬依赖和 DAO 需求共同决定本地激活条件。全部节点注册完成后才保存默认工作流并检查任务可执行性。不承诺插件副作用及后续激活失败的全局回滚。
 
-原型使用默认 AssemblyLoadContext 和统一依赖基线，保留共享契约的严格类型身份。通用宿主使用 AssemblyDependencyResolver 定位额外的托管依赖。macOS 应用宿主从插件 DLL 所在目录加载托管依赖，从语言子目录加载本地化程序集。两种宿主共用依赖版本，原生依赖仍由插件自行部署。[.NET 官方插件教程](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)为 DLL／依赖处理提供参考，不要求本项目采用私有加载上下文。本轮没有运行中卸载、私有版本求解、市场或热更新。
+原型使用默认 AssemblyLoadContext 和统一依赖基线，保留共享契约的严格类型身份。所有桌面平台的宿主统一使用 AssemblyDependencyResolver 定位额外的托管依赖。插件共用依赖版本，原生依赖仍由插件自行部署。[.NET 官方插件教程](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)为 DLL／依赖处理提供参考，不要求本项目采用私有加载上下文。本轮没有运行中卸载、私有版本求解、市场或热更新。
 
 ## 无损启停与清理 hook
 
@@ -134,7 +134,7 @@ Factorio 明确说明[原型移除会使存储引用失效](https://lua-api.fact
 
 ## 当前原型与验证
 
-后续[桌面实现](2026-11-17-mvp-ui-comparison.zh.md) 将普通页面身份／标题声明纳入框架拥有的插件元数据。渲染器按插件及页面标识解析 Universal 页面模型。桌面阅读器依赖文章库，RSS 插件激活时提供订阅操作。导航使用本次已激活插件入口的页面。目录按入口保存已观察到的页面和命令，在切换宿主模式、停用或缺失时仍可读取。桌面与 Web 宿主共用服务装配，桌面激活接收服务提供者，不映射 HTTP 端点；既有任务和冷启动保留语义对两种宿主均生效。
+后续[桌面实现](2026-11-17-mvp-ui-comparison.zh.md) 将普通页面身份／标题声明纳入框架拥有的插件元数据。桌面按插件及页面标识解析 Avalonia 控件工厂。桌面阅读器依赖文章库，RSS 插件激活时提供订阅操作。导航使用本次已激活插件入口的页面。目录按入口保存已观察到的页面和命令，在切换宿主模式、停用或缺失时仍可读取。桌面与 Web 宿主共用服务装配，桌面激活接收服务提供者，不映射 HTTP 端点；既有任务和冷启动保留语义对两种宿主均生效。
 
 宿主选择发行插件并标记核心项。构建与发布将已内嵌清单的程序集及所需私有文件放入各自的 `plugins/<id>/` 目录。发行索引 plugins/plugins.json 记录插件 ID、DLL 文件名和核心标记。替换已选插件后，下一次冷启动会读取新清单中的版本与关系。元数据目录独立于部署目录，保留启停意图、设置及能力声明。
 

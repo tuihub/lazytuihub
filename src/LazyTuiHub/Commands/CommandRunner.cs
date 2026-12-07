@@ -1,6 +1,6 @@
 using System.Data.Common;
 using Grpc.Core;
-using LazyTuiHub.Client.Cli;
+using LazyTuiHub.Cli;
 using LazyTuiHub.Interaction;
 
 namespace LazyTuiHub.Commands;

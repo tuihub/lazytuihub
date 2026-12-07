@@ -1,6 +1,0 @@
-disabled_rules:
-  - force_cast
-  - force_try
-  - force_unwrapping
-  - cyclomatic_complexity
-  - function_body_length

@@ -4,9 +4,10 @@ using Google.Protobuf.Reflection;
 using Google.Rpc;
 using LazyTuiHub.Access;
 using LazyTuiHub.Api;
+using LazyTuiHub.Desktop;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Plugins;
-using LazyTuiHub.Ui;
+using LazyTuiHub.Sdk.Avalonia;
 
 namespace LazyTuiHub;
 
@@ -56,19 +57,18 @@ public static class ApplicationHost
         }
     }
 
-    public static IHost CreateDesktop(string[] args) => CreateDesktop(Host.CreateApplicationBuilder(args));
+    public static IHost CreateDesktop(string[] args) => CreateInteractive(args, true);
 
-    public static IHost CreateDesktop(HostApplicationBuilder builder) => CreateInteractive(builder, true);
-
-    public static IHost CreateCli(string[] args) => CreateInteractive(Host.CreateApplicationBuilder(args), false);
+    public static IHost CreateCli(string[] args) => CreateInteractive(args, false);
 
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
         Justification = "The returned host owns the runtime; failed startup disposes it here."
     )]
-    private static IHost CreateInteractive(HostApplicationBuilder builder, bool desktop)
+    private static IHost CreateInteractive(string[] args, bool desktop)
     {
+        var builder = Host.CreateApplicationBuilder(args);
         var remote = builder.Configuration["endpoint"];
         var frontend = desktop ? FrontendKind.Gui : FrontendKind.Cli;
         var plugins = remote is null
@@ -110,16 +110,26 @@ public static class ApplicationHost
 
     private static void ConfigureDesktop(HostApplicationBuilder builder, bool local)
     {
+        var workspace = local
+            ? HostComposition.WorkspacePath(builder.Configuration)
+            : builder.Configuration["database"];
         builder.Services.AddSingleton<DesktopSession>();
-        builder.Services.AddSingleton(provider => new DesktopWindows(
-            builder.Configuration["endpoint"]
-                ?? Path.GetFileName(builder.Configuration["database"])
-                ?? "Local workspace",
-            surface => new WorkspaceRouter(() => Desktop.DesktopNavigation.Utility(provider, surface))
-        ));
-        builder.Services.AddSingleton(provider => new WorkspaceRouter(() =>
-            Desktop.DesktopNavigation.Destinations(provider)
-        ));
+        builder.Services.AddSingleton<RunDesktopOperation>(provider =>
+            provider.GetRequiredService<DesktopSession>().RunAsync
+        );
+        builder.Services.AddSingleton(
+            new AppearanceSettings(
+                builder.Configuration["desktop-settings"]
+                    ?? (
+                        workspace is { Length: > 0 } path
+                            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "desktop.json")
+                            : null
+                    )
+            )
+        );
+        builder.Services.AddSingleton<DesktopAppearance>();
+        builder.Services.AddSingleton<WorkflowPageState>();
+        builder.Services.AddSingleton<PluginsPageState>();
         if (
             local
             && !builder.Configuration.GetValue<bool>("demo")

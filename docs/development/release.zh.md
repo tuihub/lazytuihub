@@ -20,8 +20,10 @@ open -n .local/release/osx-arm64/LazyTuiHub.app --args --desktop --database "$PW
 
 | 产品包 | 启动入口 |
 | --- | --- |
-| Windows、Linux 宿主 | 运行 `host/` 内的可执行文件。默认启动服务端，使用 `--cli` 执行本地命令。图形端待重构。保留同目录的 `plugins/`。 |
-| macOS 宿主 | 本地包通过上面的命令启动，CI 发布包可在 Finder 中打开。运行 `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` 执行本地命令。桌面最低要求 macOS 15，运行 `mise -E development run setup:macos` 安装配套工作负载。在 macOS 上使用项目指定的 Xcode 构建，由 .NET macOS SDK 打包 CoreCLR、SwiftUI 框架和插件。Developer ID 签名和公证属于后续分发步骤。 |
+| Windows、Linux 宿主 | 运行 `host/` 内的可执行文件。默认启动服务端，使用 `--cli` 执行本地命令。使用 `--desktop` 启动 Avalonia 图形端。保留同目录的 `plugins/`。 |
+| macOS 宿主 | 本地包通过上面的命令启动，CI 发布包可在 Finder 中打开。运行 `LazyTuiHub.app/Contents/MacOS/LazyTuiHub --cli` 执行本地命令。发布任务把自带运行时的 Avalonia 宿主和插件放入 `.app` 目录，并生成 `Info.plist`，不需要产品 Swift 构建或 .NET macOS 工作负载。Developer ID 签名和公证属于后续分发步骤。 |
 | 远程 CLI | 运行 `cli/` 内的可执行文件，传入 `--endpoint https://SERVER`。保留同级 plugins/ 目录。CLI 加载Client 和 ClientCli 入口，远程宿主运行后端。 |
+
+入口可用不代表每个 RID 都已通过桌面交互及打包验证。当前边界见[桌面指南](desktop-mvp.zh.md)。
 
 维护者更新 SDK 补丁并重新发布，用户随产品更新获得运行时安全修复。详见[交付决策](../../.agents/notes/2026-11-24-dotnet-delivery.zh.md)和 [Windows 7 前置依赖](../../.agents/notes/2026-11-23-mvp-win7-cli.zh.md)。

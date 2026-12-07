@@ -31,12 +31,12 @@ description = "Publish the host and exercise cross-instance execution on isolate
 run = "node .agents/scripts/time-test.mjs node tests/multinode/run.mjs --task-args"
 
 [tasks."test:desktop"]
-description = "Drive the earlier Avalonia UI headlessly and save reference screenshots"
+description = "Drive the desktop UI with headless input and save rendered screenshots"
 env.LAZYTUIHUB_UI_ARTIFACTS = "{{config_root}}/.local/desktop"
 run = "node .agents/scripts/time-test.mjs dotnet run --project tests/LazyTuiHub.Tests -- -class LazyTuiHub.Tests.DesktopTests --task-args"
 
 [tasks."review:desktop"]
-description = "Review Avalonia reference scenes and rendered states"
+description = "Review registered desktop UI scenes, rendered states and reference specimens"
 run = "node .agents/prototypes/design-baselines/baseline.mjs review"
 
 [tasks."test:win7"]
@@ -92,27 +92,3 @@ run = "node .agents/prototypes/design-baselines/baseline.mjs render macos-librar
 [tasks."render:design-baselines:avalonia"]
 description = "Exercise and capture installed and candidate Avalonia themes"
 run = "node .agents/prototypes/design-baselines/baseline.mjs render avalonia"
-
-[tasks."test:appkit"]
-description = "Exercise the native macOS window with real plugins and an isolated workspace"
-run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/run.sh --task-args"
-
-[tasks."test:gallery"]
-description = "Exercise the native UI Gallery and its managed example windows"
-run = "node .agents/scripts/time-test.mjs sh tests/NativeDesktop/gallery.sh --review --task-args"
-
-[tasks."demo:gallery"]
-description = "Explore Universal components and their compiled C# examples in a native workspace"
-run = "sh tests/NativeDesktop/gallery.sh"
-
-[tasks."demo:desktop"]
-description = "Open the macOS design review workspace with sample articles, covers and account holdings"
-run = "sh tests/NativeDesktop/run.sh --preview"
-
-[tasks."setup:macos"]
-description = "Install the macOS workload for the project SDK"
-run = 'dotnet workload install macos --version "$(dotnet --version)"'
-
-[tasks."review:swift-memory"]
-description = "Report strict memory-safety diagnostics at the native desktop bridge"
-run = "node .agents/scripts/swift.mjs memory"

@@ -6,7 +6,7 @@ English | [中文](streaming-mvp.zh.md)
 
 The RSS reader uses SQLite and exercises typed streaming and synchronized ports, local execution and remote dispatch of eligible operations. This guide describes the runnable prototype. [Framework design](../../.agents/notes/2026-11-17-mvp-framework.en.md) · [Node execution](../../.agents/notes/2026-11-17-mvp-node-execution.en.md)
 
-Interaction uses the macOS desktop reader, CLI, in-process APIs, and generated HTTP clients. Plugins define workflows for operations such as feed refresh. During plugin development you can inspect or edit a graph as JSON. Use a fresh workspace when switching between incompatible prototype schemas or graph definitions, including those predating the separate Articles plugin.
+Interaction uses the Avalonia desktop reader, CLI, in-process APIs, and generated HTTP clients. Plugins define workflows for operations such as feed refresh. During plugin development you can inspect or edit a graph as JSON. Use a fresh workspace when switching between incompatible prototype schemas or graph definitions, including those predating the separate Articles plugin.
 
 The [desktop MVP guide](desktop-mvp.en.md) covers the runnable Avalonia UI, real RSS/SQLite operations, workflow inspection, and plugin availability. The [UI comparison guide](ui-comparison.en.md) retains the earlier independent experiments.
 

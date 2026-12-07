@@ -6,7 +6,7 @@ category: architecture
 
 English | [中文](2026-11-30-mvp-macos-desktop-design.zh.md)
 
-This design describes the next macOS desktop, starting from `feat/mvp` at `b8006f2`. The deployment target is macOS 15. SwiftUI supplies system scenes and controls, with AppKit for specific native facilities. The running OS and linked SDK determine their appearance. Official plugins supply content and actions. The shared C# session owns navigation, item identity, selection and pending work. The native renderer owns layout, keyboard focus, text composition and accessibility. The six plates illustrate the proposed experience. The [desktop guide](../../docs/development/desktop-mvp.en.md) describes the running application. The [desktop architecture Note](2026-11-17-mvp-ui-comparison.en.md) describes the layer boundaries and third-party native views. [Apple HIG on designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
+This Note preserves the macOS experience design explored from `b8006f2`, including six design plates and its reference acceptance scenarios. The SwiftUI/AppKit product and Universal contract have since been withdrawn by the [native UI evaluation](2026-12-07-mvp-native-ui-evaluation.en.md). Their macOS 15 deployment target, native widgets, menu commands, breakpoints and window lifetime below describe that design; they are not requirements already implemented by the restored Avalonia desktop. Clear hierarchy, useful actions, stable selection and focus, readable failures and plugin availability remain product concerns. The [current desktop guide](../../docs/development/desktop-mvp.en.md) describes the delivered behavior and limits. [Apple HIG on designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
 
 ## Workspace, windows and commands
 
@@ -56,7 +56,7 @@ In a wide window, selecting a cover updates the adjacent inspector. Hiding the i
 
 ![Reader and Games from narrow to ultrawide, including how each allocates extra space](2026-11-30-mvp-macos-desktop-design.assets/plate-6-responsive-spectrum.webp)
 
-The default window is 1120 × 700 pt and the minimum is 560 × 420 pt. The following breakpoints are product decisions measured against the available window width. Native split views, inspectors, grids and search controls handle dragging, animation and focus. The renderer changes the navigation structure at the breakpoints. On expansion, restore panes that collapsed for lack of space while respecting panes the user closed. [Split views](https://developer.apple.com/design/human-interface-guidelines/split-views) · [Layout](https://developer.apple.com/design/human-interface-guidelines/layout)
+The default window is 1120 × 700 pt and the minimum is 560 × 420 pt. The following breakpoints were decisions for the native design, measured against the available window width. Plugin-owned page templates declare the content regions and which content remains available as space changes. Native split views, inspectors, grids and search controls handle dragging, animation and focus. The macOS renderer applies the declared composition at these product breakpoints; it does not choose a template from the business page's identity. On expansion, restore panes that collapsed for lack of space while respecting panes the user closed. [Split views](https://developer.apple.com/design/human-interface-guidelines/split-views) · [Layout](https://developer.apple.com/design/human-interface-guidelines/layout)
 
 | Window width | Layout and allocation of space |
 | --- | --- |
@@ -79,22 +79,13 @@ Settings groups Workspace & Accounts, Sources, Plugins and Storage Retention. St
 
 Sign-in names the local workspace or remote host, accepts a username and password, and offers a way to switch to a local workspace. A transient disconnection shows a nonmodal banner, keeps the current account’s open article and position, disables operations requiring the server and offers Retry. An expired session offers sign-in and lets the same account resume. A change of identity reloads content under the new identity. A read-only account can read and search. Expose actions according to granted permissions and explain restricted access in Settings. Stored articles remain readable without RSS. Stored game metadata remains accessible without its provider, while the corresponding sync and lookup actions disappear. Remote workspaces expose the capabilities actually available through their connection. [Accounts and permissions](2026-11-19-mvp-account-identity.en.md)
 
-## Six extensions to the Universal contract
+## Page composition after the evaluation
 
-The [UI component library and development gallery](2026-12-01-mvp-ui-components.en.md) proposal describes how pages compose these capabilities and how to exercise them in a native window.
+The underlying tasks remain useful: navigate by source, browse and search collections, read long articles, inspect provenance, edit or clear overrides, identify candidates and reassign a record. Their meaning and high-level composition belong to the business plugin. Official plugins now express them with Avalonia controls, bindings and page-owned state through [Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/). The framework does not infer a template from a business page's identity.
 
-| User need | Semantics shared by the plugin and framework |
-| --- | --- |
-| Navigate by source | Grouped child destinations with stable IDs, icon roles, counts and node actions. |
-| Article stream, covers and tables | Collection presentation choices with per-item unread state, metadata, artwork or fallback evidence and sortable columns. |
-| Long articles and record-level corrections | Controlled reading blocks, sections, key/value provenance and child records with their own identities and actions. |
-| Edit and restore source data | Single-line, multiline, secret, choice, tag and local-folder fields. Distinguish clearing an override from entering a value. An action result may suggest a destination. |
-| Identify and reassign | An open sheet can query candidates asynchronously, change the source and invoke actions on individual results. |
-| Search the collection and keep reading | Send the query text, scope and cursor to the plugin. The shared session retains the active article by ID until the user changes it. |
+The former Universal control vocabulary, shared workspace sessions and native-view extension are historical implementation choices. The [component Note](2026-12-01-mvp-ui-components.en.md) records their withdrawal and the continuing need for a useful component handbook. The scenarios below remain native experience references; the current desktop review must name the actual supported behavior instead of declaring these references complete.
 
-These capabilities serve the flows above. The macOS renderer maps them to SwiftUI controls, widths and keyboard commands. Third parties retain the native-view extension. [Current SDK](../../src/LazyTuiHub.Sdk/Ui/)
-
-## Acceptance scenarios
+## Native reference acceptance scenarios
 
 | Flow | Inspect in a plate, control tree or session | Confirm on a Mac |
 | --- | --- | --- |
@@ -103,10 +94,8 @@ These capabilities serve the flows above. The macOS renderer maps them to SwiftU
 | Browse and edit games | Mix short, long and missing-cover entries. Check alignment and cover edges on both backgrounds. Record actions target the right ID. A source reset restores the upstream value and a failed save keeps the draft. | Enter details at the 40th cover in a narrow window and return. The same card remains visible and receives arrow keys. Check focus after editing, two-dimensional navigation and light/dark materials. |
 | Workspace and quit | A disconnection preserves loaded content and exposes retry and permission state. Close the last window while background work continues, reopen it from the Dock and verify that quitting releases the database. | VoiceOver can move between sidebar, collection and body/inspector. A card reads as one item. Focus stays in a sheet. Errors and reconnections are announced without repeated interruptions from progress updates. |
 
-## Implementation and review
+## Historical implementation and current review
 
-Reader and Games share a C# session contract. Plugins provide navigation scopes, authorized counts, reading blocks, catalog provenance and record-level actions. Reader obtains source counts through the same local and HTTPS article API. A failed first fetch leaves the subscription available for retry. Settings, Run Operation and Diagnostics have independent sessions. A restored main window resumes the saved plugin page when it is available.
+The native branch implemented Reader/Games sessions, source-scoped counts and actions, reading blocks, metadata provenance, settings and diagnostics. SwiftUI supplied the workspace, inspector and sheets; an AppKit collection handled poster navigation. Its review fixtures used a temporary workspace, a loopback RSS feed, local folders, an offline Steam catalog and simulated provider responses. These implementation and fixture descriptions do not establish that every interaction in the plates passed. Live input-method composition, VoiceOver, accessibility display settings and real provider sign-in required separate review.
 
-SwiftUI renders the workspace, reading column, inspector and sheets. An AppKit collection view manages poster selection, keyboard navigation and scrolling. Its layout fits 2:3 covers to the available width and reserves a fixed caption area. Metadata editing distinguishes personal overrides from linked values and can restore a single field. The inspector distinguishes unique dataset mappings from possible matches. Source settings show the visible game count and available actions for each account and folder.
-
-The native review uses a temporary workspace, a loopback RSS feed, a folder scan, an offline Steam catalog and simulated Bangumi account responses. The interactive preview and the automated review use the same sample data. The cases exercise the four breakpoints, a 560 pt shelf, a 1720 pt window, alias search, keyboard navigation and a metadata sheet with a personal override. Each run saves window captures alongside the fixture database. Live input-method composition, VoiceOver, accessibility display settings and sign-in to real provider accounts require separate review. [Run the desktop review](../../docs/development/desktop-mvp.en.md)
+The [committed native implementation](https://github.com/tuihub/lazytuihub/tree/a08a4e4c22221c6198e9d0edef30feed140850e9/src/LazyTuiHub.Desktop.Mac) remains in Git. The evaluation Note preserves subsequent evidence and the reason for withdrawal. The product now uses the [Avalonia review workflow](../../docs/development/desktop-ui-review.en.md); its current headless scenarios and actual platform observations define the verified boundary. The independent native specimens can still inform later visual and interaction work without reinstating the removed product toolchain.

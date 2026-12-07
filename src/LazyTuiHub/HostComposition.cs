@@ -11,21 +11,10 @@ namespace LazyTuiHub;
 
 internal static class HostComposition
 {
-    internal static string PluginDirectory(IConfiguration config)
-    {
-#if MACOS
-        var directory = Path.Combine(Foundation.NSBundle.MainBundle.ResourcePath!, "plugins");
-#else
-        var directory = Path.Combine(AppContext.BaseDirectory, "plugins");
-#endif
-        return config["plugin-directory"] ?? directory;
-    }
+    internal static string PluginDirectory(IConfiguration config) =>
+        config["plugin-directory"] ?? Path.Combine(AppContext.BaseDirectory, "plugins");
 
-    public static PluginRuntime Configure(
-        IServiceCollection services,
-        IConfiguration configuration,
-        FrontendKind frontend = FrontendKind.None
-    )
+    internal static string WorkspacePath(IConfiguration configuration)
     {
         var path = configuration["database"];
 #if CI_DISTRIBUTION
@@ -41,7 +30,16 @@ internal static class HostComposition
                 typeof(SqliteDatabase),
                 ["Pass --database <file> to open a local workspace."]
             );
-        var database = new SqliteDatabase(path);
+        return path;
+    }
+
+    public static PluginRuntime Configure(
+        IServiceCollection services,
+        IConfiguration configuration,
+        FrontendKind frontend = FrontendKind.None
+    )
+    {
+        var database = new SqliteDatabase(WorkspacePath(configuration));
         var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
         services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
         ClusterConfiguration.Register(services, configuration);
@@ -70,7 +68,7 @@ internal static class HostComposition
         AccessPrincipal? principal = null;
         if (frontend != FrontendKind.None && authority is not null)
         {
-            var session = new ClientSession(configuration["Access:Session"], configuration["Access:Account"]);
+            var session = new ClientSession(configuration["Access:Session"]);
             void SetPrincipal() =>
                 Volatile.Write(
                     ref principal,

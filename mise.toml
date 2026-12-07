@@ -4,7 +4,6 @@ idiomatic_version_file_enable_tools = ["dotnet", "node", "pnpm"]
 [tools]
 go = "1.27.3"
 protoc = "36.2"
-swiftlint = { version = "0.65.1", os = ["macos"] }
 "go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
 "go:github.com/google/gnostic/cmd/protoc-gen-openapi" = "0.7.0"
 "go:github.com/rhysd/actionlint/cmd/actionlint" = "1.7.12"
@@ -47,7 +46,7 @@ run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
 [tasks."run:desktop"]
 description = "Run the desktop with a local workspace or an HTTPS endpoint"
 env.database = "{{env.database | default(value=vars.workspace_database)}}"
-run = "sh src/LazyTuiHub.Desktop.Mac/run.sh"
+run = "dotnet run --project src/LazyTuiHub -- --desktop"
 
 [tasks."run:cli"]
 description = "Run the user CLI with local services or an HTTPS endpoint"
@@ -64,12 +63,11 @@ description = "Run all checks"
 depends = ["check:code", "check:api", "check:markdown", "check:notes", "check:commit", "test"]
 
 [tasks."check:code"]
-description = "Check code diagnostics, formatting and duplication"
-depends = ["check:analyzers", "check:format", "check:duplicates", "check:swift"]
+description = "Check C# analyzers, formatting, and duplication"
+depends = ["check:analyzers", "check:format", "check:duplicates"]
 
 [tasks."format:code"]
-description = "Format C# and Swift sources"
-depends = ["format:swift"]
+description = "Format C# code"
 run = "dotnet csharpier format {{vars.csharp_roots}}"
 
 [tasks.notes]
