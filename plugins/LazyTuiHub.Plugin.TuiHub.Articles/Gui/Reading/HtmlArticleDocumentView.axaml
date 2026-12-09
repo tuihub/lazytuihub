@@ -33,7 +33,8 @@
                 BorderThickness="3,0,0,0"
                 BorderBrush="{DynamicResource UniversalAccentBrush}"
                 Background="{DynamicResource UniversalSurfaceBrush}"
-                Padding="{DynamicResource UniversalCardPadding}"
+                CornerRadius="0,6,6,0"
+                Padding="14,10"
             >
                 <local:ArticleInlineText
                     Runs="{Binding Runs}"
@@ -44,19 +45,27 @@
             </Border>
         </DataTemplate>
         <DataTemplate DataType="local:ArticleCode" x:DataType="local:ArticleCode">
-            <ui:Card Padding="{DynamicResource UniversalCardPadding}">
+            <ui:Card Padding="0">
                 <Grid RowDefinitions="Auto,Auto">
-                    <ui:ActionButton
-                        Content="Copy code"
-                        Emphasis="Quiet"
-                        Command="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).CopyCodeCommand}"
-                        CommandParameter="{Binding Text}"
-                        HorizontalAlignment="Right"
-                    />
+                    <Border
+                        BorderBrush="{DynamicResource UniversalDividerBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="12,4"
+                    >
+                        <ui:ActionButton
+                            Icon="Copy"
+                            Content="Copy code"
+                            Emphasis="Quiet"
+                            Command="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).CopyCodeCommand}"
+                            CommandParameter="{Binding Text}"
+                            HorizontalAlignment="Right"
+                        />
+                    </Border>
                     <ScrollViewer
                         Grid.Row="1"
                         HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Disabled"
+                        Padding="14,12"
                     >
                         <SelectableTextBlock Text="{Binding Text}" Classes="mono" />
                     </ScrollViewer>

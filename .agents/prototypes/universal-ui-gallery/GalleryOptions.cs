@@ -8,11 +8,9 @@ internal sealed record GalleryOptions(
     ThemeVariant Theme,
     double Width,
     string? Component,
-    bool Verify,
     bool List,
     bool Help,
-    bool ReducedMotion,
-    string? Output
+    bool ReducedMotion
 )
 {
     private const double DefaultWidth = 1280;
@@ -23,8 +21,6 @@ internal sealed record GalleryOptions(
         var theme = ThemeVariant.Default;
         var width = DefaultWidth;
         string? component = null;
-        string? output = null;
-        var verify = false;
         var list = false;
         var help = false;
         var reduced = false;
@@ -37,9 +33,6 @@ internal sealed record GalleryOptions(
                 case "--help":
                 case "-h":
                     help = true;
-                    break;
-                case "--verify":
-                    verify = true;
                     break;
                 case "--list":
                     list = true;
@@ -79,14 +72,11 @@ internal sealed record GalleryOptions(
                 case "--component":
                     component = Next(args, ref index);
                     break;
-                case "--output":
-                    output = Next(args, ref index);
-                    break;
                 default:
                     throw new ArgumentException("Unknown argument: " + args[index], nameof(args));
             }
         }
-        return new(design, theme, width, component, verify, list, help, reduced, output);
+        return new(design, theme, width, component, list, help, reduced);
     }
 
     private static string Next(string[] args, ref int index) =>

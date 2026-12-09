@@ -20,23 +20,45 @@
                         Text="{Binding Alias}"
                         Classes="caption"
                         TextWrapping="Wrap"
-                        IsVisible="{Binding !!Alias}"
+                        IsVisible="{Binding HasAlias}"
                     />
-                    <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" />
+                    <TextBlock
+                        Text="{Binding Summary}"
+                        Classes="caption"
+                        TextWrapping="Wrap"
+                        IsVisible="{Binding HasSummary}"
+                    />
+                    <ItemsControl
+                        ItemsSource="{Binding Game.Entry.Categories}"
+                        IsVisible="{Binding HasCategories}"
+                        Margin="0,4,0,0"
+                    >
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel
+                                    ItemSpacing="{DynamicResource UniversalSpaceXs}"
+                                    LineSpacing="{DynamicResource UniversalSpaceXs}"
+                                />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border
+                                    Background="{DynamicResource UniversalSelectionBrush}"
+                                    CornerRadius="{DynamicResource UniversalControlRadius}"
+                                    Padding="8,2"
+                                >
+                                    <TextBlock
+                                        Text="{Binding}"
+                                        Classes="caption"
+                                        Foreground="{DynamicResource UniversalSelectedForeground}"
+                                    />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Grid>
-            <ItemsControl ItemsSource="{Binding Game.Entry.Categories}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                        <TextBlock Text="{Binding}" Classes="caption" Margin="0,0,8,0" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
             <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
                 <TextBlock Text="{Binding Playtime}" FontFeatures="tnum" Classes="item-title" />
                 <TextBlock Text="{Binding LastPlayed}" Classes="caption" TextWrapping="Wrap" />
@@ -72,17 +94,27 @@
                     />
                 </ui:CommandBar.SecondaryItems>
             </ui:CommandBar>
+            <ui:ProgressIndicator IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
             <ui:StatusBanner
                 Severity="Danger"
                 Message="{Binding ErrorMessage}"
-                IsVisible="{Binding !!ErrorMessage}"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
             />
-            <ui:Card IsVisible="{Binding !!Description}">
-                <SelectableTextBlock
-                    Text="{Binding Description}"
-                    Classes="reading"
-                    TextWrapping="Wrap"
-                />
+            <ui:Card IsVisible="{Binding HasDescription}">
+                <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                    <SelectableTextBlock
+                        Text="{Binding DisplayedDescription}"
+                        Classes="reading"
+                        TextWrapping="Wrap"
+                    />
+                    <ui:ActionButton
+                        Content="{Binding DescriptionToggleText}"
+                        Emphasis="Quiet"
+                        Command="{Binding ToggleDescriptionCommand}"
+                        IsVisible="{Binding CanExpandDescription}"
+                        HorizontalAlignment="Left"
+                    />
+                </StackPanel>
             </ui:Card>
             <StackPanel
                 Spacing="{DynamicResource UniversalSpaceSm}"
@@ -143,12 +175,12 @@
                 </ItemsControl>
             </ui:ExpansionTile>
             <ui:ExpansionTile Title="Recorded sessions" IsVisible="{Binding HasSessions}">
-                <ItemsControl ItemsSource="{Binding Game.Sessions}">
+                <ItemsControl ItemsSource="{Binding Sessions}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="g:GameSession">
+                        <DataTemplate x:DataType="local:GameInspectorViewModel+GameSessionItem">
                             <ui:ListTile
                                 Title="{Binding Device}"
-                                Description="{Binding Start, StringFormat='{}{0:g}'}"
+                                Description="{Binding Started}"
                                 Badge="{Binding Duration}"
                             />
                         </DataTemplate>

@@ -100,7 +100,13 @@ public static class ApplicationHost
                     builder.Configuration["Access:Account"],
                     remoteTransport?.Invoke()
                 );
-                RemoteDesktop.Configure(builder, connection, frontend);
+                builder.Services.AddSingleton(_ => connection);
+                connection.Configure(
+                    builder.Services,
+                    HostComposition.PluginDirectory(builder.Configuration),
+                    frontend,
+                    Console.Error.WriteLine
+                );
             }
             if (desktop)
                 ConfigureDesktop(builder, remote is null);

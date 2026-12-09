@@ -22,6 +22,7 @@ public sealed partial class AppShellScaffold
     private Grid? navigationItems;
     private ListBox? mainNavigation;
     private ListBox? footerNavigation;
+    private Border? accessoryBorder;
     private ContentControl? accessoryHost;
     private ContentControl? headerAccessoryHost;
     private Control? shellHeader;
@@ -78,6 +79,7 @@ public sealed partial class AppShellScaffold
         mainNavigation = CreateNavigation();
         footerNavigation = CreateNavigation();
         paneToggle = ScaffoldParts.IconButton("Toggle navigation", UniversalSymbol.SidebarLeft);
+        paneToggle.Classes.Add("universal-shell-pane-toggle");
         paneToggle.Click += (_, _) => TogglePane();
         headerToggle = ScaffoldParts.IconButton("Toggle navigation", UniversalSymbol.SidebarLeft);
         headerToggle.Click += (_, _) => TogglePane();
@@ -86,6 +88,7 @@ public sealed partial class AppShellScaffold
             [!ContentControl.ContentProperty] = new TemplateBinding(SelectedDestinationProperty),
             [!ContentControl.ContentTemplateProperty] = new TemplateBinding(DestinationTemplateProperty),
             VerticalAlignment = VerticalAlignment.Center,
+            Classes = { "item-title" },
         };
         if (DestinationTemplate is null && DestinationLabelBinding is { } labelBinding)
         {
@@ -95,24 +98,27 @@ public sealed partial class AppShellScaffold
         Grid.SetColumn(selectedTitle, 1);
         headerAccessoryHost = new ContentControl { Classes = { "universal-shell-compact-accessory" } };
         Grid.SetColumn(headerAccessoryHost, HeaderAccessoryColumn);
+        const double headerSpacing = 8;
         shellHeader = new Border
         {
             Classes = { "universal-shell-header" },
             Child = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnSpacing = headerSpacing,
                 Children = { headerToggle, selectedTitle, headerAccessoryHost },
             },
         };
-        accessoryHost = new ContentControl { Classes = { "universal-shell-accessory" } };
+        accessoryHost = new ContentControl { Classes = { "universal-shell-accessory-content" } };
+        accessoryBorder = new Border { Classes = { "universal-shell-accessory" }, Child = accessoryHost };
         navigationItems = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"),
-            Children = { paneToggle, mainNavigation, footerNavigation, accessoryHost },
+            Children = { paneToggle, mainNavigation, footerNavigation, accessoryBorder },
         };
         Grid.SetRow(mainNavigation, 1);
         Grid.SetRow(footerNavigation, FooterRow);
-        Grid.SetRow(accessoryHost, AccessoryRow);
+        Grid.SetRow(accessoryBorder, AccessoryRow);
         navigationSurface = new Border
         {
             Classes = { "universal-shell-navigation" },
@@ -164,7 +170,7 @@ public sealed partial class AppShellScaffold
         {
             if (DestinationLabelBinding is { } label)
             {
-                e.Container.Bind(Avalonia.Automation.AutomationProperties.NameProperty, label);
+                e.Container.Bind(AutomationProperties.NameProperty, label);
                 e.Container.Bind(ToolTip.TipProperty, label);
             }
         };
@@ -180,6 +186,7 @@ public sealed partial class AppShellScaffold
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         ScaffoldOverlaySession.End(ref navigationScope);
+        appliedLayout = null;
         base.OnApplyTemplate(e);
         UpdateLayoutState();
     }

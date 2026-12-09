@@ -37,7 +37,7 @@ public sealed class ToastHost : ItemsControl
             SetCurrentValue(ItemsSourceProperty, Service?.Notifications);
     }
 
-    private StatusBanner CreateNotification(ToastNotification notice)
+    private Border CreateNotification(ToastNotification notice)
     {
         var service = Service;
         var banner = new StatusBanner
@@ -55,16 +55,17 @@ public sealed class ToastHost : ItemsControl
             IsClosable = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        var card = new Border { Classes = { "universal-toast-card" }, Child = banner };
         if (!UniversalMotion.Reduced)
-            banner.Transitions =
+            card.Transitions =
             [
                 new DoubleTransition { Property = OpacityProperty, Duration = ToastService.FadeDuration },
             ];
-        banner.Bind(
+        card.Bind(
             OpacityProperty,
             new Binding(nameof(ToastNotification.IsOpen)) { Source = notice, Converter = OpacityConverter }
         );
         banner.Closed += (_, _) => service?.Dismiss(notice);
-        return banner;
+        return card;
     }
 }

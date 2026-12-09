@@ -7,52 +7,66 @@
     x:DataType="local:GameCoverViewModel"
 >
     <ui:AspectRatioBox>
-        <ui:RemoteImage
-            Source="{Binding CoverUrl}"
-            DecodeWidth="360"
-            Stretch="UniformToFill"
-            AlternativeText="{Binding Title}"
+        <Border
+            CornerRadius="{DynamicResource UniversalControlRadius}"
+            ClipToBounds="True"
+            BorderBrush="{DynamicResource UniversalDividerBrush}"
+            BorderThickness="{DynamicResource UniversalHairlineThickness}"
         >
-            <ui:RemoteImage.Placeholder>
-                <Grid RowDefinitions="*,Auto" Background="{DynamicResource UniversalSurfaceBrush}">
-                    <StackPanel
-                        Spacing="{DynamicResource UniversalSpaceSm}"
-                        VerticalAlignment="Center"
-                        Margin="{DynamicResource UniversalInsetMd}"
+            <ui:RemoteImage
+                Source="{Binding CoverUrl}"
+                DecodeWidth="360"
+                Stretch="UniformToFill"
+                AlternativeText="{Binding Title}"
+                BorderThickness="0"
+                CornerRadius="0"
+            >
+                <ui:RemoteImage.Placeholder>
+                    <Grid
+                        RowDefinitions="*,Auto"
+                        Background="{DynamicResource UniversalWindowBackground}"
                     >
-                        <ui:RemoteImage
-                            Source="{Binding FallbackIconUrl}"
-                            DecodeWidth="64"
-                            Stretch="Uniform"
-                            Width="32"
-                            Height="32"
-                            HorizontalAlignment="Center"
-                            MinWidth="0"
-                            MinHeight="0"
+                        <StackPanel
+                            Spacing="{DynamicResource UniversalSpaceSm}"
+                            VerticalAlignment="Center"
+                            Margin="{DynamicResource UniversalInsetMd}"
                         >
-                            <ui:RemoteImage.Placeholder>
-                                <ui:SymbolIcon Symbol="Games" Size="Large" />
-                            </ui:RemoteImage.Placeholder>
-                        </ui:RemoteImage>
+                            <ui:RemoteImage
+                                Source="{Binding FallbackIconUrl}"
+                                DecodeWidth="64"
+                                Stretch="Uniform"
+                                Width="32"
+                                Height="32"
+                                HorizontalAlignment="Center"
+                                BorderThickness="0"
+                                MinWidth="0"
+                                MinHeight="0"
+                            >
+                                <ui:RemoteImage.Placeholder>
+                                    <ui:SymbolIcon Symbol="Games" Size="Large" />
+                                </ui:RemoteImage.Placeholder>
+                            </ui:RemoteImage>
+                            <TextBlock
+                                Text="{Binding Title}"
+                                Classes="item-title"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                                MaxLines="3"
+                                TextTrimming="CharacterEllipsis"
+                            />
+                        </StackPanel>
                         <TextBlock
-                            Text="{Binding Title}"
-                            Classes="item-title"
+                            Grid.Row="1"
+                            Text="{Binding Label}"
+                            IsVisible="{Binding Label, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            Classes="caption"
                             TextWrapping="Wrap"
                             TextAlignment="Center"
-                            MaxLines="3"
-                            TextTrimming="CharacterEllipsis"
+                            Margin="8,0,8,8"
                         />
-                    </StackPanel>
-                    <TextBlock
-                        Grid.Row="1"
-                        Text="{Binding Label}"
-                        Classes="caption"
-                        TextWrapping="Wrap"
-                        TextAlignment="Center"
-                        Margin="{DynamicResource UniversalInsetSm}"
-                    />
-                </Grid>
-            </ui:RemoteImage.Placeholder>
-        </ui:RemoteImage>
+                    </Grid>
+                </ui:RemoteImage.Placeholder>
+            </ui:RemoteImage>
+        </Border>
     </ui:AspectRatioBox>
 </UserControl>

@@ -9,11 +9,15 @@
         <Setter Property="FontSize" Value="{DynamicResource UniversalBodySize}" />
         <Setter Property="FontWeight" Value="{DynamicResource UniversalBodyWeight}" />
     </Style>
-    <Style Selector="Button, TextBox, ComboBox, NumericUpDown">
+    <Style Selector="TextBox, ComboBox, NumericUpDown">
         <Setter Property="MinHeight" Value="{DynamicResource UniversalControlHeight}" />
-    </Style>
-    <Style Selector="TextBox, ComboBox">
         <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+    </Style>
+    <Style Selector="TextBox">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox[AcceptsReturn=True]">
+        <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
     <Style Selector="MenuFlyoutPresenter, ToolTip">
         <Setter Property="Background" Value="{DynamicResource UniversalElevatedBrush}" />

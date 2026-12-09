@@ -13,13 +13,13 @@ internal sealed class RssDetails
     private readonly ResourceAccess access;
     private string KeyPrefix => access.Account + "/";
 
-    public RssDetails(DaoScope daos, TimeSpan? retention, TimeProvider clock, ResourceAccess? access = null)
+    public RssDetails(DaoScope daos, TimeSpan? retention, TimeProvider clock, ResourceAccess access)
     {
         records = daos.Get<IRecordDao>("details");
         table = daos.Table("fetch_details");
         this.retention = retention;
         this.clock = clock;
-        this.access = access ?? new(singleAccount: true);
+        this.access = access;
         records.CreateTable(table);
     }
 

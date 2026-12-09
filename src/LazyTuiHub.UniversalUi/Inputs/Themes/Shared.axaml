@@ -16,11 +16,12 @@
         <Setter Property="Foreground" Value="{DynamicResource UniversalDangerBrush}" />
     </Style>
     <Style Selector="StackPanel.universal-search-adornment">
-        <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceSm}" />
-        <Setter Property="Margin" Value="8,0" />
+        <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceXs}" />
+        <Setter Property="Margin" Value="8,0,4,0" />
     </Style>
     <Style Selector="TextBlock.universal-search-scope">
         <Setter Property="Foreground" Value="{DynamicResource UniversalSecondaryForeground}" />
+        <Setter Property="FontSize" Value="{DynamicResource UniversalCaptionSize}" />
     </Style>
     <Style Selector="PathIcon.universal-search-glyph">
         <Setter Property="Theme" Value="{DynamicResource UniversalUi.IconTheme}" />
@@ -40,6 +41,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="4" />
+        <Setter Property="Margin" Value="0,0,4,0" />
         <Setter Property="MinWidth" Value="24" />
         <Setter Property="MinHeight" Value="24" />
         <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
@@ -57,12 +59,11 @@
         <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceXs}" />
     </Style>
     <Style Selector="Button.universal-token">
-        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" /><Setter
-            Property="Padding"
-            Value="8,4"
-        /><Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" /><Setter
-            Property="Foreground"
-            Value="{DynamicResource UniversalSelectedForeground}"
-        />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSelectedForeground}" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
 </Styles>

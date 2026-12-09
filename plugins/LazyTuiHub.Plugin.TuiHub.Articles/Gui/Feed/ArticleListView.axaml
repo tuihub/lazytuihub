@@ -13,7 +13,8 @@
     >
         <ui:PageScaffold.IsBusy>
             <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                <Binding Path="IsBusy" /><Binding Path="RefreshOperation.IsRunning" />
+                <Binding Path="IsBusy" />
+                <Binding Path="RefreshOperation.IsRunning" />
             </MultiBinding>
         </ui:PageScaffold.IsBusy>
         <ui:PageScaffold.Search>
@@ -21,21 +22,20 @@
                 x:Name="ArticleSearch"
                 Text="{Binding SearchText, Mode=TwoWay}"
                 PlaceholderText="Search articles…"
-                ScopeName="Articles"
+                ui:SearchFocus.IsTarget="True"
                 AutomationProperties.Name="Search articles"
             />
         </ui:PageScaffold.Search>
         <ui:PageScaffold.CommandBar>
             <ui:CommandBar>
                 <ui:ActionButton
+                    Icon="Refresh"
                     Emphasis="Quiet"
                     Command="{Binding RefreshCommand}"
                     IsEnabled="{Binding !RefreshOperation.IsRunning}"
                     ToolTip.Tip="Refresh articles"
                     AutomationProperties.Name="Refresh articles"
-                >
-                    <ui:SymbolIcon Symbol="Refresh" />
-                </ui:ActionButton>
+                />
                 <ui:CommandBar.SecondaryItems>
                     <MenuItem Header="Reload saved articles" Command="{Binding ReloadCommand}" />
                     <MenuItem
@@ -54,7 +54,7 @@
             />
         </ui:PageScaffold.FilterBar>
         <ui:PageScaffold.Banner>
-            <StackPanel>
+            <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
                 <ui:StatusBanner
                     Severity="Danger"
                     Title="Subscription action failed"
@@ -84,21 +84,20 @@
                 Description="{Binding EmptyDescription}"
             >
                 <ui:EmptyState.PrimaryAction>
-                    <ui:ActionButton
-                        Content="Add subscription"
-                        Emphasis="Prominent"
-                        IsVisible="{Binding Navigation.CanSubscribe}"
-                        Command="{Binding AddSubscriptionCommand}"
-                    />
+                    <Panel>
+                        <ui:ActionButton
+                            Content="Add subscription"
+                            Emphasis="Prominent"
+                            IsVisible="{Binding ShowAddSubscriptionAction}"
+                            Command="{Binding AddSubscriptionCommand}"
+                        />
+                        <ui:ActionButton
+                            Content="Clear search and filters"
+                            IsVisible="{Binding !NoSubscriptions}"
+                            Command="{Binding ClearFiltersCommand}"
+                        />
+                    </Panel>
                 </ui:EmptyState.PrimaryAction>
-                <ui:EmptyState.SecondaryAction>
-                    <ui:ActionButton
-                        Content="Clear search and filters"
-                        Emphasis="Quiet"
-                        IsVisible="{Binding !NoSubscriptions}"
-                        Command="{Binding ClearFiltersCommand}"
-                    />
-                </ui:EmptyState.SecondaryAction>
             </ui:EmptyState>
         </ui:PageScaffold.EmptyContent>
         <Grid RowDefinitions="*,Auto">
@@ -108,6 +107,7 @@
                 SelectedItem="{Binding SelectedArticle, Mode=TwoWay}"
                 ScrollViewer.ScrollChanged="ListScrolled"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                Padding="8,4"
                 AutomationProperties.Name="Articles"
             >
                 <ListBox.Styles>

@@ -44,11 +44,7 @@ public sealed partial class DeveloperSettingsViewModel : DesktopViewModel, IWork
 
     private void OpenWorkflow(string name)
     {
-        Operations.SelectOperation(
-            "workflow",
-            "run",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["pipeline-name"] = name }
-        );
+        Operations.RunWorkflow(name);
         SelectedTab = "Operations Runner";
     }
 

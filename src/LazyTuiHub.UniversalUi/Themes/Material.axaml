@@ -1,0 +1,21 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+    <Style Selector="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="ListBoxItem:selected">
+        <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSelectedForeground}" />
+    </Style>
+    <Style Selector="Button:focus-visible, TextBox:focus-visible, ComboBox:focus-visible, CheckBox:focus-visible, ToggleSwitch:focus-visible, ListBoxItem:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource UniversalAccentBrush}" />
+    </Style>
+</Styles>

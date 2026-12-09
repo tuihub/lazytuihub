@@ -98,7 +98,11 @@ internal sealed class RssStore
             return new BusinessChange<FeedRecord>(feed, [feed.Reference], []);
         });
 
-    public FeedRecord Change(string id, string? title)
+    public FeedRecord Rename(string id, string title) => Modify(id, title);
+
+    public FeedRecord Delete(string id) => Modify(id, null);
+
+    private FeedRecord Modify(string id, string? title)
     {
         var account = access.Account;
         access.Require(

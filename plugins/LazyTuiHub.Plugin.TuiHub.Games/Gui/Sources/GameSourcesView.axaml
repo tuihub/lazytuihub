@@ -9,87 +9,109 @@
     <ui:PageScaffold
         Title="Sources &amp; folders"
         Subtitle="Connect online collections and recognize local installations."
-        UseBodyPadding="True"
         IsBusy="{Binding IsBusy}"
     >
-        <ui:PageScaffold.Banner>
-            <ui:StatusBanner
-                Severity="Danger"
-                Message="{Binding ErrorMessage}"
-                IsVisible="{Binding !!ErrorMessage}"
-            />
-        </ui:PageScaffold.Banner>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel
-                MaxWidth="760"
-                HorizontalAlignment="Stretch"
-                Spacing="{DynamicResource UniversalSpaceXl}"
-            >
-                <TextBlock Text="Online platforms" Classes="section-title" />
-                <ItemsControl ItemsSource="{Binding Platforms}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:GameProviderGroupViewModel">
-                            <ui:Card Margin="0,0,0,16">
-                                <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
-                                    <Grid
-                                        ColumnDefinitions="*,Auto"
-                                        ColumnSpacing="{DynamicResource UniversalSpaceSm}"
-                                    >
+            <Grid Margin="{DynamicResource UniversalPagePadding}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="760" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+                    <ui:StatusBanner
+                        Severity="Danger"
+                        Message="{Binding ErrorMessage}"
+                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                    <TextBlock Text="Online platforms" Classes="section-title" />
+                    <ItemsControl ItemsSource="{Binding Platforms}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="{DynamicResource UniversalSpaceMd}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:GameProviderGroupViewModel">
+                                <ui:Card>
+                                    <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                                        <Grid
+                                            ColumnDefinitions="*,Auto"
+                                            ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                                        >
+                                            <TextBlock
+                                                Text="{Binding Name}"
+                                                Classes="section-title"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <ui:ActionButton
+                                                Grid.Column="1"
+                                                Content="Connect account"
+                                                Icon="Add"
+                                                Command="{Binding ConnectCommand}"
+                                                IsVisible="{Binding CanConnect}"
+                                            />
+                                        </Grid>
                                         <TextBlock
-                                            Text="{Binding Name}"
-                                            Classes="section-title"
-                                            VerticalAlignment="Center"
+                                            Text="{Binding State}"
+                                            Classes="caption"
+                                            TextWrapping="Wrap"
+                                            IsVisible="{Binding State, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         />
-                                        <ui:ActionButton
-                                            Grid.Column="1"
-                                            Content="Connect account"
-                                            Icon="Add"
-                                            Command="{Binding ConnectCommand}"
-                                            IsVisible="{Binding CanConnect}"
-                                        />
-                                    </Grid>
-                                    <TextBlock
-                                        Text="{Binding State}"
-                                        Classes="caption"
-                                        TextWrapping="Wrap"
-                                        IsVisible="{Binding !!State}"
-                                    />
-                                    <ItemsControl ItemsSource="{Binding Accounts}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="local:GameSourceRowViewModel">
-                                                <local:GameSourceRowView />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </ui:Card>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource UniversalSpaceSm}">
+                                        <ItemsControl ItemsSource="{Binding Accounts}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Spacing="{DynamicResource UniversalSpaceMd}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="local:GameSourceRowViewModel">
+                                                    <local:GameSourceRowView />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ui:Card>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                    >
+                        <TextBlock
+                            Text="Local folders"
+                            Classes="section-title"
+                            VerticalAlignment="Center"
+                        />
+                        <ui:ActionButton
+                            Grid.Column="1"
+                            Content="Scan folder…"
+                            Icon="FolderSearch"
+                            Command="{Binding ScanFolderCommand}"
+                            IsVisible="{Binding CanScan}"
+                        />
+                    </Grid>
                     <TextBlock
-                        Text="Local folders"
-                        Classes="section-title"
-                        VerticalAlignment="Center"
+                        Text="No local folders scanned yet. Scan a Steam library or game directory to recognize installed titles."
+                        Classes="caption"
+                        TextWrapping="Wrap"
+                        IsVisible="{Binding !HasFolders}"
                     />
-                    <ui:ActionButton
-                        Grid.Column="1"
-                        Content="Scan folder…"
-                        Icon="FolderSearch"
-                        Command="{Binding ScanFolderCommand}"
-                        IsVisible="{Binding CanScan}"
-                    />
-                </Grid>
-                <ItemsControl ItemsSource="{Binding Folders}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:GameSourceRowViewModel">
-                            <ui:Card Margin="0,0,0,16">
-                                <local:GameSourceRowView />
-                            </ui:Card>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Folders}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="{DynamicResource UniversalSpaceMd}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:GameSourceRowViewModel">
+                                <ui:Card>
+                                    <local:GameSourceRowView />
+                                </ui:Card>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </ui:PageScaffold>
 </UserControl>

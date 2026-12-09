@@ -9,7 +9,7 @@
     <ui:PageScaffold
         Title="Game Catalogs &amp; Keys"
         Subtitle="Host configuration for game metadata and online collections."
-        UseBodyPadding="True"
+        UseBodyPadding="False"
         IsBusy="{Binding IsBusy}"
     >
         <ui:PageScaffold.CommandBar>
@@ -25,54 +25,59 @@
             <ui:StatusBanner
                 Severity="Danger"
                 Message="{Binding ErrorMessage}"
-                IsVisible="{Binding !!ErrorMessage}"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
             />
         </ui:PageScaffold.Banner>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel
-                MaxWidth="760"
-                HorizontalAlignment="Stretch"
-                Spacing="{DynamicResource UniversalSpaceLg}"
-            >
-                <TextBlock Text="Offline catalogs" Classes="section-title" />
-                <ItemsControl ItemsSource="{Binding OfflineCatalogs}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:GameCatalogStatus">
-                            <ui:Card Margin="0,0,0,16">
-                                <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
-                                    <TextBlock Text="{Binding Name}" Classes="item-title" />
-                                    <SelectableTextBlock
-                                        Text="{Binding Path}"
-                                        Classes="mono"
-                                        TextWrapping="Wrap"
-                                    />
-                                    <TextBlock
-                                        Text="{Binding Status}"
-                                        Classes="body"
-                                        TextWrapping="Wrap"
-                                    />
-                                    <TextBlock
-                                        Text="{Binding Configuration}"
-                                        Classes="caption"
-                                        TextWrapping="Wrap"
-                                    />
-                                </StackPanel>
-                            </ui:Card>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ui:Card>
-                    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
-                        <TextBlock Text="Steam Web API key" Classes="section-title" />
-                        <TextBlock Text="{Binding SteamState}" Classes="body" TextWrapping="Wrap" />
-                        <TextBlock
-                            Text="Set Games:steam:WebApiKey in the host configuration and restart. Account connections and personal tokens stay in Games → Sources &amp; folders."
-                            Classes="caption"
-                            TextWrapping="Wrap"
-                        />
-                    </StackPanel>
-                </ui:Card>
-            </StackPanel>
+            <Grid Margin="{DynamicResource UniversalPagePadding}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="760" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+                    <TextBlock Text="Offline catalogs" Classes="section-title" />
+                    <ItemsControl ItemsSource="{Binding OfflineCatalogs}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:GameCatalogStatus">
+                                <ui:Card Margin="0,0,0,16">
+                                    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                                        <TextBlock Text="{Binding Name}" Classes="item-title" />
+                                        <SelectableTextBlock
+                                            Text="{Binding Path}"
+                                            Classes="mono"
+                                            TextWrapping="Wrap"
+                                        />
+                                        <TextBlock
+                                            Text="{Binding Status}"
+                                            Classes="body"
+                                            TextWrapping="Wrap"
+                                        />
+                                        <TextBlock
+                                            Text="{Binding Configuration}"
+                                            Classes="caption"
+                                            TextWrapping="Wrap"
+                                        />
+                                    </StackPanel>
+                                </ui:Card>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ui:Card>
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                            <TextBlock Text="Steam Web API key" Classes="section-title" />
+                            <TextBlock
+                                Text="{Binding SteamState}"
+                                Classes="body"
+                                TextWrapping="Wrap"
+                            />
+                            <TextBlock
+                                Text="Set Games:steam:WebApiKey in the host configuration and restart. Account connections and personal tokens stay in Games → Sources &amp; folders."
+                                Classes="caption"
+                                TextWrapping="Wrap"
+                            />
+                        </StackPanel>
+                    </ui:Card>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </ui:PageScaffold>
 </UserControl>

@@ -10,16 +10,6 @@ namespace LazyTuiHub.UniversalUi;
 public sealed class UniversalStyles : Styles
 {
     private const string DesignResource = "UniversalUi.Design";
-    private static readonly string[] Families =
-    [
-        "Actions",
-        "Inputs",
-        "Presentation",
-        "CommandBars",
-        "Selection",
-        "Scaffolds",
-        "Feedback",
-    ];
 
     public UniversalDesign Design { get; }
 
@@ -30,10 +20,18 @@ public sealed class UniversalStyles : Styles
         Resources[DesignResource] = design;
         Include("Themes/Typography.axaml");
         Include("Themes/Controls.axaml");
-        foreach (var family in Families)
-        {
-            Include($"{family}/Themes/{design}.axaml");
-        }
+        Include($"Themes/{design}.axaml");
+        Include($"Actions/Themes/{design}.axaml");
+        Include("Inputs/Themes/Shared.axaml");
+        Include("Presentation/Themes/Shared.axaml");
+        Include("CommandBars/Themes/Shared.axaml");
+        Include($"Selection/Themes/{design}.axaml");
+        Include("Scaffolds/Themes/Shared.axaml");
+        if (design == UniversalDesign.Material)
+            Include("Scaffolds/Themes/Material.axaml");
+        Include("Feedback/Themes/Shared.axaml");
+        if (design == UniversalDesign.Fluent)
+            Include("Feedback/Themes/Fluent.axaml");
     }
 
     public static Styles CreateTheme(UniversalDesign design) =>

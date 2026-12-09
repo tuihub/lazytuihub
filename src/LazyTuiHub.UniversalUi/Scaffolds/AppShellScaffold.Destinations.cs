@@ -1,8 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
-using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using FluentAvalonia.UI.Controls;
@@ -82,19 +80,40 @@ public sealed partial class AppShellScaffold
                 HorizontalAlignment = HorizontalAlignment.Center,
                 IsVisible = owner.DestinationIconBinding is not null,
             };
-            var label = new ContentPresenter
+            var template = compact
+                ? owner.CompactDestinationTemplate ?? owner.DestinationTemplate
+                : owner.DestinationTemplate;
+            Control label;
+            if (template is not null)
             {
-                Content = destination,
-                ContentTemplate = compact
-                    ? owner.CompactDestinationTemplate ?? owner.DestinationTemplate
-                    : owner.DestinationTemplate,
-                VerticalContentAlignment = VerticalAlignment.Center,
-            };
-            if (label.ContentTemplate is null && owner.DestinationLabelBinding is { } labelBinding)
-                label.Bind(ContentPresenter.ContentProperty, labelBinding);
+                label = new ContentControl
+                {
+                    Content = destination,
+                    ContentTemplate = template,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+                };
+            }
+            else
+            {
+                var text = new TextBlock
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxLines = 1,
+                    TextAlignment = compact ? TextAlignment.Center : TextAlignment.Left,
+                };
+                if (owner.DestinationLabelBinding is { } labelBinding)
+                    text.Bind(TextBlock.TextProperty, labelBinding);
+                else
+                    text.Text = destination?.ToString() ?? string.Empty;
+                label = text;
+            }
             if (compact)
             {
+                const double compactRowSpacing = 2;
                 RowDefinitions = new RowDefinitions("Auto,Auto");
+                RowSpacing = compactRowSpacing;
                 label.HorizontalAlignment = HorizontalAlignment.Center;
                 Grid.SetRow(label, 1);
                 label.Classes.Add("caption");

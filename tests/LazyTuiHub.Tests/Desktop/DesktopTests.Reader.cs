@@ -111,17 +111,17 @@ public sealed partial class DesktopTests
                                 .GetVisualDescendants()
                                 .OfType<Button>()
                                 .Any(button =>
-                                    button.Content is StackPanel panel
-                                    && panel
-                                        .GetVisualDescendants()
-                                        .OfType<TextBlock>()
-                                        .Any(label => label.Text == "Mark unread")
+                                    button.IsEffectivelyVisible
+                                    && Avalonia
+                                        .Automation.Peers.ControlAutomationPeer.CreatePeerForElement(button)
+                                        .GetName() == "Mark unread"
                                 ),
                         "The selected article's read state updates in place."
                     );
                     Assert.Equal(1, (await operations.Summary(token)).SourceCounts.Sum(source => source.UnreadCount));
                     Assert.True(layout.IsInspectorOpen);
                     Assert.Contains("Tom & Jerry", ReadingText(reader));
+                    await ui.Driver.CaptureAsync("reader-wide-article");
                     await ui.Driver.ResizeAsync(390, 800);
                     await ui.Driver.KeyAsync(ui.Window, Key.Escape);
                     Assert.False(layout.IsInspectorOpen);

@@ -6,56 +6,85 @@
     x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GamesNavigationView"
     x:DataType="local:GamesNavigationViewModel"
 >
+    <UserControl.Resources>
+        <DataTemplate x:Key="GameNavTemplate" x:DataType="local:GameNavigationItemViewModel">
+            <Grid
+                ColumnDefinitions="Auto,*,Auto"
+                ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                ToolTip.Tip="{Binding ToolTip}"
+            >
+                <Panel VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="{Binding Icon}" IsVisible="{Binding !NeedsMatch}" />
+                    <ui:SymbolIcon
+                        Symbol="Warning"
+                        Foreground="{DynamicResource UniversalWarningBrush}"
+                        IsVisible="{Binding NeedsMatch}"
+                    />
+                </Panel>
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{Binding Title}"
+                    VerticalAlignment="Center"
+                    TextTrimming="CharacterEllipsis"
+                />
+                <Border
+                    Grid.Column="2"
+                    Classes="universal-list-badge"
+                    IsVisible="{Binding Badge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    VerticalAlignment="Center"
+                >
+                    <TextBlock Text="{Binding Badge}" Classes="caption universal-list-badge-text" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid RowDefinitions="*,Auto">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel
-                Spacing="{DynamicResource UniversalSpaceLg}"
-                Margin="{DynamicResource UniversalInsetMd}"
-            >
+            <StackPanel Spacing="{DynamicResource UniversalSpaceLg}" Margin="12,16">
                 <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
-                    <TextBlock Text="Library" Classes="section-title" />
-                    <ItemsControl ItemsSource="{Binding Library}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:GameNavigationItemViewModel">
-                                <ui:InteractiveCard
-                                    IsSelected="{Binding IsSelected}"
-                                    Command="{Binding SelectCommand}"
-                                    HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="{Binding Title}"
-                                >
-                                    <ui:ListTile Title="{Binding Title}" Badge="{Binding Badge}">
-                                        <ui:ListTile.Leading>
-                                            <ui:SymbolIcon
-                                                Symbol="Warning"
-                                                Foreground="{DynamicResource UniversalWarningBrush}"
-                                                IsVisible="{Binding NeedsMatch}"
-                                            />
-                                        </ui:ListTile.Leading>
-                                    </ui:ListTile>
-                                </ui:InteractiveCard>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBlock Text="Library" Classes="caption" Margin="6,0" />
+                    <ListBox
+                        ItemsSource="{Binding Library}"
+                        SelectedItem="{Binding SelectedLibraryItem, Mode=TwoWay}"
+                        ItemTemplate="{StaticResource GameNavTemplate}"
+                        AutomationProperties.Name="Game library views"
+                    >
+                        <ListBox.Styles>
+                            <Style
+                                Selector="ListBoxItem"
+                                x:DataType="local:GameNavigationItemViewModel"
+                            >
+                                <Setter
+                                    Property="AutomationProperties.Name"
+                                    Value="{Binding Title}"
+                                />
+                            </Style>
+                        </ListBox.Styles>
+                    </ListBox>
                 </StackPanel>
                 <StackPanel
                     Spacing="{DynamicResource UniversalSpaceXs}"
                     IsVisible="{Binding HasSources}"
                 >
-                    <TextBlock Text="Sources" Classes="section-title" />
-                    <ItemsControl ItemsSource="{Binding Sources}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:GameNavigationItemViewModel">
-                                <ui:InteractiveCard
-                                    IsSelected="{Binding IsSelected}"
-                                    Command="{Binding SelectCommand}"
-                                    HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="{Binding Title}"
-                                >
-                                    <ui:ListTile Title="{Binding Title}" Badge="{Binding Badge}" />
-                                </ui:InteractiveCard>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBlock Text="Sources" Classes="caption" Margin="6,0" />
+                    <ListBox
+                        ItemsSource="{Binding Sources}"
+                        SelectedItem="{Binding SelectedSourceItem, Mode=TwoWay}"
+                        ItemTemplate="{StaticResource GameNavTemplate}"
+                        AutomationProperties.Name="Game sources"
+                    >
+                        <ListBox.Styles>
+                            <Style
+                                Selector="ListBoxItem"
+                                x:DataType="local:GameNavigationItemViewModel"
+                            >
+                                <Setter
+                                    Property="AutomationProperties.Name"
+                                    Value="{Binding Title}"
+                                />
+                            </Style>
+                        </ListBox.Styles>
+                    </ListBox>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -64,20 +93,17 @@
             BorderBrush="{DynamicResource UniversalDividerBrush}"
             BorderThickness="0,1,0,0"
             IsVisible="{Binding CanViewSources}"
-            Padding="{DynamicResource UniversalInsetMd}"
+            Padding="12,8"
         >
-            <ui:InteractiveCard
-                IsSelected="{Binding SourcesSelected}"
+            <ui:ActionButton
+                Icon="FolderSearch"
+                Content="Sources &amp; folders"
+                Emphasis="Quiet"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
                 Command="{Binding ShowSourcesCommand}"
-                HorizontalContentAlignment="Stretch"
                 AutomationProperties.Name="Sources and folders"
-            >
-                <ui:ListTile Title="Sources &amp; folders">
-                    <ui:ListTile.Leading>
-                        <ui:SymbolIcon Symbol="FolderSearch" />
-                    </ui:ListTile.Leading>
-                </ui:ListTile>
-            </ui:InteractiveCard>
+            />
         </Border>
     </Grid>
 </UserControl>

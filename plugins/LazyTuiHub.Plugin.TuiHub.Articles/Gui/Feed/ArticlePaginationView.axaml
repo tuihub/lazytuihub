@@ -6,8 +6,15 @@
     x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed.ArticlePaginationView"
     x:DataType="local:ArticleListViewModel"
 >
-    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" IsVisible="{Binding HasNextPage}">
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding LoadMoreCommand.IsRunning}" />
+    <StackPanel
+        Spacing="{DynamicResource UniversalSpaceSm}"
+        Margin="12,8"
+        IsVisible="{Binding HasNextPage}"
+    >
+        <ui:ProgressIndicator
+            IsIndeterminate="True"
+            IsVisible="{Binding LoadMoreCommand.IsRunning}"
+        />
         <ui:StatusBanner
             Severity="Danger"
             Message="{Binding MoreError}"
@@ -19,6 +26,7 @@
             Content="Load more articles"
             Emphasis="Quiet"
             Command="{Binding LoadMoreCommand}"
+            IsVisible="{Binding CanLoadMore}"
             HorizontalAlignment="Stretch"
         />
     </StackPanel>

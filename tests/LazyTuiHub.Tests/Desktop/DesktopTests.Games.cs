@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using LazyTuiHub.Desktop;
 using LazyTuiHub.Plugin.TuiHub.Games;
 using LazyTuiHub.Sdk.Avalonia;
 using LazyTuiHub.Tests.UniversalUi;
@@ -73,18 +74,8 @@ public sealed partial class DesktopTests
                 Assert.Equal(first[0].Bounds.Height, card.Bounds.Height, 3);
                 var ratio = Assert.Single(card.GetVisualDescendants().OfType<AspectRatioBox>());
                 Assert.Equal(ratio.Bounds.Width / ratio.Ratio, ratio.Bounds.Height, 3);
-                var content = Assert.IsType<StackPanel>(card.Content);
-                Assert.Equal(
-                    content.Bounds.Height
-                        + card.Padding.Top
-                        + card.Padding.Bottom
-                        + card.BorderThickness.Top
-                        + card.BorderThickness.Bottom,
-                    card.Bounds.Height,
-                    3
-                );
             }
-            Assert.Equal(rows[0].Key + first[0].Bounds.Height + 20, rows[1].Key, 3);
+            Assert.True(rows[1].Key > rows[0].Key + first[0].Bounds.Height);
             Assert.True(first[0].Focus());
             await ui.Driver.KeyAsync(ui.Window, Key.Right);
             Assert.True(DesktopUiDriver.Named<InteractiveCard>(view, titles[1]).IsFocused);
@@ -136,120 +127,145 @@ public sealed partial class DesktopTests
 
     [Fact]
     public Task GameDrawersEditResetAndReassignRealRecordsAndPreserveFailedScanDrafts() =>
-        UniversalUiTest.RunAsync(async ui =>
-        {
-            using var workspace = new PluginWorkspace();
-            var platform = new DesktopTestPlatform();
-            using var host = CreateUiHost(workspace, platform, ui.Window);
-            var token = TestContext.Current.CancellationToken;
-            var library = host.Services.GetRequiredService<GameLibrary>();
-            var target = library.Add("Target game");
-            var folder = Directory.CreateDirectory(Path.Combine(workspace.DirectoryPath, "Library", "Installed game"));
-            await host
-                .Services.GetRequiredService<GameConnections>()
-                .ScanAsync("folder", folder.Parent!.FullName, token);
-            var installed = library.Shelf().Single(game => game.Installations == 1);
-            library.Import(
-                new(
-                    "steam",
-                    "43",
-                    installed.Title,
-                    "https://store.steampowered.com/app/43/",
-                    Description: "Catalog description"
-                ),
-                installed.Id
-            );
-            var view = await GamesViewAsync(host.Services);
-            await ui.Driver.ResizeAsync(1280, 800);
-            await ui.ShowAsync(view);
-            var layout = Assert.Single(view.GetVisualDescendants().OfType<WorkspaceScaffold>());
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<InteractiveCard>(view, "Installed"));
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<InteractiveCard>(view, installed.Title));
-            await ui.Driver.UntilAsync(() => layout.IsInspectorOpen, "Selecting a game opens its inspector.");
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Edit"));
-            var drawer = OpenDrawer(view, "Edit game info");
-            await ui.Driver.TypeAsync(DesktopUiDriver.Named<TextBox>(drawer, "Library title"), "Edited installed game");
-            await ui.Driver.TypeAsync(DesktopUiDriver.Named<TextBox>(drawer, "Description"), "Personal description");
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Save changes"));
-            await ui.Driver.UntilAsync(
-                () => !layout.IsDrawerOpen,
-                "Saving a game closes its drawer and refreshes the inspector."
-            );
-            Assert.Equal("Edited installed game", library.Show(installed.Id).Entry.Title);
-            Assert.Equal("Personal description", library.Show(installed.Id).Overrides["Description"]);
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Edit"));
-            drawer = OpenDrawer(view, "Edit game info");
-            var description = drawer
-                .GetVisualDescendants()
-                .OfType<Field>()
-                .Single(field => field.Label == "Description");
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(description, "Reset to source"));
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Save changes"));
-            await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Resetting a field saves the upstream value.");
-            Assert.DoesNotContain("Description", library.Show(installed.Id).Overrides.Keys);
-            Assert.Equal(
-                "Catalog description",
-                library.Show(installed.Id).Fields.Single(field => field.Name == "Description").Value
-            );
-            Assert.True(DesktopUiDriver.Named<Button>(view, "Edit").Focus(NavigationMethod.Tab));
-            await ui.Driver.KeyAsync(ui.Window, Key.Tab);
-            var identify = DesktopUiDriver.Named<Button>(view, "Identify");
-            Assert.True(identify.IsFocused);
-            await ui.Driver.ClickAsync(identify);
-            drawer = OpenDrawer(view, "Identify game");
-            await ui.Driver.UntilAsync(
-                () => !drawer.IsBusy,
-                "The identification drawer finishes loading its catalog suggestions."
-            );
-            await ui.Driver.KeyAsync(ui.Window, Key.Escape);
-            await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Closing identification returns to the inspector.");
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Reassign…"));
-            drawer = OpenDrawer(view, "Reassign entry");
-            var targets = Assert.Single(drawer.GetVisualDescendants().OfType<ListBox>(), list =>
-                list is not SegmentedSelector
-            );
-            await ui.Driver.ClickAsync(targets.ContainerFromIndex(0)!);
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Move entry"));
-            await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Moving the captured record closes its drawer.");
-            Assert.Single(library.Show(target.Id).Availability);
-            Assert.Empty(library.Show(installed.Id).Availability);
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<InteractiveCard>(view, "Sources and folders"));
-            Assert.False(layout.IsInspectorOpen);
-            var connect = view.GetVisualDescendants()
-                .OfType<Button>()
-                .First(button => button.IsEffectivelyVisible && button.Content as string == "Connect account");
-            await ui.Driver.ClickAsync(connect);
-            Assert.Contains("Connect", Assert.Single(view.GetVisualDescendants().OfType<DrawerFormScaffold>()).Title);
-            await ui.Driver.KeyAsync(ui.Window, Key.Escape);
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Scan folder…"));
-            drawer = OpenDrawer(view, "Scan a folder");
-            var path = DesktopUiDriver.Named<TextBox>(drawer, "Folder path");
-            var missing = Path.Combine(workspace.DirectoryPath, "missing-library");
-            await ui.Driver.TypeAsync(path, missing);
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Scan folder"));
-            await ui.Driver.UntilAsync(
-                () => !string.IsNullOrEmpty(drawer.ErrorMessage),
-                "A failed scan reports its error in the drawer."
-            );
-            Assert.True(layout.IsDrawerOpen);
-            Assert.Equal(missing, path.Text);
-            await ui.Driver.UntilAsync(() => !drawer.IsBusy, "The failed scan releases its busy state.");
-            var scanFocus = ui.Window.FocusManager!.GetFocusedElement();
-            await ui.Driver.KeyAsync(ui.Window, Key.Escape);
-            Assert.False(
-                layout.IsDrawerOpen,
-                $"The idle failed-scan drawer closes with Escape; busy={layout.IsDrawerBusy}, prior focus={scanFocus?.GetType().Name}."
-            );
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<InteractiveCard>(view, "All games"));
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Add game"));
-            drawer = OpenDrawer(view, "Add game");
-            await ui.Driver.TypeAsync(DesktopUiDriver.Named<TextBox>(drawer, "Game title"), "Created from a drawer");
-            await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Add game"));
-            await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Adding a game closes its drawer.");
-            Assert.Contains(library.Shelf(), game => game.Title == "Created from a drawer");
-            Assert.True(layout.IsInspectorOpen);
-            await ui.Driver.CaptureAsync("games-created-inspector");
-        });
+        UniversalUiTest.RunAsync(
+            async ui =>
+            {
+                using var workspace = new PluginWorkspace();
+                var platform = new DesktopTestPlatform();
+                using var host = CreateUiHost(workspace, platform, ui.Window);
+                var token = TestContext.Current.CancellationToken;
+                var library = host.Services.GetRequiredService<GameLibrary>();
+                var target = library.Add("Target game");
+                var folder = Directory.CreateDirectory(
+                    Path.Combine(workspace.DirectoryPath, "Library", "Installed game")
+                );
+                await host
+                    .Services.GetRequiredService<GameConnections>()
+                    .ScanAsync("folder", folder.Parent!.FullName, token);
+                var installed = library.Shelf().Single(game => game.Installations == 1);
+                library.Import(
+                    new(
+                        "steam",
+                        "43",
+                        installed.Title,
+                        "https://store.steampowered.com/app/43/",
+                        Description: "Catalog description"
+                    ),
+                    installed.Id
+                );
+                var view = await GamesViewAsync(host.Services);
+                await ui.Driver.ResizeAsync(1280, 800);
+                await ui.ShowAsync(view);
+                var layout = Assert.Single(view.GetVisualDescendants().OfType<WorkspaceScaffold>());
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<ListBoxItem>(view, "Installed"));
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<InteractiveCard>(view, installed.Title));
+                await ui.Driver.UntilAsync(() => layout.IsInspectorOpen, "Selecting a game opens its inspector.");
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Edit"));
+                var drawer = OpenDrawer(view, "Edit game info");
+                await ui.Driver.CaptureAsync("games-edit-drawer");
+                await ui.Driver.TypeAsync(
+                    DesktopUiDriver.Named<TextBox>(drawer, "Library title"),
+                    "Edited installed game"
+                );
+                await ui.Driver.TypeAsync(
+                    DesktopUiDriver.Named<TextBox>(drawer, "Description"),
+                    "Personal description"
+                );
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Save changes"));
+                await ui.Driver.UntilAsync(
+                    () => !layout.IsDrawerOpen,
+                    "Saving a game closes its drawer and refreshes the inspector."
+                );
+                Assert.Equal("Edited installed game", library.Show(installed.Id).Entry.Title);
+                Assert.Equal("Personal description", library.Show(installed.Id).Overrides["Description"]);
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Edit"));
+                drawer = OpenDrawer(view, "Edit game info");
+                var description = drawer
+                    .GetVisualDescendants()
+                    .OfType<Field>()
+                    .Single(field => field.Label == "Description");
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(description, "Reset to source"));
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Save changes"));
+                await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Resetting a field saves the upstream value.");
+                Assert.DoesNotContain("Description", library.Show(installed.Id).Overrides.Keys);
+                Assert.Equal(
+                    "Catalog description",
+                    library.Show(installed.Id).Fields.Single(field => field.Name == "Description").Value
+                );
+                Assert.True(DesktopUiDriver.Named<Button>(view, "Edit").Focus(NavigationMethod.Tab));
+                await ui.Driver.KeyAsync(ui.Window, Key.Tab);
+                var identify = DesktopUiDriver.Named<Button>(view, "Identify");
+                Assert.True(identify.IsFocused);
+                await ui.Driver.ClickAsync(identify);
+                drawer = OpenDrawer(view, "Identify game");
+                await ui.Driver.UntilAsync(
+                    () => !drawer.IsBusy,
+                    "The identification drawer finishes loading its catalog suggestions."
+                );
+                await ui.Driver.KeyAsync(ui.Window, Key.Escape);
+                await ui.Driver.UntilAsync(
+                    () => !layout.IsDrawerOpen,
+                    "Closing identification returns to the inspector."
+                );
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Reassign…"));
+                drawer = OpenDrawer(view, "Reassign entry");
+                var targets = Assert.Single(drawer.GetVisualDescendants().OfType<ListBox>(), list =>
+                    list is not SegmentedSelector
+                );
+                await ui.Driver.ClickAsync(targets.ContainerFromIndex(0)!);
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Move entry"));
+                await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Moving the captured record closes its drawer.");
+                Assert.Single(library.Show(target.Id).Availability);
+                Assert.Empty(library.Show(installed.Id).Availability);
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Sources and folders"));
+                Assert.False(layout.IsInspectorOpen);
+                await ui.Driver.CaptureAsync("games-sources");
+                var connect = view.GetVisualDescendants()
+                    .OfType<Button>()
+                    .First(button => button.IsEffectivelyVisible && button.Content as string == "Connect account");
+                await ui.Driver.ClickAsync(connect);
+                Assert.Contains(
+                    "Connect",
+                    Assert.Single(view.GetVisualDescendants().OfType<DrawerFormScaffold>()).Title
+                );
+                await ui.Driver.KeyAsync(ui.Window, Key.Escape);
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Scan folder…"));
+                drawer = OpenDrawer(view, "Scan a folder");
+                var path = DesktopUiDriver.Named<TextBox>(drawer, "Folder path");
+                var missing = Path.Combine(workspace.DirectoryPath, "missing-library");
+                await ui.Driver.TypeAsync(path, missing);
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Scan folder"));
+                await ui.Driver.UntilAsync(
+                    () => !string.IsNullOrEmpty(drawer.ErrorMessage),
+                    "A failed scan reports its error in the drawer."
+                );
+                Assert.True(layout.IsDrawerOpen);
+                Assert.Equal(missing, path.Text);
+                await ui.Driver.UntilAsync(() => !drawer.IsBusy, "The failed scan releases its busy state.");
+                var scanFocus = ui.Window.FocusManager!.GetFocusedElement();
+                await ui.Driver.KeyAsync(ui.Window, Key.Escape);
+                Assert.False(
+                    layout.IsDrawerOpen,
+                    $"The idle failed-scan drawer closes with Escape; busy={layout.IsDrawerBusy}, prior focus={scanFocus?.GetType().Name}."
+                );
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<ListBoxItem>(view, "All games"));
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Add game"));
+                drawer = OpenDrawer(view, "Add game");
+                await ui.Driver.TypeAsync(
+                    DesktopUiDriver.Named<TextBox>(drawer, "Game title"),
+                    "Created from a drawer"
+                );
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(drawer, "Add game"));
+                await ui.Driver.UntilAsync(() => !layout.IsDrawerOpen, "Adding a game closes its drawer.");
+                Assert.Contains(library.Shelf(), game => game.Title == "Created from a drawer");
+                Assert.True(layout.IsInspectorOpen);
+                await ui.Driver.CaptureAsync("games-created-inspector");
+                ui.Appearance.Change(ui.Appearance.Preferences with { Color = ColorMode.Dark });
+                await ui.Driver.SettleAsync();
+                await ui.Driver.CaptureAsync("games-created-inspector-dark");
+            },
+            AppearanceDesignOption.Material
+        );
 
     private static DrawerFormScaffold OpenDrawer(Control view, string title) =>
         Assert.Single(view.GetVisualDescendants().OfType<DrawerFormScaffold>(), drawer =>

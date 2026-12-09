@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
 using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
 using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
@@ -14,14 +13,19 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Navigation;
 internal sealed partial class ReaderNavigationViewModel(
     ArticleOperations articles,
     IArticleSources? sources,
-    IMessenger messenger,
     IDesktopPlatformService platform,
     IToastService toasts,
     RunDesktopOperation run,
-    ILogger logger
+    ILogger logger,
+    Action<FeedItemModel> onScopeSelected,
+    Action<FeedItemModel?> onOpenSubscription,
+    Action<string> onRefreshSource,
+    Action onCatalogChanged
 ) : DesktopViewModel(run, logger)
 {
     private const int AllViewIndex = 2;
+    private bool suppressingSelection;
+
     public ObservableCollection<FeedItemModel> SmartViews { get; } =
     [
         new("unread", "Unread", ReaderScopeKind.Unread),
@@ -64,26 +68,67 @@ internal sealed partial class ReaderNavigationViewModel(
         SmartViews[0].UnreadCount = counts.Values.Sum(row => row.UnreadCount);
         SmartViews[1].UnreadCount = (await todayTask).TotalSize;
         var previous = SelectedScope;
-        var failed = Sources
-            .Where(item => item.RefreshFailed)
-            .Select(item => item.Name)
-            .ToHashSet(StringComparer.Ordinal);
-        Sources.Clear();
-        foreach (var source in catalog.Sources)
-            Sources.Add(
-                new(source.Name, source.Title, ReaderScopeKind.Source, source)
+        suppressingSelection = true;
+        try
+        {
+            SyncSources(catalog.Sources, counts);
+            OnPropertyChanged(nameof(HasSubscriptions));
+            OnPropertyChanged(nameof(UnreadCount));
+            var selected = selectedSourceName ?? (previous.Kind == ReaderScopeKind.Source ? previous.Name : null);
+            if (
+                Sources.FirstOrDefault(item => string.Equals(item.Name, selected, StringComparison.Ordinal)) is { } feed
+            )
+            {
+                SelectedSmartView = null;
+                SelectedSource = feed;
+            }
+            else if (SelectedSmartView is null)
+            {
+                SelectedSource = null;
+                SelectedSmartView = SmartViews[UnreadCount > 0 ? 0 : AllViewIndex];
+            }
+        }
+        finally
+        {
+            suppressingSelection = false;
+        }
+    }
+
+    private void SyncSources(IReadOnlyList<ArticleSource> latest, Dictionary<string, ArticleSourceCount> counts)
+    {
+        var active = latest.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
+        for (var i = Sources.Count - 1; i >= 0; i--)
+        {
+            if (!active.Contains(Sources[i].Name))
+                Sources.RemoveAt(i);
+        }
+        for (var i = 0; i < latest.Count; i++)
+        {
+            var source = latest[i];
+            var unread = counts.GetValueOrDefault(source.Name)?.UnreadCount ?? 0;
+            var existingIndex = -1;
+            for (var j = i; j < Sources.Count; j++)
+            {
+                if (string.Equals(Sources[j].Name, source.Name, StringComparison.Ordinal))
                 {
-                    UnreadCount = counts.GetValueOrDefault(source.Name)?.UnreadCount ?? 0,
-                    RefreshFailed = failed.Contains(source.Name),
+                    existingIndex = j;
+                    break;
                 }
-            );
-        OnPropertyChanged(nameof(HasSubscriptions));
-        OnPropertyChanged(nameof(UnreadCount));
-        var selected = selectedSourceName ?? (previous.Kind == ReaderScopeKind.Source ? previous.Name : null);
-        if (Sources.FirstOrDefault(item => string.Equals(item.Name, selected, StringComparison.Ordinal)) is { } feed)
-            SelectedSource = feed;
-        else if (SelectedSmartView is null)
-            SelectedSmartView = SmartViews[UnreadCount > 0 ? 0 : AllViewIndex];
+            }
+            if (existingIndex >= 0)
+            {
+                Sources[existingIndex].Update(source, unread);
+                if (existingIndex != i)
+                    Sources.Move(existingIndex, i);
+            }
+            else
+            {
+                Sources.Insert(
+                    i,
+                    new(source.Name, source.Title, ReaderScopeKind.Source, source) { UnreadCount = unread }
+                );
+            }
+        }
     }
 
     public void SelectAll() => SelectedSmartView = SmartViews[AllViewIndex];
@@ -96,28 +141,28 @@ internal sealed partial class ReaderNavigationViewModel(
 
     partial void OnSelectedSmartViewChanged(FeedItemModel? value)
     {
-        if (value is null)
+        if (suppressingSelection || value is null)
             return;
         SelectedSource = null;
-        messenger.Send(new ReaderScopeChanged(value));
+        onScopeSelected(value);
     }
 
     partial void OnSelectedSourceChanged(FeedItemModel? value)
     {
-        if (value is null)
+        if (suppressingSelection || value is null)
             return;
         SelectedSmartView = null;
-        messenger.Send(new ReaderScopeChanged(value));
+        onScopeSelected(value);
     }
 
     [RelayCommand]
-    private void AddSubscription() => messenger.Send(new SubscriptionFormRequested());
+    private void AddSubscription() => onOpenSubscription(null);
 
     [RelayCommand]
-    private void Rename(FeedItemModel source) => messenger.Send(new SubscriptionFormRequested(source));
+    private void Rename(FeedItemModel source) => onOpenSubscription(source);
 
     [RelayCommand]
-    private void RefreshFeed(FeedItemModel source) => messenger.Send(new ReaderRefreshRequested(source.Name));
+    private void RefreshFeed(FeedItemModel source) => onRefreshSource(source.Name);
 
     [RelayCommand]
     private Task CopyUrlAsync(FeedItemModel source) =>
@@ -137,7 +182,7 @@ internal sealed partial class ReaderNavigationViewModel(
                 return;
             await sources.UnsubscribeAsync(source.Name, token);
             SelectAll();
-            messenger.Send(new ReaderCatalogChanged());
+            onCatalogChanged();
             toasts.Show("Subscription removed. Collected articles stay in your library.");
         });
 }

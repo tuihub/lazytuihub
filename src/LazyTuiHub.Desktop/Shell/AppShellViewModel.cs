@@ -138,7 +138,7 @@ public sealed partial class AppShellViewModel : ObservableObject, IAsyncDisposab
             appearance.Change(
                 appearance.Preferences with
                 {
-                    Color = appearance.Preferences.Color == ColorMode.Dark ? ColorMode.Light : ColorMode.Dark,
+                    Color = appearance.IsDarkTheme ? ColorMode.Light : ColorMode.Dark,
                 }
             );
             AppearanceError = appearance.LoadError;

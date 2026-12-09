@@ -2,9 +2,6 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 >
-    <Style Selector=":is(TextBlock)">
-        <Setter Property="LineHeight" Value="{DynamicResource UniversalBodyLineHeight}" />
-    </Style>
     <Style Selector=":is(TextBlock).page-title, ContentPresenter.page-title, ContentPresenter.page-title > TextBlock">
         <Setter Property="TextElement.FontFamily" Value="{DynamicResource UniversalBodyFont}" />
         <Setter Property="TextElement.FontSize" Value="{DynamicResource UniversalPageTitleSize}" />

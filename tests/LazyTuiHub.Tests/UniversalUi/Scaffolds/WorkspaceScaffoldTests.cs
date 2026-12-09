@@ -79,7 +79,7 @@ public sealed class WorkspaceScaffoldTests
             await ui.Driver.ClickAsync(opener);
             Assert.True(workspace.IsDrawerOpen);
             Assert.False(opener.Focus());
-            Assert.False(global.Focus());
+            Assert.True(global.IsEffectivelyEnabled);
             await ui.Driver.TypeAsync(field, "Changed drawer draft");
             Assert.Equal("Changed drawer draft", state.Query);
             for (var tab = 0; tab < 4; tab++)

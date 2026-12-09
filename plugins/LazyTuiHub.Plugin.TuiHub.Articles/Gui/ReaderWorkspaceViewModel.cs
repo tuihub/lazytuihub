@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
+using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Navigation;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
@@ -15,7 +15,6 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Desktop;
 internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWorkspaceViewModel
 {
     private readonly IArticleSources? sources;
-    private readonly IMessenger messenger = new WeakReferenceMessenger();
     private readonly RunDesktopOperation run;
     private readonly ILoggerFactory logs;
     private Task? initialization;
@@ -37,59 +36,37 @@ internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWork
         Navigation = new(
             articles,
             sources,
-            messenger,
             platform,
             toasts,
             run,
-            logs.CreateLogger<ReaderNavigationViewModel>()
+            logs.CreateLogger<ReaderNavigationViewModel>(),
+            scope => SelectScopeCommand.Execute(scope),
+            OpenSubscription,
+            source => RefreshSourceCommand.Execute(source),
+            () => RefreshCatalogCommand.Execute(null)
         );
         Feed = new(
             articles,
             Navigation,
-            messenger,
             RefreshSourceCommand,
             run,
-            logs.CreateLogger<ArticleListViewModel>()
+            logs.CreateLogger<ArticleListViewModel>(),
+            OnArticleSelected,
+            OnArticleActivated,
+            source => RefreshSourceCommand.Execute(source),
+            () => OpenSubscription(null),
+            OnArticleReadStateChanged,
+            () => RefreshCatalogCommand.Execute(null)
         );
-        messenger.Register(Feed);
-        Detail = new(articles, platform, toasts, messenger, run, logs.CreateLogger<ArticleDetailViewModel>());
-        messenger.Register<ReaderScopeChanged>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).SelectScopeCommand.Execute(message.Scope)
+        Detail = new(
+            articles,
+            platform,
+            toasts,
+            run,
+            logs.CreateLogger<ArticleDetailViewModel>(),
+            OnArticleReadStateChanged,
+            () => RefreshCatalogCommand.Execute(null)
         );
-        messenger.Register<ReaderSmartViewRequested>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).Navigation.SelectedSmartView = (
-                (ReaderWorkspaceViewModel)recipient
-            ).Navigation.SmartViews.Single(view => view.Kind == message.Kind)
-        );
-        messenger.Register<ReaderRefreshRequested>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).RefreshSourceCommand.Execute(message.Source)
-        );
-        messenger.Register<SubscriptionFormRequested>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).OpenSubscription(message.Source)
-        );
-        messenger.Register<SubscriptionFormClosed>(this, (recipient, message) =>
-        {
-            var model = (ReaderWorkspaceViewModel)recipient;
-            if (ReferenceEquals(model.ActiveDrawer, message.Form))
-                model.IsDrawerOpen = false;
-        });
-        messenger.Register<SubscriptionSaved>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).SubscriptionSavedCommand.Execute(message)
-        );
-        messenger.Register<ReaderCatalogChanged>(this, (recipient, message) =>
-            ((ReaderWorkspaceViewModel)recipient).RefreshCatalogCommand.Execute(message.SelectSource)
-        );
-        messenger.Register<ArticleSelected>(this, (recipient, message) =>
-        {
-            if (message.Article is null)
-                ((ReaderWorkspaceViewModel)recipient).IsInspectorOpen = false;
-        });
-        messenger.Register<ArticleActivated>(this, (recipient, message) =>
-        {
-            var model = (ReaderWorkspaceViewModel)recipient;
-            model.Feed.SelectedArticle = message.Article;
-            model.IsInspectorOpen = true;
-        });
     }
 
     public ReaderNavigationViewModel Navigation { get; }
@@ -102,15 +79,14 @@ internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWork
     [ObservableProperty]
     private bool isDrawerOpen;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsDrawerBusy))]
+    [ObservableProperty]
     private SubscriptionFormViewModel? activeDrawer;
-    public bool IsDrawerBusy => ActiveDrawer?.IsBusy == true;
 
     public Task InitializeAsync() =>
         initialization ??= ExecuteTrackedAsync(async token =>
         {
             await Navigation.LoadAsync(null, token);
-            await (SelectScopeCommand.ExecutionTask ?? SelectScopeAsync(Navigation.SelectedScope));
+            await SelectScopeAsync(Navigation.SelectedScope);
         });
 
     public Task RefreshAsync(IReadOnlySet<string> changedGroups) =>
@@ -124,17 +100,15 @@ internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWork
 
     partial void OnIsDrawerOpenChanged(bool value)
     {
-        if (!value && ActiveDrawer is { } drawer)
-        {
-            drawer.PropertyChanged -= DrawerStateChanged;
+        if (!value)
             ActiveDrawer = null;
-        }
     }
 
-    private void DrawerStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    [RelayCommand]
+    private void CloseDrawer()
     {
-        if (e.PropertyName is nameof(DesktopViewModel.IsBusy))
-            OnPropertyChanged(nameof(IsDrawerBusy));
+        if (ActiveDrawer?.IsBusy != true)
+            IsDrawerOpen = false;
     }
 
     [RelayCommand]
@@ -142,9 +116,34 @@ internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWork
     {
         if (sources is null || (source is null ? !Navigation.CanSubscribe : !source.CanManage))
             return;
-        ActiveDrawer = new(sources, messenger, run, logs.CreateLogger<SubscriptionFormViewModel>(), source);
-        ActiveDrawer.PropertyChanged += DrawerStateChanged;
+        ActiveDrawer = new(
+            sources,
+            run,
+            logs.CreateLogger<SubscriptionFormViewModel>(),
+            (savedSource, isNew) => SubscriptionSavedCommand.ExecuteAsync((savedSource, isNew)),
+            CloseDrawer,
+            source
+        );
         IsDrawerOpen = true;
+    }
+
+    private void OnArticleSelected(ArticleCardModel? article)
+    {
+        Detail.Select(article);
+        if (article is null)
+            IsInspectorOpen = false;
+    }
+
+    private void OnArticleActivated(ArticleCardModel article)
+    {
+        Feed.SelectedArticle = article;
+        IsInspectorOpen = true;
+    }
+
+    private void OnArticleReadStateChanged(Article updated)
+    {
+        Feed.ApplyReadState(updated);
+        Detail.ApplyReadState(updated);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -164,16 +163,15 @@ internal sealed partial class ReaderWorkspaceViewModel : DesktopViewModel, IWork
         ExecuteTrackedAsync(token => Navigation.LoadAsync(source, token));
 
     [RelayCommand]
-    private Task SubscriptionSavedAsync(SubscriptionSaved message) =>
+    private Task SubscriptionSavedAsync((string Source, bool IsNew) saved) =>
         ExecuteTrackedAsync(async token =>
         {
             IsDrawerOpen = false;
-            await Navigation.LoadAsync(message.IsNew ? message.Source : null, token);
-            if (SelectScopeCommand.ExecutionTask is { } selection)
-                await selection;
-            if (message.IsNew)
+            await Navigation.LoadAsync(saved.IsNew ? saved.Source : null, token);
+            await SelectScopeAsync(Navigation.SelectedScope);
+            if (saved.IsNew)
             {
-                await RefreshSourceCommand.ExecuteAsync(message.Source);
+                await RefreshSourceCommand.ExecuteAsync(saved.Source);
                 Feed.SelectedArticle = Feed.Items.FirstOrDefault();
                 Feed.SelectedArticle?.OpenCommand.Execute(null);
             }

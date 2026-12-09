@@ -1,7 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
+using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed;
 using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 using LazyTuiHub.Sdk.Avalonia;
@@ -10,41 +10,16 @@ using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
 
-internal sealed partial class ArticleDetailViewModel : DesktopViewModel
+internal sealed partial class ArticleDetailViewModel(
+    ArticleOperations articles,
+    IDesktopPlatformService platform,
+    IToastService toasts,
+    RunDesktopOperation run,
+    ILogger logger,
+    Action<Article> onReadStateChanged,
+    Action onCatalogChanged
+) : DesktopViewModel(run, logger)
 {
-    private readonly ArticleOperations articles;
-    private readonly IDesktopPlatformService platform;
-    private readonly IToastService toasts;
-    private readonly IMessenger messenger;
-
-    public ArticleDetailViewModel(
-        ArticleOperations articles,
-        IDesktopPlatformService platform,
-        IToastService toasts,
-        IMessenger messenger,
-        RunDesktopOperation run,
-        ILogger logger
-    )
-        : base(run, logger)
-    {
-        this.articles = articles;
-        this.platform = platform;
-        this.toasts = toasts;
-        this.messenger = messenger;
-        messenger.Register<ArticleSelected>(this, (recipient, message) =>
-            ((ArticleDetailViewModel)recipient).Select(message.Article)
-        );
-        messenger.Register<ArticleReadStateChanged>(this, (recipient, message) =>
-        {
-            var model = (ArticleDetailViewModel)recipient;
-            if (string.Equals(model.SelectedArticle?.Article.Name, message.Article.Name, StringComparison.Ordinal))
-            {
-                model.SelectedArticle!.Article = message.Article;
-                model.NotifyArticleState();
-            }
-        });
-    }
-
     [
         ObservableProperty,
         NotifyPropertyChangedFor(nameof(HasSelection)),
@@ -56,6 +31,7 @@ internal sealed partial class ArticleDetailViewModel : DesktopViewModel
 
     [ObservableProperty]
     private IReadOnlyList<ArticleBlock> blocks = [];
+
     public bool HasSelection => SelectedArticle is not null;
     public string SourceTitle => SelectedArticle?.SourceTitle ?? string.Empty;
     public string Title => SelectedArticle?.Title ?? string.Empty;
@@ -70,7 +46,7 @@ internal sealed partial class ArticleDetailViewModel : DesktopViewModel
 
     private bool CanOpenOriginal() => HtmlArticleSanitizer.HttpUri(SelectedArticle?.Article.Uri) is not null;
 
-    private void Select(ArticleCardModel? article)
+    public void Select(ArticleCardModel? article)
     {
         var changed =
             !string.Equals(SelectedArticle?.Article.Name, article?.Article.Name, StringComparison.Ordinal)
@@ -78,6 +54,14 @@ internal sealed partial class ArticleDetailViewModel : DesktopViewModel
         SelectedArticle = article;
         if (changed)
             Blocks = article is null ? [] : HtmlArticleSanitizer.Project(article.Article.Content, article.Article.Uri);
+        NotifyArticleState();
+    }
+
+    public void ApplyReadState(Article updated)
+    {
+        if (!string.Equals(SelectedArticle?.Article.Name, updated.Name, StringComparison.Ordinal))
+            return;
+        SelectedArticle!.Article = updated;
         NotifyArticleState();
     }
 
@@ -99,8 +83,8 @@ internal sealed partial class ArticleDetailViewModel : DesktopViewModel
             var updated = selected.IsUnread
                 ? await articles.Read(selected.Article.Name, token)
                 : await articles.Unread(selected.Article.Name, token);
-            messenger.Send(new ArticleReadStateChanged(updated));
-            messenger.Send(new ReaderCatalogChanged());
+            onReadStateChanged(updated);
+            onCatalogChanged();
         });
 
     [RelayCommand(CanExecute = nameof(CanOpenOriginal))]

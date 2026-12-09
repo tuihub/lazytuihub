@@ -12,13 +12,22 @@ internal sealed partial class FeedItemModel(
 {
     public string Name { get; } = name;
     public ReaderScopeKind Kind { get; } = kind;
-    public ArticleSource? Source { get; } = source;
+    public ArticleSource? Source { get; private set; } = source;
     public bool CanManage => Source?.CanManage == true;
     public bool HasUri => !string.IsNullOrEmpty(Source?.Uri);
     public string UnsubscribeTitle => $"Unsubscribe from {Title}?";
 
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UnsubscribeTitle))]
     private string title = title;
+
+    internal void Update(ArticleSource updated, int unread)
+    {
+        Source = updated;
+        Title = updated.Title;
+        UnreadCount = unread;
+        OnPropertyChanged(nameof(CanManage));
+        OnPropertyChanged(nameof(HasUri));
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Badge))]
     private int unreadCount;

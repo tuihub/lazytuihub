@@ -15,14 +15,14 @@ internal sealed partial class GameFieldEditViewModel : ObservableObject
         Name = name;
         initialValue = effective?.Value ?? string.Empty;
         sourceValue = upstream?.Value ?? string.Empty;
-        sourceLabel = upstream?.Source ?? "No source";
+        sourceLabel = GameNames.FormatSource(upstream?.Source);
         this.personal = personal;
         value = initialValue;
     }
 
     public string Name { get; }
-    public string Label => Name is "Cover" ? "Cover URL" : Name;
-    public bool Multiline => Name is "Description";
+    public string Label => Name is GameField.Cover ? "Cover URL" : Name;
+    public bool Multiline => Name is GameField.Description;
     public bool Changed => RestoreSource ? personal : !string.Equals(Value, initialValue, StringComparison.Ordinal);
     public bool CanReset => !RestoreSource && (personal || Changed);
     public bool IsEdited => !RestoreSource && (personal || Changed);

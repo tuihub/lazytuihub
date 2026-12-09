@@ -30,7 +30,7 @@ The detached-theme experiment retained four removed FluentAvalonia themes; its i
 
 Material.Avalonia's 3.x package used an earlier visual vocabulary. CCSWE supplied M3 controls but required deliberate palette, typography and state integration. Devolutions supplied Avalonia templates and classic/glass resources, not NSButton/NSPopover identity. Its standard initialization must be honored; a probe that omitted `BeginInit`/`EndInit` was a harness error. These distinctions prevent a package limitation or misuse from becoming a claim about the whole framework.
 
-The native, Web and headless observations recorded in the specimen README and the [A/B experiment](../prototypes/avalonia-universal/README.en.md) remain historical. They do not certify the new scaffolds or migrated Reader/Games workflows. The [native UI evaluation](2026-12-07-mvp-native-ui-evaluation.en.md) records why the separate SwiftUI bridge was withdrawn.
+The native, Web and headless observations recorded in the specimen README and the retired A/B experiment in Git history remain historical. They do not certify the new scaffolds or migrated Reader/Games workflows. The [native UI evaluation](2026-12-07-mvp-native-ui-evaluation.en.md) records why the separate SwiftUI bridge was withdrawn.
 
 ## Reference sources
 

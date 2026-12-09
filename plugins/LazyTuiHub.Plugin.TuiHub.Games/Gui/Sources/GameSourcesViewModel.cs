@@ -35,7 +35,10 @@ internal sealed partial class GameSourcesViewModel : DesktopViewModel
     private IReadOnlyList<GameProviderGroupViewModel> platforms = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFolders))]
     private IReadOnlyList<GameSourceRowViewModel> folders = [];
+
+    public bool HasFolders => Folders.Count > 0;
 
     internal void SetData(IReadOnlyList<GameOrigin> origins)
     {
@@ -113,6 +116,7 @@ internal sealed partial class GameSourcesViewModel : DesktopViewModel
                     "Disconnect " + origin.Label + "?",
                     "The last synchronized library snapshot is kept. You can reconnect this source later.",
                     "Disconnect",
+                    destructive: true,
                     cancellationToken: token
                 )
             )

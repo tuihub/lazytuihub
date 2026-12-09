@@ -35,17 +35,9 @@ description = "Verify desktop user journeys with real services and headless inpu
 env.LAZYTUIHUB_UI_ARTIFACTS = "{{config_root}}/.local/desktop"
 run = "node .agents/scripts/time-test.mjs dotnet run --project tests/LazyTuiHub.Tests -- -class LazyTuiHub.Tests.DesktopTests --task-args"
 
-[tasks."check:desktop"]
-description = "Check the PRD UI source redlines in desktop and plugin views"
-run = "node .agents/scripts/check-desktop-ui.mjs"
-
 [tasks."gallery:ui"]
 description = "Browse the Universal UI components"
 run = "dotnet run --project .agents/prototypes/universal-ui-gallery/UniversalUiGallery.csproj --"
-
-[tasks."test:gallery"]
-description = "Verify the Universal UI gallery in one cold-start design"
-run = "node .agents/scripts/time-test.mjs dotnet run --project .agents/prototypes/universal-ui-gallery/UniversalUiGallery.csproj -- --verify --task-args"
 
 [tasks."test:win7"]
 description = "Install a Windows 7 x64 QEMU baseline or test a payload in a disposable overlay"

@@ -53,7 +53,7 @@ Games 提供范围／来源导航、海报／列表、检查器及六个独立�
 
 清理废弃原生／DSL 产品残骸、Desktop 重复主题字典、`ReplaceWindow`／运行期 `ReplaceTheme`、手工导航搬运、`RemotePage`、`AdaptivePane`、旧全量广播 `PageModel`、巨石 Reader／Games 视图及私有游戏图片缓存。与业务名称耦合的 `review:desktop` 像素流程一并退役；有意义的产品行为测试保留，独立原生与框架样板仍作可选参考。
 
-此前 [A/B 原型](../prototypes/avalonia-universal/README.zh.md)在 macOS Headless 验证了部分搜索、输入、命令与模态行为；真实 macOS 后端另行观察了 owner／焦点行为，并明确 OS 输入及辅助技术的限度。最初用设计名选择宿主快捷键，后续通过独立宿主政策用例校正解释。这些结果只属于记录的版本与路径，不认证新的产品。
+此前已退役并保留在 Git 历史中的 A/B 原型在 macOS Headless 验证了部分搜索、输入、命令与模态行为；真实 macOS 后端另行观察了 owner／焦点行为，并明确 OS 输入及辅助技术的限度。最初用设计名选择宿主快捷键，后续通过独立宿主政策用例校正解释。这些结果只属于记录的版本与路径，不认证新的产品。
 
 该原型还复现了 Material 确认后切换设计的 transition 异常，先卸载旧页面也未修复；较早一次同窗组合成功只覆盖自己的路径。另一次指针确认拆卸问题通过库的公开按钮主题修复，没有禁用动画。这些观察用于判断生命周期，冷启动设计不会把旧失败改写为热切换通过。
 
@@ -63,4 +63,4 @@ waiter 提供组件／骨架分工参考，不提供全局主动作顺序。其�
 
 [桌面指南](../../docs/development/desktop-mvp.zh.md)说明采纳的流程，[自查指南](../../docs/development/desktop-ui-review.zh.md)定义组件和完整产品验收。分别冷启动各设计，审阅明暗、减弱动效和 390／720／1024／1280 DIP 布局，再验证连接／设置、Reader 和 Games 流程，保留现有仓库检查。此前原型计数、成功构建或呈现 smoke 都不构成本 PRD 完成声明；运行新实现时记录实际结果及剩余缺口。
 
-本轮正式组件图册在 macOS 26.6.2、Avalonia 12.1.6 Headless 上分别冷启动三套设计。`.local/universal-ui-gallery/prd-final/` 最终报告中，26 个入口覆盖明暗与四档宽度，每设计 208 条组件／环境记录及 4 项启动检查均通过。交互包括实际清空／Token 绑定、确认目标捕获、溢出动作、抽屉草稿／焦点／忙碌保护及 32 张卡片的四方向跨视口导航。独立查看最终 Fluent 调用码面板、MacOS 窄抽屉和 Material 宽网格，正文可读、抽屉动作可见，长标题卡片对齐；图库短标签修正了此前 Material 导航轨中的任意断词。通过 `mise -E development run test:gallery -- --design fluent`（或 `macos`／`material`）复现，报告说明见[图册指南](../prototypes/universal-ui-gallery/README.zh.md)。这些证据覆盖组件图册，不代替完整产品流程。正常 macOS 窗口审阅因机器锁屏仍未完成，Headless 输入驱动不证明原生 IME 组合输入或辅助技术行为。
+独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)继续作为交互手册通过 `mise -E development run gallery:ui` 启动；其重复的无头验证驱动（`test:gallery`）及静态正则门禁（`check:desktop`）已退役，改由产品测试套件（`mise run test` 与 `mise -E development run test:desktop`）在 Fluent、MacOS 和 Material 下覆盖明暗、宽窄布局及连接、设置、Reader、Games 完整流程，并在 `.local/desktop/` 产出截图供视觉审阅。Headless 运行仍不证明原生 IME 组合输入、读屏播报或真实窗口合成行为。

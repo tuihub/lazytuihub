@@ -55,7 +55,8 @@
                 HorizontalAlignment="Right"
             >
                 <TextBlock
-                    Text="{Binding Caption}"
+                    Text="{Binding Playtime}"
+                    IsVisible="{Binding Playtime, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     Classes="caption"
                     FontFeatures="tnum"
                     MaxLines="1"

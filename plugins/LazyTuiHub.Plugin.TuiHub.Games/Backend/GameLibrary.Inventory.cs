@@ -324,6 +324,52 @@ internal sealed partial class GameLibrary
         });
     }
 
+    public Dictionary<string, int> OriginCounts()
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (!CanReadConnections)
+            return counts;
+        var visible = access.ReadableChildren(ResourceUri.InAccount(PluginProject.Id, access.Account, Collection));
+        using var db = database.Open();
+        using var cmd = Command(
+            db,
+            null,
+            $"""
+            SELECT h.origin,count(DISTINCT h.game)
+            FROM {holdings} h
+            JOIN {games} g ON g.account=h.account AND g.id=h.game
+            WHERE h.account=$account AND h.present=1
+              AND ($ids IS NULL OR g.id IN (SELECT value FROM json_each($ids)))
+            GROUP BY h.origin
+            """,
+            ("$ids", visible is null ? null : JsonSerializer.Serialize(visible))
+        );
+        using var rows = cmd.ExecuteReader();
+        while (rows.Read())
+            counts.Add(rows.GetString(0), rows.GetInt32(1));
+        return counts;
+    }
+
+    private static string PhysicalKey(string path) =>
+        Environment.MachineName + "/" + (OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path);
+
+    private void SaveInstallation(DbConnection db, DbTransaction tx, string origin, PlatformGame game)
+    {
+        using var cmd = Command(
+            db,
+            tx,
+            $"""
+            INSERT INTO {installations}(account,origin,evidence,physical,detail) VALUES ($account,$origin,$evidence,$physical,$detail)
+            ON CONFLICT(account,origin,evidence) DO UPDATE SET physical=excluded.physical, detail=excluded.detail
+            """,
+            (OriginId, origin),
+            (EvidenceId, game.Path),
+            ("$physical", PhysicalKey(game.Path!)),
+            ("$detail", game.Installation is null ? null : JsonSerializer.Serialize(game.Installation))
+        );
+        cmd.ExecuteNonQuery();
+    }
+
     private readonly record struct InventorySummary(
         int Accounts,
         int Installs,

@@ -8,6 +8,8 @@ namespace LazyTuiHub.UniversalUi;
 
 public static partial class UniversalMotion
 {
+    private static bool? cachedSystemReduced;
+
     public static bool Reduced =>
         (
             Application.Current?.Resources.TryGetValue("UniversalReduceMotion", out var preference) == true
@@ -16,7 +18,8 @@ public static partial class UniversalMotion
 
     public static void SetReducedMotion(Application application, bool reduced)
     {
-        var effective = reduced || SystemReducesMotion();
+        cachedSystemReduced = QuerySystemReducesMotion();
+        var effective = reduced || cachedSystemReduced.Value;
         application.Resources["UniversalReduceMotion"] = effective;
         if (effective)
             application.Resources["UniversalMotion.Duration"] = TimeSpan.Zero;
@@ -24,7 +27,9 @@ public static partial class UniversalMotion
             application.Resources.Remove("UniversalMotion.Duration");
     }
 
-    private static bool SystemReducesMotion()
+    private static bool SystemReducesMotion() => cachedSystemReduced ??= QuerySystemReducesMotion();
+
+    private static bool QuerySystemReducesMotion()
     {
         if (OperatingSystem.IsMacOS())
         {

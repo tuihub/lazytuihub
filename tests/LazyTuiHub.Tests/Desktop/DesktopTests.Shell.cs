@@ -33,6 +33,7 @@ public sealed partial class DesktopTests
                 await driver.SettleAsync();
                 Assert.Same(root.Connection, root.CurrentContent);
                 Assert.False(File.Exists(workspace.Database));
+                await driver.CaptureAsync("connection-local");
                 await driver.TypeAsync(
                     DesktopUiDriver.Named<TextBox>(window, "Workspace database"),
                     workspace.Database
@@ -79,8 +80,8 @@ public sealed partial class DesktopTests
                         },
                         $"The {section} section renders its actual view."
                     );
+                    await driver.CaptureAsync($"shell-settings-{section}");
                 }
-                await driver.CaptureAsync("shell-settings-developer");
                 await driver.KeyAsync(
                     window,
                     Key.K,

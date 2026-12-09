@@ -15,8 +15,8 @@ public sealed partial class DrawerFormScaffold
     private ActionButton? cancelButton;
     private ActionButton? primaryButton;
     private TextBlock? descriptionText;
-    private Border? errorPanel;
-    private ProgressBar? busyProgress;
+    private StatusBanner? errorBanner;
+    private ProgressIndicator? busyProgress;
 
     private Grid BuildTemplate()
     {
@@ -74,16 +74,13 @@ public sealed partial class DrawerFormScaffold
 
     private Border BuildFooter()
     {
-        errorPanel = new Border
+        errorBanner = new StatusBanner
         {
-            Classes = { "universal-drawer-error" },
-            Child = new TextBlock
-            {
-                TextWrapping = TextWrapping.Wrap,
-                [!TextBlock.TextProperty] = new TemplateBinding(ErrorMessageProperty),
-            },
+            Severity = StatusSeverity.Danger,
+            IsClosable = false,
+            [!StatusBanner.MessageProperty] = new TemplateBinding(ErrorMessageProperty),
         };
-        AutomationProperties.SetLiveSetting(errorPanel, AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLiveSetting(errorBanner, AutomationLiveSetting.Assertive);
         cancelButton = new ActionButton
         {
             [!ContentControl.ContentProperty] = new TemplateBinding(CloseButtonTextProperty),
@@ -103,7 +100,7 @@ public sealed partial class DrawerFormScaffold
             Children = { cancelButton, primaryButton },
         };
         Grid.SetColumn(actions, 1);
-        busyProgress = new ProgressBar
+        busyProgress = new ProgressIndicator
         {
             IsIndeterminate = true,
             Height = ScaffoldParts.ProgressHeight,
@@ -115,10 +112,10 @@ public sealed partial class DrawerFormScaffold
             Classes = { "universal-drawer-footer" },
             Child = new StackPanel
             {
-                Classes = { "universal-drawer-fields" },
+                Classes = { "universal-drawer-footer-stack" },
                 Children =
                 {
-                    errorPanel,
+                    errorBanner,
                     busyProgress,
                     new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { accessory, actions } },
                 },
@@ -135,14 +132,18 @@ public sealed partial class DrawerFormScaffold
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        UpdateForm();
+        if (
+            change.Property.OwnerType == typeof(DrawerFormScaffold)
+            || change.Property == ScaffoldParts.DrawerCloseCommandProperty
+        )
+            UpdateForm();
     }
 
     private void UpdateForm()
     {
         if (closeButton is null || cancelButton is null || primaryButton is null)
             return;
-        closeButton.Command = CloseCommand ?? GetValue(ScaffoldContext.DrawerCloseCommandProperty);
+        closeButton.Command = CloseCommand ?? GetValue(ScaffoldParts.DrawerCloseCommandProperty);
         closeButton.CommandParameter = CloseCommandParameter;
         closeButton.IsEnabled = !IsBusy;
         AutomationProperties.SetName(closeButton, CloseButtonText);
@@ -150,7 +151,7 @@ public sealed partial class DrawerFormScaffold
         cancelButton.Command = closeButton.Command;
         cancelButton.CommandParameter = CloseCommandParameter;
         descriptionText!.IsVisible = !string.IsNullOrEmpty(Description);
-        errorPanel!.IsVisible = !string.IsNullOrEmpty(ErrorMessage);
+        errorBanner!.IsVisible = !string.IsNullOrEmpty(ErrorMessage);
         primaryButton.IsVisible = !string.IsNullOrEmpty(PrimaryButtonText);
         fieldsHost.IsEnabled = !IsBusy;
         cancelButton.IsEnabled = !IsBusy;

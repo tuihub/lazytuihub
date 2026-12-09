@@ -34,7 +34,7 @@
                     />
                     <CheckBox
                         Name="GalleryReducedMotion"
-                        Content="Reduce Motion 减弱动效"
+                        Content="Reduce motion"
                         IsChecked="{Binding ReducedMotion}"
                     />
                     <Button

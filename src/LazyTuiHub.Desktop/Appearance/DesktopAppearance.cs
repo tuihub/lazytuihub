@@ -7,7 +7,7 @@ namespace LazyTuiHub.Desktop;
 
 public sealed partial class DesktopAppearance
 {
-    private const string RestartNotice = "设计系统偏好已保存，重启应用后生效。";
+    private const string RestartNotice = "The new design system will take effect the next time you start LazyTuiHub.";
     private readonly AppearanceSettings settings;
     private readonly ILogger<DesktopAppearance> logger;
     private DesktopApp? application;
@@ -18,6 +18,13 @@ public sealed partial class DesktopAppearance
     public UniversalDesign EffectiveDesign => installedDesign ?? UniversalStyles.ResolveDesign(Preferences.Design);
     public bool RestartRequired =>
         installedDesign is { } current && UniversalStyles.ResolveDesign(Preferences.Design) != current;
+    public bool IsDarkTheme =>
+        Preferences.Color switch
+        {
+            ColorMode.Dark => true,
+            ColorMode.Light => false,
+            _ => application?.ActualThemeVariant == ThemeVariant.Dark,
+        };
     public string Status { get; private set; } = string.Empty;
     public string? LoadError
     {

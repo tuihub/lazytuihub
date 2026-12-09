@@ -32,17 +32,3 @@ Each entry contains mounted public controls, relevant enabled/error/busy or sele
 **Source** shows the exact embedded AXAML and ViewModel files compiled into that example, with copy actions. Every view and DataTemplate declares its compiled binding type. Semantic resources and text classes come from the formal library; no third-party theme assets are copied into this application.
 
 CommandBar keeps explicitly grouped primary and secondary items. Primary items scroll horizontally; secondary items stay in More. SegmentedSelector selects a mode or range in one context using standard ListBox selection. Individual disabled-option changes follow ListBox behavior.
-
-## Reproduce the PRD inspection
-
-```sh
-mise -E development run test:gallery -- --design fluent
-mise -E development run test:gallery -- --design macos
-mise -E development run test:gallery -- --design material
-```
-
-Each invocation cold-starts one design in Avalonia.Headless, creates a real GalleryWindow, then uses the actual theme selector and width buttons for Light / Dark × 390 / 720 / 1024 / 1280. The driver records every catalogue entry and performs pointer/keyboard interactions for stateful components. Its checks include editor identity across theme and width changes, clear/token bindings, confirmation cancellation and captured targets, actual overflow commands, scaffold Escape/focus return and busy guards, drawer draft preservation, image success/failure and feedback.
-
-Default output: `.local/universal-ui-gallery/prd/<requested-design>/verification.json` and PNGs. `--output <directory>` selects another run directory. `--component <id>` narrows diagnosis to one entry. The optional task is outside default checks and CI.
-
-Reports identify the actual OS, Avalonia and library build, dimensions, scaling, input outcomes, focused control identities and rendered text runs. Headless evidence and normal platform-window review remain separately recorded; consult the actual run reports for passes and failures.

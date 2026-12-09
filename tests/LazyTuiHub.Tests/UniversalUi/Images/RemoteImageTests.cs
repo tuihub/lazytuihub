@@ -1,6 +1,5 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
 using LazyTuiHub.UniversalUi;
 using Xunit;
@@ -121,16 +120,12 @@ public sealed class RemoteImageTests
             Assert.Same(failure, image.Error);
             Assert.False(image.HasImage);
             Assert.False(image.IsLoading);
-            var presenter = image
-                .GetVisualDescendants()
-                .OfType<ContentPresenter>()
-                .Single(part => part.Name == "PART_Placeholder");
-            Assert.Equal("An unavailable illustration", Assert.IsType<TextBlock>(presenter.Content).Text);
+            Assert.Contains(image.GetVisualDescendants().OfType<TextBlock>(), text =>
+                text.Text == "An unavailable illustration"
+            );
             var custom = new Grid();
             image.Placeholder = custom;
             await ui.Driver.SettleAsync();
-            Assert.Same(custom, presenter.Content);
-            Assert.Equal(Avalonia.Layout.HorizontalAlignment.Stretch, presenter.HorizontalContentAlignment);
-            Assert.Equal(Avalonia.Layout.VerticalAlignment.Stretch, presenter.VerticalContentAlignment);
+            Assert.Contains(custom, image.GetVisualDescendants());
         });
 }

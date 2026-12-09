@@ -109,7 +109,7 @@ public sealed partial class WorkspaceScaffold
         contentHost!.IsVisible = !pushed;
         inspectorPane!.IsVisible = inspection;
         Grid.SetColumn(inspectorPane, pushed ? 1 : InspectorColumn);
-        backButton!.IsVisible = pushed;
+        backBar!.IsVisible = pushed;
     }
 
     private void ArrangeNavigation(bool inline)
@@ -117,9 +117,15 @@ public sealed partial class WorkspaceScaffold
         var overlay = SubNavigation is not null && !inline && IsSubNavigationDrawerOpen;
         navigationLayer!.IsVisible = inline || overlay;
         Grid.SetColumnSpan(navigationLayer, overlay ? WorkspaceColumns : 1);
-        navigationSurface!.Width = overlay && SizeClass == WindowSizeClass.Compact ? Bounds.Width : SubNavigationWidth;
+        const double compactScrimMargin = 48;
+        const double maxCompactNavigationWidth = 320;
+        var overlayWidth =
+            SizeClass == WindowSizeClass.Compact
+                ? Math.Min(Math.Max(Bounds.Width - compactScrimMargin, SubNavigationWidth), maxCompactNavigationWidth)
+                : SubNavigationWidth;
+        navigationSurface!.Width = overlay ? Math.Min(Bounds.Width, overlayWidth) : SubNavigationWidth;
         navigationScrim!.IsVisible = overlay;
-        contentHost!.SetValue(ScaffoldContext.NavigationVisibleProperty, SubNavigation is not null && !inline);
+        contentHost!.SetValue(ScaffoldParts.NavigationVisibleProperty, SubNavigation is not null && !inline);
         ScaffoldOverlaySession.Update(ref navigationScope, overlay, navigationLayer, navigationSurface, direction: -1);
     }
 

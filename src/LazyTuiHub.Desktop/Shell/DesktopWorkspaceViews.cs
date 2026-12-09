@@ -12,11 +12,27 @@ public sealed class DesktopWorkspaceViews : IAsyncDisposable
 
     public Task<Control> ResolveAsync(string key, Func<Control> create)
     {
-        if (views.TryGetValue(key, out var existing))
+        if (views.TryGetValue(key, out var existing) && !existing.IsFaulted && !existing.IsCanceled)
             return existing;
-        var loading = LoadAsync(create);
-        views.Add(key, loading);
+        var loading = LoadAsync(key, create);
+        views[key] = loading;
         return loading;
+    }
+
+    private async Task<Control> LoadAsync(string key, Func<Control> create)
+    {
+        try
+        {
+            var view = create();
+            if (view.DataContext is IWorkspaceViewModel model)
+                await model.InitializeAsync();
+            return view;
+        }
+        catch
+        {
+            views.Remove(key);
+            throw;
+        }
     }
 
     public async Task RefreshAsync(IReadOnlySet<string> groups)
@@ -44,14 +60,6 @@ public sealed class DesktopWorkspaceViews : IAsyncDisposable
             await DisposeObjectAsync(value);
         owned.Clear();
         views.Clear();
-    }
-
-    private static async Task<Control> LoadAsync(Func<Control> create)
-    {
-        var view = create();
-        if (view.DataContext is IWorkspaceViewModel model)
-            await model.InitializeAsync();
-        return view;
     }
 
     private static async ValueTask DisposeObjectAsync(object? value)

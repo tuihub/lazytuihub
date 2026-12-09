@@ -8,7 +8,7 @@
 >
     <ui:DrawerFormScaffold
         Title="{Binding Title}"
-        Description="Follow a site by adding its RSS or Atom feed address."
+        Description="{Binding Description}"
         ErrorMessage="{Binding ErrorMessage}"
         IsBusy="{Binding IsBusy}"
         PrimaryButtonText="{Binding SubmitText}"
@@ -17,7 +17,7 @@
     >
         <ui:Field
             Label="Feed URL"
-            Description="Paste an RSS or Atom feed address (HTTP or HTTPS)."
+            Description="{Binding FeedUrlDescription}"
             ErrorText="{Binding UrlError}"
         >
             <TextBox

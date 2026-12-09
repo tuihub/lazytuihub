@@ -21,7 +21,7 @@ public static class FrontendEntryPoints
         }
     }
 
-    public static IReadOnlyList<(string Owner, DeclaredPage Page)> ConfigureRemote(
+    public static void ConfigureRemote(
         PluginAssemblies assemblies,
         string directory,
         FrontendKind kind,
@@ -30,7 +30,6 @@ public static class FrontendEntryPoints
         Action<string> report
     )
     {
-        var pages = new List<(string, DeclaredPage)>();
         IReadOnlyList<PluginSpec> specs;
         try
         {
@@ -39,7 +38,7 @@ public static class FrontendEntryPoints
         catch (Exception error) when (error is IOException or System.Text.Json.JsonException)
         {
             report(error.Message);
-            return pages;
+            return;
         }
         assemblies.Discover(directory, specs);
         var commands = reservedGroups.ToHashSet(StringComparer.Ordinal);
@@ -53,7 +52,6 @@ public static class FrontendEntryPoints
         PluginLoadPlan.Configure(present, Configure, (spec, reason) =>
             report($"Could not configure '{spec.Id}': {reason}")
         );
-        return pages;
 
         bool Configure(PluginSpec spec)
         {
@@ -75,7 +73,6 @@ public static class FrontendEntryPoints
                         services.Add(service);
                     foreach (var factory in entry.Capabilities.Values)
                         services.AddSingleton(factory);
-                    pages.AddRange(entry.Pages.Select(page => (spec.Id, page)));
                 }
                 return true;
             }

@@ -1,7 +1,5 @@
 using Avalonia;
-using Avalonia.Headless;
 using LazyTuiHub.UniversalUi.Gallery.Catalog;
-using LazyTuiHub.UniversalUi.Gallery.Verification;
 
 namespace LazyTuiHub.UniversalUi.Gallery;
 
@@ -19,7 +17,7 @@ internal static class Program
             if (Options.Help)
             {
                 Console.WriteLine(
-                    "Universal UI Gallery: --design automatic|fluent|macos|material --theme system|light|dark --width <DIP> --component <id> --reduced-motion --list --verify --output <directory>"
+                    "Universal UI Gallery: --design automatic|fluent|macos|material --theme system|light|dark --width <DIP> --component <id> --reduced-motion --list"
                 );
                 return 0;
             }
@@ -29,8 +27,6 @@ internal static class Program
                     Console.WriteLine($"{entry.Id}: {entry.Group} / {entry.Title}");
                 return 0;
             }
-            if (Options.Verify)
-                return GalleryVerification.RunAsync(Options).GetAwaiter().GetResult();
             return AppBuilder
                 .Configure<GalleryApp>()
                 .UsePlatformDetect()
@@ -44,10 +40,4 @@ internal static class Program
             return UsageError;
         }
     }
-
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder
-            .Configure<GalleryApp>()
-            .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }

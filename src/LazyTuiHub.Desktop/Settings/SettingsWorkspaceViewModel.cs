@@ -39,33 +39,24 @@ public sealed partial class SettingsWorkspaceViewModel : DesktopViewModel, IWork
         var canManage = access?.Allows(control, AccessMode.Write)
             ?? connections.Identity?.Grants.Any(grant => grant.CanWrite && ResourceUri.Covers(grant.Uri, control))
                 == true;
-        var sections = new List<SettingsSection>
-        {
-            new(
-                "workspace",
-                "Workspace & account",
-                "General",
-                UniversalSymbol.Account,
-                () => new WorkspaceAccountSectionViewModel(connections, platform, confirmation, toasts, lifecycleRun),
-                true
+        GeneralSections =
+        [
+            new("workspace", "Workspace & account", "General", UniversalSymbol.Account, () =>
+                new WorkspaceAccountSectionViewModel(connections, platform, confirmation, toasts, lifecycleRun)
             ),
             new("appearance", "Appearance", "General", UniversalSymbol.Settings, () =>
                 new AppearanceSectionViewModel(appearance, run)
             ),
-        };
+        ];
+        var advanced = new List<SettingsSection>();
         if (canManage && !connections.IsRemote)
         {
-            sections.Add(
-                new(
-                    "plugins",
-                    "Plugins",
-                    "Advanced",
-                    UniversalSymbol.Plugin,
-                    () => new PluginsSettingsViewModel(services.GetRequiredService<PluginOperations>(), run),
-                    true
+            advanced.Add(
+                new("plugins", "Plugins", "Advanced", UniversalSymbol.Plugin, () =>
+                    new PluginsSettingsViewModel(services.GetRequiredService<PluginOperations>(), run)
                 )
             );
-            sections.Add(
+            advanced.Add(
                 new("storage", "Storage & retention", "Advanced", UniversalSymbol.Storage, () =>
                     new StorageRetentionViewModel(
                         services.GetRequiredService<PluginRuntime>(),
@@ -78,46 +69,72 @@ public sealed partial class SettingsWorkspaceViewModel : DesktopViewModel, IWork
             );
         }
         if (canManage)
-            sections.Add(
-                new(
-                    "developer",
-                    "Developer & automation",
-                    "Advanced",
-                    UniversalSymbol.Terminal,
-                    () => new DeveloperSettingsViewModel(services.GetService<WorkflowOperations>(), operations, run),
-                    connections.IsRemote
+            advanced.Add(
+                new("developer", "Developer & automation", "Advanced", UniversalSymbol.Terminal, () =>
+                    new DeveloperSettingsViewModel(services.GetService<WorkflowOperations>(), operations, run)
                 )
             );
-        var firstExtension = true;
-        foreach (
-            var extension in extensions
-                .OrderBy(item => item.Options.Order)
-                .ThenBy(item => item.PluginId, StringComparer.Ordinal)
-        )
-        {
-            sections.Add(
-                new(
-                    extension.Key,
-                    extension.Title,
-                    "Extensions",
-                    extension.Options.Icon,
-                    () => extension.Create(services),
-                    firstExtension
-                )
-            );
-            firstExtension = false;
-        }
-        Sections = sections;
-        selectedSection = sections[0];
+        AdvancedSections = advanced;
+        ExtensionSections = extensions
+            .OrderBy(item => item.Options.Order)
+            .ThenBy(item => item.PluginId, StringComparer.Ordinal)
+            .Select(extension => new SettingsSection(
+                extension.Key,
+                extension.Title,
+                "Extensions",
+                extension.Options.Icon,
+                () => extension.Create(services)
+            ))
+            .ToArray();
+        Sections = [.. GeneralSections, .. AdvancedSections, .. ExtensionSections];
+        selectedSection = Sections[0];
     }
 
     public IReadOnlyList<SettingsSection> Sections { get; }
+    public IReadOnlyList<SettingsSection> GeneralSections { get; }
+    public IReadOnlyList<SettingsSection> AdvancedSections { get; }
+    public IReadOnlyList<SettingsSection> ExtensionSections { get; }
+    public bool HasAdvancedSections => AdvancedSections.Count > 0;
+    public bool HasExtensionSections => ExtensionSections.Count > 0;
 
     [ObservableProperty]
     private object? activeContent;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedGeneralSection))]
+    [NotifyPropertyChangedFor(nameof(SelectedAdvancedSection))]
+    [NotifyPropertyChangedFor(nameof(SelectedExtensionSection))]
     private SettingsSection selectedSection;
+
+    public SettingsSection? SelectedGeneralSection
+    {
+        get => GeneralSections.Contains(SelectedSection) ? SelectedSection : null;
+        set
+        {
+            if (value is not null)
+                SelectedSection = value;
+        }
+    }
+
+    public SettingsSection? SelectedAdvancedSection
+    {
+        get => AdvancedSections.Contains(SelectedSection) ? SelectedSection : null;
+        set
+        {
+            if (value is not null)
+                SelectedSection = value;
+        }
+    }
+
+    public SettingsSection? SelectedExtensionSection
+    {
+        get => ExtensionSections.Contains(SelectedSection) ? SelectedSection : null;
+        set
+        {
+            if (value is not null)
+                SelectedSection = value;
+        }
+    }
 
     partial void OnSelectedSectionChanged(SettingsSection value) => InitializeSelectedCommand.Execute(null);
 

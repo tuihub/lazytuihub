@@ -110,7 +110,7 @@ internal sealed class RssApplication(
                     "INVALID_UPDATE_MASK",
                     "Only display_name is mutable."
                 );
-            var record = store.Change(RssServicePaths.FeedId(feed.Name), feed.DisplayName);
+            var record = store.Rename(RssServicePaths.FeedId(feed.Name), feed.DisplayName);
             return Task.FromResult(ToFeed(record));
         });
 
@@ -121,7 +121,7 @@ internal sealed class RssApplication(
         RunAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            store.Change(RssServicePaths.FeedId(request.Name), null);
+            store.Delete(RssServicePaths.FeedId(request.Name));
             return Task.FromResult(new Google.Protobuf.WellKnownTypes.Empty());
         });
 

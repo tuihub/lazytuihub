@@ -16,40 +16,39 @@
         CanTogglePane="{Binding CanTogglePane, Mode=OneWayToSource}"
     >
         <ui:AppShellScaffold.FooterAccessory>
-            <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
                 <ui:ActionButton
+                    Icon="Terminal"
+                    Content="Run an operation"
+                    Emphasis="Quiet"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
                     Command="{Binding OpenOperationsCommand}"
                     IsVisible="{Binding CanRunOperations}"
                     ToolTip.Tip="{Binding OperationsShortcut}"
                     AutomationProperties.Name="Run an operation"
-                >
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="{DynamicResource UniversalSpaceSm}"
-                    >
-                        <ui:SymbolIcon Symbol="Terminal" />
-                        <TextBlock Text="Run an operation" />
-                    </StackPanel>
-                </ui:ActionButton>
+                />
                 <TextBlock
                     Text="{Binding ConnectionSummary}"
                     Classes="caption"
+                    Margin="8,2"
                     TextTrimming="CharacterEllipsis"
+                    ToolTip.Tip="{Binding ConnectionSummary}"
                 />
             </StackPanel>
         </ui:AppShellScaffold.FooterAccessory>
         <ui:AppShellScaffold.CompactFooterAccessory>
             <ui:ActionButton
+                Icon="Terminal"
+                Emphasis="Quiet"
                 Command="{Binding OpenOperationsCommand}"
                 IsVisible="{Binding CanRunOperations}"
                 ToolTip.Tip="{Binding OperationsShortcut}"
                 AutomationProperties.Name="Run an operation"
-            >
-                <ui:SymbolIcon Symbol="Terminal" />
-            </ui:ActionButton>
+            />
         </ui:AppShellScaffold.CompactFooterAccessory>
         <ui:AppShellScaffold.GlobalBanner>
-            <StackPanel>
+            <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
                 <ui:StatusBanner
                     Severity="Warning"
                     Title="Connection interrupted"
@@ -57,16 +56,19 @@
                     ActionText="Reconnect"
                     ActionCommand="{Binding ReconnectCommand}"
                     IsVisible="{Binding Connections.IsInterrupted}"
+                    Margin="12,8,12,0"
                 />
                 <ui:StatusBanner
                     Severity="Danger"
                     Message="{Binding ErrorMessage}"
                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Margin="12,8,12,0"
                 />
                 <ui:StatusBanner
                     Severity="Warning"
                     Message="{Binding Connections.ErrorMessage}"
                     IsVisible="{Binding Connections.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Margin="12,8,12,0"
                 />
             </StackPanel>
         </ui:AppShellScaffold.GlobalBanner>

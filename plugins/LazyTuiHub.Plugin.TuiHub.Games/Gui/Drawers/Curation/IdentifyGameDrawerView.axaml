@@ -23,6 +23,11 @@
                 IsVisible="{Binding !HasLinkedSources}"
             />
             <ItemsControl ItemsSource="{Binding LinkedSources}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:GameCatalogItemViewModel">
                         <local:GameCatalogItemView />
@@ -39,6 +44,11 @@
                 TextWrapping="Wrap"
             />
             <ItemsControl ItemsSource="{Binding Suggestions}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:GameCatalogItemViewModel">
                         <local:GameCatalogItemView />
@@ -83,6 +93,11 @@
                 IsVisible="{Binding SearchNotice, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"
             />
             <ItemsControl ItemsSource="{Binding Results}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:GameCatalogItemViewModel">
                         <local:GameCatalogItemView />

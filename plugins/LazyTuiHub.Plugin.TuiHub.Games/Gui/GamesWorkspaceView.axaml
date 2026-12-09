@@ -66,9 +66,10 @@
         <ui:StatusBanner
             Severity="Danger"
             Message="{Binding ErrorMessage}"
-            IsVisible="{Binding !!ErrorMessage}"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
             ActionText="Retry"
             ActionCommand="{Binding LoadCommand}"
+            Margin="16,12,16,0"
         />
         <ui:WorkspaceScaffold
             Grid.Row="1"

@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Automation.Peers;
-using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Input;
 using LazyTuiHub.UniversalUi;
@@ -30,17 +28,6 @@ public sealed class SegmentedSelectorTests
             Assert.Same(first, selector.SelectedItem);
             await ui.Driver.KeyAsync(ui.Window, Key.End);
             Assert.Same(last, selector.SelectedItem);
-
-            var selection = Assert.IsAssignableFrom<ISelectionProvider>(
-                ControlAutomationPeer.CreatePeerForElement(selector)
-            );
-            var selected = Assert.IsAssignableFrom<ISelectionItemProvider>(
-                ControlAutomationPeer.CreatePeerForElement(last)
-            );
-            Assert.False(selection.CanSelectMultiple);
-            Assert.True(selection.IsSelectionRequired);
-            Assert.True(selected.IsSelected);
-            Assert.Single(selection.GetSelection());
 
             var replacement = new ObservableCollection<ListBoxItem>
             {

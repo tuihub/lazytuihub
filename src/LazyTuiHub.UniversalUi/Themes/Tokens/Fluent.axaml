@@ -10,6 +10,8 @@
     <x:Double x:Key="UniversalSpace2Xl">32</x:Double>
     <Thickness x:Key="UniversalPagePadding">24,20</Thickness>
     <Thickness x:Key="UniversalPageCompactPadding">16,12</Thickness>
+    <Thickness x:Key="UniversalPageHorizontalPadding">24,0</Thickness>
+    <Thickness x:Key="UniversalPageCompactHorizontalPadding">16,0</Thickness>
     <Thickness x:Key="UniversalCardPadding">16</Thickness>
     <Thickness x:Key="UniversalRowPadding">12,8</Thickness>
     <CornerRadius x:Key="UniversalControlRadius">4</CornerRadius>
@@ -64,18 +66,27 @@
             <SolidColorBrush x:Key="UniversalSuccessBrush" Color="#0F7B0F" />
             <SolidColorBrush x:Key="UniversalWarningBrush" Color="#9D5D00" />
             <SolidColorBrush x:Key="UniversalDangerBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="UniversalOnDangerBrush" Color="#FFFFFF" />
             <SolidColorBrush
                 x:Key="UniversalAccentBrush"
                 Color="{DynamicResource SystemAccentColor}"
             />
             <StaticResource x:Key="UniversalInfoBrush" ResourceKey="UniversalAccentBrush" />
-            <SolidColorBrush x:Key="UniversalSuccessBackground" Color="#0F7B0F" Opacity="0.12" />
-            <SolidColorBrush x:Key="UniversalWarningBackground" Color="#9D5D00" Opacity="0.12" />
-            <SolidColorBrush x:Key="UniversalDangerBackground" Color="#C42B1C" Opacity="0.12" />
+            <SolidColorBrush x:Key="UniversalSuccessBackground" Color="#0F7B0F" Opacity="0.10" />
+            <SolidColorBrush x:Key="UniversalWarningBackground" Color="#9D5D00" Opacity="0.10" />
+            <SolidColorBrush x:Key="UniversalDangerBackground" Color="#C42B1C" Opacity="0.10" />
             <SolidColorBrush
                 x:Key="UniversalInfoBackground"
                 Color="{DynamicResource SystemAccentColor}"
-                Opacity="0.12"
+                Opacity="0.10"
+            />
+            <SolidColorBrush x:Key="UniversalSuccessBorderBrush" Color="#0F7B0F" Opacity="0.28" />
+            <SolidColorBrush x:Key="UniversalWarningBorderBrush" Color="#9D5D00" Opacity="0.28" />
+            <SolidColorBrush x:Key="UniversalDangerBorderBrush" Color="#C42B1C" Opacity="0.28" />
+            <SolidColorBrush
+                x:Key="UniversalInfoBorderBrush"
+                Color="{DynamicResource SystemAccentColor}"
+                Opacity="0.28"
             />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
@@ -93,18 +104,27 @@
             <SolidColorBrush x:Key="UniversalSuccessBrush" Color="#6CCB5F" />
             <SolidColorBrush x:Key="UniversalWarningBrush" Color="#FCE100" />
             <SolidColorBrush x:Key="UniversalDangerBrush" Color="#FF99A4" />
+            <SolidColorBrush x:Key="UniversalOnDangerBrush" Color="#1A1A1A" />
             <SolidColorBrush
                 x:Key="UniversalAccentBrush"
                 Color="{DynamicResource SystemAccentColor}"
             />
             <StaticResource x:Key="UniversalInfoBrush" ResourceKey="UniversalAccentBrush" />
-            <SolidColorBrush x:Key="UniversalSuccessBackground" Color="#6CCB5F" Opacity="0.12" />
-            <SolidColorBrush x:Key="UniversalWarningBackground" Color="#FCE100" Opacity="0.12" />
-            <SolidColorBrush x:Key="UniversalDangerBackground" Color="#FF99A4" Opacity="0.12" />
+            <SolidColorBrush x:Key="UniversalSuccessBackground" Color="#6CCB5F" Opacity="0.14" />
+            <SolidColorBrush x:Key="UniversalWarningBackground" Color="#FCE100" Opacity="0.14" />
+            <SolidColorBrush x:Key="UniversalDangerBackground" Color="#FF99A4" Opacity="0.14" />
             <SolidColorBrush
                 x:Key="UniversalInfoBackground"
                 Color="{DynamicResource SystemAccentColor}"
-                Opacity="0.12"
+                Opacity="0.14"
+            />
+            <SolidColorBrush x:Key="UniversalSuccessBorderBrush" Color="#6CCB5F" Opacity="0.32" />
+            <SolidColorBrush x:Key="UniversalWarningBorderBrush" Color="#FCE100" Opacity="0.32" />
+            <SolidColorBrush x:Key="UniversalDangerBorderBrush" Color="#FF99A4" Opacity="0.32" />
+            <SolidColorBrush
+                x:Key="UniversalInfoBorderBrush"
+                Color="{DynamicResource SystemAccentColor}"
+                Opacity="0.32"
             />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

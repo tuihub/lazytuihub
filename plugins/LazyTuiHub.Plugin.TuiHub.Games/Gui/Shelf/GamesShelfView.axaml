@@ -15,7 +15,6 @@
             <ui:SearchField
                 Text="{Binding Search, Mode=TwoWay}"
                 PlaceholderText="Search titles and aliases…"
-                ScopeName="Library"
                 ui:SearchFocus.IsTarget="{Binding IsSearchTarget}"
                 AutomationProperties.Name="Search game titles and aliases"
             />

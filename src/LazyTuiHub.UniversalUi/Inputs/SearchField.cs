@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.LogicalTree;
 
 namespace LazyTuiHub.UniversalUi;
 
@@ -22,13 +21,13 @@ public sealed class SearchField : TextBox
     private readonly TextBlock scope;
     private readonly Button clear;
     private IDisposable? accessibleName;
-    private UniversalDesign design;
 
     protected override Type StyleKeyOverride => typeof(TextBox);
 
     public SearchField()
     {
         Classes.Add("universal-search");
+        VerticalContentAlignment = VerticalAlignment.Center;
         var glyph = new PathIcon { Classes = { "universal-search-glyph" } };
         AutomationProperties.SetAccessibilityView(glyph, AccessibilityView.Raw);
         scope = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Classes = { "universal-search-scope" } };
@@ -36,6 +35,7 @@ public sealed class SearchField : TextBox
         InnerLeftContent = new StackPanel
         {
             Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
             Classes = { "universal-search-adornment" },
             Children = { glyph, scope },
         };
@@ -45,11 +45,11 @@ public sealed class SearchField : TextBox
         {
             Content = dismiss,
             Name = "PART_ClearButton",
+            VerticalAlignment = VerticalAlignment.Center,
             Classes = { "universal-search-clear" },
         };
         clear.Click += ClearClick;
         InnerRightContent = clear;
-        ResourcesChanged += DesignChanged;
         UpdateScope();
         UpdateClear();
     }
@@ -66,15 +66,7 @@ public sealed class SearchField : TextBox
         set => SetValue(ClearButtonTextProperty, value);
     }
 
-    /// <summary>Queries the standard input-method client's uncommitted text while handling editor shortcuts.</summary>
     public bool IsComposing => TextInputComposition.IsComposing(this);
-
-    protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToLogicalTree(e);
-        design = UniversalStyles.GetDesign(this);
-        UpdateClear();
-    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -84,8 +76,6 @@ public sealed class SearchField : TextBox
         if (
             change.Property == TextProperty
             || change.Property == IsReadOnlyProperty
-            || change.Property == AcceptsReturnProperty
-            || change.Property == IsKeyboardFocusWithinProperty
             || change.Property == ClearButtonTextProperty
         )
             UpdateClear();
@@ -108,21 +98,9 @@ public sealed class SearchField : TextBox
     {
         if (clear is null)
             return;
-        clear.IsVisible =
-            !IsReadOnly
-            && !string.IsNullOrEmpty(Text)
-            && (design != UniversalDesign.Fluent || (!AcceptsReturn && IsKeyboardFocusWithin));
+        clear.IsVisible = !IsReadOnly && !string.IsNullOrEmpty(Text);
         AutomationProperties.SetName(clear, ClearButtonText);
         ToolTip.SetTip(clear, ClearButtonText);
-    }
-
-    private void DesignChanged(object? sender, ResourcesChangedEventArgs e)
-    {
-        if (UniversalStyles.TryGetDesign(this, out var selected))
-        {
-            design = selected;
-            UpdateClear();
-        }
     }
 
     private void ClearClick(object? sender, RoutedEventArgs e)

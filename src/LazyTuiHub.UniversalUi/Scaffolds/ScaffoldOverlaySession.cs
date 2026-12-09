@@ -64,10 +64,14 @@ internal sealed class ScaffoldOverlaySession
         surface.Focusable = true;
         surface.IsTabStop = false;
         KeyboardNavigation.SetTabNavigation(overlay, KeyboardNavigationMode.Cycle);
-        for (var path = (Visual)overlay; path.GetVisualParent() is { } parent; path = parent)
+        if (overlay.GetVisualParent() is { } parent)
         {
             foreach (
-                var sibling in parent.GetVisualChildren().OfType<Control>().Where(control => control != path).ToArray()
+                var sibling in parent
+                    .GetVisualChildren()
+                    .OfType<Control>()
+                    .Where(control => control != overlay)
+                    .ToArray()
             )
             {
                 var disabledSibling = sibling.SetValue(

@@ -1,6 +1,8 @@
 using System.Windows.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
 using LazyTuiHub.UniversalUi;
@@ -17,23 +19,16 @@ internal static class ReaderInteractions
         KeyEventArgs e
     )
     {
-        if (e.Handled || e.Key == Key.ImeProcessed)
+        if (e.Handled || e.Key == Key.ImeProcessed || model.IsDrawerOpen)
             return;
         var focused = TopLevel.GetTopLevel(feed)?.FocusManager?.GetFocusedElement();
-        if (model.IsDrawerOpen)
-            return;
         if (focused is TextBox { IsReadOnly: false })
         {
             HandleSearchInput(model, feed, e);
             return;
         }
-        var primary = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != KeyModifiers.None;
-        if (primary && e.Key == Key.F)
-        {
-            feed.FocusSearch();
-            e.Handled = true;
-        }
-        else if (primary && e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Key == Key.B)
+        var commandModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (e.Key == Key.B && e.KeyModifiers == (commandModifier | KeyModifiers.Shift))
         {
             Execute(model.Detail.OpenOriginalCommand);
             e.Handled = true;
@@ -83,9 +78,13 @@ internal static class ReaderInteractions
 
     public static void ActivateArticle(object? sender, PointerReleasedEventArgs e)
     {
+        if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Control control)
+            return;
+        if (control.GetSelfAndVisualAncestors().OfType<ScrollBar>().Any())
+            return;
         if (
-            e.InitialPressMouseButton == MouseButton.Left
-            && e.Source is Control { DataContext: ArticleCardModel article }
+            control.GetSelfAndVisualAncestors().OfType<ListBoxItem>().FirstOrDefault()?.DataContext
+            is ArticleCardModel article
         )
             article.OpenCommand.Execute(null);
     }

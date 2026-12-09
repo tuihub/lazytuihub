@@ -1,12 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 
 namespace LazyTuiHub.UniversalUi;
 
 /// <summary>A Button with design-specific visual emphasis. Content, templates, commands and keyboard behavior remain Button behavior.</summary>
-/// <remarks>Use a control as Content for an icon, or an ordinary panel for icon and text. Give an icon-only button an accessible name.</remarks>
 public sealed class ActionButton : Button
 {
     public static readonly StyledProperty<ActionRole> RoleProperty = AvaloniaProperty.Register<
@@ -26,13 +26,14 @@ public sealed class ActionButton : Button
         Confirmation?
     >(nameof(Confirmation));
     private bool confirming;
+    private IDisposable? iconOnlyContent;
 
-    /// <summary>The default content template places this icon beside Content. A caller's ContentTemplate owns its own composition.</summary>
     public UniversalSymbol? Icon
     {
         get => GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
+
     public Confirmation? Confirmation
     {
         get => GetValue(ConfirmationProperty);
@@ -42,7 +43,7 @@ public sealed class ActionButton : Button
     public ActionButton()
     {
         Classes.Add("universal-action");
-        ResourcesChanged += DesignChanged;
+        ResourcesChanged += (_, _) => UpdateAppearance();
         UpdateAppearance();
     }
 
@@ -54,7 +55,6 @@ public sealed class ActionButton : Button
         set => SetValue(RoleProperty, value);
     }
 
-    /// <summary>Visual emphasis; this does not set IsDefault, initial focus or a keyboard shortcut.</summary>
     public ActionEmphasis Emphasis
     {
         get => GetValue(EmphasisProperty);
@@ -70,7 +70,12 @@ public sealed class ActionButton : Button
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == RoleProperty || change.Property == EmphasisProperty || change.Property == IconProperty)
+        if (
+            change.Property == RoleProperty
+            || change.Property == EmphasisProperty
+            || change.Property == IconProperty
+            || change.Property == ContentProperty
+        )
             UpdateAppearance();
         if (change.Property == ConfirmationProperty)
         {
@@ -109,19 +114,28 @@ public sealed class ActionButton : Button
         }
     }
 
-    private void DesignChanged(object? sender, ResourcesChangedEventArgs e) => UpdateAppearance();
-
     private void UpdateAppearance()
     {
-        PseudoClasses.Set(":destructive", Role == ActionRole.Destructive);
-        PseudoClasses.Set(":prominent", Emphasis == ActionEmphasis.Prominent);
+        var hasContent = Content is not null && (Content is not string text || !string.IsNullOrEmpty(text));
+        if (Icon.HasValue && !hasContent)
+            iconOnlyContent ??= SetValue(ContentProperty, string.Empty, BindingPriority.Style);
+        else if (iconOnlyContent is not null)
+        {
+            iconOnlyContent.Dispose();
+            iconOnlyContent = null;
+        }
+        var destructive = Role == ActionRole.Destructive;
+        var prominent = Emphasis == ActionEmphasis.Prominent;
+        PseudoClasses.Set(":destructive", destructive);
+        PseudoClasses.Set(":prominent", prominent);
+        PseudoClasses.Set(":standard", Emphasis == ActionEmphasis.Standard);
         PseudoClasses.Set(":quiet", Emphasis == ActionEmphasis.Quiet);
         PseudoClasses.Set(":has-icon", Icon.HasValue);
+        PseudoClasses.Set(":has-content", hasContent);
         var material = UniversalStyles.TryGetDesign(this, out var design) && design == UniversalDesign.Material;
-        Classes.Set("accent", !material && Emphasis == ActionEmphasis.Prominent);
-        Classes.Set("Filled", material && Emphasis == ActionEmphasis.Prominent);
+        Classes.Set("accent", !material && prominent && !destructive);
+        Classes.Set("Filled", material && prominent && !destructive);
         Classes.Set("Outlined", material && Emphasis == ActionEmphasis.Standard);
-        Classes.Set("Text", material && Emphasis == ActionEmphasis.Quiet);
-        Classes.Set("Destructive", material && Role == ActionRole.Destructive);
+        Classes.Set("Destructive", material && destructive);
     }
 }

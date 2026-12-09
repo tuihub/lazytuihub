@@ -33,6 +33,7 @@ internal sealed class DesktopUiDriver(Window window, CancellationToken token)
 
     public async Task ClickAsync(Control target)
     {
+        target.BringIntoView();
         var root = TopLevel.GetTopLevel(target)!;
         var started = Stopwatch.GetTimestamp();
         Point center;

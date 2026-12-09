@@ -14,7 +14,7 @@ public sealed class PluginDependencyTests
 
     internal sealed class Frontend : IPluginFrontend
     {
-        public void Configure(PluginServices registration) => registration.Pages.Add(new("probe", "Probe"));
+        public void Configure(PluginServices registration) => registration.Services.AddSingleton<Frontend>();
     }
 
     [Fact]
@@ -73,21 +73,15 @@ public sealed class PluginDependencyTests
         );
         VerifyRemote(missingPeer.Plugins, true);
 
-        void VerifyRemote(string directory, bool expectPage)
+        void VerifyRemote(string directory, bool expectConfigured)
         {
             using var assemblies = new PluginAssemblies();
             var problems = new List<string>();
-            var pages = FrontendEntryPoints.ConfigureRemote(
-                assemblies,
-                directory,
-                FrontendKind.Cli,
-                new ServiceCollection(),
-                [],
-                problems.Add
-            );
-            Assert.Equal(expectPage, pages.Any(page => page.Owner == Probe));
+            var services = new ServiceCollection();
+            FrontendEntryPoints.ConfigureRemote(assemblies, directory, FrontendKind.Cli, services, [], problems.Add);
+            Assert.Equal(expectConfigured, services.Any(descriptor => descriptor.ServiceType == typeof(Frontend)));
             Assert.Equal(
-                !expectPage,
+                !expectConfigured,
                 problems.Any(problem =>
                     problem.Contains(Probe, StringComparison.Ordinal)
                     && problem.Contains("[2.0.0,3.0.0)", StringComparison.Ordinal)

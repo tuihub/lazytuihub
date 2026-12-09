@@ -39,6 +39,45 @@ public static partial class SteamAppState
         return null;
     }
 
+    public static IReadOnlyList<string> ReadLibraryPaths(string path)
+    {
+        var paths = new List<string>();
+        var parents = new List<string>();
+        string? pending = null;
+        foreach (var token in Tokens(Utf8.GetString(File.ReadAllBytes(path))))
+        {
+            if (token is "{")
+            {
+                if (pending is null)
+                    return paths;
+                parents.Add(pending);
+                pending = null;
+            }
+            else if (token is "}")
+            {
+                if (parents.Count == 0 || pending is not null)
+                    return paths;
+                parents.RemoveAt(parents.Count - 1);
+            }
+            else if (pending is null)
+            {
+                pending = token;
+            }
+            else
+            {
+                if (
+                    parents.Count > 0
+                    && string.Equals(parents[0], "libraryfolders", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(pending, "path", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(token)
+                )
+                    paths.Add(token);
+                pending = null;
+            }
+        }
+        return paths;
+    }
+
     private static bool SkipGroup(IEnumerator<string> tokens)
     {
         var depth = 1;

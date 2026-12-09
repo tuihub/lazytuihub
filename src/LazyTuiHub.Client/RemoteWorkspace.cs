@@ -30,19 +30,14 @@ public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
             http.DefaultRequestHeaders.Add("X-LazyTuiHub-Account", account);
     }
 
-    public IReadOnlyList<(string Owner, DeclaredPage Page)> Configure(
-        IServiceCollection services,
-        string directory,
-        FrontendKind frontend,
-        Action<string> report
-    )
+    public void Configure(IServiceCollection services, string directory, FrontendKind frontend, Action<string> report)
     {
         services.AddSingleton(http);
         services.AddSingleton<IWorkspaceAuthentication>(this);
         services.AddSingleton(Session);
         services.AddSingleton(CapabilityGroup.For("access", () => new Sessions(this)));
         services.AddSingleton(provider => new CapabilityCatalog(provider.GetServices<CapabilityGroup>()));
-        return FrontendEntryPoints.ConfigureRemote(assemblies, directory, frontend, services, ["access"], report);
+        FrontendEntryPoints.ConfigureRemote(assemblies, directory, frontend, services, ["access"], report);
     }
 
     public async Task<WorkspaceIdentity> InspectAsync(CancellationToken token)

@@ -83,6 +83,8 @@ internal sealed class GameOperations(
     [Capability("Inspect account and folder connections.")]
     public IReadOnlyList<GameOrigin> Connections() => library.Origins();
 
+    public IReadOnlyDictionary<string, int> ConnectionCounts() => library.OriginCounts();
+
     [Capability("Connect a platform account. Token-based providers prompt for a personal token.")]
     public async Task<GameOrigin> Bind(
         string provider,

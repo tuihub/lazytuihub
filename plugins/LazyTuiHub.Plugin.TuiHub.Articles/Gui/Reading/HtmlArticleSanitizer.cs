@@ -29,6 +29,8 @@ internal static class HtmlArticleSanitizer
 
     public static Uri? HttpUri(string? value, Uri? baseUri = null)
     {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
         if (Uri.TryCreate(baseUri, value, out var relative) && relative.Scheme is "http" or "https")
             return relative;
         return Uri.TryCreate(value, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https"

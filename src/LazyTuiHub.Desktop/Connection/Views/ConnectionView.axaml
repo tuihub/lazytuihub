@@ -17,18 +17,18 @@
             <vm:SignInView />
         </DataTemplate>
     </UserControl.DataTemplates>
-    <Grid RowDefinitions="*,Auto">
+    <Grid RowDefinitions="*,Auto" Background="{DynamicResource UniversalWindowBackground}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <ui:Card
                 MaxWidth="440"
                 Margin="{DynamicResource UniversalPagePadding}"
-                Padding="{DynamicResource UniversalCardPadding}"
+                Padding="{DynamicResource UniversalInsetXl}"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Center"
             >
-                <StackPanel Spacing="{DynamicResource UniversalSpaceXl}">
+                <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
                     <StackPanel
-                        Spacing="{DynamicResource UniversalSpaceSm}"
+                        Spacing="{DynamicResource UniversalSpaceXs}"
                         HorizontalAlignment="Center"
                     >
                         <ui:SymbolIcon
@@ -45,6 +45,7 @@
                             Text="Open a local workspace or connect to a LazyTuiHub server."
                             Classes="caption"
                             TextAlignment="Center"
+                            TextWrapping="Wrap"
                         />
                     </StackPanel>
                     <ui:StatusBanner
@@ -61,16 +62,19 @@
                         Text="{Binding TargetSummary}"
                         IsVisible="{Binding IsLocked}"
                         Classes="caption"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
                     />
-                    <ui:ProgressIndicator IsVisible="{Binding IsWorking}" />
+                    <ui:ProgressIndicator IsVisible="{Binding IsWorking}" IsIndeterminate="True" />
                     <StackPanel
-                        Spacing="{DynamicResource UniversalSpaceXl}"
+                        Spacing="{DynamicResource UniversalSpaceLg}"
                         IsEnabled="{Binding IsInputEnabled}"
                     >
                         <ui:SegmentedSelector
                             ItemsSource="{Binding Modes}"
                             SelectedItem="{Binding Mode, Mode=TwoWay}"
                             IsVisible="{Binding !IsLocked}"
+                            HorizontalAlignment="Center"
                         />
                         <ContentControl Content="{Binding ActiveForm}" />
                         <ui:ActionButton
@@ -80,35 +84,53 @@
                             IsVisible="{Binding IsLocked}"
                             HorizontalAlignment="Center"
                         />
-                        <ItemsControl
-                            ItemsSource="{Binding Recent.Items}"
-                            IsVisible="{Binding !IsLocked}"
+                        <StackPanel
+                            Spacing="{DynamicResource UniversalSpaceSm}"
+                            IsVisible="{Binding Recent.HasItems}"
                         >
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:RecentConnection">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <ui:ActionButton
-                                            Emphasis="Quiet"
-                                            CommandParameter="{Binding}"
-                                            Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.UseCommand}"
-                                            HorizontalContentAlignment="Stretch"
-                                        >
-                                            <ui:ListTile
-                                                Title="{Binding Title}"
-                                                Description="{Binding Description}"
-                                            />
-                                        </ui:ActionButton>
-                                        <ui:ActionButton
-                                            Grid.Column="1"
-                                            Content="Remove"
-                                            Emphasis="Quiet"
-                                            CommandParameter="{Binding}"
-                                            Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.RemoveCommand}"
-                                        />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            <StackPanel
+                                Spacing="{DynamicResource UniversalSpaceSm}"
+                                IsVisible="{Binding !IsLocked}"
+                            >
+                                <Separator />
+                                <TextBlock Text="Recent workspaces" Classes="caption" />
+                                <ItemsControl ItemsSource="{Binding Recent.Items}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="{DynamicResource UniversalSpaceXs}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:RecentConnection">
+                                            <Grid
+                                                ColumnDefinitions="*,Auto"
+                                                ColumnSpacing="{DynamicResource UniversalSpaceXs}"
+                                            >
+                                                <ui:ActionButton
+                                                    Emphasis="Quiet"
+                                                    CommandParameter="{Binding}"
+                                                    Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.UseCommand}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch"
+                                                >
+                                                    <ui:ListTile
+                                                        Title="{Binding Title}"
+                                                        Description="{Binding Description}"
+                                                    />
+                                                </ui:ActionButton>
+                                                <ui:ActionButton
+                                                    Grid.Column="1"
+                                                    Content="Remove"
+                                                    Emphasis="Quiet"
+                                                    CommandParameter="{Binding}"
+                                                    Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.RemoveCommand}"
+                                                />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
                         <ui:StatusBanner
                             Severity="Danger"
                             Message="{Binding Recent.ErrorMessage}"
@@ -121,7 +143,7 @@
         <ui:ActionButton
             Grid.Row="1"
             Content="Color mode"
-            Emphasis="Quiet"
+            Emphasis="Standard"
             Command="{Binding ToggleColorCommand}"
             HorizontalAlignment="Left"
             Margin="{DynamicResource UniversalPagePadding}"

@@ -44,7 +44,7 @@ internal sealed partial class GameLibrary
 
     private void SaveField(DbConnection db, DbTransaction tx, string id, string field, string? value)
     {
-        if (field is not ("Description" or "Cover" or "Released" or "Other title" or "Developers" or "Publishers"))
+        if (!GameField.IsEditable(field))
             throw new ArgumentException("Unknown metadata field.", nameof(field));
         using var cmd = Command(
             db,

@@ -4,9 +4,9 @@
     xmlns:ui="using:LazyTuiHub.UniversalUi"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
 >
-    <StyleInclude Source="avares://LazyTuiHub.UniversalUi/Feedback/Themes/Shared.axaml" />
     <Styles.Resources>
         <ControlTheme x:Key="{x:Type ui:StatusBanner}" TargetType="ui:StatusBanner">
+            <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <fa:FAInfoBar

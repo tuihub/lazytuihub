@@ -15,8 +15,8 @@ internal sealed partial class EditGameInfoDrawerViewModel : GameDrawerViewModel
         Title = game.Entry.Title;
         Categories = new(game.Entry.Categories);
         var upstream = (game with { Overrides = new Dictionary<string, string>(StringComparer.Ordinal) }).Fields;
-        Fields = Editable
-            .Select(name => new GameFieldEditViewModel(
+        Fields = GameField
+            .EditableNames.Select(name => new GameFieldEditViewModel(
                 name,
                 game.Fields.FirstOrDefault(field => field.Name.Equals(name, StringComparison.Ordinal)),
                 upstream.FirstOrDefault(field => field.Name.Equals(name, StringComparison.Ordinal)),
@@ -31,15 +31,6 @@ internal sealed partial class EditGameInfoDrawerViewModel : GameDrawerViewModel
 
     public ObservableCollection<string> Categories { get; }
     public IReadOnlyList<GameFieldEditViewModel> Fields { get; }
-    private static readonly string[] Editable =
-    [
-        "Released",
-        "Developers",
-        "Publishers",
-        "Other title",
-        "Cover",
-        "Description",
-    ];
 
     private bool CanSubmit() => !string.IsNullOrWhiteSpace(Title);
 

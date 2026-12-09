@@ -6,7 +6,6 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 
 namespace LazyTuiHub.UniversalUi;
@@ -20,13 +19,14 @@ public sealed partial class AppShellScaffold
     private const int AccessoryRow = 3;
     private const double FluentRailWidth = 48;
     private const double FluentPaneWidth = 216;
-    private const double MaterialRailWidth = 96;
+    private const double MaterialRailWidth = 88;
     private const double MaterialDrawerWidth = 360;
     private const double BottomBarHeight = 64;
     private const double MacLargePaneWidth = 210;
     private const double MacExpandedPaneWidth = 200;
     private ScaffoldOverlaySession? navigationScope;
     private WindowSizeClass? previousSizeClass;
+    private SidebarLayout? appliedLayout;
     private bool? expandedPreference;
     private bool updatingSizeClass;
     private static readonly FuncTemplate<Panel?> VerticalItems = new(() => new StackPanel());
@@ -57,12 +57,17 @@ public sealed partial class AppShellScaffold
                 previous.CollectionChanged -= DestinationsChanged;
             if (change.NewValue is INotifyCollectionChanged next)
                 next.CollectionChanged += DestinationsChanged;
+            appliedLayout = null;
         }
         if (change.Property.OwnerType == typeof(AppShellScaffold) || change.Property == BoundsProperty)
             UpdateLayoutState();
     }
 
-    private void DestinationsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateLayoutState();
+    private void DestinationsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        appliedLayout = null;
+        UpdateLayoutState();
+    }
 
     private bool IsExpandedNavigation() =>
         UniversalStyles.TryGetDesign(this, out var design)
@@ -104,8 +109,14 @@ public sealed partial class AppShellScaffold
             return;
         }
         var layout = GetSidebarLayout(design);
-        ArrangeSidebar(layout);
-        ArrangeDestinations(layout);
+        var layoutChanged = appliedLayout != layout;
+        if (layoutChanged)
+        {
+            ArrangeSidebar(layout);
+            ArrangeDestinationGrid(layout);
+            appliedLayout = layout;
+        }
+        SyncDestinations(layout);
         ScaffoldOverlaySession.Update(
             ref navigationScope,
             layout.Overlay,
@@ -123,10 +134,14 @@ public sealed partial class AppShellScaffold
             navigationAccessory = null;
         UpdateAccessories(navigationAccessory, compactBar ? CompactFooterAccessory ?? FooterAccessory : null);
         fluentNavigation!.AlwaysShowHeader = compactBar && headerAccessoryHost?.Content is not null;
-        fluentNavigation.MenuItemsSource = Destinations;
-        fluentNavigation.FooterMenuItemsSource = FooterDestinations;
-        fluentNavigation.SelectedItem = SelectedDestination;
-        fluentNavigation.SetCurrentValue(FANavigationView.IsPaneOpenProperty, IsPaneOpen);
+        if (!ReferenceEquals(fluentNavigation.MenuItemsSource, Destinations))
+            fluentNavigation.MenuItemsSource = Destinations;
+        if (!ReferenceEquals(fluentNavigation.FooterMenuItemsSource, FooterDestinations))
+            fluentNavigation.FooterMenuItemsSource = FooterDestinations;
+        if (!Equals(fluentNavigation.SelectedItem, SelectedDestination))
+            fluentNavigation.SelectedItem = SelectedDestination;
+        if (fluentNavigation.IsPaneOpen != IsPaneOpen)
+            fluentNavigation.SetCurrentValue(FANavigationView.IsPaneOpenProperty, IsPaneOpen);
     }
 
     private SidebarLayout GetSidebarLayout(UniversalDesign design)
@@ -141,7 +156,8 @@ public sealed partial class AppShellScaffold
             inlineWidth = MaterialRailWidth;
         else if (inline)
             inlineWidth = SizeClass == WindowSizeClass.Large ? MacLargePaneWidth : MacExpandedPaneWidth;
-        var surfaceWidth = Math.Min(Bounds.Width, material ? MaterialDrawerWidth : MacLargePaneWidth);
+        var available = Bounds.Width > 0 ? Bounds.Width : MacLargePaneWidth;
+        var surfaceWidth = Math.Min(available, material ? MaterialDrawerWidth : MacLargePaneWidth);
         if (bottom)
             surfaceWidth = double.NaN;
         else if (inline)
@@ -167,39 +183,59 @@ public sealed partial class AppShellScaffold
         navigationSurface.Height = layout.Bottom ? BottomBarHeight : double.NaN;
         navigationSurface.HorizontalAlignment = layout.Bottom ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         navigationScrim!.IsVisible = layout.Overlay;
-        accessoryHost!.IsVisible = navAccessory is not null;
+        accessoryBorder!.IsVisible = navAccessory is not null;
         paneToggle!.IsVisible = !layout.Material;
         Classes.Set("navigation-rail", layout.Rail);
         Classes.Set("navigation-bottom", layout.Bottom);
     }
 
-    private void ArrangeDestinations(SidebarLayout layout)
+    private void ArrangeDestinationGrid(SidebarLayout layout)
     {
+        var mainCount = Destinations?.Cast<object>().Count() ?? 0;
+        var footerCount = FooterDestinations?.Cast<object>().Count() ?? 0;
         navigationItems!.RowDefinitions = layout.Bottom
             ? new RowDefinitions("*")
             : new RowDefinitions("Auto,*,Auto,Auto");
+        var mainWidth = mainCount > 0 ? new GridLength(mainCount, GridUnitType.Star) : new GridLength(0);
+        var footerWidth = footerCount > 0 ? new GridLength(footerCount, GridUnitType.Star) : new GridLength(0);
         navigationItems.ColumnDefinitions = layout.Bottom
-            ? new ColumnDefinitions
-            {
-                new(new GridLength(Destinations?.Cast<object>().Count() ?? 0, GridUnitType.Star)),
-                new(new GridLength(FooterDestinations?.Cast<object>().Count() ?? 0, GridUnitType.Star)),
-            }
+            ? new ColumnDefinitions { new(mainWidth), new(footerWidth) }
             : new ColumnDefinitions("*");
         Grid.SetRow(mainNavigation!, layout.Bottom ? 0 : 1);
         Grid.SetRow(footerNavigation!, layout.Bottom ? 0 : FooterRow);
         Grid.SetColumn(footerNavigation!, layout.Bottom ? 1 : 0);
-        UpdateDestinations(mainNavigation!, Destinations, layout);
-        UpdateDestinations(footerNavigation!, FooterDestinations, layout);
-        footerNavigation!.IsVisible = FooterDestinations?.Cast<object>().Any() == true;
+        ApplyNavigationTemplate(mainNavigation!, layout);
+        ApplyNavigationTemplate(footerNavigation!, layout);
     }
 
-    private void UpdateDestinations(ListBox list, System.Collections.IEnumerable? items, SidebarLayout layout)
+    private void ApplyNavigationTemplate(ListBox list, SidebarLayout layout)
     {
-        list.ItemsSource = items;
-        list.Classes.Set("rail", layout.Rail || layout.Bottom);
+        var compact = layout.Rail || layout.Bottom;
+        list.Classes.Set("rail", compact);
         list.ItemsPanel = layout.Bottom ? HorizontalItems : VerticalItems;
-        list.ItemTemplate = layout.Rail || layout.Bottom ? compactTemplate : regularTemplate;
-        list.SelectedItem = items?.Cast<object>().Contains(SelectedDestination) == true ? SelectedDestination : null;
+        list.ItemTemplate = compact ? compactTemplate : regularTemplate;
+    }
+
+    private void SyncDestinations(SidebarLayout layout)
+    {
+        SyncList(mainNavigation!, Destinations);
+        SyncList(footerNavigation!, FooterDestinations);
+        footerNavigation!.IsVisible = FooterDestinations?.Cast<object>().Any() == true;
+        if (layout.Inline || layout.Overlay)
+        {
+            var navAccessory = layout.Rail ? CompactFooterAccessory ?? FooterAccessory : FooterAccessory;
+            UpdateAccessories(navAccessory, null);
+            accessoryBorder!.IsVisible = navAccessory is not null;
+        }
+    }
+
+    private void SyncList(ListBox list, System.Collections.IEnumerable? items)
+    {
+        if (!ReferenceEquals(list.ItemsSource, items))
+            list.ItemsSource = items;
+        var selected = items?.Cast<object>().Contains(SelectedDestination) == true ? SelectedDestination : null;
+        if (!Equals(list.SelectedItem, selected))
+            list.SelectedItem = selected;
     }
 
     private readonly record struct SidebarLayout(

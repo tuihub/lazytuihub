@@ -11,7 +11,7 @@
             <Border
                 BorderThickness="0,0,0,1"
                 BorderBrush="{DynamicResource UniversalDividerBrush}"
-                Padding="{DynamicResource UniversalRowPadding}"
+                Padding="16,8"
             >
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource UniversalSpaceSm}">
                     <TextBlock
@@ -22,26 +22,20 @@
                     />
                     <ui:CommandBar Grid.Column="1">
                         <ui:ActionButton
+                            Icon="{Binding ReadIcon}"
+                            Content="{Binding ReadAction}"
                             Emphasis="Quiet"
                             Command="{Binding ToggleReadCommand}"
                             ToolTip.Tip="{Binding ReadAction}"
                             AutomationProperties.Name="{Binding ReadAction}"
-                        >
-                            <StackPanel
-                                Orientation="Horizontal"
-                                Spacing="{DynamicResource UniversalSpaceSm}"
-                            >
-                                <ui:SymbolIcon Symbol="{Binding ReadIcon}" /><TextBlock Text="{Binding ReadAction}" />
-                            </StackPanel>
-                        </ui:ActionButton>
+                        />
                         <ui:ActionButton
+                            Icon="OpenExternal"
                             Emphasis="Quiet"
                             Command="{Binding OpenOriginalCommand}"
                             ToolTip.Tip="Open original"
                             AutomationProperties.Name="Open original"
-                        >
-                            <ui:SymbolIcon Symbol="OpenExternal" />
-                        </ui:ActionButton>
+                        />
                         <ui:CommandBar.SecondaryItems>
                             <MenuItem
                                 Header="Copy article link"
@@ -56,6 +50,7 @@
                 Severity="Danger"
                 Message="{Binding ErrorMessage}"
                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                Margin="16,12,16,0"
             />
             <ScrollViewer
                 x:Name="ArticleScroll"
@@ -68,13 +63,15 @@
                     Margin="{DynamicResource UniversalPagePadding}"
                     Spacing="{DynamicResource UniversalSpaceLg}"
                 >
-                    <TextBlock Text="{Binding PublishedAt}" Classes="caption" />
-                    <SelectableTextBlock
-                        Text="{Binding Title}"
-                        Classes="headline"
-                        TextWrapping="Wrap"
-                    />
-                    <Border Height="1" Background="{DynamicResource UniversalDividerBrush}" />
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
+                        <TextBlock Text="{Binding PublishedAt}" Classes="caption" />
+                        <SelectableTextBlock
+                            Text="{Binding Title}"
+                            Classes="headline"
+                            TextWrapping="Wrap"
+                        />
+                    </StackPanel>
+                    <Separator />
                     <local:HtmlArticleDocumentView />
                 </StackPanel>
             </ScrollViewer>

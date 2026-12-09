@@ -10,12 +10,11 @@ internal sealed partial class GamePosterItemViewModel : ObservableObject
         Game = game;
         isSelected = selected;
         SelectCommand = new AsyncRelayCommand(() => select(Game.Id));
-        Artwork = new(
-            game.Title,
-            game.Cover,
-            game.IconUrl,
-            game.Providers.Length > 0 ? string.Join(" · ", game.Providers.Select(LibraryText.Name)) : game.Summary
-        );
+        var coverLabel =
+            !HasBadge && game.Providers.Length > 0
+                ? string.Join(" · ", game.Providers.Select(LibraryText.Name))
+                : string.Empty;
+        Artwork = new(game.Title, game.Cover, game.IconUrl, coverLabel);
     }
 
     public GameShelfItem Game { get; }
@@ -30,7 +29,8 @@ internal sealed partial class GamePosterItemViewModel : ObservableObject
                 .Concat(Game.Categories)
                 .DefaultIfEmpty(Game.Summary)
         );
-    public string Caption => Game.TotalMinutes is { } minutes ? GameNames.Duration(minutes) : Game.Summary;
+    public string Playtime => Game.TotalMinutes is { } minutes ? GameNames.Duration(minutes) : string.Empty;
+    public string Caption => Playtime.Length > 0 ? Playtime : Game.Summary;
     public string LastPlayed =>
         Game.LastPlayed?.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture) ?? "Never played";
     public string BadgeText =>

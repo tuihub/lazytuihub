@@ -24,7 +24,6 @@
             <FontWeight x:Key="UniversalUi.Segmented.FontWeight">Medium</FontWeight>
             <x:Boolean x:Key="UniversalUi.Segmented.ShowSelectedIcon">True</x:Boolean>
             <x:Boolean x:Key="UniversalUi.Segmented.ShowSelectionIndicator">False</x:Boolean>
-            <x:Double x:Key="UniversalUi.Segmented.UnselectedContentOffset">-13</x:Double>
             <SolidColorBrush x:Key="UniversalUi.Segmented.Background" Color="Transparent" />
             <SolidColorBrush
                 x:Key="UniversalUi.Segmented.BorderBrush"

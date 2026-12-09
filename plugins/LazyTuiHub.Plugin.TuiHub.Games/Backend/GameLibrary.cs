@@ -218,6 +218,8 @@ internal sealed partial class GameLibrary
 
     public GameEntry Edit(string id, string? title, string? addCategory, string? removeCategory)
     {
+        if (title is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(title);
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var entry = Get(connection, transaction, id, AccessMode.Write);
@@ -231,8 +233,6 @@ internal sealed partial class GameLibrary
             Title = title ?? entry.Title,
             Categories = categories.Order(StringComparer.Ordinal).ToArray(),
         };
-        if (title is not null)
-            ArgumentException.ThrowIfNullOrWhiteSpace(title);
         SaveEntry(connection, transaction, edited);
         transaction.Commit();
         return edited;

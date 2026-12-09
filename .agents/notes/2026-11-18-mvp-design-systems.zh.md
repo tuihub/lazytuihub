@@ -30,7 +30,7 @@ Fluent 面向 WinUI 3／Windows 桌面组合，macOS 面向经典 macOS 15 桌�
 
 Material.Avalonia 的 3.x 包采用较早视觉词汇；CCSWE 提供 M3 控件，但仍需明确的颜色、排版和状态集成。Devolutions 提供 Avalonia 模板及经典／玻璃资源，不把控件变成 NSButton／NSPopover；必须遵守标准初始化，省略 `BeginInit`／`EndInit` 的探针属于工具用法错误。应据此区分包的局限、错误使用与整个框架的能力。
 
-样板 README 和 [A/B 实验](../prototypes/avalonia-universal/README.zh.md)中的原生、Web、headless 观察保留为历史，不认证新的骨架或迁移后的 Reader／Games 流程。[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)记录独立 SwiftUI 桥接被撤回的原因。
+样板 README 和已退役并保留在 Git 历史中的 A/B 实验里的原生、Web、headless 观察保留为历史，不认证新的骨架或迁移后的 Reader／Games 流程。[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)记录独立 SwiftUI 桥接被撤回的原因。
 
 ## 参考来源
 

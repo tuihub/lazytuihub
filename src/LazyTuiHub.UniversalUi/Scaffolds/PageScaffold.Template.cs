@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -17,8 +16,9 @@ public sealed partial class PageScaffold
     private const int BannerRow = 2;
     private const int FilterRow = 3;
     private const int BodyRow = 4;
-    private const double HeaderWrapWidth = 560;
-    private const double SearchWidth = 260;
+    private const double InlineSearchWithActionsWidth = 820;
+    private const double InlineSearchOnlyWidth = 520;
+    private const double SearchWidth = 220;
     private const double EmptyWidth = 400;
     private Grid? header;
     private Button? navigationButton;
@@ -32,7 +32,9 @@ public sealed partial class PageScaffold
     private ScrollViewer? emptyScroll;
     private TextBlock? titleText;
     private TextBlock? subtitleText;
-    private ProgressBar? progress;
+    private ProgressIndicator? progress;
+    private Control? observedBanner;
+    private Control? observedFilter;
 
     public PageScaffold() =>
         ScaffoldViewport.Observe(this, value => Classes.Set("compact", value < WindowSizeClass.Expanded));
@@ -61,7 +63,9 @@ public sealed partial class PageScaffold
         };
         Grid.SetColumn(titles, TitleColumn);
         searchHost = ScaffoldParts.Slot(SearchProperty, "universal-page-search");
+        searchHost.VerticalAlignment = VerticalAlignment.Center;
         actionsHost = ScaffoldParts.Slot(CommandBarProperty, "universal-page-actions");
+        actionsHost.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(actionsHost, ActionsColumn);
         header = new Grid
         {
@@ -71,7 +75,7 @@ public sealed partial class PageScaffold
             Children = { navigationButton, leadingHost, titles, searchHost, actionsHost },
         };
         var heading = new Border { Child = header, Classes = { "universal-page-header" } };
-        progress = new ProgressBar
+        progress = new ProgressIndicator
         {
             IsIndeterminate = true,
             Height = ScaffoldParts.ProgressHeight,
@@ -109,31 +113,68 @@ public sealed partial class PageScaffold
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
+        ObserveChildVisibility(ref observedBanner, Banner);
+        ObserveChildVisibility(ref observedFilter, FilterBar);
         UpdateHeader();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ObserveChildVisibility(ref observedBanner, null);
+        ObserveChildVisibility(ref observedFilter, null);
+        base.OnDetachedFromVisualTree(e);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        UpdateHeader();
+        if (change.Property == BannerProperty)
+            ObserveChildVisibility(ref observedBanner, Banner);
+        else if (change.Property == FilterBarProperty)
+            ObserveChildVisibility(ref observedFilter, FilterBar);
+        if (
+            change.Property.OwnerType == typeof(PageScaffold)
+            || change.Property == BoundsProperty
+            || change.Property == ScaffoldParts.NavigationVisibleProperty
+            || change.Property == ScaffoldParts.NavigationCommandProperty
+        )
+            UpdateHeader();
+    }
+
+    private void ObserveChildVisibility(ref Control? field, Control? next)
+    {
+        if (ReferenceEquals(field, next))
+            return;
+        if (field is not null)
+            field.PropertyChanged -= ChildVisibilityChanged;
+        field = next;
+        if (field is not null)
+            field.PropertyChanged += ChildVisibilityChanged;
+    }
+
+    private void ChildVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty)
+            UpdateHeader();
     }
 
     private void UpdateHeader()
     {
         if (header is null || searchHost is null || bodyHost is null || navigationButton is null)
             return;
-        var searchOnSecondRow = Bounds.Width < HeaderWrapWidth && Search is not null && CommandBar is not null;
+        var wrapThreshold = CommandBar is not null ? InlineSearchWithActionsWidth : InlineSearchOnlyWidth;
+        var searchOnSecondRow = Search is not null && Bounds.Width < wrapThreshold;
         Grid.SetRow(searchHost, searchOnSecondRow ? 1 : 0);
         Grid.SetColumn(searchHost, searchOnSecondRow ? 0 : SearchColumn);
         Grid.SetColumnSpan(searchHost, searchOnSecondRow ? HeaderColumns : 1);
         searchHost.Width = searchOnSecondRow ? double.NaN : SearchWidth;
         searchHost.IsVisible = Search is not null;
-        navigationButton.IsVisible = GetValue(ScaffoldContext.NavigationVisibleProperty);
-        navigationButton.Command = GetValue(ScaffoldContext.NavigationCommandProperty);
+        navigationButton.IsVisible = GetValue(ScaffoldParts.NavigationVisibleProperty);
+        navigationButton.Command = GetValue(ScaffoldParts.NavigationCommandProperty);
         leadingHost!.IsVisible = HeaderLeading is not null;
         actionsHost!.IsVisible = CommandBar is not null;
-        filterHost!.IsVisible = FilterBar is not null;
-        bannerHost!.IsVisible = Banner is not null;
+        filterHost!.IsVisible = FilterBar is { IsVisible: true };
+        bannerHost!.IsVisible = Banner is { IsVisible: true };
         titleText!.IsVisible = !string.IsNullOrEmpty(Title);
         subtitleText!.IsVisible = !string.IsNullOrEmpty(Subtitle);
         progress!.IsVisible = IsBusy;

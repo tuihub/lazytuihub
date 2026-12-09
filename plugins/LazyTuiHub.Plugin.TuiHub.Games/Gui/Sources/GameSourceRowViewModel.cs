@@ -13,6 +13,7 @@ internal sealed record GameSourceRowViewModel(
     ICommand FollowCommand
 )
 {
+    public bool IsLocal => Origin.Local;
     public string Title => Origin.Local ? Origin.CurrentDevicePath ?? Origin.Label : Origin.Label;
     public string State => Origin.Connected ? "Connected" : "Disconnected";
     public string Description
@@ -28,5 +29,4 @@ internal sealed record GameSourceRowViewModel(
         }
     }
     public string SyncText => Origin.Local ? "Rescan" : "Sync";
-    public string DisconnectTitle => "Disconnect " + Origin.Label + "?";
 }

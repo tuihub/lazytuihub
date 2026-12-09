@@ -24,6 +24,7 @@
             Title="Reader could not finish the operation"
             Message="{Binding ErrorMessage}"
             IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            Margin="16,12,16,0"
         />
         <ui:WorkspaceScaffold
             x:Name="Workspace"
@@ -37,7 +38,8 @@
             IsInspectorOpen="{Binding IsInspectorOpen, Mode=TwoWay}"
             BackLabel="Back to articles"
             IsDrawerOpen="{Binding IsDrawerOpen, Mode=TwoWay}"
-            IsDrawerBusy="{Binding IsDrawerBusy}"
+            IsDrawerBusy="{Binding ActiveDrawer.IsBusy, FallbackValue=False}"
+            CloseDrawerCommand="{Binding CloseDrawerCommand}"
         >
             <ui:WorkspaceScaffold.SubNavigation>
                 <nav:ReaderNavigationView DataContext="{Binding Navigation}" />

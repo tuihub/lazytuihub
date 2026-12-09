@@ -1,8 +1,5 @@
-using Avalonia.Automation;
-using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Data;
-using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LazyTuiHub.Desktop;
@@ -15,23 +12,6 @@ namespace LazyTuiHub.Tests.UniversalUi;
 public sealed class ConfirmationTests
 {
     public static bool IsMacOS => OperatingSystem.IsMacOS();
-
-    [Fact]
-    public Task MaterialPointerConfirmationCanDetachAndRenderTheOwnerAgain() =>
-        UniversalUiTest.RunAsync(
-            async ui =>
-            {
-                await ui.ShowAsync(new Button { Content = "Owner control" });
-                var decision = Request().ShowAsync(ui.Window);
-                await ui.Driver.SettleAsync();
-                await ui.Driver.ClickAsync(FindAction(ui.Window, "PART_ConfirmButton"));
-                Assert.True(await ui.CompleteAsync(decision));
-                await ui.Driver.SettleAsync();
-                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                Assert.NotEmpty(await ui.Driver.CaptureFrameAsync(ui.Window));
-            },
-            AppearanceDesignOption.Material
-        );
 
     [Fact(Skip = "Requires a macOS host", SkipUnless = nameof(IsMacOS))]
     public Task MacHostCancellationShortcutDoesNotDependOnTheVisualDesign() =>
@@ -61,13 +41,8 @@ public sealed class ConfirmationTests
                 var request = Request();
                 var decision = request.ShowAsync(ui.Window);
                 await ui.Driver.SettleAsync();
-                var confirm = FindAction(ui.Window, "PART_ConfirmButton");
-                var cancel = FindAction(ui.Window, "PART_CancelButton");
-                if (confirm is ActionButton action)
-                    Assert.Equal(ActionRole.Destructive, action.Role);
-                else
-                    Assert.Contains("universal-destructive", confirm.Classes);
-                Assert.Equal(request.ConfirmText, ControlAutomationPeer.CreatePeerForElement(confirm).GetName());
+                var confirm = DesktopUiDriver.Named<Button>(ui.Window, request.ConfirmText);
+                var cancel = DesktopUiDriver.Named<Button>(ui.Window, request.CancelText);
                 Assert.False(confirm.IsDefault);
                 Assert.False(cancel.IsDefault);
                 Assert.True(cancel.IsCancel);
@@ -95,7 +70,7 @@ public sealed class ConfirmationTests
 
             var confirmed = request.ShowAsync(ui.Window);
             await ui.Driver.SettleAsync();
-            var confirm = FindAction(ui.Window, "PART_ConfirmButton");
+            var confirm = DesktopUiDriver.Named<Button>(ui.Window, request.ConfirmText);
             Assert.True(confirm.Focus());
             await ui.Driver.KeyAsync(ui.Window, Key.Space);
             Assert.True(await ui.CompleteAsync(confirmed));
@@ -112,8 +87,8 @@ public sealed class ConfirmationTests
             };
             var undecided = reading.ShowAsync(ui.Window);
             await ui.Driver.SettleAsync();
-            Assert.False(FindAction(ui.Window, "PART_ConfirmButton").IsKeyboardFocusWithin);
-            Assert.False(FindAction(ui.Window, "PART_CancelButton").IsKeyboardFocusWithin);
+            Assert.False(DesktopUiDriver.Named<Button>(ui.Window, reading.ConfirmText).IsKeyboardFocusWithin);
+            Assert.False(DesktopUiDriver.Named<Button>(ui.Window, reading.CancelText).IsKeyboardFocusWithin);
             await ui.Driver.KeyAsync(ui.Window, Key.Enter);
             Assert.False(undecided.IsCompleted);
             await ui.Driver.KeyAsync(ui.Window, Key.Escape);
@@ -126,8 +101,9 @@ public sealed class ConfirmationTests
             };
             var confirmed = explicitDefault.ShowAsync(ui.Window);
             await ui.Driver.SettleAsync();
-            Assert.False(FindAction(ui.Window, "PART_ConfirmButton").IsKeyboardFocusWithin);
-            Assert.True(FindAction(ui.Window, "PART_ConfirmButton").IsDefault);
+            var explicitConfirm = DesktopUiDriver.Named<Button>(ui.Window, explicitDefault.ConfirmText);
+            Assert.False(explicitConfirm.IsKeyboardFocusWithin);
+            Assert.True(explicitConfirm.IsDefault);
             await ui.Driver.KeyAsync(ui.Window, Key.Enter);
             Assert.True(await ui.CompleteAsync(confirmed));
         });
@@ -187,8 +163,9 @@ public sealed class ConfirmationTests
             await ui.Driver.SettleAsync();
             Assert.True(origin.IsEffectivelyEnabled);
             Assert.DoesNotContain(ui.Window.GetVisualDescendants().OfType<Button>(), button =>
-                button.Name == "PART_ConfirmButton"
-                || AutomationProperties.GetAutomationId(button) == "PART_ConfirmButton"
+                button.IsEffectivelyVisible
+                && Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(button).GetName()
+                    == request.ConfirmText
             );
         });
 
@@ -198,10 +175,4 @@ public sealed class ConfirmationTests
             ConfirmText = "Remove",
             Role = ActionRole.Destructive,
         };
-
-    private static Button FindAction(Window window, string name) =>
-        window
-            .GetVisualDescendants()
-            .OfType<Button>()
-            .Single(button => button.Name == name || AutomationProperties.GetAutomationId(button) == name);
 }

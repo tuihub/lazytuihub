@@ -7,28 +7,23 @@ namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
 internal sealed partial class GamesShelfViewModel : ObservableObject
 {
+    private const string TitleSort = "Title";
     private readonly Func<string, Task> select;
     private IReadOnlyList<GameShelfItem> all = [];
     private string scope = "All";
     private string? selectedId;
+    private bool suppressingFilters;
     private static readonly GameFilterOption AllCategories = new(null, "All categories");
     private static readonly GameFilterOption AllProviders = new(null, "All providers");
 
-    public GamesShelfViewModel(
-        bool canAdd,
-        bool canViewSources,
-        Func<string, Task> select,
-        Action add,
-        Action sources,
-        Action showAll
-    )
+    public GamesShelfViewModel(bool canAdd, bool canViewSources, Func<string, Task> select, Action add, Action sources)
     {
         CanAdd = canAdd;
         CanViewSources = canViewSources;
         this.select = select;
         AddCommand = new RelayCommand(add, () => CanAdd);
         ShowSourcesCommand = new RelayCommand(sources, () => CanViewSources);
-        ClearSearchAndFiltersCommand = new RelayCommand(showAll);
+        ClearSearchAndFiltersCommand = new RelayCommand(ClearSearchAndFilters);
     }
 
     public bool CanAdd { get; }
@@ -36,7 +31,7 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
     public IRelayCommand AddCommand { get; }
     public IRelayCommand ShowSourcesCommand { get; }
     public IRelayCommand ClearSearchAndFiltersCommand { get; }
-    public static IReadOnlyList<string> SortOptions { get; } = ["Title", "Recently played", "Most played"];
+    public static IReadOnlyList<string> SortOptions { get; } = [TitleSort, "Recently played", "Most played"];
 
     [ObservableProperty]
     private bool isSearchTarget = true;
@@ -48,7 +43,7 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
     private string search = string.Empty;
 
     [ObservableProperty]
-    private string sort = "Title";
+    private string sort = TitleSort;
 
     [ObservableProperty]
     private GameFilterOption? category = AllCategories;
@@ -87,16 +82,31 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
     public UniversalSymbol ViewIcon => IsList ? UniversalSymbol.GridView : UniversalSymbol.ListView;
     public string ViewAction => IsList ? "Poster grid" : "List view";
     public bool HasExtraFilters => Category?.Value is not null || Provider?.Value is not null;
-
     public ActionEmphasis FilterEmphasis => HasExtraFilters ? ActionEmphasis.Prominent : ActionEmphasis.Quiet;
 
-    partial void OnSearchChanged(string value) => ApplyFilters();
+    partial void OnSearchChanged(string value)
+    {
+        if (!suppressingFilters)
+            ApplyFilters();
+    }
 
-    partial void OnSortChanged(string value) => ApplyFilters();
+    partial void OnSortChanged(string value)
+    {
+        if (!suppressingFilters)
+            ApplyFilters();
+    }
 
-    partial void OnCategoryChanged(GameFilterOption? value) => ApplyFilters();
+    partial void OnCategoryChanged(GameFilterOption? value)
+    {
+        if (!suppressingFilters)
+            ApplyFilters();
+    }
 
-    partial void OnProviderChanged(GameFilterOption? value) => ApplyFilters();
+    partial void OnProviderChanged(GameFilterOption? value)
+    {
+        if (!suppressingFilters)
+            ApplyFilters();
+    }
 
     internal void SetData(
         IReadOnlyList<GameShelfItem> games,
@@ -106,19 +116,31 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
         string? id
     )
     {
-        all = games;
-        scope = selectedScope;
-        selectedId = id;
-        Title = heading;
-        LibraryEmpty = library.Count == 0;
-        Categories = GameFilterOption.From(library.SelectMany(game => game.Categories), AllCategories);
-        Providers = GameFilterOption.From(library.SelectMany(game => game.Providers), AllProviders, LibraryText.Name);
-        Category = Categories.FirstOrDefault(value =>
-            string.Equals(value.Value, Category?.Value, StringComparison.Ordinal)
-        ) ?? AllCategories;
-        Provider = Providers.FirstOrDefault(value =>
-            string.Equals(value.Value, Provider?.Value, StringComparison.Ordinal)
-        ) ?? AllProviders;
+        suppressingFilters = true;
+        try
+        {
+            all = games;
+            scope = selectedScope;
+            selectedId = id;
+            Title = heading;
+            LibraryEmpty = library.Count == 0;
+            Categories = GameFilterOption.From(library.SelectMany(game => game.Categories), AllCategories);
+            Providers = GameFilterOption.From(
+                library.SelectMany(game => game.Providers),
+                AllProviders,
+                LibraryText.Name
+            );
+            Category = Categories.FirstOrDefault(value =>
+                string.Equals(value.Value, Category?.Value, StringComparison.Ordinal)
+            ) ?? AllCategories;
+            Provider = Providers.FirstOrDefault(value =>
+                string.Equals(value.Value, Provider?.Value, StringComparison.Ordinal)
+            ) ?? AllProviders;
+        }
+        finally
+        {
+            suppressingFilters = false;
+        }
         ApplyFilters();
     }
 
@@ -151,14 +173,34 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
     [RelayCommand]
     private void ResetFilters()
     {
-        Category = AllCategories;
-        Provider = AllProviders;
-        Sort = "Title";
+        suppressingFilters = true;
+        try
+        {
+            Category = AllCategories;
+            Provider = AllProviders;
+            Sort = TitleSort;
+        }
+        finally
+        {
+            suppressingFilters = false;
+        }
+        ApplyFilters();
     }
 
     internal void ClearSearchAndFilters()
     {
-        Search = string.Empty;
-        ResetFilters();
+        suppressingFilters = true;
+        try
+        {
+            Search = string.Empty;
+            Category = AllCategories;
+            Provider = AllProviders;
+            Sort = TitleSort;
+        }
+        finally
+        {
+            suppressingFilters = false;
+        }
+        ApplyFilters();
     }
 }

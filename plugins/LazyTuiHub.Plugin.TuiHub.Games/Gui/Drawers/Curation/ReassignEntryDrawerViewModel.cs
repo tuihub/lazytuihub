@@ -7,12 +7,19 @@ internal sealed partial class ReassignEntryDrawerViewModel : GameDrawerViewModel
 {
     private readonly GameAvailability entry;
     private readonly string sourceGameId;
+    private readonly IReadOnlyList<GameShelfItem> library;
 
-    public ReassignEntryDrawerViewModel(GamesWorkspaceContext context, GameDetails game, GameAvailability entry)
+    public ReassignEntryDrawerViewModel(
+        GamesWorkspaceContext context,
+        GameDetails game,
+        GameAvailability entry,
+        IReadOnlyList<GameShelfItem> library
+    )
         : base(context)
     {
         this.entry = entry;
         sourceGameId = game.Entry.Id;
+        this.library = library;
         title = game.Entry.Title;
         Modes = context.Operations.CanAdd
             ? ["Move to existing game", "Split into new game"]
@@ -56,8 +63,8 @@ internal sealed partial class ReassignEntryDrawerViewModel : GameDrawerViewModel
     }
 
     private void UpdateTargets() =>
-        Targets = Context
-            .Operations.Shelf(query: Query)
+        Targets = GameOperations
+            .FilterShelf(library, Query, null, null, "All")
             .Where(game =>
                 !game.Id.Equals(sourceGameId, StringComparison.Ordinal) && Context.Operations.CanEdit(game.Id)
             )

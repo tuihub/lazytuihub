@@ -45,6 +45,7 @@ run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
 
 [tasks."run:desktop"]
 description = "Open the desktop workspace chooser, a database, or an HTTPS endpoint"
+env.RunWorkingDirectory = "{{config_root}}"
 run = "dotnet run --project src/LazyTuiHub -- --desktop"
 
 [tasks."run:cli"]

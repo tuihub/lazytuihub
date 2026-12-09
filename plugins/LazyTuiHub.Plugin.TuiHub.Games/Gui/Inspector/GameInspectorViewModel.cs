@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LazyTuiHub.Sdk.Avalonia;
 
@@ -5,6 +6,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
 internal sealed partial class GameInspectorViewModel : DesktopViewModel
 {
+    private const int DescriptionPreviewLength = 280;
     private readonly GamesWorkspaceContext context;
     private readonly IDesktopNavigationService navigation;
 
@@ -34,21 +36,19 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
             .ToArray();
         Artwork = new(
             game.Entry.Title,
-            Field("Cover"),
+            Field(GameField.Cover),
             game.Availability.Select(entry => entry.Activity?.IconUrl).FirstOrDefault(url => url is not null),
             string.Empty
         );
         Provenance = new[] { new GameField("Library title", Title, "Personal library") }
-            .Concat(
-                Game.Fields.Select(item =>
-                    item with
-                    {
-                        Source = item.Source.Equals("Personal", StringComparison.Ordinal)
-                            ? "Personal override"
-                            : item.Source.Replace(":", " · ", StringComparison.Ordinal),
-                    }
-                )
-            )
+            .Concat(Game.Fields.Select(item => item with { Source = GameNames.FormatSource(item.Source) }))
+            .ToArray();
+        Sessions = game
+            .Sessions.Select(session => new GameSessionItem(
+                session.Device,
+                session.Start.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture),
+                GameNames.Duration(session.Duration)
+            ))
             .ToArray();
     }
 
@@ -58,7 +58,7 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
         string.Join(
             " · ",
             Game.Sources.Select(source => source.Title)
-                .Prepend(Field("Other title"))
+                .Prepend(Field(GameField.OtherTitle))
                 .OfType<string>()
                 .Where(name =>
                     !string.IsNullOrWhiteSpace(name) && !name.Equals(Title, StringComparison.OrdinalIgnoreCase)
@@ -68,18 +68,36 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
     public string Summary =>
         string.Join(
             " · ",
-            new[] { Field("Released"), Field("Developers"), Field("Publishers") }.Where(value =>
+            new[] { Field(GameField.Released), Field(GameField.Developers), Field(GameField.Publishers) }.Where(value =>
                 !string.IsNullOrWhiteSpace(value)
             )
         );
     public string Description =>
-        LibraryText.Description(Game.Fields.FirstOrDefault(item => item.Name is "Description"));
+        LibraryText.Description(Game.Fields.FirstOrDefault(item => item.Name is GameField.Description));
+    public bool HasAlias => !string.IsNullOrWhiteSpace(Alias);
+    public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
+    public bool HasCategories => Game.Entry.Categories.Length > 0;
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+    public bool CanExpandDescription => Description.Length > DescriptionPreviewLength;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayedDescription), nameof(DescriptionToggleText))]
+    private bool isDescriptionExpanded;
+
+    public string DisplayedDescription =>
+        IsDescriptionExpanded || !CanExpandDescription
+            ? Description
+            : Description[..DescriptionPreviewLength].TrimEnd() + "…";
+
+    public string DescriptionToggleText => IsDescriptionExpanded ? "Show less" : "Show more";
+
     public GameCoverViewModel Artwork { get; }
     public IReadOnlyList<GameObservationViewModel> Installations { get; }
     public IReadOnlyList<GameObservationViewModel> Collections { get; }
+    public IReadOnlyList<GameSessionItem> Sessions { get; }
     public bool HasInstallations => Installations.Count > 0;
     public bool HasCollections => Collections.Count > 0;
-    public bool HasSessions => Game.Sessions.Count > 0;
+    public bool HasSessions => Sessions.Count > 0;
     public bool CanEdit => context.Operations.CanEdit(Game.Entry.Id);
     public bool CanFollow => context.Operations.HasNews(Game);
     public string Playtime
@@ -100,6 +118,9 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
 
     private string? Field(string name) =>
         Game.Fields.FirstOrDefault(item => item.Name.Equals(name, StringComparison.Ordinal))?.Value;
+
+    [RelayCommand]
+    private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
 
     [RelayCommand]
     private Task AutoFillAsync() =>
@@ -135,4 +156,6 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
 
     [RelayCommand]
     private async Task OpenReaderAsync() => await navigation.NavigateAsync("lazytuihub.plugin.tuihub.articles/reader");
+
+    internal sealed record GameSessionItem(string Device, string Started, string Duration);
 }

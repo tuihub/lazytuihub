@@ -9,6 +9,15 @@
         <x:Double x:Key="UniversalUi.Confirmation.MaxWidth">560</x:Double>
     </Styles.Resources>
     <StyleInclude Source="avares://LazyTuiHub.UniversalUi/Actions/Themes/Shared.axaml" />
+    <Style Selector="Button.universal-action:prominent">
+        <Setter Property="Theme" Value="{DynamicResource M3FilledButton}" />
+    </Style>
+    <Style Selector="Button.universal-action:prominent:destructive">
+        <Setter Property="Theme" Value="{DynamicResource M3DestructiveButton}" />
+    </Style>
+    <Style Selector="Button.universal-action:standard">
+        <Setter Property="Theme" Value="{DynamicResource M3OutlinedButton}" />
+    </Style>
     <Style Selector="Button.universal-action:quiet">
         <Setter Property="Theme" Value="{DynamicResource M3TextButton}" />
     </Style>

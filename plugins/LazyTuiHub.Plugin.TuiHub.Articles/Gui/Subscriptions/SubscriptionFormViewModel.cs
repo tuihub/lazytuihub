@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.Mvvm.Messaging;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Navigation;
 using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
 using LazyTuiHub.Sdk.Avalonia;
@@ -11,20 +10,23 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Subscriptions;
 internal sealed partial class SubscriptionFormViewModel : DesktopViewModel
 {
     private readonly IArticleSources sources;
-    private readonly IMessenger messenger;
+    private readonly Func<string, bool, Task> onSaved;
+    private readonly Action onClose;
     private readonly FeedItemModel? source;
 
     public SubscriptionFormViewModel(
         IArticleSources sources,
-        IMessenger messenger,
         RunDesktopOperation run,
         ILogger logger,
+        Func<string, bool, Task> onSaved,
+        Action onClose,
         FeedItemModel? source = null
     )
         : base(run, logger)
     {
         this.sources = sources;
-        this.messenger = messenger;
+        this.onSaved = onSaved;
+        this.onClose = onClose;
         this.source = source;
         FeedUrl = source?.Source?.Uri ?? string.Empty;
         DisplayName = source?.Title ?? string.Empty;
@@ -32,6 +34,12 @@ internal sealed partial class SubscriptionFormViewModel : DesktopViewModel
 
     public bool IsRename => source is not null;
     public string Title => IsRename ? "Rename subscription" : "Add subscription";
+    public string Description =>
+        IsRename
+            ? "Change how this subscription appears in your Reader sidebar."
+            : "Follow a site by adding its RSS or Atom feed address.";
+    public string FeedUrlDescription =>
+        IsRename ? "The subscribed RSS or Atom feed address." : "Paste an RSS or Atom feed address (HTTP or HTTPS).";
     public string SubmitText => IsRename ? "Save" : "Subscribe";
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
@@ -53,7 +61,7 @@ internal sealed partial class SubscriptionFormViewModel : DesktopViewModel
             if (IsRename)
             {
                 await sources.RenameAsync(source!.Name, DisplayName.Trim(), token);
-                messenger.Send(new SubscriptionSaved(source.Name, false));
+                await onSaved(source.Name, false);
             }
             else
             {
@@ -63,7 +71,7 @@ internal sealed partial class SubscriptionFormViewModel : DesktopViewModel
                     return;
                 }
                 var name = await sources.SubscribeAsync(uri.AbsoluteUri, DisplayName.Trim(), token);
-                messenger.Send(new SubscriptionSaved(name, true));
+                await onSaved(name, true);
             }
         });
 
@@ -71,6 +79,6 @@ internal sealed partial class SubscriptionFormViewModel : DesktopViewModel
     private void Close()
     {
         if (!IsBusy)
-            messenger.Send(new SubscriptionFormClosed(this));
+            onClose();
     }
 }

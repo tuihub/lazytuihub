@@ -29,12 +29,12 @@ internal sealed record GameDetails(
                     break;
                 }
             }
-            Select("Description", s => s.Description);
-            Select("Cover", s => s.ImageUrl);
-            Select("Released", s => s.ReleaseDate);
-            Select("Other title", s => s.AlternativeTitle ?? string.Join(", ", s.OtherTitles ?? []));
-            Select("Developers", s => string.Join(", ", s.Developers ?? []));
-            Select("Publishers", s => string.Join(", ", s.Publishers ?? []));
+            Select(GameField.Description, s => s.Description);
+            Select(GameField.Cover, s => s.ImageUrl);
+            Select(GameField.Released, s => s.ReleaseDate);
+            Select(GameField.OtherTitle, s => s.AlternativeTitle ?? string.Join(", ", s.OtherTitles ?? []));
+            Select(GameField.Developers, s => string.Join(", ", s.Developers ?? []));
+            Select(GameField.Publishers, s => string.Join(", ", s.Publishers ?? []));
             return fields;
         }
     }

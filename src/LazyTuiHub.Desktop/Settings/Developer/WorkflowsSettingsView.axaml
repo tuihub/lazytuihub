@@ -7,89 +7,109 @@
     x:Class="LazyTuiHub.Desktop.Settings.Developer.WorkflowsSettingsView"
     x:DataType="vm:WorkflowsSettingsViewModel"
 >
-    <ui:WorkspaceScaffold
-        LayoutMode="MasterDetail"
-        ContentMasterWidth="260"
-        IsInspectorOpen="{Binding IsDetailOpen}"
-        BackLabel="Back to workflows"
-    >
-        <ui:WorkspaceScaffold.Content>
-            <ui:PageScaffold
-                Title="Workflows"
-                Subtitle="{Binding CountSummary}"
-                IsEmpty="{Binding IsEmpty}"
-                IsBusy="{Binding IsBusy}"
+    <Grid>
+        <ui:EmptyState
+            IsVisible="{Binding IsEmpty}"
+            Icon="Workflow"
+            Title="No saved workflows"
+            Description="Plugin workflows appear here after they are registered in the workspace."
+        />
+        <Grid ColumnDefinitions="240,*" IsVisible="{Binding !IsEmpty}">
+            <Border
+                BorderBrush="{DynamicResource UniversalDividerBrush}"
+                BorderThickness="0,1,1,0"
+                Background="{DynamicResource UniversalSurfaceBrush}"
             >
-                <ui:PageScaffold.EmptyContent>
-                    <ui:EmptyState
-                        Title="No saved workflows"
-                        Description="Plugin workflows appear here after they are registered in the workspace."
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock
+                        Text="{Binding CountSummary}"
+                        Classes="caption"
+                        Margin="16,12,16,8"
                     />
-                </ui:PageScaffold.EmptyContent>
-                <ListBox
-                    ItemsSource="{Binding Definitions}"
-                    SelectedItem="{Binding Selected}"
-                    IsEnabled="{Binding !IsBusy}"
-                    AutomationProperties.Name="Saved workflows"
-                >
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="framework:PipelineDefinition">
-                            <ui:ListTile Title="{Binding Name}" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </ui:PageScaffold>
-        </ui:WorkspaceScaffold.Content>
-        <ui:WorkspaceScaffold.Inspector>
-            <ui:PageScaffold
-                Title="{Binding Selected.Name}"
-                Subtitle="{Binding PlanStatus}"
-                UseBodyPadding="True"
+                    <ListBox
+                        Grid.Row="1"
+                        ItemsSource="{Binding Definitions}"
+                        SelectedItem="{Binding Selected}"
+                        IsEnabled="{Binding !IsBusy}"
+                        Padding="8,0,8,8"
+                        AutomationProperties.Name="Saved workflows"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="framework:PipelineDefinition">
+                                <TextBlock
+                                    Text="{Binding Name}"
+                                    Classes="mono"
+                                    TextTrimming="CharacterEllipsis"
+                                />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <Border
+                Grid.Column="1"
+                BorderBrush="{DynamicResource UniversalDividerBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="{DynamicResource UniversalPagePadding}"
             >
-                <ui:PageScaffold.CommandBar>
-                    <ui:CommandBar>
-                        <ui:CommandBar.PrimaryItems>
-                            <ui:ActionButton
-                                Content="Run workflow…"
-                                Command="{Binding OpenRunnerCommand}"
+                <Grid
+                    RowDefinitions="Auto,Auto,Auto,*"
+                    RowSpacing="{DynamicResource UniversalSpaceMd}"
+                    IsVisible="{Binding IsDetailOpen}"
+                >
+                    <Grid
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{DynamicResource UniversalSpaceMd}"
+                    >
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock
+                                Text="{Binding Selected.Name}"
+                                Classes="section-title"
+                                TextTrimming="CharacterEllipsis"
                             />
-                        </ui:CommandBar.PrimaryItems>
-                    </ui:CommandBar>
-                </ui:PageScaffold.CommandBar>
-                <ui:PageScaffold.FilterBar>
+                            <TextBlock Text="{Binding PlanStatus}" Classes="caption" />
+                        </StackPanel>
+                        <ui:ActionButton
+                            Grid.Column="1"
+                            Content="Run workflow…"
+                            Command="{Binding OpenRunnerCommand}"
+                        />
+                    </Grid>
                     <ui:SegmentedSelector
+                        Grid.Row="1"
                         ItemsSource="{Binding Tabs}"
                         SelectedItem="{Binding SelectedTab}"
                     />
-                </ui:PageScaffold.FilterBar>
-                <ui:PageScaffold.Banner>
                     <ui:StatusBanner
+                        Grid.Row="2"
                         Severity="Danger"
                         Message="{Binding ErrorMessage}"
                         IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     />
-                </ui:PageScaffold.Banner>
-                <Grid>
-                    <ScrollViewer
-                        IsVisible="{Binding ShowsPlan}"
-                        HorizontalScrollBarVisibility="Disabled"
-                    >
-                        <SelectableTextBlock
-                            Text="{Binding Plan}"
-                            TextWrapping="Wrap"
+                    <Grid Grid.Row="3">
+                        <ScrollViewer
+                            IsVisible="{Binding ShowsPlan}"
+                            HorizontalScrollBarVisibility="Disabled"
+                        >
+                            <ui:Card>
+                                <SelectableTextBlock
+                                    Text="{Binding Plan}"
+                                    TextWrapping="Wrap"
+                                    Classes="mono"
+                                />
+                            </ui:Card>
+                        </ScrollViewer>
+                        <TextBox
+                            IsVisible="{Binding !ShowsPlan}"
+                            Text="{Binding Definition}"
+                            IsReadOnly="True"
+                            AcceptsReturn="True"
                             Classes="mono"
+                            AutomationProperties.Name="Workflow definition"
                         />
-                    </ScrollViewer>
-                    <TextBox
-                        IsVisible="{Binding !ShowsPlan}"
-                        Text="{Binding Definition}"
-                        IsReadOnly="True"
-                        AcceptsReturn="True"
-                        Classes="mono"
-                        AutomationProperties.Name="Workflow definition"
-                    />
+                    </Grid>
                 </Grid>
-            </ui:PageScaffold>
-        </ui:WorkspaceScaffold.Inspector>
-    </ui:WorkspaceScaffold>
+            </Border>
+        </Grid>
+    </Grid>
 </UserControl>

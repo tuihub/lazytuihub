@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>AvaloniaUniversal.Sdk</AssemblyName></PropertyGroup>
-  <ItemGroup><PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" /></ItemGroup>
-</Project>

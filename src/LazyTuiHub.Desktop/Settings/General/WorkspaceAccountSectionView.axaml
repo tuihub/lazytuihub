@@ -6,79 +6,85 @@
     x:Class="LazyTuiHub.Desktop.Settings.General.WorkspaceAccountSectionView"
     x:DataType="vm:WorkspaceAccountSectionViewModel"
 >
-    <ui:PageScaffold
-        Title="Workspace &amp; account"
-        UseBodyPadding="True"
-        IsBusy="{Binding IsBusy}"
-    >
-        <ui:PageScaffold.Banner>
-            <ui:StatusBanner
-                Severity="Danger"
-                Message="{Binding ErrorMessage}"
-                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-            />
-        </ui:PageScaffold.Banner>
+    <ui:PageScaffold Title="Workspace &amp; account" IsBusy="{Binding IsBusy}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel
-                MaxWidth="720"
-                Spacing="{DynamicResource UniversalSpaceLg}"
-                IsEnabled="{Binding !IsBusy}"
-            >
-                <ui:Card>
-                    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
-                        <TextBlock Text="{Binding ConnectionMode}" Classes="section-title" />
-                        <SelectableTextBlock
-                            Text="{Binding Connection.CurrentTarget}"
-                            Classes="mono"
-                            TextWrapping="Wrap"
-                        />
-                        <ui:CommandBar>
-                            <ui:CommandBar.PrimaryItems>
-                                <ui:ActionButton
-                                    Content="{Binding CopyTargetLabel}"
-                                    Command="{Binding CopyTargetCommand}"
-                                    Emphasis="Quiet"
-                                />
-                                <ui:ActionButton
-                                    Content="Switch workspace…"
-                                    Command="{Binding SwitchWorkspaceCommand}"
-                                />
-                            </ui:CommandBar.PrimaryItems>
-                        </ui:CommandBar>
-                    </StackPanel>
-                </ui:Card>
-                <ui:Card IsVisible="{Binding Connection.RequiresAuthentication}">
-                    <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
-                        <TextBlock Text="Account &amp; session" Classes="section-title" />
-                        <ui:ListTile Title="Username" Description="{Binding Connection.Username}" />
-                        <ui:ListTile
-                            Title="Account ID"
-                            Description="{Binding Connection.Account}"
-                        />
-                        <ui:ListTile Title="Session expires">
-                            <ui:ListTile.Description>
-                                <TextBlock Text="{Binding Connection.Expires, StringFormat='{}{0:g}'}" />
-                            </ui:ListTile.Description>
-                        </ui:ListTile>
-                        <TextBlock
-                            Text="{Binding PermissionSummary}"
-                            Classes="caption"
-                            TextWrapping="Wrap"
-                        />
-                        <ItemsControl ItemsSource="{Binding Permissions}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:WorkspacePermissionItem">
-                                    <ui:ListTile
-                                        Title="{Binding Resource}"
-                                        Description="{Binding Access}"
+            <Grid Margin="{DynamicResource UniversalPagePadding}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="720" />
+                </Grid.ColumnDefinitions>
+                <StackPanel
+                    Spacing="{DynamicResource UniversalSpaceLg}"
+                    IsEnabled="{Binding !IsBusy}"
+                >
+                    <ui:StatusBanner
+                        Severity="Danger"
+                        Message="{Binding ErrorMessage}"
+                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                    <ui:Card>
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                            <TextBlock Text="{Binding ConnectionMode}" Classes="section-title" />
+                            <SelectableTextBlock
+                                Text="{Binding Connection.CurrentTarget}"
+                                Classes="mono"
+                                TextWrapping="Wrap"
+                            />
+                            <ui:CommandBar>
+                                <ui:CommandBar.PrimaryItems>
+                                    <ui:ActionButton
+                                        Icon="Copy"
+                                        Content="{Binding CopyTargetLabel}"
+                                        Command="{Binding CopyTargetCommand}"
+                                        Emphasis="Quiet"
                                     />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <ui:ActionButton Content="Sign out" Command="{Binding SignOutCommand}" />
-                    </StackPanel>
-                </ui:Card>
-            </StackPanel>
+                                    <ui:ActionButton
+                                        Content="Switch workspace…"
+                                        Command="{Binding SwitchWorkspaceCommand}"
+                                    />
+                                </ui:CommandBar.PrimaryItems>
+                            </ui:CommandBar>
+                        </StackPanel>
+                    </ui:Card>
+                    <ui:Card IsVisible="{Binding Connection.RequiresAuthentication}">
+                        <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                            <TextBlock Text="Account &amp; session" Classes="section-title" />
+                            <ui:ListTile
+                                Title="Username"
+                                Description="{Binding Connection.Username}"
+                            />
+                            <ui:ListTile
+                                Title="Account ID"
+                                Description="{Binding Connection.Account}"
+                            />
+                            <ui:ListTile Title="Session expires">
+                                <ui:ListTile.Description>
+                                    <TextBlock Text="{Binding Connection.Expires, StringFormat='{}{0:g}'}" />
+                                </ui:ListTile.Description>
+                            </ui:ListTile>
+                            <TextBlock
+                                Text="{Binding PermissionSummary}"
+                                Classes="caption"
+                                TextWrapping="Wrap"
+                            />
+                            <ItemsControl ItemsSource="{Binding Permissions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspacePermissionItem">
+                                        <ui:ListTile
+                                            Title="{Binding Resource}"
+                                            Description="{Binding Access}"
+                                        />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ui:ActionButton
+                                Content="Sign out"
+                                Command="{Binding SignOutCommand}"
+                                HorizontalAlignment="Left"
+                            />
+                        </StackPanel>
+                    </ui:Card>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </ui:PageScaffold>
 </UserControl>

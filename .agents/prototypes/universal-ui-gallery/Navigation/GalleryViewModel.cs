@@ -13,11 +13,7 @@ internal sealed partial class GalleryViewModel : ObservableObject, IDisposable
     private readonly Action<bool> setMotion;
     public IReadOnlyList<GalleryEntry> Entries { get; }
     public ThemeChoice[] Themes { get; } =
-    [
-        new("Light 明亮", ThemeVariant.Light),
-        new("Dark 深色", ThemeVariant.Dark),
-        new("System 系统", ThemeVariant.Default),
-    ];
+    [new("Light", ThemeVariant.Light), new("Dark", ThemeVariant.Dark), new("System", ThemeVariant.Default)];
     public string DesignLabel { get; }
 
     [ObservableProperty]
@@ -42,7 +38,7 @@ internal sealed partial class GalleryViewModel : ObservableObject, IDisposable
         theme = Themes.First(choice => choice.Variant == options.Theme);
         reducedMotion = options.ReducedMotion;
         windowWidth = options.Width;
-        DesignLabel = "Universal UI · " + UniversalStyles.ResolveDesign(options.Design) + " · 冷启动 / cold start";
+        DesignLabel = "Universal UI · " + UniversalStyles.ResolveDesign(options.Design);
         var components = GalleryCatalog.CreateEntries();
         var entries = new List<GalleryEntry>();
         foreach (var group in components.GroupBy(entry => entry.Group, StringComparer.Ordinal))
@@ -52,7 +48,7 @@ internal sealed partial class GalleryViewModel : ObservableObject, IDisposable
                     "category-" + group.First().Id,
                     group.Key,
                     group.Key,
-                    "组件目录 / Component catalogue",
+                    "Component catalogue",
                     UniversalSymbol.Folder,
                     new CategorySample(group.ToArray(), NavigateCommand),
                     "",

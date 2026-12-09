@@ -7,11 +7,26 @@
     x:DataType="local:GameSourceRowViewModel"
 >
     <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
-        <ui:ListTile
-            Title="{Binding Title}"
-            Description="{Binding Description}"
-            Badge="{Binding State}"
-        />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource UniversalSpaceSm}">
+            <StackPanel Spacing="2">
+                <TextBlock
+                    Text="{Binding Title}"
+                    Classes="item-title"
+                    TextWrapping="Wrap"
+                    IsVisible="{Binding !IsLocal}"
+                />
+                <SelectableTextBlock
+                    Text="{Binding Title}"
+                    Classes="mono"
+                    TextWrapping="Wrap"
+                    IsVisible="{Binding IsLocal}"
+                />
+                <TextBlock Text="{Binding Description}" Classes="caption" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="universal-list-badge" VerticalAlignment="Top">
+                <TextBlock Text="{Binding State}" Classes="caption universal-list-badge-text" />
+            </Border>
+        </Grid>
         <ui:CommandBar>
             <ui:ActionButton
                 Content="{Binding SyncText}"

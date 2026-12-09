@@ -1,10 +1,9 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using LazyTuiHub.Plugin.TuiHub.Games;
 
 namespace LazyTuiHub.Plugin.TuiHub.Steam;
 
-internal sealed partial class SteamInstallations : IInstallationScanner
+internal sealed class SteamInstallations : IInstallationScanner
 {
     public string Id => "steam";
     public string Name => "Steam library";
@@ -25,12 +24,8 @@ internal sealed partial class SteamInstallations : IInstallationScanner
         };
         var folders = Path.Combine(apps, "libraryfolders.vdf");
         if (File.Exists(folders))
-            foreach (var (key, value) in Fields(folders))
-                if (
-                    key.StartsWith("libraryfolders/", StringComparison.OrdinalIgnoreCase)
-                    && key.EndsWith("/path", StringComparison.OrdinalIgnoreCase)
-                )
-                    libraries.Add(Path.Combine(value, AppsDirectory));
+            foreach (var value in SteamAppState.ReadLibraryPaths(folders))
+                libraries.Add(Path.Combine(value, AppsDirectory));
         var result = new List<PlatformGame>();
         foreach (var library in libraries)
             result.AddRange(ReadInstalled(library, token));
@@ -40,6 +35,8 @@ internal sealed partial class SteamInstallations : IInstallationScanner
     private static List<PlatformGame> ReadInstalled(string directory, CancellationToken token)
     {
         var result = new List<PlatformGame>();
+        if (!Directory.Exists(directory))
+            return result;
         foreach (var manifest in Directory.EnumerateFiles(directory, "appmanifest_*.acf"))
         {
             token.ThrowIfCancellationRequested();
@@ -51,7 +48,7 @@ internal sealed partial class SteamInstallations : IInstallationScanner
                 || !fields.TryGetValue("installdir", out var folder)
                 || !int.TryParse(fields.GetValueOrDefault("StateFlags"), CultureInfo.InvariantCulture, out var flags)
             )
-                throw new InvalidDataException($"Incomplete Steam installation manifest: {manifest}");
+                continue;
             const int fullyInstalled = 4;
             if (
                 (flags & fullyInstalled) == 0
@@ -79,50 +76,4 @@ internal sealed partial class SteamInstallations : IInstallationScanner
             return false;
         }
     }
-
-    private static IEnumerable<KeyValuePair<string, string>> Fields(string path)
-    {
-        var parents = new List<string>();
-        string? pending = null;
-        foreach (Match token in Tokens().Matches(File.ReadAllText(path)))
-        {
-            if (token.ValueSpan[0] == '/')
-                continue;
-            if (token.ValueSpan[0] == '{')
-            {
-                parents.Add(pending ?? throw new InvalidDataException("Invalid Steam manifest group."));
-                pending = null;
-            }
-            else if (token.ValueSpan[0] == '}')
-            {
-                if (parents.Count == 0 || pending is not null)
-                    throw new InvalidDataException("Incomplete Steam manifest.");
-                parents.RemoveAt(parents.Count - 1);
-            }
-            else
-            {
-                var value = token
-                    .Groups["value"]
-                    .Value.Replace(@"\\", @"\", StringComparison.Ordinal)
-                    .Replace("\\\"", "\"", StringComparison.Ordinal);
-                if (pending is null)
-                    pending = value;
-                else
-                {
-                    yield return KeyValuePair.Create(string.Join('/', parents.Append(pending)), value);
-                    pending = null;
-                }
-            }
-        }
-        if (parents.Count != 0 || pending is not null)
-            throw new InvalidDataException("Incomplete Steam manifest.");
-    }
-
-    [GeneratedRegex(
-        """
-            //[^\r\n]*|[{}]|"(?<value>(?:\\.|[^"\\])*)"
-            """,
-        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture
-    )]
-    private static partial Regex Tokens();
 }

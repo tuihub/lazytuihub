@@ -15,7 +15,11 @@
                     PlaceholderText="Choose a workspace database…"
                     AutomationProperties.Name="Workspace database"
                 />
-                <WrapPanel Orientation="Horizontal">
+                <WrapPanel
+                    Orientation="Horizontal"
+                    ItemSpacing="{DynamicResource UniversalSpaceSm}"
+                    LineSpacing="{DynamicResource UniversalSpaceSm}"
+                >
                     <ui:ActionButton Content="Browse…" Command="{Binding BrowseCommand}" />
                     <ui:ActionButton Content="New…" Command="{Binding NewCommand}" />
                 </WrapPanel>

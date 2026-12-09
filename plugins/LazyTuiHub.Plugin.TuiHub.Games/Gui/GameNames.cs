@@ -2,6 +2,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
 internal static class GameNames
 {
+    private const int MinutesPerHour = 60;
+
     internal static string DescribeInstallation(InstallationEvidence? evidence)
     {
         if (evidence is null)
@@ -41,8 +43,35 @@ internal static class GameNames
         return string.Join(" · ", lines);
     }
 
-    private const int MinutesPerHour = 60;
+    internal static string FormatSource(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+            return "No source";
+        if (source.Equals("Personal", StringComparison.Ordinal))
+            return "Personal override";
+        var separator = source.IndexOf(':', StringComparison.Ordinal);
+        return separator > 0
+            ? LibraryText.Name(source[..separator]) + " · " + source[(separator + 1)..]
+            : LibraryText.Name(source);
+    }
+
+    internal static string OriginTitle(GameOrigin origin)
+    {
+        if (!origin.Local)
+            return LibraryText.Name(origin.Provider) + " · " + origin.Label;
+        var path = origin.CurrentDevicePath;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var folder = Path.GetFileName(trimmed);
+            if (!string.IsNullOrWhiteSpace(folder))
+                return "Local · " + folder;
+        }
+        return "Local · " + origin.Label;
+    }
 
     internal static string Duration(long minutes) =>
         minutes < MinutesPerHour ? $"{minutes} min" : $"{minutes / MinutesPerHour} h {minutes % MinutesPerHour} min";
+
+    internal static string Duration(TimeSpan span) => Duration(Math.Max(0L, (long)Math.Round(span.TotalMinutes)));
 }

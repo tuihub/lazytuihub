@@ -3,9 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 
 namespace LazyTuiHub.UniversalUi;
@@ -16,7 +14,8 @@ public sealed partial class WorkspaceScaffold
     private ContentControl? contentHost;
     private ContentControl? inspectorHost;
     private Border? inspectorPane;
-    private Button? backButton;
+    private Border? backBar;
+    private ActionButton? backButton;
     private Grid? navigationLayer;
     private Border? navigationSurface;
     private Border? navigationScrim;
@@ -29,25 +28,23 @@ public sealed partial class WorkspaceScaffold
         Grid.SetColumn(contentHost, 1);
         inspectorHost = ScaffoldParts.Slot(InspectorProperty, "universal-workspace-inspector-content");
         Grid.SetRow(inspectorHost, 1);
-        backButton = new Button
+        backButton = new ActionButton
         {
+            Icon = UniversalSymbol.Back,
+            Emphasis = ActionEmphasis.Quiet,
             [!ContentControl.ContentProperty] = new TemplateBinding(BackLabelProperty),
             Classes = { "universal-scaffold-back" },
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         backButton.Click += (_, _) => SetCurrentValue(IsInspectorOpenProperty, false);
+        backBar = new Border { Classes = { "universal-workspace-back-bar" }, Child = backButton };
         inspectorPane = new Border
         {
             Classes = { "universal-workspace-inspector" },
-            Child = new Grid
-            {
-                RowDefinitions = new RowDefinitions("Auto,*"),
-                Children = { backButton, inspectorHost },
-            },
+            Child = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { backBar, inspectorHost } },
         };
         Grid.SetColumn(inspectorPane, InspectorColumn);
         var navigationHost = ScaffoldParts.Slot(SubNavigationProperty, "universal-workspace-navigation-content");
-        navigationHost.AddHandler(Button.ClickEvent, (_, _) => CloseNavigation(), RoutingStrategies.Bubble);
         navigationHost.PointerReleased += NavigationReleased;
         navigationHost.KeyUp += (_, e) =>
         {
@@ -100,10 +97,10 @@ public sealed partial class WorkspaceScaffold
         ScaffoldOverlaySession.End(ref drawerScope);
         base.OnApplyTemplate(e);
         SetValue(
-            ScaffoldContext.NavigationCommandProperty,
+            ScaffoldParts.NavigationCommandProperty,
             new ScaffoldParts.Command(() => SetCurrentValue(IsSubNavigationDrawerOpenProperty, true))
         );
-        SetValue(ScaffoldContext.DrawerCloseCommandProperty, new ScaffoldParts.Command(RequestCloseDrawer));
+        SetValue(ScaffoldParts.DrawerCloseCommandProperty, new ScaffoldParts.Command(RequestCloseDrawer));
         UpdateLayoutState();
     }
 }

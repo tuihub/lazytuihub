@@ -10,9 +10,25 @@ using Avalonia.VisualTree;
 
 namespace LazyTuiHub.UniversalUi;
 
-internal static class ScaffoldParts
+internal sealed class ScaffoldParts : AvaloniaObject
 {
     internal const double ProgressHeight = 2;
+
+    internal static readonly AttachedProperty<bool> NavigationVisibleProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        bool
+    >("NavigationVisible", inherits: true);
+    internal static readonly AttachedProperty<ICommand?> NavigationCommandProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        ICommand?
+    >("NavigationCommand", inherits: true);
+    internal static readonly AttachedProperty<ICommand?> DrawerCloseCommandProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        ICommand?
+    >("DrawerCloseCommand", inherits: true);
 
     internal static ContentControl Slot(AvaloniaProperty property, string styleClass) =>
         new()
@@ -23,11 +39,12 @@ internal static class ScaffoldParts
             [!ContentControl.ContentProperty] = new TemplateBinding(property),
         };
 
-    internal static Button IconButton(string label, UniversalSymbol symbol)
+    internal static ActionButton IconButton(string label, UniversalSymbol symbol)
     {
-        var button = new Button
+        var button = new ActionButton
         {
-            Content = new SymbolIcon { Symbol = symbol, Size = SymbolIconSize.Inline },
+            Icon = symbol,
+            Emphasis = ActionEmphasis.Quiet,
             Classes = { "universal-scaffold-icon-button" },
         };
         AutomationProperties.SetName(button, label);

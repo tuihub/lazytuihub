@@ -13,12 +13,6 @@ internal sealed partial class ArticleListView : UserControl
     public bool IsSearchFocused => ArticleSearch.IsFocused;
     public bool IsSearchComposing => ArticleSearch.IsComposing;
 
-    public void FocusSearch()
-    {
-        ArticleSearch.Focus();
-        ArticleSearch.SelectAll();
-    }
-
     private void ListScrolled(object? sender, ScrollChangedEventArgs e)
     {
         if (
