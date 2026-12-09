@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -167,6 +168,13 @@ public sealed partial class DesktopTests
                     DesktopUiDriver.Named<TextBox>(drawer, "Library title"),
                     "Edited installed game"
                 );
+                var categories = Assert.Single(drawer.GetVisualDescendants().OfType<TokenField>());
+                await ui.Driver.TypeAsync(Assert.Single(categories.GetVisualDescendants().OfType<TextBox>()), "RPG");
+                ui.Window.KeyTextInput(",");
+                ui.Window.KeyTextInput("Story");
+                await ui.Driver.KeyAsync(ui.Window, Key.Enter);
+                Assert.Equal(["RPG", "Story"], categories.ItemsSource);
+                await ui.Driver.KeyAsync(ui.Window, Key.Back);
                 await ui.Driver.TypeAsync(
                     DesktopUiDriver.Named<TextBox>(drawer, "Description"),
                     "Personal description"
@@ -176,8 +184,10 @@ public sealed partial class DesktopTests
                     () => !layout.IsDrawerOpen,
                     "Saving a game closes its drawer and refreshes the inspector."
                 );
-                Assert.Equal("Edited installed game", library.Show(installed.Id).Entry.Title);
-                Assert.Equal("Personal description", library.Show(installed.Id).Overrides["Description"]);
+                var saved = library.Show(installed.Id);
+                Assert.Equal("Edited installed game", saved.Entry.Title);
+                Assert.Equal(["RPG"], saved.Entry.Categories);
+                Assert.Equal("Personal description", saved.Overrides["Description"]);
                 await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(view, "Edit"));
                 drawer = OpenDrawer(view, "Edit game info");
                 var description = drawer

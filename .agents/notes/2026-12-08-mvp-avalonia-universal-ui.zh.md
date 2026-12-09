@@ -43,6 +43,8 @@ Reader 使用来源／未读／今天导航、来源计数、全文检索和游�
 
 Games 提供范围／来源导航、海报／列表、检查器及六个独立抽屉：新增、账户连接、扫描、匹配、编辑、迁移。所有海报保持 2:3 封面、固定标题／辅助信息槽及同行对齐，缺图和长标题也不例外。共享交互控件维护焦点／选择外观，字段来源、失败草稿和锁定的迁移目标应可理解。目录／密钥诊断可注册设置分区，日常来源操作留在 Games；启动可执行文件和实时进程计时不在本轮范围。
 
+游戏库刷新更新全局数据和来源计数，再按当前导航与选择读取书架和详情。刷新与用户操作共用同一套结果判定。每个显示区域只接收最近一次有效查询的结果或错误。切换来源或关闭检查器后，旧查询不能重新打开详情。
+
 ## 编写与补偿
 
 使用 CommunityToolkit.Mvvm 属性／命令生成器及明确的派生通知。服务注入 ViewModel，View 无参构造并通过编译式类型化数据模板组合。替换全属性广播、事件重入布尔锁、命令式参数表单和对应 AVLN3001 抑制。Humanizer 与 Avalonia 转换器处理常规展示投影，共享图片加载替代各插件 HTTP／位图缓存。
@@ -63,4 +65,4 @@ waiter 提供组件／骨架分工参考，不提供全局主动作顺序。其�
 
 [桌面指南](../../docs/development/desktop-mvp.zh.md)说明采纳的流程，[自查指南](../../docs/development/desktop-ui-review.zh.md)定义组件和完整产品验收。分别冷启动各设计，审阅明暗、减弱动效和 390／720／1024／1280 DIP 布局，再验证连接／设置、Reader 和 Games 流程，保留现有仓库检查。此前原型计数、成功构建或呈现 smoke 都不构成本 PRD 完成声明；运行新实现时记录实际结果及剩余缺口。
 
-独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)继续作为交互手册通过 `mise -E development run gallery:ui` 启动；其重复的无头验证驱动（`test:gallery`）及静态正则门禁（`check:desktop`）已退役，改由产品测试套件（`mise run test` 与 `mise -E development run test:desktop`）在 Fluent、MacOS 和 Material 下覆盖明暗、宽窄布局及连接、设置、Reader、Games 完整流程，并在 `.local/desktop/` 产出截图供视觉审阅。Headless 运行仍不证明原生 IME 组合输入、读屏播报或真实窗口合成行为。
+独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)通过 `mise -E development run gallery:ui` 提供交互示例。原图册的无头验证驱动和静态正则门禁已退役。`mise run test` 在三套设计下验证输入控件的辅助说明，并验证 Material 指针确认后宿主能继续绘制。`mise -E development run test:desktop` 运行连接、设置、Reader 和 Games 操作流程，截图写入 `.local/desktop/`。各流程按实际运行的设计、明暗和窗口宽度记录覆盖范围。原生输入法组合输入、读屏播报和桌面合成仍需实机验证。

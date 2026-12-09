@@ -143,6 +143,71 @@ public sealed class InstallationDiscoveryTests
         Assert.Equal(2, games.Shelf(origin.Id).Sum(g => g.Installations));
     }
 
+    [Fact]
+    public async Task SteamRescanReplacesOnlyVerifiedInstallations()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var workspace = new PluginWorkspace();
+        using var http = new HttpClient(new GamePlatformFixture());
+        await using var app = PluginTestHost.Create(workspace.Database, http);
+        var connections = app.Services.GetRequiredService<GameConnections>();
+        var games = app.Services.GetRequiredService<GameLibrary>();
+        var apps = Directory.CreateDirectory(Path.Combine(workspace.DirectoryPath, "steamapps")).FullName;
+        var second = Path.Combine(workspace.DirectoryPath, "second");
+        var offline = Path.Combine(workspace.DirectoryPath, "offline");
+        var folders = Path.Combine(apps, "libraryfolders.vdf");
+        var libraries = $$"""
+            "libraryfolders" {
+                "1" { "path" {{JsonSerializer.Serialize(second)}} }
+                "2" { "path" {{JsonSerializer.Serialize(offline)}} }
+            }
+            """;
+        File.WriteAllText(folders, libraries);
+        var updating = Install(apps, "101");
+        var removed = Install(apps, "102");
+        var otherCopy = Install(Path.Combine(second, "steamapps"), "101");
+        var detached = Install(Path.Combine(offline, "steamapps"), "103");
+        await connections.ScanAsync("steam", apps, token);
+        var before = Locations();
+        Assert.Equal(4, before.Count);
+
+        File.WriteAllText(updating.Manifest, "\"AppState\" {");
+        File.Delete(removed.Manifest);
+        File.Delete(otherCopy.Manifest);
+        Directory.Move(offline, offline + "-detached");
+        var added = Install(apps, "104");
+        File.WriteAllText(folders, libraries[..^1]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => connections.ScanAsync("steam", apps, token));
+        Assert.Equal(before, Locations());
+
+        File.WriteAllText(folders, libraries);
+        var scan = await connections.ScanAsync("steam", apps, token);
+        Assert.Equivalent(
+            new[] { updating.Manifest, Path.Combine(offline, "steamapps") },
+            scan.Unreadable,
+            strict: true
+        );
+        Assert.Equivalent(new[] { updating.Path, detached.Path, added.Path }, Locations(), strict: true);
+
+        HashSet<string> Locations() =>
+            games
+                .Shelf()
+                .SelectMany(game => games.Show(game.Id).Availability)
+                .Select(item => item.Location!)
+                .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static (string Manifest, string Path) Install(string apps, string id)
+    {
+        var manifest = Path.Combine(apps, $"appmanifest_{id}.acf");
+        var path = Directory.CreateDirectory(Path.Combine(apps, "common", id)).FullName;
+        File.WriteAllText(
+            manifest,
+            $$""" "AppState" { "appid" "{{id}}" "name" "Game {{id}}" "installdir" "{{id}}" "StateFlags" "4" } """
+        );
+        return (manifest, path);
+    }
+
     private static void MakeGame(string root)
     {
         Directory.CreateDirectory(root);

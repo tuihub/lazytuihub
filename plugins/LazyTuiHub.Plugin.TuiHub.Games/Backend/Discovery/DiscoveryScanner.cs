@@ -16,7 +16,7 @@ internal sealed class DiscoveryScanner(DetectionRules rules) : IInstallationScan
         if (ClaimedByAncestor(start, rules, catalogs, token))
             return new([], []);
         var games = new List<PlatformGame>();
-        var unreadable = new List<string>();
+        var unreadable = new List<ScanGap>();
         var pending = new Stack<DirectoryInfo>();
         pending.Push(start);
         while (pending.TryPop(out var directory))
@@ -45,7 +45,7 @@ internal sealed class DiscoveryScanner(DetectionRules rules) : IInstallationScan
             {
                 if (directory == start)
                     throw;
-                unreadable.Add(directory.FullName);
+                unreadable.Add(new(directory.FullName));
             }
         }
         return new(games, unreadable);

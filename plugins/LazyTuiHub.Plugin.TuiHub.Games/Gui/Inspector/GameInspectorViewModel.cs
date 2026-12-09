@@ -127,7 +127,7 @@ internal sealed partial class GameInspectorViewModel : DesktopViewModel
         ExecuteTrackedAsync(async token =>
         {
             var count = await context.Operations.Fill(Game.Entry.Id, token);
-            await context.RefreshAsync(Game.Entry.Id);
+            await context.RefreshAsync(null);
             context.Toasts.Show(
                 count == 0
                     ? "No new matches. Use Identify to search the catalogs."

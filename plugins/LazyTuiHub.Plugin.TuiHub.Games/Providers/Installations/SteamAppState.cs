@@ -12,98 +12,77 @@ public static partial class SteamAppState
     {
         try
         {
-            var text = Utf8.GetString(File.ReadAllBytes(path));
-            using var tokens = Tokens(text).GetEnumerator();
-            string? Next() => tokens.MoveNext() ? tokens.Current : null;
-            if (!string.Equals(Next(), "AppState", StringComparison.OrdinalIgnoreCase) || Next() is not "{")
-                return null;
-
             var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            while (Next() is { } key && key is not "{")
-            {
-                if (key is "}")
-                    return fields;
-                var value = Next();
-                if (value is null or "}")
-                    return null;
-                if (value is not "{")
+            foreach (var (depth, key, value) in ReadFields(path, "AppState"))
+                if (depth == 1)
                     fields[key] = value;
-                else if (!SkipGroup(tokens))
-                    return null;
-            }
+            return fields;
         }
-        catch (DecoderFallbackException)
+        catch (InvalidDataException)
         {
             return null;
         }
-        return null;
     }
 
-    public static IReadOnlyList<string> ReadLibraryPaths(string path)
+    public static IReadOnlyList<string> ReadLibraryPaths(string path) =>
+        ReadFields(path, "libraryfolders")
+            .Where(field => field.Key.Equals("path", StringComparison.OrdinalIgnoreCase))
+            .Select(field => field.Value)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .ToArray();
+
+    private static IEnumerable<(int Depth, string Key, string Value)> ReadFields(string path, string root)
     {
-        var paths = new List<string>();
-        var parents = new List<string>();
-        string? pending = null;
-        foreach (var token in Tokens(Utf8.GetString(File.ReadAllBytes(path))))
+        string text;
+        try
         {
-            if (token is "{")
-            {
-                if (pending is null)
-                    return paths;
-                parents.Add(pending);
-                pending = null;
-            }
-            else if (token is "}")
-            {
-                if (parents.Count == 0 || pending is not null)
-                    return paths;
-                parents.RemoveAt(parents.Count - 1);
-            }
-            else if (pending is null)
-            {
-                pending = token;
-            }
-            else
-            {
-                if (
-                    parents.Count > 0
-                    && string.Equals(parents[0], "libraryfolders", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(pending, "path", StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(token)
-                )
-                    paths.Add(token);
-                pending = null;
-            }
+            text = Utf8.GetString(File.ReadAllBytes(path));
         }
-        return paths;
-    }
+        catch (DecoderFallbackException error)
+        {
+            throw new InvalidDataException($"Invalid UTF-8 in {path}.", error);
+        }
 
-    private static bool SkipGroup(IEnumerator<string> tokens)
-    {
+        using var tokens = Tokens(text, path).GetEnumerator();
+        string? Next() => tokens.MoveNext() ? tokens.Current : null;
+        if (!string.Equals(Next(), root, StringComparison.OrdinalIgnoreCase) || Next() is not "{")
+            throw new InvalidDataException($"Missing {root} section in {path}.");
+
         var depth = 1;
-        while (tokens.MoveNext())
+        while (depth > 0 && Next() is { } key)
         {
-            if (tokens.Current is "{")
+            if (key is "}")
+            {
+                depth--;
+                continue;
+            }
+            var value = Next();
+            if (key is "{" || value is null or "}")
+                throw new InvalidDataException($"Incomplete field in {path}.");
+            if (value is "{")
                 depth++;
-            else if (tokens.Current is "}" && --depth == 0)
-                return true;
+            else
+                yield return (depth, key, value);
         }
-        return false;
+        if (depth != 0 || Next() is not null)
+            throw new InvalidDataException($"Invalid {root} section in {path}.");
     }
 
-    private static IEnumerable<string> Tokens(string text)
+    private static IEnumerable<string> Tokens(string text, string path)
     {
         var index = text.StartsWith('\uFEFF') ? 1 : 0;
         for (var token = TokenPattern().Match(text, index); token.Success; token = token.NextMatch())
         {
             if (index != token.Index)
-                yield break;
+                break;
             index += token.Length;
             var first = text[token.Index];
             if (char.IsWhiteSpace(first) || token.Value.StartsWith("//", StringComparison.Ordinal))
                 continue;
             yield return first == '"' ? Unquote(token.Value) : token.Value;
         }
+        if (index != text.Length)
+            throw new InvalidDataException($"Invalid token in {path}.");
     }
 
     private static string Unquote(string token)

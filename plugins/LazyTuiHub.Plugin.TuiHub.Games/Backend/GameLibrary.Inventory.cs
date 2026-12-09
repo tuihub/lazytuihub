@@ -124,7 +124,7 @@ internal sealed partial class GameLibrary
         GameOrigin origin,
         IReadOnlyList<PlatformGame> rows,
         CancellationToken token,
-        IReadOnlyList<string>? unreadable = null
+        IReadOnlyList<ScanGap>? unreadable = null
     )
     {
         RequireOrigins(AccessMode.Read | AccessMode.Write);
@@ -149,8 +149,12 @@ internal sealed partial class GameLibrary
                 transaction,
                 $"""
                 UPDATE {holdings} SET present=0 WHERE account=$account AND origin=$origin
-                AND NOT EXISTS (SELECT 1 FROM json_each($unreadable) p
-                    WHERE {holdings}.path=p.value OR instr({holdings}.path,p.value || $sep)=1)
+                AND NOT EXISTS (
+                    SELECT 1 FROM json_each($unreadable) gap
+                    WHERE (gap.value ->> 'ExternalId' IS NULL OR {holdings}.external = gap.value ->> 'ExternalId')
+                    AND ({holdings}.path = gap.value ->> 'Directory'
+                        OR instr({holdings}.path, (gap.value ->> 'Directory') || $sep) = 1)
+                )
                 """,
                 (OriginId, origin.Id),
                 ("$unreadable", JsonSerializer.Serialize(unreadable ?? [])),

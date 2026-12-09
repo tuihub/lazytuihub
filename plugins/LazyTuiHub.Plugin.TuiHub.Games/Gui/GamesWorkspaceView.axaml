@@ -75,7 +75,7 @@
             Grid.Row="1"
             LayoutMode="NavigatorContentInspector"
             InspectorWidth="400"
-            IsInspectorOpen="{Binding IsInspectorOpen, Mode=TwoWay}"
+            IsInspectorOpen="{Binding Selection.IsOpen, Mode=TwoWay}"
             IsDrawerOpen="{Binding IsDrawerOpen, Mode=TwoWay}"
             IsDrawerBusy="{Binding ActiveDrawer.IsBusy}"
             CloseDrawerCommand="{Binding CloseDrawerCommand}"
@@ -88,7 +88,7 @@
                 <ContentControl Content="{Binding Content}" />
             </ui:WorkspaceScaffold.Content>
             <ui:WorkspaceScaffold.Inspector>
-                <ContentControl Content="{Binding Inspector}" />
+                <ContentControl Content="{Binding Selection.Current}" />
             </ui:WorkspaceScaffold.Inspector>
             <ui:WorkspaceScaffold.Drawer>
                 <ContentControl Content="{Binding ActiveDrawer}" />

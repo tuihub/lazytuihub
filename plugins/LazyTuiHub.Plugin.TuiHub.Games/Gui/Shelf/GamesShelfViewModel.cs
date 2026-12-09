@@ -151,6 +151,11 @@ internal sealed partial class GamesShelfViewModel : ObservableObject
             item.IsSelected = string.Equals(item.Game.Id, id, StringComparison.Ordinal);
     }
 
+    internal bool Includes(IReadOnlyList<GameShelfItem> games, string selectedScope, string id) =>
+        GameOperations
+            .FilterShelf(games, Search, Category?.Value, Provider?.Value, selectedScope)
+            .Any(game => game.Id.Equals(id, StringComparison.Ordinal));
+
     private void ApplyFilters()
     {
         Items = GameOperations

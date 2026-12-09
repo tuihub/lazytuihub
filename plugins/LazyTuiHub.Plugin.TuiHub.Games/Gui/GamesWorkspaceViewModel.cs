@@ -10,14 +10,12 @@ internal sealed partial class GamesWorkspaceViewModel : DesktopViewModel, IWorks
     private readonly GameOperations games;
     private readonly IDesktopNavigationService navigationService;
     private readonly GamesWorkspaceContext context;
+    private readonly LatestGameQuery libraryQuery = new();
+    private readonly LatestGameQuery shelfQuery = new();
     private IReadOnlyList<GameShelfItem> all = [];
-    private IReadOnlyList<GameShelfItem> currentOriginShelf = [];
-    private IReadOnlyList<GameOrigin> origins = [];
-    private IReadOnlyDictionary<string, int> originCounts = new Dictionary<string, int>(StringComparer.Ordinal);
     private string scope = "All";
     private GameOrigin? source;
     private bool managingSources;
-    private string? pendingSelection;
 
     public GamesWorkspaceViewModel(
         GameOperations games,
@@ -35,6 +33,7 @@ internal sealed partial class GamesWorkspaceViewModel : DesktopViewModel, IWorks
         context = new(games, toasts, platform, confirmations, notifications, run, RefreshViewAsync, CompleteDrawer);
         Navigation = new(games.CanViewSources, Browse, ShowSources);
         Shelf = new(games.CanAdd, games.CanViewSources, SelectAsync, AddGame, ShowSources);
+        Selection = new(games, CreateInspector, Shelf.Select);
         Sources = new(context, BrowseSource, ConnectAccount, ScanFolderAsync);
         content = Shelf;
     }
@@ -42,15 +41,10 @@ internal sealed partial class GamesWorkspaceViewModel : DesktopViewModel, IWorks
     public GamesNavigationViewModel Navigation { get; }
     public GamesShelfViewModel Shelf { get; }
     public GameSourcesViewModel Sources { get; }
+    public GameSelectionViewModel Selection { get; }
 
     [ObservableProperty]
     private object content;
-
-    [ObservableProperty]
-    private GameInspectorViewModel? inspector;
-
-    [ObservableProperty]
-    private bool isInspectorOpen;
 
     [ObservableProperty]
     private bool isDrawerOpen;
@@ -73,124 +67,98 @@ internal sealed partial class GamesWorkspaceViewModel : DesktopViewModel, IWorks
     public Task InitializeAsync() => LoadAsync();
 
     [RelayCommand]
-    public Task LoadAsync() => ExecuteTrackedAsync(token => RefreshDataAsync(pendingSelection, token));
+    public Task LoadAsync() => ExecuteTrackedAsync(RefreshDataAsync);
 
     private Task RefreshViewAsync(string? selectedGameId)
     {
-        pendingSelection = selectedGameId ?? pendingSelection;
+        if (selectedGameId is not null)
+            Selection.RevealAfterRefresh(selectedGameId);
         return LoadAsync();
     }
 
-    private async Task RefreshDataAsync(string? selectedGameId, CancellationToken token)
+    private async Task RefreshDataAsync(CancellationToken token)
     {
-        var activeOriginId = source?.Id;
-        var activeInspectorId = selectedGameId ?? Inspector?.Game.Entry.Id;
-        var snapshot = await Task.Run(
-            () =>
-            {
-                var shelf = games.Shelf();
-                var connections = games.CanViewSources ? games.Connections() : [];
-                var counts = games.CanViewSources
-                    ? games.ConnectionCounts()
-                    : new Dictionary<string, int>(StringComparer.Ordinal);
-                var matchedOrigin = activeOriginId is null
-                    ? null
-                    : connections.FirstOrDefault(origin => origin.Id.Equals(activeOriginId, StringComparison.Ordinal));
-                var originShelf = matchedOrigin is null ? [] : games.Shelf(connection: matchedOrigin.Id);
-                var detail =
-                    activeInspectorId is not null
-                    && shelf.Any(item => item.Id.Equals(activeInspectorId, StringComparison.Ordinal))
-                        ? games.Show(activeInspectorId)
-                        : null;
-                return (shelf, connections, counts, matchedOrigin, originShelf, detail);
-            },
-            token
-        );
-        all = snapshot.shelf;
-        origins = snapshot.connections;
-        originCounts = snapshot.counts;
-        source = snapshot.matchedOrigin;
-        currentOriginShelf = snapshot.originShelf;
-        if (
-            selectedGameId is not null
-            && (
-                managingSources
-                || !GameOperations
-                    .FilterShelf(
-                        source is null ? all : currentOriginShelf,
-                        Shelf.Search,
-                        Shelf.Category?.Value,
-                        Shelf.Provider?.Value,
-                        scope
-                    )
-                    .Any(game => game.Id.Equals(selectedGameId, StringComparison.Ordinal))
+        var snapshot = await libraryQuery.ReadAsync(
+            Task.Run(
+                () =>
+                    new
+                    {
+                        Shelf = games.Shelf(),
+                        Origins = games.CanViewSources ? games.Connections() : [],
+                        Counts = games.CanViewSources
+                            ? games.ConnectionCounts()
+                            : new Dictionary<string, int>(StringComparer.Ordinal),
+                    },
+                token
             )
-        )
+        );
+        if (snapshot is null)
+            return;
+
+        all = snapshot.Shelf;
+        if (source is { } active)
+            source = snapshot.Origins.FirstOrDefault(origin => origin.Id.Equals(active.Id, StringComparison.Ordinal));
+        Navigation.SetData(all, snapshot.Origins, snapshot.Counts, scope, source?.Id, managingSources);
+        Sources.SetData(snapshot.Origins);
+
+        if (managingSources && Selection.RevealId is null)
+            return;
+        if (await LoadShelfAsync(token))
+            await Selection.RefreshAsync(all, token);
+    }
+
+    private async Task<bool> LoadShelfAsync(CancellationToken token)
+    {
+        var items = await shelfQuery.ReadAsync(
+            source is { } origin ? Task.Run(() => games.Shelf(connection: origin.Id), token) : Task.FromResult(all)
+        );
+        if (items is null)
+            return false;
+        if (Selection.RevealId is { } reveal && (managingSources || !Shelf.Includes(items, scope, reveal)))
         {
             source = null;
-            currentOriginShelf = [];
             scope = "All";
             managingSources = false;
             Content = Shelf;
             Shelf.ClearSearchAndFilters();
+            Navigation.Select(scope, null, false);
+            items = all;
         }
-        Navigation.SetData(all, origins, originCounts, scope, source?.Id, managingSources);
-        UpdateShelf();
-        Sources.SetData(origins);
-        if (snapshot.detail is { } detail)
-            SetInspector(detail, selectedGameId is not null || IsInspectorOpen);
-        pendingSelection = null;
-    }
-
-    private void UpdateNavigation() => Navigation.Select(scope, source?.Id, managingSources);
-
-    private void UpdateShelf()
-    {
-        string heading;
+        var heading = scope is "All" ? "All games" : scope;
         if (source is not null)
             heading = GameNames.OriginTitle(source);
-        else
-            heading = scope is "All" ? "All games" : scope;
-        Shelf.SetData(source is null ? all : currentOriginShelf, all, heading, scope, Inspector?.Game.Entry.Id);
+        Shelf.SetData(items, all, heading, scope, Selection.Current?.Game.Entry.Id);
+        return true;
     }
 
-    private void Browse(GameNavigationItemViewModel item) => _ = BrowseAsync(item);
-
-    private Task BrowseAsync(GameNavigationItemViewModel item) =>
-        ExecuteTrackedAsync(async token =>
-        {
-            source = item.Origin;
-            scope = item.Scope;
-            managingSources = false;
-            IsInspectorOpen = false;
-            Content = Shelf;
-            currentOriginShelf = source is null ? [] : await Task.Run(() => games.Shelf(connection: source.Id), token);
-            Shelf.ClearSearchAndFilters();
-            UpdateNavigation();
-            UpdateShelf();
-        });
+    private void Browse(GameNavigationItemViewModel item)
+    {
+        Selection.Close();
+        source = item.Origin;
+        scope = item.Scope;
+        managingSources = false;
+        Content = Shelf;
+        Shelf.ClearSearchAndFilters();
+        Navigation.Select(scope, source?.Id, false);
+        _ = ExecuteTrackedAsync(LoadShelfAsync);
+    }
 
     private void BrowseSource(GameOrigin origin) =>
         Browse(new(GameNames.OriginTitle(origin), origin.Label, "All", origin, 0));
 
     private void ShowSources()
     {
+        Selection.Close();
+        shelfQuery.Invalidate();
         managingSources = true;
-        IsInspectorOpen = false;
         Content = Sources;
-        UpdateNavigation();
+        Navigation.Select(scope, source?.Id, true);
     }
 
-    private Task SelectAsync(string id) =>
-        ExecuteTrackedAsync(async token =>
-        {
-            var detail = await Task.Run(() => games.Show(id), token);
-            SetInspector(detail, true);
-        });
+    private Task SelectAsync(string id) => ExecuteTrackedAsync(token => Selection.SelectAsync(id, token));
 
-    private void SetInspector(GameDetails game, bool open)
-    {
-        Inspector = new(
+    private GameInspectorViewModel CreateInspector(GameDetails game) =>
+        new(
             context,
             game,
             navigationService,
@@ -198,9 +166,6 @@ internal sealed partial class GamesWorkspaceViewModel : DesktopViewModel, IWorks
             () => IdentifyAsync(game),
             entry => OpenDrawer(new ReassignEntryDrawerViewModel(context, game, entry, all))
         );
-        Shelf.Select(game.Entry.Id);
-        IsInspectorOpen = open && !managingSources;
-    }
 
     private async Task IdentifyAsync(GameDetails game)
     {

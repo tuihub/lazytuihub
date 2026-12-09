@@ -52,7 +52,7 @@ internal sealed class GameConnections(
             {
                 var scan = service.Scan(path, token);
                 var count = library.ReplaceInventory(origin, scan.Games, token, scan.Unreadable);
-                return new ScanSummary(count, scan.Unreadable);
+                return new ScanSummary(count, scan.Unreadable.Select(gap => gap.Manifest ?? gap.Directory).ToArray());
             },
             token
         );

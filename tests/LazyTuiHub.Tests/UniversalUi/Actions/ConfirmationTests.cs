@@ -13,6 +13,24 @@ public sealed class ConfirmationTests
 {
     public static bool IsMacOS => OperatingSystem.IsMacOS();
 
+    [Fact]
+    public Task MaterialPointerConfirmationCanDetachAndRenderTheOwnerAgain() =>
+        UniversalUiTest.RunAsync(
+            async ui =>
+            {
+                var owner = new Button { Content = "Open confirmation" };
+                await ui.ShowAsync(owner);
+                var request = Request();
+                var decision = request.ShowAsync(ui.Window);
+                await ui.Driver.SettleAsync();
+                await ui.Driver.ClickAsync(DesktopUiDriver.Named<Button>(ui.Window, request.ConfirmText));
+                Assert.True(await ui.CompleteAsync(decision));
+                Assert.True(owner.IsEffectivelyEnabled);
+                Assert.NotEmpty(await ui.Driver.CaptureFrameAsync(ui.Window));
+            },
+            AppearanceDesignOption.Material
+        );
+
     [Fact(Skip = "Requires a macOS host", SkipUnless = nameof(IsMacOS))]
     public Task MacHostCancellationShortcutDoesNotDependOnTheVisualDesign() =>
         UniversalUiTest.RunAsync(

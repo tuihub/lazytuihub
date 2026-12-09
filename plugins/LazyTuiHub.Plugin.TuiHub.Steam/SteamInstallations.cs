@@ -22,47 +22,82 @@ internal sealed class SteamInstallations : IInstallationScanner
         {
             apps,
         };
-        var folders = Path.Combine(apps, "libraryfolders.vdf");
-        if (File.Exists(folders))
+        foreach (var folders in Directory.EnumerateFiles(apps, "libraryfolders.vdf"))
+        {
             foreach (var value in SteamAppState.ReadLibraryPaths(folders))
-                libraries.Add(Path.Combine(value, AppsDirectory));
-        var result = new List<PlatformGame>();
-        foreach (var library in libraries)
-            result.AddRange(ReadInstalled(library, token));
-        return new(result, []);
-    }
+                libraries.Add(Path.GetFullPath(Path.Combine(value, AppsDirectory)));
+        }
 
-    private static List<PlatformGame> ReadInstalled(string directory, CancellationToken token)
-    {
-        var result = new List<PlatformGame>();
-        if (!Directory.Exists(directory))
-            return result;
-        foreach (var manifest in Directory.EnumerateFiles(directory, "appmanifest_*.acf"))
+        var games = new List<PlatformGame>();
+        var unreadable = new List<ScanGap>();
+        foreach (var library in libraries)
         {
             token.ThrowIfCancellationRequested();
+            try
+            {
+                foreach (var manifest in Directory.EnumerateFiles(library, "appmanifest_*.acf"))
+                {
+                    token.ThrowIfCancellationRequested();
+                    ReadManifest(library, manifest, games, unreadable);
+                }
+            }
+            catch (Exception error)
+                when (!libraries.Comparer.Equals(library, apps) && error is IOException or UnauthorizedAccessException)
+            {
+                unreadable.Add(new(library));
+            }
+        }
+        return new(games, unreadable);
+    }
+
+    private static void ReadManifest(
+        string library,
+        string manifest,
+        List<PlatformGame> games,
+        List<ScanGap> unreadable
+    )
+    {
+        var id = Path.GetFileNameWithoutExtension(manifest)["appmanifest_".Length..];
+        var externalId = id.Length > 0 && id.All(char.IsAsciiDigit) ? id : null;
+        try
+        {
             var fields = SteamAppState.Read(manifest);
             if (
                 fields is null
-                || !fields.TryGetValue("appid", out var id)
-                || !fields.TryGetValue("name", out var name)
-                || !fields.TryGetValue("installdir", out var folder)
+                || externalId is null
+                || !id.Equals(fields.GetValueOrDefault("appid"), StringComparison.Ordinal)
                 || !int.TryParse(fields.GetValueOrDefault("StateFlags"), CultureInfo.InvariantCulture, out var flags)
             )
-                continue;
+            {
+                unreadable.Add(new(library, externalId, manifest));
+                return;
+            }
             const int fullyInstalled = 4;
+            if ((flags & fullyInstalled) == 0)
+                return;
+
+            var name = fields.GetValueOrDefault("name");
+            var folder = fields.GetValueOrDefault("installdir");
             if (
-                (flags & fullyInstalled) == 0
-                || !string.Equals(folder, Path.GetFileName(folder), StringComparison.Ordinal)
+                string.IsNullOrWhiteSpace(name)
+                || string.IsNullOrWhiteSpace(folder)
                 || folder is "." or ".."
+                || folder.IndexOfAny(['/', '\\']) >= 0
             )
-                continue;
-            var path = Path.Combine(directory, "common", folder);
+            {
+                unreadable.Add(new(library, id, manifest));
+                return;
+            }
+            var path = Path.Combine(library, "common", folder);
             if (InstalledDirectoryExists(path))
-                result.Add(
+                games.Add(
                     new(id, name, "Installed", path, Installation: new("steam", null, [Path.GetFileName(manifest)], []))
                 );
         }
-        return result;
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            unreadable.Add(new(library, externalId, manifest));
+        }
     }
 
     private static bool InstalledDirectoryExists(string path)
