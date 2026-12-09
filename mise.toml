@@ -44,8 +44,7 @@ env.database = "{{env.database | default(value=vars.workspace_database)}}"
 run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
 
 [tasks."run:desktop"]
-description = "Run the desktop with a local workspace or an HTTPS endpoint"
-env.database = "{{env.database | default(value=vars.workspace_database)}}"
+description = "Open the desktop workspace chooser, a database, or an HTTPS endpoint"
 run = "dotnet run --project src/LazyTuiHub -- --desktop"
 
 [tasks."run:cli"]

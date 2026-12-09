@@ -12,6 +12,7 @@ internal sealed class AccountAuthority
 {
     private const string NameParameter = "$name";
     private const string UserParameter = "$user";
+    private const string DigestParameter = "$digest";
     public static string UsersUri { get; } = ResourceUri.SystemControl("users");
     public static string DevicesUri { get; } = ResourceUri.SystemControl("devices");
     public static string OperationsUri { get; } = ResourceUri.SystemControl("operations");
@@ -88,7 +89,7 @@ internal sealed class AccountAuthority
         var expires = clock.GetUtcNow().Add(lifetime);
         using var record = connection.CreateCommand();
         record.CommandText = "INSERT INTO access_sessions VALUES ($digest, $user, $expires)";
-        record.AddValue("$digest", Digest(token));
+        record.AddValue(DigestParameter, Digest(token));
         record.AddValue(UserParameter, user.Id);
         record.AddValue("$expires", expires.ToUnixTimeSeconds());
         record.ExecuteNonQuery();
@@ -107,6 +108,37 @@ internal sealed class AccountAuthority
             account,
             () => ResolveGrants(token, account),
             string.Equals(account, user.Account, StringComparison.Ordinal)
+        );
+    }
+
+    public WorkspaceIdentity Inspect(string token, string? targetAccount = null)
+    {
+        var principal = Authenticate(token, targetAccount);
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT u.name, s.expires FROM access_sessions s JOIN access_users u ON s.user_id = u.id
+            WHERE s.digest = $digest
+            """;
+        command.AddValue(DigestParameter, Digest(token));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            throw new AccessRequiredException();
+        var username = reader.GetString(0);
+        var expires = DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(1));
+        return new(
+            username,
+            principal.Account,
+            expires,
+            principal
+                .Grants()
+                .Select(grant => new WorkspaceGrant(
+                    grant.Uri,
+                    grant.Mode.HasFlag(AccessMode.Read),
+                    grant.Mode.HasFlag(AccessMode.Write)
+                ))
+                .ToArray(),
+            principal.OwnsAccount
         );
     }
 
@@ -172,7 +204,7 @@ internal sealed class AccountAuthority
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM access_sessions WHERE digest = $digest";
-        command.AddValue("$digest", Digest(token));
+        command.AddValue(DigestParameter, Digest(token));
         command.ExecuteNonQuery();
     }
 
@@ -184,7 +216,7 @@ internal sealed class AccountAuthority
             SELECT u.id, u.account FROM access_sessions s JOIN access_users u ON s.user_id = u.id
             WHERE s.digest = $digest AND expires > $now
             """;
-        command.AddValue("$digest", Digest(token));
+        command.AddValue(DigestParameter, Digest(token));
         command.AddValue("$now", clock.GetUtcNow().ToUnixTimeSeconds());
         using var reader = command.ExecuteReader();
         if (!reader.Read())

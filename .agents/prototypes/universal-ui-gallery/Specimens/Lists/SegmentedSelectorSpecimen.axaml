@@ -1,0 +1,44 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Lists"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Lists.SegmentedSelectorSpecimen"
+    x:DataType="vm:SegmentedSelectorSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <TextBlock
+                Text="标准 ListBox 选择 / Standard ListBox selection"
+                Classes="section-title"
+            />
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <CheckBox Content="Enabled 启用" IsChecked="{Binding IsEnabled}" />
+                <CheckBox Content="Second enabled 第二项启用" IsChecked="{Binding SecondEnabled}" />
+            </WrapPanel>
+            <ui:SegmentedSelector
+                Name="SegmentedPreview"
+                SelectedIndex="{Binding SelectedIndex}"
+                IsEnabled="{Binding IsEnabled}"
+                AutomationProperties.Name="Segmented sample"
+            >
+                <ListBoxItem Content="First 第一项" />
+                <ListBoxItem Content="Second 第二项" IsEnabled="{Binding SecondEnabled}" />
+                <ListBoxItem Content="Third 第三项" />
+            </ui:SegmentedSelector>
+            <TextBlock
+                Text="Arrow keys skip disabled options. Selection follows standard ListBox Single | AlwaysSelected behavior."
+                TextWrapping="Wrap"
+                Classes="caption"
+            />
+            <ui:SegmentedSelector
+                ItemsSource="{Binding Options}"
+                SelectedItem="{Binding SelectedOption}"
+            />
+            <TextBlock Text="{Binding SelectedOption}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

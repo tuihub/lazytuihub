@@ -1,0 +1,94 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    xmlns:conv="using:Avalonia.Data.Converters"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.IdentifyGameDrawerView"
+    x:DataType="local:IdentifyGameDrawerViewModel"
+>
+    <ui:DrawerFormScaffold
+        Title="Identify game"
+        Description="Link catalog entries to enrich this game. Changes apply immediately."
+        IsBusy="{Binding IsBusy}"
+        ErrorMessage="{Binding ErrorMessage}"
+        CloseButtonText="Done"
+        CloseCommand="{Binding CloseCommand}"
+    >
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <TextBlock Classes="section-title" Text="Linked sources" />
+            <TextBlock
+                Classes="caption"
+                Text="No linked catalog sources yet."
+                IsVisible="{Binding !HasLinkedSources}"
+            />
+            <ItemsControl ItemsSource="{Binding LinkedSources}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:GameCatalogItemViewModel">
+                        <local:GameCatalogItemView />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <TextBlock Classes="section-title" Text="Suggested matches" />
+            <TextBlock
+                Classes="caption"
+                Text="No additional matches from the available installation and catalog IDs."
+                IsVisible="{Binding !HasSuggestions}"
+                TextWrapping="Wrap"
+            />
+            <ItemsControl ItemsSource="{Binding Suggestions}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:GameCatalogItemViewModel">
+                        <local:GameCatalogItemView />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <TextBlock Classes="section-title" Text="Search catalogs" />
+            <ui:StatusBanner
+                Severity="Info"
+                Message="Enable Steam, Bangumi, or VNDB to search their catalogs."
+                IsVisible="{Binding !HasCatalogs}"
+            />
+            <ui:Field Label="Catalog">
+                <ComboBox ItemsSource="{Binding Catalogs}" SelectedItem="{Binding SelectedCatalog}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:GameCatalogOption">
+                            <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </ui:Field>
+            <ui:SearchField Text="{Binding Query}" PlaceholderText="Search titles and aliases…">
+                <ui:SearchField.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
+                </ui:SearchField.KeyBindings>
+            </ui:SearchField>
+            <ui:ActionButton
+                Content="Search"
+                Command="{Binding SearchCommand}"
+                HorizontalAlignment="Left"
+            />
+            <TextBlock
+                Classes="caption"
+                Text="Bangumi and VNDB search local SQLite catalogs. Configure their catalog files in Settings → Game Catalogs &amp; Keys."
+                TextWrapping="Wrap"
+            />
+            <ui:StatusBanner
+                Severity="Info"
+                Message="{Binding SearchNotice}"
+                IsVisible="{Binding SearchNotice, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}"
+            />
+            <ItemsControl ItemsSource="{Binding Results}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:GameCatalogItemViewModel">
+                        <local:GameCatalogItemView />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ui:DrawerFormScaffold>
+</UserControl>

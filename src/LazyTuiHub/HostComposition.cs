@@ -69,12 +69,21 @@ internal static class HostComposition
         if (frontend != FrontendKind.None && authority is not null)
         {
             var session = new ClientSession(configuration["Access:Session"]);
-            void SetPrincipal() =>
-                Volatile.Write(
-                    ref principal,
-                    session.Token is { } token ? authority.Authenticate(token, configuration["Access:Account"]) : null
-                );
-            SetPrincipal();
+            void SetPrincipal()
+            {
+                var account = configuration["Access:Account"];
+                var selectedAccount = string.IsNullOrEmpty(account) ? null : account;
+                var authenticated = session.Token is { } token ? authority.Authenticate(token, selectedAccount) : null;
+                Volatile.Write(ref principal, authenticated);
+            }
+            try
+            {
+                SetPrincipal();
+            }
+            catch (AccessRequiredException)
+            {
+                session.SignOut();
+            }
             session.Changed += (_, _) => SetPrincipal();
             services.AddSingleton(session);
         }

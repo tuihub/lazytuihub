@@ -1,0 +1,29 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GameCatalogItemView"
+    x:DataType="local:GameCatalogItemViewModel"
+>
+    <ui:Card>
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <TextBlock Classes="item-title" Text="{Binding Title}" TextWrapping="Wrap" />
+            <TextBlock Classes="caption" Text="{Binding Description}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <ui:ActionButton
+                    Content="{Binding LinkText}"
+                    Command="{Binding LinkCommand}"
+                    CommandParameter="{Binding Key}"
+                />
+                <ui:ActionButton
+                    Emphasis="Quiet"
+                    Content="Unlink"
+                    Command="{Binding UnlinkCommand}"
+                    CommandParameter="{Binding Key}"
+                    IsVisible="{Binding IsLinked}"
+                />
+            </StackPanel>
+        </StackPanel>
+    </ui:Card>
+</UserControl>

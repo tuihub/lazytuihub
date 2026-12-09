@@ -4,8 +4,4 @@
     x:Class="LazyTuiHub.Desktop.DesktopApp"
     Name="LazyTuiHub"
     RequestedThemeVariant="Default"
->
-    <Application.Styles>
-        <StyleInclude Source="/Appearance/Components.axaml" />
-    </Application.Styles>
-</Application>
+/>

@@ -1,0 +1,61 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Inputs"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Inputs.FieldSpecimen"
+    x:DataType="vm:FieldSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <TextBlock
+                Text="字段标签、说明和调用方校验 / Label, description and caller-supplied validation"
+                Classes="section-title"
+                TextWrapping="Wrap"
+            />
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <CheckBox Content="Enabled 启用" IsChecked="{Binding IsEnabled}" />
+                <CheckBox Content="Error 错误" IsChecked="{Binding ShowError}" />
+                <CheckBox Content="Accessory 辅助动作" IsChecked="{Binding ShowAccessory}" />
+            </WrapPanel>
+            <ui:Field Label="Label 参数">
+                <TextBox Text="{Binding Label}" />
+            </ui:Field>
+            <ui:Field Label="Description 参数">
+                <TextBox Text="{Binding Description}" />
+            </ui:Field>
+            <ui:Field
+                Label="{Binding Label}"
+                Description="{Binding Description}"
+                ErrorText="{Binding ErrorText}"
+                IsEnabled="{Binding IsEnabled}"
+            >
+                <ui:Field.HeaderAccessory>
+                    <ui:ActionButton
+                        Content="Reset 重置"
+                        Emphasis="Quiet"
+                        Command="{Binding ResetCommand}"
+                        IsVisible="{Binding ShowAccessory}"
+                    />
+                </ui:Field.HeaderAccessory>
+                <TextBox
+                    Name="FieldEditor"
+                    Text="{Binding Value}"
+                    PlaceholderText="Enter a value 输入内容"
+                />
+            </ui:Field>
+            <ui:Field Label="选择 Choice">
+                <ComboBox SelectedIndex="0">
+                    <ComboBoxItem Content="First 第一项" />
+                    <ComboBoxItem Content="Second 第二项" />
+                </ComboBox>
+            </ui:Field>
+            <ui:Field Label="只读 Read-only">
+                <TextBox Text="Immutable display 只读内容" IsReadOnly="True" />
+            </ui:Field>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

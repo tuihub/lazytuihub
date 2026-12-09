@@ -1,0 +1,137 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Tokens"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Tokens.ColorRolesSpecimen"
+    x:DataType="vm:ColorRolesSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <TextBlock Text="{Binding Title}" Classes="section-title" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalWindowBackground}"
+                />
+                <TextBlock Text="UniversalWindowBackground" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalCanvasBackground}"
+                />
+                <TextBlock Text="UniversalCanvasBackground" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalSurfaceBrush}"
+                />
+                <TextBlock Text="UniversalSurfaceBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalElevatedBrush}"
+                />
+                <TextBlock Text="UniversalElevatedBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalScrimBrush}"
+                />
+                <TextBlock Text="UniversalScrimBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalDividerBrush}"
+                />
+                <TextBlock Text="UniversalDividerBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalPrimaryForeground}"
+                />
+                <TextBlock Text="UniversalPrimaryForeground" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalSecondaryForeground}"
+                />
+                <TextBlock Text="UniversalSecondaryForeground" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalAccentBrush}"
+                />
+                <TextBlock Text="UniversalAccentBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalHoverBrush}"
+                />
+                <TextBlock Text="UniversalHoverBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalSelectionBrush}"
+                />
+                <TextBlock Text="UniversalSelectionBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalSelectedForeground}"
+                />
+                <TextBlock Text="UniversalSelectedForeground" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalSuccessBrush}"
+                />
+                <TextBlock Text="UniversalSuccessBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalWarningBrush}"
+                />
+                <TextBlock Text="UniversalWarningBrush" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource UniversalSpaceSm}">
+                <Border
+                    Width="{DynamicResource UniversalSpace2Xl}"
+                    Height="{DynamicResource UniversalSpaceLg}"
+                    Background="{DynamicResource UniversalDangerBrush}"
+                />
+                <TextBlock Text="UniversalDangerBrush" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

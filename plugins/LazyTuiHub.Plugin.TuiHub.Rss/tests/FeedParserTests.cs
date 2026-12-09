@@ -22,7 +22,7 @@ public sealed class FeedParserTests
         var articles = FeedParser
             .Parse(
                 new(new("https://example.com/feeds/atom"), Encoding.UTF8.GetBytes(atom), source),
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
             .ToArray();
         Assert.Equal(2, articles.Length);
@@ -40,7 +40,7 @@ public sealed class FeedParserTests
                         ),
                         source
                     ),
-                    TestContext.Current.CancellationToken
+                    cancellationToken: TestContext.Current.CancellationToken
                 )
                 .ToArray()
         );

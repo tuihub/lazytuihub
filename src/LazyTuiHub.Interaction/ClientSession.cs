@@ -18,4 +18,18 @@ public sealed class ClientSession(string? initialToken)
         if (Interlocked.Exchange(ref token, null) is not null)
             Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    public bool SignOut(string expectedToken)
+    {
+        if (
+            !string.Equals(
+                Interlocked.CompareExchange(ref token, null, expectedToken),
+                expectedToken,
+                StringComparison.Ordinal
+            )
+        )
+            return false;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
 }

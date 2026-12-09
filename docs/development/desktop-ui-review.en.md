@@ -1,46 +1,37 @@
-# Desktop UI self-review
+# Desktop UI review
 
 English | [中文](desktop-ui-review.zh.md)
 
-## Review the product interaction
+Review the capability at the abstraction its consumer uses. A reusable control needs a usable contract and default interaction; a delivered business page must let users finish its task. Component completion does not require migrating an unrelated plugin page. [Framework usability](../../.agents/notes/2026-12-07-framework-usability.en.md)
 
-Review an actual plugin-owned Avalonia page through its public controls and bound state. Use representative data and the lifecycle affected by the change: selection after an update, a failed draft, narrow detail/back navigation, command availability or shutdown. A component demo or successful internal call alone does not establish that a user can finish the task. The [framework usability standard](../../.agents/notes/2026-12-07-framework-usability.en.md) applies to UI as well as other framework facilities.
+## Review the owning layer
 
-The following headless scenes exercise the restored Avalonia desktop. For a platform-specific question, also inspect a real window at the intended scale, appearance and activation state. Use Apple HIG and the independent native specimens when reviewing macOS behavior; an Avalonia theme does not establish AppKit equivalence. Use actual input methods or assistive technology when those are part of the change. The previous SwiftUI product driver and its tasks have been retired. The [native design plates](../../.agents/notes/2026-11-30-mvp-macos-desktop-design.en.md) remain reference material, not evidence that the restored UI implements every native interaction.
+Use the [Universal UI gallery](universal-ui.en.md) for component/scaffold states and the [desktop](desktop-mvp.en.md) for connection, settings, Reader and Games journeys. Correct a defect in its owner: base-theme adaptation, reusable component/scaffold, or business state/operation. Business pages must not acquire a private skin or layout-event workaround to repair a shared component.
 
-## Exercise the Avalonia page
+Review each selected design in a fresh process. Exercise light/dark, reduced motion and the 390/720/1024/1280-DIP width presets for responsive changes. Check clear hierarchy, readable mixed Chinese/English text, keyboard focus, hover, selection, disabled/busy/error states, reachable actions, drawer dismissal and focus return. Confirmation must keep the target shown to the user even if background selection changes.
 
-When adding a page or changing a shared control, exercise the interaction whose appearance or layout changed. Run it against the actual plugin page and its active themes. The [reader toolbar](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Layout.cs) shows the smallest integration. The [game shelf](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Visual.cs) also measures typography, artwork, text contrast and motion.
+Use appropriate official references: Apple HIG for macOS, WinUI 3/Windows desktop Fluent for Fluent, and Material 3 for Material. Fluent Web is a separate reference, not a replacement for WinUI. A selected design is not a host OS. Record the actual backend, OS, design, scale and exercised states. Headless rendering does not establish IME, assistive-technology announcements, compositor effects or native window behavior; verify those on the relevant host when claimed.
 
-## Declare a scene
-
-1. Use the existing headless desktop driver and an isolated workspace. Load representative data, including missing assets or long text when relevant. Wait for an observable ready state before measuring.
-2. Mark the xUnit test with `[Trait(DesktopVisualScene.Trait, "true")]`. Choose a short unique page key and control keys suitable for filenames. Use each supported design and color mode for a cross-design change. Exercise relevant window sizes, selection, disabled states, click/press behavior, popups, or return navigation in the interaction fixture.
-3. Register the controls and regions that should stay in place across hover and focus. Give the driver an unrelated focusable control and a resting pointer position outside the targets. Views with intentionally moving elements can verify their changing bounds in the interaction fixture. Capture motion from the actual transition and check reduced motion where applicable.
-
-```csharp
-var scene = new DesktopVisualScene(driver, "reader", design, mode);
-scene.Interaction("subscribe", "Add subscription", addButton);
-scene.Track("feed-picker", feedPicker);
-await scene.CheckAsync(readFilter);
-```
-
-`Interaction` drives pointer entry, exit, keyboard focus, hover with focus and exit with focus retained. Supply `hover` and `alternate` to exercise different parts of the same control. An optional `checkHover` applies a component-specific assertion while the pointer is over it. `IconLabel` measures the visible glyphs of a compound action. Its optional `fluentSpecimen` names a Microsoft Fluent UI React icon-and-text sample with the same content in the [official reference harness](../../.agents/prototypes/design-baselines/web/fluent.jsx). `Contrast` measures a text crop against its rendered background. The shared driver and report discover declared regions and tests automatically. [Scene API](../../tests/LazyTuiHub.Tests/Desktop/DesktopVisualScene.cs)
-
-## Run and interpret
+## Exercise product journeys
 
 ```sh
-mise -E development run setup:design-baselines
-mise -E development run review:desktop
+mise -E development run gallery:ui -- --design fluent
+mise -E development run test:desktop
+mise run check
 ```
 
-Run setup on first use and after reference dependencies change. Open `.local/desktop-review/index.html`. The latest completed report links to its own JSON measurements and PNGs. For a correction, keep the previous run and compare the same fixture, theme, scale, font, and input state. Both the Avalonia capture and the reference browser run headless.
+Use isolated workspaces and controlled fixtures. Drive actual controls and inspect state through public bindings and operations. Keep assertions tied to meaningful behavior: command availability, captured target, failed draft, selected item, pane visibility, reachable overflow or restoration of useful focus. A screenshot confirms what was rendered in that frame; a popup absent from a computer-use image alone does not establish an application defect.
 
-| Inspect | Evidence |
-| --- | --- |
-| Layout and interaction | Assert the intended bounds, focus, hit target, baseline or state transition in product tests. Resize and perform the real action that exposed the problem. |
-| Painted surfaces | Inspect the two rest captures’ noise count, hover and focus differences, and any pixels remaining after exit. Inspect artwork and title separately when an entire card is clickable. An unsettled frame calls for another look at asset readiness or motion. |
-| Icon and text | Compare the visible text-to-icon offset at four antialias cutoffs, the actual crops and the matching official specimen. The report expresses offsets in logical units and paint envelopes in device pixels. |
-| Design decision | Use the applicable platform guidance and authoritative specimen to interpret the result. Record the renderer, theme and platform tested. Use native evidence for compositor, font fallback or platform-specific questions that headless rendering cannot settle. |
+The delivery review covers:
 
-Keep reproducible behavior and layout regressions in the ordinary product suite. The optional review adds image evidence without starting a desktop window or placing platform-dependent full-screen comparisons in CI. [Design-system Note](../../.agents/notes/2026-11-18-mvp-design-systems.en.md)
+- Connection selection without a default developer database, local open, remote authentication, session expiry, reconnect feedback and settings persistence. Design/plugin changes take effect after restart; color and motion change immediately.
+- Reader source counts, subscription and first fetch, full-text search, safe native article blocks and external links, read/unread behavior, pagination and narrow list/detail return.
+- Games scope/source navigation, aligned 2:3 posters with missing and long-title cases, keyboard/list access, and each separate drawer's operation and failed draft.
+
+These are acceptance obligations, not a declaration that the current checkout has passed. Report commands actually run, failures, corrections and the scope of any targeted rerun. Do not turn a partial rerun into a claimed complete successful suite.
+
+## Retired pixel-report workflow
+
+The former `review:desktop`, `DesktopVisualScene` declarations, business-control-name report coupling and pixel-noise/glyph-center assertions retire with the old presentation. Do not restore them to reproduce an obsolete score. Normal font rasterization, optical-center and native-versus-Skia differences do not justify 0.5-DIP page patches.
+
+Retain meaningful behavior/layout regressions under product tests and use images for visual review. Independent [design references](../../.agents/prototypes/design-baselines/README.en.md) and [framework comparisons](ui-comparison.en.md) remain optional evidence with their own prerequisites. They do not impose another product toolchain or certify the new desktop.

@@ -1,0 +1,127 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Navigation"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Navigation.ReaderNavigationView"
+    x:Name="NavigationRoot"
+    x:DataType="local:ReaderNavigationViewModel"
+>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+            <TextBlock
+                Text="Smart views"
+                Classes="section-title"
+                Margin="{DynamicResource UniversalRowPadding}"
+            />
+            <ListBox
+                ItemsSource="{Binding SmartViews}"
+                SelectedItem="{Binding SelectedSmartView, Mode=TwoWay}"
+                AutomationProperties.Name="Reader smart views"
+            >
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:FeedItemModel">
+                        <ui:ListTile Title="{Binding Title}" Badge="{Binding Badge}">
+                            <ui:ListTile.Leading>
+                                <ui:SymbolIcon Symbol="{Binding Icon}" />
+                            </ui:ListTile.Leading>
+                        </ui:ListTile>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel
+                IsVisible="{Binding HasSubscriptions}"
+                Spacing="{DynamicResource UniversalSpaceSm}"
+            >
+                <Grid ColumnDefinitions="*,Auto" Margin="{DynamicResource UniversalRowPadding}">
+                    <TextBlock
+                        Text="Subscriptions"
+                        Classes="section-title"
+                        VerticalAlignment="Center"
+                    />
+                    <ui:ActionButton
+                        Grid.Column="1"
+                        Emphasis="Quiet"
+                        IsVisible="{Binding CanSubscribe}"
+                        Command="{Binding AddSubscriptionCommand}"
+                        ToolTip.Tip="Add subscription"
+                        AutomationProperties.Name="Add subscription"
+                    >
+                        <ui:SymbolIcon Symbol="Add" />
+                    </ui:ActionButton>
+                </Grid>
+                <ListBox
+                    ItemsSource="{Binding Sources}"
+                    SelectedItem="{Binding SelectedSource, Mode=TwoWay}"
+                    AutomationProperties.Name="Subscriptions"
+                >
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:FeedItemModel">
+                            <ui:ListTile Title="{Binding Title}" Badge="{Binding Badge}">
+                                <ui:ListTile.Leading>
+                                    <Panel>
+                                        <ui:SymbolIcon
+                                            Symbol="RssFeed"
+                                            IsVisible="{Binding !RefreshFailed}"
+                                        />
+                                        <ui:SymbolIcon
+                                            Symbol="Warning"
+                                            Foreground="{DynamicResource UniversalWarningBrush}"
+                                            IsVisible="{Binding RefreshFailed}"
+                                        />
+                                    </Panel>
+                                </ui:ListTile.Leading>
+                                <ui:ListTile.Trailing>
+                                    <ui:ActionButton
+                                        Emphasis="Quiet"
+                                        ToolTip.Tip="Subscription actions"
+                                        AutomationProperties.Name="Subscription actions"
+                                    >
+                                        <ui:SymbolIcon Symbol="MoreHorizontal" />
+                                        <ui:ActionButton.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem
+                                                    Header="Refresh feed"
+                                                    IsVisible="{Binding CanManage}"
+                                                    Command="{Binding #NavigationRoot.((local:ReaderNavigationViewModel)DataContext).RefreshFeedCommand}"
+                                                    CommandParameter="{Binding}"
+                                                />
+                                                <MenuItem
+                                                    Header="Rename…"
+                                                    IsVisible="{Binding CanManage}"
+                                                    Command="{Binding #NavigationRoot.((local:ReaderNavigationViewModel)DataContext).RenameCommand}"
+                                                    CommandParameter="{Binding}"
+                                                />
+                                                <MenuItem
+                                                    Header="Copy feed URL"
+                                                    IsVisible="{Binding HasUri}"
+                                                    Command="{Binding #NavigationRoot.((local:ReaderNavigationViewModel)DataContext).CopyUrlCommand}"
+                                                    CommandParameter="{Binding}"
+                                                />
+                                                <ui:ActionMenuItem
+                                                    Header="Unsubscribe…"
+                                                    IsVisible="{Binding CanManage}"
+                                                    Command="{Binding #NavigationRoot.((local:ReaderNavigationViewModel)DataContext).UnsubscribeCommand}"
+                                                    CommandParameter="{Binding}"
+                                                >
+                                                    <ui:ActionMenuItem.Confirmation>
+                                                        <ui:Confirmation
+                                                            Title="{Binding UnsubscribeTitle}"
+                                                            Message="New articles will no longer be fetched. Collected articles stay in your library."
+                                                            ConfirmText="Unsubscribe"
+                                                            Role="Destructive"
+                                                        />
+                                                    </ui:ActionMenuItem.Confirmation>
+                                                </ui:ActionMenuItem>
+                                            </MenuFlyout>
+                                        </ui:ActionButton.Flyout>
+                                    </ui:ActionButton>
+                                </ui:ListTile.Trailing>
+                            </ui:ListTile>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

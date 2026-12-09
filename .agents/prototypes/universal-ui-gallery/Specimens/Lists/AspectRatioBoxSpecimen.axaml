@@ -1,0 +1,30 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Lists"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Lists.AspectRatioBoxSpecimen"
+    x:DataType="vm:AspectRatioBoxSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <ui:Field Label="Ratio 比例">
+                <Slider Minimum="0.5" Maximum="2" Value="{Binding Ratio}" />
+            </ui:Field>
+            <ui:AspectRatioBox MaxWidth="360" Name="AspectRatioBoxPreview" Ratio="{Binding Ratio}">
+                <ui:Card>
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                        <TextBlock Text="稳定比例 / Stable aspect ratio" Classes="item-title" />
+                        <TextBlock
+                            Text="宽度变化时由组件维持比例。The component preserves its ratio as width changes."
+                            TextWrapping="Wrap"
+                        />
+                    </StackPanel>
+                </ui:Card>
+            </ui:AspectRatioBox>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,48 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Inputs"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Inputs.SearchFieldSpecimen"
+    x:DataType="vm:SearchFieldSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <TextBlock
+                Text="标准 TextBox 绑定、清空与焦点 / Standard TextBox binding, clear and focus"
+                Classes="section-title"
+                TextWrapping="Wrap"
+            />
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <CheckBox Content="Enabled 启用" IsChecked="{Binding IsEnabled}" />
+                <CheckBox Content="Read-only 只读" IsChecked="{Binding IsReadOnly}" />
+            </WrapPanel>
+            <ui:Field Label="ScopeName 参数">
+                <TextBox Text="{Binding Scope}" />
+            </ui:Field>
+            <ui:Field Label="ClearButtonText 参数">
+                <TextBox Text="{Binding ClearLabel}" />
+            </ui:Field>
+            <ui:SearchField
+                Name="SearchEditor"
+                ScopeName="{Binding Scope}"
+                Text="{Binding Query}"
+                ClearButtonText="{Binding ClearLabel}"
+                PlaceholderText="Find a component 查找组件"
+                IsEnabled="{Binding IsEnabled}"
+                IsReadOnly="{Binding IsReadOnly}"
+            />
+            <ui:Field Label="同一绑定值 / Same bound value">
+                <TextBox Name="SearchMirror" Text="{Binding Query}" />
+            </ui:Field>
+            <TextBlock
+                Text="清空只修改同一 Text 属性；保留绑定并回到原输入框。Clear updates the same Text property and keeps the editor and binding."
+                TextWrapping="Wrap"
+                Classes="caption"
+            />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

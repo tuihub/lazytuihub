@@ -1,0 +1,136 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Desktop.Settings.Developer"
+    xmlns:interaction="using:LazyTuiHub.Interaction"
+    x:Class="LazyTuiHub.Desktop.Settings.Developer.OperationsRunnerView"
+    x:DataType="local:OperationsRunnerViewModel"
+>
+    <UserControl.DataTemplates>
+        <DataTemplate
+            DataType="local:TextOperationParameter"
+            x:DataType="local:TextOperationParameter"
+        >
+            <ui:Field Label="{Binding Label}">
+                <TextBox Text="{Binding Text}" />
+            </ui:Field>
+        </DataTemplate>
+        <DataTemplate
+            DataType="local:SecretOperationParameter"
+            x:DataType="local:SecretOperationParameter"
+        >
+            <ui:Field Label="{Binding Label}">
+                <TextBox Text="{Binding Text}" PasswordChar="●" />
+            </ui:Field>
+        </DataTemplate>
+        <DataTemplate
+            DataType="local:BooleanOperationParameter"
+            x:DataType="local:BooleanOperationParameter"
+        >
+            <ui:Field Label="{Binding Label}">
+                <CheckBox
+                    IsChecked="{Binding IsChecked}"
+                    IsThreeState="{Binding IsOptional}"
+                    Content="Enabled"
+                />
+            </ui:Field>
+        </DataTemplate>
+        <DataTemplate
+            DataType="local:EnumOperationParameter"
+            x:DataType="local:EnumOperationParameter"
+        >
+            <ui:Field Label="{Binding Label}">
+                <ComboBox
+                    ItemsSource="{Binding Choices}"
+                    SelectedItem="{Binding Selected}"
+                    HorizontalAlignment="Stretch"
+                >
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:OperationEnumChoice">
+                            <TextBlock Text="{Binding Title}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </ui:Field>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+    <ui:WorkspaceScaffold LayoutMode="MasterDetail">
+        <ui:WorkspaceScaffold.SubNavigation>
+            <ui:PageScaffold Title="Operations">
+                <ui:PageScaffold.Search>
+                    <ui:SearchField
+                        Text="{Binding Query}"
+                        PlaceholderText="Search operations…"
+                        IsEnabled="{Binding !RunCommand.IsRunning}"
+                    />
+                </ui:PageScaffold.Search>
+                <ListBox
+                    ItemsSource="{Binding Operations}"
+                    SelectedItem="{Binding SelectedOperation}"
+                    IsEnabled="{Binding !RunCommand.IsRunning}"
+                >
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="interaction:Capability">
+                            <ui:ListTile
+                                Title="{Binding Name}"
+                                Description="{Binding Group.Name}"
+                            />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </ui:PageScaffold>
+        </ui:WorkspaceScaffold.SubNavigation>
+        <ui:PageScaffold
+            Title="Run an operation"
+            Subtitle="{Binding Description}"
+            IsBusy="{Binding IsBusy}"
+            UseBodyPadding="True"
+        >
+            <ui:PageScaffold.Banner>
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Message="{Binding ErrorMessage}"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+            </ui:PageScaffold.Banner>
+            <ScrollViewer>
+                <StackPanel Spacing="16">
+                    <ItemsControl
+                        ItemsSource="{Binding Parameters}"
+                        IsEnabled="{Binding !RunCommand.IsRunning}"
+                    />
+                    <ui:StatusBanner
+                        Severity="Warning"
+                        Message="{Binding DataLossNotice}"
+                        IsVisible="{Binding DataLossNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                    <CheckBox
+                        Content="I understand and accept this data loss."
+                        IsChecked="{Binding DataLossConfirmed}"
+                        IsVisible="{Binding DataLossNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                    <ui:CommandBar>
+                        <ui:ActionButton
+                            Content="Run"
+                            Emphasis="Prominent"
+                            Command="{Binding RunCommand}"
+                        /><ui:ActionButton Content="Stop" Command="{Binding RunCancelCommand}" />
+                    </ui:CommandBar>
+                    <TextBlock Classes="caption" Text="{Binding Status}" />
+                    <ItemsControl ItemsSource="{Binding Output}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <SelectableTextBlock
+                                    Classes="mono"
+                                    Text="{Binding}"
+                                    TextWrapping="Wrap"
+                                />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </ui:PageScaffold>
+    </ui:WorkspaceScaffold>
+</UserControl>

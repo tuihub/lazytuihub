@@ -1,0 +1,37 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GameSourceRowView"
+    x:DataType="local:GameSourceRowViewModel"
+>
+    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+        <ui:ListTile
+            Title="{Binding Title}"
+            Description="{Binding Description}"
+            Badge="{Binding State}"
+        />
+        <ui:CommandBar>
+            <ui:ActionButton
+                Content="{Binding SyncText}"
+                Icon="Refresh"
+                Command="{Binding SyncCommand}"
+                IsVisible="{Binding CanSync}"
+            />
+            <ui:ActionButton Content="View games" Command="{Binding BrowseCommand}" />
+            <ui:CommandBar.SecondaryItems>
+                <MenuItem
+                    Header="Follow news for all games"
+                    Command="{Binding FollowCommand}"
+                    IsVisible="{Binding CanFollow}"
+                />
+                <MenuItem
+                    Header="Disconnect…"
+                    Command="{Binding DisconnectCommand}"
+                    IsVisible="{Binding CanDisconnect}"
+                />
+            </ui:CommandBar.SecondaryItems>
+        </ui:CommandBar>
+    </StackPanel>
+</UserControl>

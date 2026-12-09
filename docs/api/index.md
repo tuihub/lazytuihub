@@ -19,6 +19,7 @@
 - [POST /v1/feeds/{feed}:refresh](operations/RssService_RefreshFeed.md)
 - [GET /v1/feeds:checkFeedAccess](operations/RssService_CheckFeedAccess.md)
 - [POST /v1/sessions:authenticateUser](operations/SessionService_AuthenticateUser.md)
+- [GET /v1/sessions:inspectSession](operations/SessionService_InspectSession.md)
 - [POST /v1/sessions:revokeSession](operations/SessionService_RevokeSession.md)
 - [GET /v1:describeWorker](operations/WorkerService_DescribeWorker.md)
 - [POST /v1:executePacket](operations/WorkerService_ExecutePacket.md)
@@ -37,6 +38,7 @@
 - [Feed](models/Feed.md)
 - [GenerateGreetingRequest](models/GenerateGreetingRequest.md)
 - [GenerateGreetingResponse](models/GenerateGreetingResponse.md)
+- [InspectSessionResponse](models/InspectSessionResponse.md)
 - [ListArticlesResponse](models/ListArticlesResponse.md)
 - [ListFeedsResponse](models/ListFeedsResponse.md)
 - [MarkArticleReadRequest](models/MarkArticleReadRequest.md)
@@ -45,6 +47,7 @@
 - [RefreshFeedResponse](models/RefreshFeedResponse.md)
 - [RevokeSessionRequest](models/RevokeSessionRequest.md)
 - [RevokeSessionResponse](models/RevokeSessionResponse.md)
+- [SessionGrant](models/SessionGrant.md)
 - [SummarizeArticlesResponse](models/SummarizeArticlesResponse.md)
 
 ## Source declarations

@@ -1,0 +1,33 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+>
+    <StyleInclude Source="avares://LazyTuiHub.UniversalUi/Feedback/Themes/Shared.axaml" />
+    <Styles.Resources>
+        <ControlTheme x:Key="{x:Type ui:StatusBanner}" TargetType="ui:StatusBanner">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <fa:FAInfoBar
+                        Name="PART_NativeBanner"
+                        IsClosable="{TemplateBinding IsClosable}"
+                        Title="{TemplateBinding Title}"
+                        Message="{TemplateBinding Message}"
+                    >
+                        <fa:FAInfoBar.ActionButton>
+                            <ui:ActionButton
+                                Content="{Binding ActionText, RelativeSource={RelativeSource AncestorType=ui:StatusBanner}}"
+                                Command="{Binding ActionCommand, RelativeSource={RelativeSource AncestorType=ui:StatusBanner}}"
+                                IsEnabled="{Binding ActionCommand, RelativeSource={RelativeSource AncestorType=ui:StatusBanner}, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                CommandParameter="{Binding ActionCommandParameter, RelativeSource={RelativeSource AncestorType=ui:StatusBanner}}"
+                                Emphasis="Quiet"
+                                IsVisible="{Binding ActionText, RelativeSource={RelativeSource AncestorType=ui:StatusBanner}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            />
+                        </fa:FAInfoBar.ActionButton>
+                    </fa:FAInfoBar>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+</Styles>

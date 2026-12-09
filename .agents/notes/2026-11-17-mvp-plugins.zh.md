@@ -43,7 +43,7 @@ Server 注册业务服务、节点和后台任务。Client 注册两种界面共
 
 基础 SDK 的 `StreamWorkflow.Chain` 按声明顺序连接标准流端口，生成普通节点和边，保留节点归属、设置和资源要求。手工连线与顺序连线共用框架的规划器和执行器。API 构建工具生成插件自有的传输适配。业务插件定义 provider 操作及其预期结果。
 
-ClientGui 入口引用 `LazyTuiHub.Sdk.Avalonia`，调用 `AddDesktopPage<TPage>`，其中 `TPage : Avalonia.Controls.Control`。插件在 `Gui/` 维护 C#/AXAML 页面组合、绑定和状态，桌面宿主接入导航、解析控件工厂并缓存已挂载页面。服务端和 CLI 入口可独立于图形组件库加载。不依赖渲染器的 Universal 契约和原生视图契约已撤回，见[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)。
+ClientGui 入口引用 `LazyTuiHub.Sdk.Avalonia`，通过 `AddDesktopPage` 注册模块，可通过 `AddDesktopSettingsSection` 注册设置分区。本地与远程导航使用同一描述符模型，声明顺序、远程支持和权限要求。插件在 `Gui/` 维护业务内容及小型 ViewModel，通过无参 Avalonia View 和编译式数据模板组合 UniversalUi 骨架插槽。宿主在工作区会话内缓存模块，结束会话时释放。业务视图不维护设计补偿或响应式控件搬运；服务端／CLI 仍独立于图形组件库。[当前 UI 契约](2026-12-08-mvp-avalonia-universal-ui.zh.md)
 
 插件优先通过工作流节点提供可复用能力，允许其他插件直接引用其有意公开的 public 类型。直接引用由双方维护语义与兼容性，框架仅核对显式声明的插件依赖。插件自己决定如何组织公开类型。例如，[游戏插件的 provider 类型](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)供 Steam、Bangumi 和 VNDB 直接引用。文章插件公开文章草稿和订阅来源接口，RSS 实现该接口，阅读器按服务可用性显示订阅功能。
 

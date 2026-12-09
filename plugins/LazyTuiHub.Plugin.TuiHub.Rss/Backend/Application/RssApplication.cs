@@ -175,7 +175,7 @@ internal sealed class RssApplication(
         {
             Name = $"feeds/{feed.Id}",
             Uri = feed.Url,
-            DisplayName = feed.DisplayName,
+            DisplayName = feed.ResolvedTitle,
             CanManage = access.Allows(
                 ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection, feed.Id),
                 AccessMode.Read | AccessMode.Write

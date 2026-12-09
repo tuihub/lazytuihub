@@ -1,0 +1,75 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Actions"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Actions.ActionButtonSpecimen"
+    x:DataType="vm:ActionButtonSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <ui:Field Label="Role 语义">
+                    <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding Role}" />
+                </ui:Field>
+                <ui:Field Label="Emphasis 视觉强调">
+                    <ComboBox ItemsSource="{Binding Emphases}" SelectedItem="{Binding Emphasis}" />
+                </ui:Field>
+                <CheckBox Content="Enabled 启用" IsChecked="{Binding IsEnabled}" />
+                <CheckBox Content="CanExecute" IsChecked="{Binding CanInvoke}" />
+            </WrapPanel>
+            <ui:Field Label="CommandParameter">
+                <TextBox Text="{Binding Parameter}" />
+            </ui:Field>
+            <ui:ActionButton
+                Name="ActionPreview"
+                Content="执行 Action"
+                Role="{Binding Role}"
+                Emphasis="{Binding Emphasis}"
+                IsEnabled="{Binding IsEnabled}"
+                Command="{Binding InvokeCommand}"
+                CommandParameter="{Binding Parameter}"
+            />
+            <TextBlock Text="{Binding Result}" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel
+                ItemSpacing="{DynamicResource UniversalSpaceSm}"
+                LineSpacing="{DynamicResource UniversalSpaceSm}"
+            >
+                <ui:ActionButton Content="Normal Standard" />
+                <ui:ActionButton Content="Normal Prominent" Emphasis="Prominent" />
+                <ui:ActionButton Content="Normal Quiet" Emphasis="Quiet" />
+                <ui:ActionButton Content="Destructive Standard" Role="Destructive" />
+                <ui:ActionButton
+                    Content="Destructive Prominent"
+                    Role="Destructive"
+                    Emphasis="Prominent"
+                />
+                <ui:ActionButton Content="Destructive Quiet" Role="Destructive" Emphasis="Quiet" />
+            </WrapPanel>
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <ui:ActionButton AutomationProperties.Name="Add 添加">
+                    <ui:SymbolIcon Symbol="Add" />
+                </ui:ActionButton>
+                <ui:ActionButton>
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="{DynamicResource UniversalSpaceSm}"
+                    >
+                        <ui:SymbolIcon Symbol="Add" />
+                        <TextBlock Text="Add 添加" />
+                    </StackPanel>
+                </ui:ActionButton>
+                <ui:ActionButton Content="template 内容">
+                    <ui:ActionButton.ContentTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{Binding}" Classes="item-title" />
+                        </DataTemplate>
+                    </ui:ActionButton.ContentTemplate>
+                </ui:ActionButton>
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

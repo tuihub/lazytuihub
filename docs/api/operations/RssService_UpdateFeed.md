@@ -42,7 +42,9 @@ A locally persisted RSS or Atom subscription.
   Output only. Whether the caller can update, refresh or unsubscribe from this feed.
 - **`displayName`**: `string`
 
-  Optional. A reader-facing label. An omitted or empty value uses the URI host.
+  Optional. A reader-facing label. An omitted or empty value uses the most
+  recently fetched feed title, or the URI host until a title is available.
+  A nonempty label remains unchanged when refreshing the subscription.
 - **`name`**: `string`
 
   Identifier. The subscription name, in the form `feeds/{feed}`.

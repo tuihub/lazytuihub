@@ -8,7 +8,7 @@ English | [中文](2026-12-07-mvp-native-ui-evaluation.zh.md)
 
 ## Decision
 
-Restore Avalonia as the product desktop and official GUI plugin framework. A plugin registers `AddDesktopPage<TPage>` through `LazyTuiHub.Sdk.Avalonia`, where `TPage` is an Avalonia `Control`, and owns its C#/AXAML page and state. The host integrates navigation, caches mounted pages and tracks its supported desktop operation lifecycle. Business services, CLI and HTTP contracts remain independent of Avalonia. [Desktop guide](../../docs/development/desktop-mvp.en.md)
+Use Avalonia as the product UI foundation. Plugins own business C#/AXAML content and view models; UniversalUi owns reusable controls, responsive scaffolds and design compensation. The SDK registers modules and optional settings; AppShell owns connection/authentication, unified settings and workspace-scoped page lifetime. The current [UI decision](2026-12-08-mvp-avalonia-universal-ui.en.md) refines this boundary without restoring the withdrawn runtime. Business services, CLI and HTTP remain independent. [Desktop guide](../../docs/development/desktop-mvp.en.md)
 
 Withdraw the product SwiftUI/AppKit host, macOS binding project, renderer-neutral Universal component/session layer and its Gallery. Remove their product-only toolchain and checks through the [tooling successor](2026-12-07-native-ui-tooling-retirement.en.md). Keep independent official visual specimens and earlier framework comparisons where they remain useful. These are development references, not a second product frontend.
 
@@ -44,4 +44,4 @@ Avalonia themes are drawn controls, not a promise of AppKit/SwiftUI equivalence.
 
 Subscription rename and unsubscribe without deleting saved articles, source unread counts, mark-unread and permission-aware account queries retain business value independent of the renderer. Their business/API entry points remain; this does not claim a dedicated Avalonia control for every operation. Dataset preparation, workspace paths and test timing also retain their independent purposes. Native-only Games badge projections and unused presentation wrappers retire with their only consumer.
 
-A cross-platform component handbook remains a useful goal. The former Gallery demonstrates a removed contract and cannot guide current Avalonia plugin authors unchanged. Real Avalonia plugin pages and independent design references remain, but they do not amount to a complete Avalonia component handbook. [Component decision](2026-12-01-mvp-ui-components.en.md)
+A cross-platform component handbook remains useful. The old Gallery demonstrates a removed contract; the independent `gallery:ui` instead presents the supported Avalonia components and scaffolds. Its evidence remains distinct from complete product journey acceptance. [Component decision](2026-12-01-mvp-ui-components.en.md)

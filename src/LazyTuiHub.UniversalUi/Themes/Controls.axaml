@@ -1,0 +1,27 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+    <Style Selector="Window">
+        <Setter Property="Background" Value="{DynamicResource UniversalWindowBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
+        <Setter Property="FontFamily" Value="{DynamicResource UniversalBodyFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource UniversalBodySize}" />
+        <Setter Property="FontWeight" Value="{DynamicResource UniversalBodyWeight}" />
+    </Style>
+    <Style Selector="Button, TextBox, ComboBox, NumericUpDown">
+        <Setter Property="MinHeight" Value="{DynamicResource UniversalControlHeight}" />
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter, ToolTip">
+        <Setter Property="Background" Value="{DynamicResource UniversalElevatedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalMenuRadius}" />
+    </Style>
+    <Style Selector="Separator">
+        <Setter Property="Background" Value="{DynamicResource UniversalDividerBrush}" />
+    </Style>
+</Styles>

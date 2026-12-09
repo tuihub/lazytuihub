@@ -1,0 +1,75 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Desktop"
+    x:Class="LazyTuiHub.Desktop.ShellWorkspaceView"
+    x:DataType="local:ShellWorkspaceViewModel"
+>
+    <ui:AppShellScaffold
+        Destinations="{Binding Navigation}"
+        DestinationLabelBinding="{CompiledBinding Title, DataType={x:Type local:ShellDestination}}"
+        DestinationIconBinding="{CompiledBinding Icon, DataType={x:Type local:ShellDestination}}"
+        FooterDestinations="{Binding Footer}"
+        SelectedDestination="{Binding SelectedDestination}"
+        IsPaneOpen="{Binding IsPaneOpen}"
+        CanTogglePane="{Binding CanTogglePane, Mode=OneWayToSource}"
+    >
+        <ui:AppShellScaffold.FooterAccessory>
+            <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                <ui:ActionButton
+                    Command="{Binding OpenOperationsCommand}"
+                    IsVisible="{Binding CanRunOperations}"
+                    ToolTip.Tip="{Binding OperationsShortcut}"
+                    AutomationProperties.Name="Run an operation"
+                >
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="{DynamicResource UniversalSpaceSm}"
+                    >
+                        <ui:SymbolIcon Symbol="Terminal" />
+                        <TextBlock Text="Run an operation" />
+                    </StackPanel>
+                </ui:ActionButton>
+                <TextBlock
+                    Text="{Binding ConnectionSummary}"
+                    Classes="caption"
+                    TextTrimming="CharacterEllipsis"
+                />
+            </StackPanel>
+        </ui:AppShellScaffold.FooterAccessory>
+        <ui:AppShellScaffold.CompactFooterAccessory>
+            <ui:ActionButton
+                Command="{Binding OpenOperationsCommand}"
+                IsVisible="{Binding CanRunOperations}"
+                ToolTip.Tip="{Binding OperationsShortcut}"
+                AutomationProperties.Name="Run an operation"
+            >
+                <ui:SymbolIcon Symbol="Terminal" />
+            </ui:ActionButton>
+        </ui:AppShellScaffold.CompactFooterAccessory>
+        <ui:AppShellScaffold.GlobalBanner>
+            <StackPanel>
+                <ui:StatusBanner
+                    Severity="Warning"
+                    Title="Connection interrupted"
+                    Message="Showing loaded content. Remote actions are temporarily unavailable."
+                    ActionText="Reconnect"
+                    ActionCommand="{Binding ReconnectCommand}"
+                    IsVisible="{Binding Connections.IsInterrupted}"
+                />
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Message="{Binding ErrorMessage}"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+                <ui:StatusBanner
+                    Severity="Warning"
+                    Message="{Binding Connections.ErrorMessage}"
+                    IsVisible="{Binding Connections.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+            </StackPanel>
+        </ui:AppShellScaffold.GlobalBanner>
+        <ContentControl Content="{Binding ActiveContent}" />
+    </ui:AppShellScaffold>
+</UserControl>

@@ -346,6 +346,22 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AuthenticateUserResponse'
+    /v1/sessions:inspectSession:
+        get:
+            tags:
+                - SessionService
+            description: |-
+                Inspects the bearer session presented with this request. The response never
+                 includes credentials. Clients can use this read to verify a saved session
+                 or reconnect without repeating an action whose result is unknown.
+            operationId: SessionService_InspectSession
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/InspectSessionResponse'
     /v1/sessions:revokeSession:
         post:
             tags:
@@ -630,7 +646,10 @@ components:
                          without fetching it. Each URI can have one subscription in this workspace.
                 displayName:
                     type: string
-                    description: Optional. A reader-facing label. An omitted or empty value uses the URI host.
+                    description: |-
+                        Optional. A reader-facing label. An omitted or empty value uses the most
+                         recently fetched feed title, or the URI host until a title is available.
+                         A nonempty label remains unchanged when refreshing the subscription.
                 canManage:
                     readOnly: true
                     type: boolean
@@ -656,6 +675,37 @@ components:
                          When the request omits `recipient` or supplies an empty value, this is
                          `Hello, World!`.
             description: Response for GenerateGreeting.
+        InspectSessionResponse:
+            type: object
+            properties:
+                username:
+                    readOnly: true
+                    type: string
+                    description: Output only. The authenticated user's sign-in name.
+                account:
+                    readOnly: true
+                    type: string
+                    description: |-
+                        Output only. The selected account ID. The user's personal account is used
+                         when the X-LazyTuiHub-Account header is absent.
+                expireTime:
+                    readOnly: true
+                    type: string
+                    description: Output only. Time at which this session expires.
+                    format: date-time
+                grants:
+                    readOnly: true
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SessionGrant'
+                    description: Output only. Explicit resource grants for the selected account.
+                ownsAccount:
+                    readOnly: true
+                    type: boolean
+                    description: |-
+                        Output only. Whether the user owns the selected account. An account owner
+                         also has read-write access to that account's plugin data.
+            description: Response for InspectSession.
         ListArticlesResponse:
             type: object
             properties:
@@ -727,6 +777,22 @@ components:
             type: object
             properties: {}
             description: Response for RevokeSession.
+        SessionGrant:
+            type: object
+            properties:
+                uri:
+                    readOnly: true
+                    type: string
+                    description: Output only. The granted LazyTuiHub resource URI.
+                canRead:
+                    readOnly: true
+                    type: boolean
+                    description: Output only. Whether the grant allows reading the resource.
+                canWrite:
+                    readOnly: true
+                    type: boolean
+                    description: Output only. Whether the grant allows writing the resource.
+            description: An explicit resource permission of the authenticated user.
         SummarizeArticlesResponse:
             type: object
             properties:

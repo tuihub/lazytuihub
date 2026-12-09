@@ -1,0 +1,36 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Lists"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Lists.RemoteImageSpecimen"
+    x:DataType="vm:RemoteImageSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <CheckBox Content="Missing source 失败占位" IsChecked="{Binding ShowFailure}" />
+            <ui:AspectRatioBox MaxWidth="360" Ratio="1">
+                <ui:RemoteImage
+                    Name="RemoteImagePreview"
+                    Source="{Binding Source}"
+                    DecodeWidth="360"
+                    Stretch="UniformToFill"
+                    AlternativeText="本地生成的检查图 / Locally generated inspection image"
+                >
+                    <ui:RemoteImage.Placeholder>
+                        <TextBlock Text="Image placeholder 图像占位" TextWrapping="Wrap" />
+                    </ui:RemoteImage.Placeholder>
+                </ui:RemoteImage>
+            </ui:AspectRatioBox>
+            <TextBlock Text="{Binding #RemoteImagePreview.LoadState}" />
+            <TextBlock
+                Text="只读取应用自带的 avares 图像；缺失资源展示实际失败占位。Uses only the bundled avares image; a missing resource demonstrates the real failure state."
+                Classes="caption"
+                TextWrapping="Wrap"
+            />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

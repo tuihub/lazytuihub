@@ -1,0 +1,41 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+>
+    <Styles.Resources>
+        <ControlTheme x:Key="{x:Type ui:CommandBar}" TargetType="ui:CommandBar">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                    >
+                        <ScrollViewer
+                            Name="PART_PrimaryScroll"
+                            HorizontalScrollBarVisibility="Auto"
+                            VerticalScrollBarVisibility="Disabled"
+                        >
+                            <fa:FACommandBar
+                                Name="PART_NativeBar"
+                                IsDynamicOverflowEnabled="False"
+                                OverflowButtonVisibility="Collapsed"
+                                DefaultLabelPosition="Right"
+                            />
+                        </ScrollViewer>
+                        <ui:ActionButton
+                            Name="PART_Overflow"
+                            Grid.Column="1"
+                            Icon="MoreHorizontal"
+                            Emphasis="Quiet"
+                            IsVisible="{TemplateBinding HasSecondaryItems}"
+                            AutomationProperties.Name="{TemplateBinding OverflowLabel}"
+                            ToolTip.Tip="{TemplateBinding OverflowLabel}"
+                        />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+</Styles>

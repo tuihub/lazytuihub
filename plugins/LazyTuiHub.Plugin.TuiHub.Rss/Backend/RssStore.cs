@@ -21,6 +21,7 @@ internal sealed class RssStore
     private const string CollectionName = "feeds";
     private const string AccountParameter = "$account";
     private const string FeedParameter = "$feed";
+    private const string FeedTitleColumn = "feed_title";
     private readonly IConnectionSource database;
     private readonly BusinessStorage submissions;
     private readonly ResourceAccess access;
@@ -41,6 +42,7 @@ internal sealed class RssStore
                 account_id TEXT NOT NULL,
                 url TEXT NOT NULL,
                 display_name TEXT NOT NULL,
+                feed_title TEXT NOT NULL DEFAULT '',
                 request_id TEXT,
                 PRIMARY KEY(account_id, id),
                 UNIQUE(account_id, url),
@@ -55,7 +57,7 @@ internal sealed class RssStore
         {
             access.Require(Collection, AccessMode.Read | AccessMode.Write);
             var account = access.Account;
-            var displayName = string.IsNullOrEmpty(request.DisplayName) ? request.Url.Host : request.DisplayName;
+            var displayName = request.DisplayName;
             var existing = ReadRequest(connection, transaction, request.RequestId);
             if (existing is not null)
             {
@@ -106,8 +108,8 @@ internal sealed class RssStore
         using var db = database.Open();
         using var command = db.CreateCommand();
         command.CommandText = title is null
-            ? $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed RETURNING url,display_name"
-            : $"UPDATE {feeds} SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name";
+            ? $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title"
+            : $"UPDATE {feeds} SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title";
         command.AddValue(AccountParameter, account);
         command.AddValue(FeedParameter, id);
         if (title is not null)
@@ -115,7 +117,29 @@ internal sealed class RssStore
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new(id, reader.GetString(0), reader.GetString(1), account)
+            {
+                FeedTitle = reader.GetString(reader.GetOrdinal(FeedTitleColumn)),
+            }
             : throw new KeyNotFoundException("The subscription does not exist.");
+    }
+
+    public void CaptureTitle(string id, string title)
+    {
+        if (
+            string.IsNullOrWhiteSpace(title)
+            || !access.Allows(
+                ResourceUri.InAccount(PluginProject.Id, access.Account, CollectionName, id),
+                AccessMode.Write
+            )
+        )
+            return;
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"UPDATE {feeds} SET feed_title=$title WHERE account_id=$account AND id=$feed";
+        command.AddValue("$title", title.Trim());
+        command.AddValue(AccountParameter, access.Account);
+        command.AddValue(FeedParameter, id);
+        command.ExecuteNonQuery();
     }
 
     public IEnumerable<FeedRecord> ReadFeeds(FeedSelection selection)
@@ -123,7 +147,7 @@ internal sealed class RssStore
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT id, url, display_name FROM {feeds}
+            SELECT id, url, display_name, feed_title FROM {feeds}
             WHERE account_id = $account AND ($feed IS NULL OR id = $feed) AND id > $after
                 AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
             ORDER BY id LIMIT $count
@@ -143,14 +167,17 @@ internal sealed class RssStore
                 reader.GetString(reader.GetOrdinal("url")),
                 reader.GetString(reader.GetOrdinal("display_name")),
                 access.Account
-            );
+            )
+            {
+                FeedTitle = reader.GetString(reader.GetOrdinal(FeedTitleColumn)),
+            };
     }
 
     private FeedRecord? FindByUrl(DbConnection connection, DbTransaction transaction, string url)
     {
         using var find = connection.CreateCommand();
         find.Transaction = transaction;
-        find.CommandText = $"SELECT id,display_name FROM {feeds} WHERE account_id=$account AND url=$url";
+        find.CommandText = $"SELECT id,display_name,feed_title FROM {feeds} WHERE account_id=$account AND url=$url";
         find.AddValue(AccountParameter, access.Account);
         find.AddValue("$url", url);
         using var row = find.ExecuteReader();
@@ -158,7 +185,10 @@ internal sealed class RssStore
             return null;
         var id = row.GetString(0);
         access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, CollectionName, id), AccessMode.Read);
-        return new FeedRecord(id, url, row.GetString(1), access.Account);
+        return new FeedRecord(id, url, row.GetString(1), access.Account)
+        {
+            FeedTitle = row.GetString(row.GetOrdinal(FeedTitleColumn)),
+        };
     }
 
     private FeedRecord? ReadRequest(DbConnection connection, DbTransaction transaction, string requestId)
@@ -168,7 +198,7 @@ internal sealed class RssStore
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
-            $"SELECT id, url, display_name FROM {feeds} WHERE account_id = $account AND request_id = $request";
+            $"SELECT id, url, display_name, feed_title FROM {feeds} WHERE account_id = $account AND request_id = $request";
         command.AddValue("$request", requestId);
         command.AddValue(AccountParameter, access.Account);
         using var reader = command.ExecuteReader();
@@ -179,6 +209,9 @@ internal sealed class RssStore
                 reader.GetString(reader.GetOrdinal("display_name")),
                 access.Account
             )
+            {
+                FeedTitle = reader.GetString(reader.GetOrdinal(FeedTitleColumn)),
+            }
             : null;
     }
 }

@@ -1,0 +1,89 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Settings"
+    xmlns:general="using:LazyTuiHub.Desktop.Settings.General"
+    xmlns:plugins="using:LazyTuiHub.Desktop.Settings.Plugins"
+    xmlns:storage="using:LazyTuiHub.Desktop.Settings.Storage"
+    xmlns:developer="using:LazyTuiHub.Desktop.Settings.Developer"
+    x:Class="LazyTuiHub.Desktop.Settings.SettingsWorkspaceView"
+    x:DataType="vm:SettingsWorkspaceViewModel"
+>
+    <UserControl.DataTemplates>
+        <DataTemplate
+            DataType="general:WorkspaceAccountSectionViewModel"
+            x:DataType="general:WorkspaceAccountSectionViewModel"
+        >
+            <general:WorkspaceAccountSectionView />
+        </DataTemplate>
+        <DataTemplate
+            DataType="general:AppearanceSectionViewModel"
+            x:DataType="general:AppearanceSectionViewModel"
+        >
+            <general:AppearanceSectionView />
+        </DataTemplate>
+        <DataTemplate
+            DataType="plugins:PluginsSettingsViewModel"
+            x:DataType="plugins:PluginsSettingsViewModel"
+        >
+            <plugins:PluginsSettingsView />
+        </DataTemplate>
+        <DataTemplate
+            DataType="storage:StorageRetentionViewModel"
+            x:DataType="storage:StorageRetentionViewModel"
+        >
+            <storage:StorageRetentionView />
+        </DataTemplate>
+        <DataTemplate
+            DataType="developer:DeveloperSettingsViewModel"
+            x:DataType="developer:DeveloperSettingsViewModel"
+        >
+            <developer:DeveloperSettingsView />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+    <ui:WorkspaceScaffold
+        LayoutMode="MasterDetail"
+        SubNavigationWidth="220"
+        CompactStartsAtNavigation="True"
+    >
+        <ui:WorkspaceScaffold.SubNavigation>
+            <ui:PageScaffold Title="Settings">
+                <ListBox
+                    ItemsSource="{Binding Sections}"
+                    SelectedItem="{Binding SelectedSection}"
+                    IsEnabled="{Binding !IsBusy}"
+                    AutomationProperties.Name="Settings sections"
+                >
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingsSection">
+                            <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                                <TextBlock
+                                    Text="{Binding GroupHeader}"
+                                    IsVisible="{Binding HasGroupHeader}"
+                                    Classes="caption"
+                                />
+                                <ui:ListTile Title="{Binding Title}">
+                                    <ui:ListTile.Leading>
+                                        <ui:SymbolIcon Symbol="{Binding Icon}" />
+                                    </ui:ListTile.Leading>
+                                </ui:ListTile>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </ui:PageScaffold>
+        </ui:WorkspaceScaffold.SubNavigation>
+        <ui:WorkspaceScaffold.Content>
+            <Grid RowDefinitions="Auto,*">
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Title="Could not open settings section"
+                    Message="{Binding ErrorMessage}"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+                <ContentControl Grid.Row="1" Content="{Binding ActiveContent}" />
+            </Grid>
+        </ui:WorkspaceScaffold.Content>
+    </ui:WorkspaceScaffold>
+</UserControl>

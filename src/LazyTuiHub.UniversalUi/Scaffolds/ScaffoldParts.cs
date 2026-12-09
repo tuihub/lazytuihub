@@ -1,0 +1,88 @@
+using System.Windows.Input;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
+
+namespace LazyTuiHub.UniversalUi;
+
+internal static class ScaffoldParts
+{
+    internal const double ProgressHeight = 2;
+
+    internal static ContentControl Slot(AvaloniaProperty property, string styleClass) =>
+        new()
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Classes = { styleClass },
+            [!ContentControl.ContentProperty] = new TemplateBinding(property),
+        };
+
+    internal static Button IconButton(string label, UniversalSymbol symbol)
+    {
+        var button = new Button
+        {
+            Content = new SymbolIcon { Symbol = symbol, Size = SymbolIconSize.Inline },
+            Classes = { "universal-scaffold-icon-button" },
+        };
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
+        return button;
+    }
+
+    internal static Control? Focused(Control owner) =>
+        TopLevel.GetTopLevel(owner)?.FocusManager?.GetFocusedElement() as Control;
+
+    internal static bool RestoreFocus(Control? previous)
+    {
+        if (previous is not { IsEffectivelyVisible: true, IsEffectivelyEnabled: true })
+            return false;
+        previous.BringIntoView();
+        return previous.Focus();
+    }
+
+    internal static void FocusFirst(Control surface)
+    {
+        var candidates = surface
+            .GetVisualDescendants()
+            .OfType<Control>()
+            .Where(control =>
+                control.Focusable
+                && control.IsEffectivelyEnabled
+                && control.IsEffectivelyVisible
+                && KeyboardNavigation.GetIsTabStop(control)
+            )
+            .ToArray();
+        var target = candidates.FirstOrDefault(control => control is TextBox or SelectingItemsControl)
+            ?? candidates.FirstOrDefault()
+            ?? surface;
+        target.Focus();
+    }
+
+    internal static bool IsBack(KeyEventArgs e) =>
+        e.Key == Key.Escape
+        || (OperatingSystem.IsMacOS() && e.Key == Key.OemOpenBrackets && e.KeyModifiers == KeyModifiers.Meta)
+        || (!OperatingSystem.IsMacOS() && e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt);
+
+    internal sealed class Command(Action execute) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add
+            { /* This command is always enabled and never raises state changes. */
+            }
+            remove
+            { /* No handler is retained because CanExecute cannot change. */
+            }
+        }
+
+        public bool CanExecute(object? parameter) => true;
+
+        public void Execute(object? parameter) => execute();
+    }
+}

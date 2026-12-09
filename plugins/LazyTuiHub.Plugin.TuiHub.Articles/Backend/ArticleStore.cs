@@ -109,12 +109,16 @@ internal sealed class ArticleStore
             );
         });
 
-    private const string VisibilityFilter = """
-        account_id = $account AND ($source IS NULL OR source = $source)
-                AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
-                AND ($read IS NULL OR is_read = $read) AND ($text IS NULL OR instr(lower(title),lower($text)) > 0 OR instr(lower(content),lower($text)) > 0)
-                AND ($since IS NULL OR julianday(published_at) >= julianday($since))
-        """;
+    private string VisibilityFilter =>
+        $"""
+            account_id = $account AND ($source IS NULL OR source = $source)
+                    AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+                    AND ($read IS NULL OR is_read = $read)
+                    AND ($text IS NULL OR id IN (
+                        SELECT id FROM {DaoNames.Table(searchTable)}
+                        WHERE {DaoNames.Table(searchTable)} MATCH $text AND account = $account))
+                    AND ($since IS NULL OR julianday(published_at) >= julianday($since))
+            """;
 
     private void BindFilter(DbCommand command, ArticleQuery query)
     {
@@ -122,7 +126,10 @@ internal sealed class ArticleStore
         command.AddValue("$allowed", ScopeParameter());
         command.AddValue(SourceParameter, (object?)query.Source ?? DBNull.Value);
         command.AddValue("$read", query.Read is { } read ? read : DBNull.Value);
-        command.AddValue("$text", (object?)query.Text ?? DBNull.Value);
+        command.AddValue(
+            "$text",
+            query.Text is { } text ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : DBNull.Value
+        );
         command.AddValue("$since", (object?)query.Since ?? DBNull.Value);
     }
 

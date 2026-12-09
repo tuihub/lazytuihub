@@ -84,7 +84,9 @@ OAuth 也适用于同一产品。浏览器授权码与 PKCE 可让密码只进�
 
 ## 实现范围与剩余验收
 
-主节点只保存随机 Bearer 令牌的摘要。会话默认八小时到期，可通过 `Access:SessionLifetime` 调整，也可主动注销。CLI 可用密码登录远程主节点，也可用已有会话执行本地命令。远程桌面可从 Operations 页面登录，本地桌面接受已有会话。账户模式下，本地和远程业务操作都按资源 URI 校验调用主体的权限。
+主节点只保存随机 Bearer 令牌的摘要。会话默认八小时到期，可通过 `Access:SessionLifetime` 调整，也可主动注销。CLI 可用密码登录远程主节点，也可用已有会话执行本地命令。桌面连接／认证流程处理本地与远程会话，Operations 不再充当登录入口。账户模式下，本地和远程业务操作都按资源 URI 校验调用主体的权限。
+
+已实现的只读 `InspectSession` 映射到 `GET /v1/sessions:inspectSession`。Bearer 凭据确定当前会话，`X-LazyTuiHub-Account` 选择有效账户，省略时使用用户个人账户。响应返回用户名、账户、到期时间、`OwnsAccount` 及读写独立的 URI 显式授权，不返回凭据。桌面启动、账户设置和重连使用这份身份摘要。模块／设置声明可要求资源读权限；本地 UI 通过 `ResourceAccess` 判断，远程 UI 使用返回的授权与账户归属，入口可见性不代替服务端验权。重连查询会话，不重放结果未知的业务写操作。[Proto 契约](../../src/LazyTuiHub.Api/Protos/lazytuihub/access/v1/session_service.proto) · [会话端点](../../src/LazyTuiHub/Access/SessionEndpoint.cs)
 
 协调器在生成计划和实际派发前检查当前 URI 授权，账户模式沿用对端配置凭据和推送传输。工作节点接收协调器指定的账户范围，将执行权限限定在已声明的操作资源范围内。RSS 在显式刷新时运行，等定时任务能携带可信主体后再接入自动刷新。设备入网签证、证书绑定的用户委托、从节点允许结果缓存、用户组与权限组、持久化轮询协调仍待实现。[主节点与工作节点集成测试](../../tests/LazyTuiHub.Tests/AccessTests.cs)
 

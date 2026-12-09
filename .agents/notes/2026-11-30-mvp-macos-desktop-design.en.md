@@ -81,7 +81,7 @@ Sign-in names the local workspace or remote host, accepts a username and passwor
 
 ## Page composition after the evaluation
 
-The underlying tasks remain useful: navigate by source, browse and search collections, read long articles, inspect provenance, edit or clear overrides, identify candidates and reassign a record. Their meaning and high-level composition belong to the business plugin. Official plugins now express them with Avalonia controls, bindings and page-owned state through [Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/). The framework does not infer a template from a business page's identity.
+The underlying tasks remain useful: navigate sources, search collections, read articles, inspect provenance, edit overrides, identify candidates and reassign records. Plugins own their business meaning and state. The current [UI decision](2026-12-08-mvp-avalonia-universal-ui.en.md) assigns reusable page/workspace scaffolds, breakpoints and design compensation to UniversalUi; plugins explicitly compose their slots through Avalonia bindings and data templates. The framework does not infer business templates from a page identity. These historical native plates do not override that current composition contract.
 
 The former Universal control vocabulary, shared workspace sessions and native-view extension are historical implementation choices. The [component Note](2026-12-01-mvp-ui-components.en.md) records their withdrawal and the continuing need for a useful component handbook. The scenarios below remain native experience references; the current desktop review must name the actual supported behavior instead of declaring these references complete.
 

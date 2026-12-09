@@ -1,0 +1,70 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds.DrawerFormScaffoldSpecimen"
+    x:DataType="vm:DrawerFormScaffoldSample"
+>
+    <Grid RowDefinitions="Auto,*">
+        <WrapPanel
+            Margin="{DynamicResource UniversalRowPadding}"
+            ItemSpacing="{DynamicResource UniversalSpaceSm}"
+        >
+            <ui:ActionButton Content="Busy preview 2s" Command="{Binding BusyPreviewCommand}" />
+            <CheckBox Content="Error 错误" IsChecked="{Binding ShowError}" />
+        </WrapPanel>
+        <ui:WorkspaceScaffold
+            Grid.Row="1"
+            IsDrawerOpen="{Binding IsOpen}"
+            IsDrawerBusy="{Binding IsBusy}"
+            CloseDrawerCommand="{Binding CloseCommand}"
+        >
+            <ui:WorkspaceScaffold.Content>
+                <ui:PageScaffold Title="Drawer host 抽屉宿主" UseBodyPadding="True">
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+                        <ui:ActionButton
+                            Name="OpenForm"
+                            Content="Open form 打开表单"
+                            Command="{Binding OpenCommand}"
+                        />
+                        <TextBlock Text="{Binding Result}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:PageScaffold>
+            </ui:WorkspaceScaffold.Content>
+            <ui:WorkspaceScaffold.Drawer>
+                <ui:DrawerFormScaffold
+                    Name="DrawerFormPreview"
+                    Title="Edit value 编辑内容"
+                    Description="固定页头、可滚动字段和固定操作区 / Fixed header, scrollable fields and footer"
+                    ErrorMessage="{Binding ErrorMessage}"
+                    PrimaryButtonText="Apply 应用"
+                    PrimaryCommand="{Binding SubmitCommand}"
+                    CloseButtonText="Cancel 取消"
+                    CloseCommand="{Binding CloseCommand}"
+                    IsBusy="{Binding IsBusy}"
+                >
+                    <ui:DrawerFormScaffold.ExtraFooterContent>
+                        <ui:ActionButton
+                            Content="Busy 2s"
+                            Emphasis="Quiet"
+                            Command="{Binding BusyPreviewCommand}"
+                        />
+                    </ui:DrawerFormScaffold.ExtraFooterContent>
+                    <ui:Field Label="Name 名称" ErrorText="{Binding NameError}">
+                        <TextBox Name="FormName" Text="{Binding Name}" />
+                    </ui:Field>
+                    <ui:Field Label="Description 说明">
+                        <TextBox Text="{Binding Description}" AcceptsReturn="True" />
+                    </ui:Field>
+                    <ui:Field Label="Option 选项">
+                        <CheckBox
+                            Content="Include details 包含详情"
+                            IsChecked="{Binding IncludeDetails}"
+                        />
+                    </ui:Field>
+                </ui:DrawerFormScaffold>
+            </ui:WorkspaceScaffold.Drawer>
+        </ui:WorkspaceScaffold>
+    </Grid>
+</UserControl>

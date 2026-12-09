@@ -1,0 +1,39 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Feedback"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Feedback.StatusBannerSpecimen"
+    x:DataType="vm:StatusBannerSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceSm}">
+                <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding Severity}" />
+                <CheckBox Content="Open 显示" IsChecked="{Binding IsOpen}" />
+                <CheckBox Content="Closable 可关闭" IsChecked="{Binding IsClosable}" />
+            </WrapPanel>
+            <ui:Field Label="Title">
+                <TextBox Text="{Binding Title}" />
+            </ui:Field>
+            <ui:Field Label="Message">
+                <TextBox Text="{Binding Message}" />
+            </ui:Field>
+            <ui:StatusBanner
+                Name="StatusBannerPreview"
+                Severity="{Binding Severity}"
+                Title="{Binding Title}"
+                Message="{Binding Message}"
+                IsOpen="{Binding IsOpen}"
+                IsClosable="{Binding IsClosable}"
+                ActionText="Action 操作"
+                ActionCommand="{Binding InvokeCommand}"
+                ActionCommandParameter="banner"
+            />
+            <TextBlock Text="{Binding Result}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

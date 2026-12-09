@@ -12,8 +12,13 @@ internal static class FeedParser
 {
     private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
     private static readonly XNamespace Content = "http://purl.org/rss/1.0/modules/content/";
+    private const int RssChannelTitleDepth = 2;
 
-    public static IEnumerable<ArticleDraft> Parse(HttpDocument document, CancellationToken cancellationToken = default)
+    public static IEnumerable<ArticleDraft> Parse(
+        HttpDocument document,
+        Action<string>? observeTitle = null,
+        CancellationToken cancellationToken = default
+    )
     {
         using var stream = document.OpenRead();
         using var reader = XmlReader.Create(
@@ -29,6 +34,16 @@ internal static class FeedParser
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (
+                reader.NodeType == XmlNodeType.Element
+                && reader.LocalName is "title"
+                && reader.Depth == (atom ? 1 : RssChannelTitleDepth)
+                && reader.NamespaceURI.Equals(atom ? Atom.NamespaceName : string.Empty, StringComparison.Ordinal)
+            )
+            {
+                var title = (XElement)XNode.ReadFrom(reader);
+                observeTitle?.Invoke(title.Value);
+            }
+            else if (
                 reader.NodeType == XmlNodeType.Element
                 && (
                     (

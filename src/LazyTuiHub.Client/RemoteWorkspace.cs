@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
@@ -6,30 +7,27 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Client;
 
-public sealed class RemoteWorkspace : IDisposable
+public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
 {
     private readonly HttpClient http;
     private readonly SessionHandler handler;
+    private readonly PluginAssemblies assemblies = new();
     public ClientSession Session { get; }
-    private readonly PluginAssemblies assemblies;
+    public event EventHandler<RemoteConnectionChangedEventArgs>? ConnectionChanged;
 
-    public RemoteWorkspace(string endpoint, string? session, string? account, HttpClientHandler? transport = null)
+    public RemoteWorkspace(string endpoint, string? session, string? account, HttpMessageHandler? transport = null)
     {
-        if (
-            !Uri.TryCreate(endpoint, UriKind.Absolute, out var address)
-            || !string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
-        )
-            throw new ArgumentException("Provide an HTTPS endpoint.", nameof(endpoint));
+        var address = WorkspaceEndpoint.Parse(endpoint);
         Session = new ClientSession(session);
-        handler = new SessionHandler(Session)
+        handler = new SessionHandler(address, Session, status => ConnectionChanged?.Invoke(this, new(status)))
         {
             InnerHandler = transport
                 ?? new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true },
         };
         http = new HttpClient(handler, disposeHandler: false) { BaseAddress = address };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
         if (!string.IsNullOrEmpty(account))
             http.DefaultRequestHeaders.Add("X-LazyTuiHub-Account", account);
-        assemblies = new();
     }
 
     public IReadOnlyList<(string Owner, DeclaredPage Page)> Configure(
@@ -40,10 +38,47 @@ public sealed class RemoteWorkspace : IDisposable
     )
     {
         services.AddSingleton(http);
+        services.AddSingleton<IWorkspaceAuthentication>(this);
         services.AddSingleton(Session);
-        services.AddSingleton(CapabilityGroup.For("access", () => new Sessions(http, Session)));
+        services.AddSingleton(CapabilityGroup.For("access", () => new Sessions(this)));
         services.AddSingleton(provider => new CapabilityCatalog(provider.GetServices<CapabilityGroup>()));
         return FrontendEntryPoints.ConfigureRemote(assemblies, directory, frontend, services, ["access"], report);
+    }
+
+    public async Task<WorkspaceIdentity> InspectAsync(CancellationToken token)
+    {
+        var result = await new SessionHttpClient(http).InspectSessionAsync(token);
+        return new(
+            result.Username,
+            result.Account,
+            result.ExpireTime.ToDateTimeOffset(),
+            result.Grants.Select(grant => new WorkspaceGrant(grant.Uri, grant.CanRead, grant.CanWrite)).ToArray(),
+            result.OwnsAccount
+        );
+    }
+
+    public async Task<WorkspaceIdentity> SignInAsync(string username, string password, CancellationToken token)
+    {
+        await AuthenticateAsync(username, password, token);
+        return await InspectAsync(token);
+    }
+
+    private async Task<IssuedSession> AuthenticateAsync(string username, string password, CancellationToken token)
+    {
+        var result = await new SessionHttpClient(http).AuthenticateUserAsync(
+            new() { Username = username, Password = password },
+            token
+        );
+        Session.SignIn(result.Token);
+        return new(result.Token, result.Account, result.ExpireTime.ToDateTimeOffset());
+    }
+
+    public async Task SignOutAsync(CancellationToken token)
+    {
+        var bearer = Session.Token;
+        await new SessionHttpClient(http).RevokeSessionAsync(new(), token);
+        if (bearer is not null)
+            Session.SignOut(bearer);
     }
 
     public void Dispose()
@@ -53,39 +88,62 @@ public sealed class RemoteWorkspace : IDisposable
         handler.Dispose();
     }
 
-    private sealed class SessionHandler(ClientSession session) : DelegatingHandler
+    private sealed class SessionHandler(Uri endpoint, ClientSession session, Action<RemoteConnectionStatus> report)
+        : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken
         )
         {
-            if (session.Token is { } bearer)
+            if (
+                Uri.Compare(
+                    request.RequestUri,
+                    endpoint,
+                    UriComponents.SchemeAndServer,
+                    UriFormat.SafeUnescaped,
+                    StringComparison.OrdinalIgnoreCase
+                ) != 0
+            )
+                throw new InvalidOperationException("Workspace requests must use the connected server origin.");
+            var requestToken = session.Token;
+            if (requestToken is { } bearer)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            return base.SendAsync(request, cancellationToken);
+            try
+            {
+                var response = await base.SendAsync(request, cancellationToken);
+                if (
+                    response.StatusCode == HttpStatusCode.Unauthorized
+                    && requestToken is not null
+                    && session.SignOut(requestToken)
+                )
+                {
+                    report(RemoteConnectionStatus.AuthenticationRequired);
+                }
+                else if (response.StatusCode >= HttpStatusCode.InternalServerError)
+                    report(RemoteConnectionStatus.Interrupted);
+                else if (response.IsSuccessStatusCode)
+                    report(RemoteConnectionStatus.Connected);
+                return response;
+            }
+            catch (Exception error)
+                when (error is HttpRequestException
+                    || error is OperationCanceledException && !cancellationToken.IsCancellationRequested
+                )
+            {
+                report(RemoteConnectionStatus.Interrupted);
+                throw;
+            }
         }
     }
 
-    private sealed class Sessions(HttpClient http, ClientSession session)
+    private sealed class Sessions(RemoteWorkspace workspace)
     {
-        private readonly SessionHttpClient client = new(http);
-
         [Capability("Sign in to the remote account.")]
-        public async Task<IssuedSession> Login(string username, SecretInput password, CancellationToken token)
-        {
-            var result = await client.AuthenticateUserAsync(
-                new() { Username = username, Password = password.Read() },
-                token
-            );
-            session.SignIn(result.Token);
-            return new(result.Token, result.Account, result.ExpireTime.ToDateTimeOffset());
-        }
+        public Task<IssuedSession> Login(string username, SecretInput password, CancellationToken token) =>
+            workspace.AuthenticateAsync(username, password.Read(), token);
 
         [Capability("Revoke the current session.")]
-        public async Task Logout(CancellationToken token)
-        {
-            await client.RevokeSessionAsync(new(), token);
-            session.SignOut();
-        }
+        public Task Logout(CancellationToken token) => workspace.SignOutAsync(token);
     }
 }

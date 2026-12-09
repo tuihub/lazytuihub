@@ -24,7 +24,7 @@ internal static class RssModule
         {
             details.Capture(packet.Value);
             return FeedParser
-                .Parse(packet.Value, token)
+                .Parse(packet.Value, title => store.CaptureTitle(packet.Value.Source.Key, title), token)
                 .Select(article => new DataPacket<ArticleDraft>(article, packet.Value.Source))
                 .ToAsyncEnumerable();
         });

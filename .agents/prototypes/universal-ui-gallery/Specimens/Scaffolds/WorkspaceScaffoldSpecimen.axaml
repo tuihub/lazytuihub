@@ -1,0 +1,92 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds.WorkspaceScaffoldSpecimen"
+    x:DataType="vm:WorkspaceScaffoldSample"
+>
+    <Grid RowDefinitions="Auto,*">
+        <WrapPanel
+            Margin="{DynamicResource UniversalRowPadding}"
+            ItemSpacing="{DynamicResource UniversalSpaceSm}"
+        >
+            <CheckBox Content="Inspector 检查器" IsChecked="{Binding IsInspectorOpen}" />
+            <CheckBox Content="Drawer 抽屉" IsChecked="{Binding IsDrawerOpen}" />
+            <ui:ActionButton Content="Busy preview 2s" Command="{Binding BusyPreviewCommand}" />
+            <ComboBox ItemsSource="{Binding LayoutModes}" SelectedItem="{Binding LayoutMode}" />
+        </WrapPanel>
+        <ui:WorkspaceScaffold
+            Grid.Row="1"
+            Name="WorkspacePreview"
+            LayoutMode="{Binding LayoutMode}"
+            ContentMasterWidth="{Binding ContentMasterWidth}"
+            InspectorWidth="{Binding InspectorWidth}"
+            IsInspectorOpen="{Binding IsInspectorOpen}"
+            IsDrawerOpen="{Binding IsDrawerOpen}"
+            IsDrawerBusy="{Binding IsBusy}"
+            CloseDrawerCommand="{Binding CloseDrawerCommand}"
+            BackLabel="Back to canvas 返回画布"
+        >
+            <ui:WorkspaceScaffold.SubNavigation>
+                <ListBox
+                    Name="WorkspaceNavigation"
+                    ItemsSource="{Binding Navigation}"
+                    SelectedItem="{Binding SelectedNavigation}"
+                />
+            </ui:WorkspaceScaffold.SubNavigation>
+            <ui:WorkspaceScaffold.Content>
+                <ui:PageScaffold
+                    Title="Canvas 主画布"
+                    Subtitle="窄窗推入检查器；抽屉关闭后还原焦点 / Inspector navigation and drawer focus return"
+                    UseBodyPadding="True"
+                >
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+                        <ui:ActionButton
+                            Name="WorkspaceInspect"
+                            Content="Open inspector 打开检查器"
+                            Command="{Binding InspectCommand}"
+                        />
+                        <ui:ActionButton
+                            Name="WorkspaceOpenDrawer"
+                            Content="Open drawer 打开抽屉"
+                            Command="{Binding OpenDrawerCommand}"
+                        />
+                        <TextBox Name="WorkspaceEditor" Text="{Binding CanvasDraft}" />
+                        <TextBlock Text="{Binding Result}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:PageScaffold>
+            </ui:WorkspaceScaffold.Content>
+            <ui:WorkspaceScaffold.Inspector>
+                <ui:PageScaffold Title="Inspector 检查器" UseBodyPadding="True">
+                    <ui:Field Label="独立检查器草稿 / Inspector draft">
+                        <TextBox Text="{Binding InspectorDraft}" />
+                    </ui:Field>
+                </ui:PageScaffold>
+            </ui:WorkspaceScaffold.Inspector>
+            <ui:WorkspaceScaffold.Drawer>
+                <ui:DrawerFormScaffold
+                    Title="Edit draft 编辑草稿"
+                    Description="Esc / Cancel 保留草稿并返回焦点"
+                    ErrorMessage="{Binding ErrorMessage}"
+                    IsBusy="{Binding IsBusy}"
+                    PrimaryButtonText="Apply 应用"
+                    PrimaryCommand="{Binding ApplyCommand}"
+                    CloseButtonText="Cancel 取消"
+                    CloseCommand="{Binding CloseDrawerCommand}"
+                >
+                    <ui:DrawerFormScaffold.ExtraFooterContent>
+                        <ui:ActionButton
+                            Content="Busy 2s"
+                            Emphasis="Quiet"
+                            Command="{Binding BusyPreviewCommand}"
+                        />
+                    </ui:DrawerFormScaffold.ExtraFooterContent>
+                    <ui:Field Label="Value 内容">
+                        <TextBox Name="WorkspaceDrawerEditor" Text="{Binding DrawerDraft}" />
+                    </ui:Field>
+                </ui:DrawerFormScaffold>
+            </ui:WorkspaceScaffold.Drawer>
+        </ui:WorkspaceScaffold>
+    </Grid>
+</UserControl>

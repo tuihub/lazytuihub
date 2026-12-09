@@ -24,21 +24,36 @@ public static class Program
 
     private static int Run(string[] args)
     {
-        if (
-            args.Contains("--desktop", StringComparer.Ordinal)
-            || (
-                args.Length == 0
-                && OperatingSystem.IsMacOS()
-                && AppContext.BaseDirectory.EndsWith(".app/Contents/MacOS/", StringComparison.OrdinalIgnoreCase)
-            )
-        )
+        if (args.Contains("--desktop", StringComparer.Ordinal) || args.Length == 0)
         {
             var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
-            using var host = ApplicationHost.CreateDesktop(options);
-            return DesktopLauncher.Run(host, options);
+            options = DesktopArguments(options);
+            return DesktopLauncher.Run(options, (workspaceArgs, configure) =>
+                ApplicationHost.CreateDesktop(workspaceArgs, configure)
+            );
         }
         RunAsync(args).GetAwaiter().GetResult();
         return Environment.ExitCode;
+    }
+
+    private static string[] DesktopArguments(string[] args)
+    {
+#if CI_DISTRIBUTION
+        using var config = new ConfigurationManager();
+        config.AddEnvironmentVariables().AddCommandLine(args);
+        if (config["database"] is null && config["endpoint"] is null)
+            return
+            [
+                .. args,
+                "--database",
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "LazyTuiHub",
+                    "workspace.db"
+                ),
+            ];
+#endif
+        return args;
     }
 
     private static async Task RunAsync(string[] args)

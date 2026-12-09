@@ -1,0 +1,139 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+>
+    <Styles.Resources>
+        <ControlTheme x:Key="UniversalStatusBanner" TargetType="ui:StatusBanner">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border
+                        IsVisible="{TemplateBinding IsOpen}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{DynamicResource UniversalDividerBrush}"
+                        BorderThickness="{DynamicResource UniversalHairlineThickness}"
+                        CornerRadius="{DynamicResource UniversalCardRadius}"
+                        Padding="{DynamicResource UniversalCardPadding}"
+                    >
+                        <Grid
+                            ColumnDefinitions="Auto,*,Auto"
+                            ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                        >
+                            <ui:SymbolIcon
+                                Symbol="{TemplateBinding Icon}"
+                                VerticalAlignment="Top"
+                            />
+                            <StackPanel
+                                Grid.Column="1"
+                                Spacing="{DynamicResource UniversalSpaceXs}"
+                            >
+                                <TextBlock
+                                    Text="{TemplateBinding Title}"
+                                    IsVisible="{Binding Title, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    Classes="item-title"
+                                    TextWrapping="Wrap"
+                                />
+                                <TextBlock Text="{TemplateBinding Message}" TextWrapping="Wrap" />
+                                <ui:ActionButton
+                                    Content="{TemplateBinding ActionText}"
+                                    Command="{TemplateBinding ActionCommand}"
+                                    IsEnabled="{Binding ActionCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    CommandParameter="{TemplateBinding ActionCommandParameter}"
+                                    Emphasis="Quiet"
+                                    HorizontalAlignment="Left"
+                                    IsVisible="{Binding ActionText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                />
+                            </StackPanel>
+                            <ui:ActionButton
+                                Name="PART_Close"
+                                Grid.Column="2"
+                                Emphasis="Quiet"
+                                IsVisible="{TemplateBinding IsClosable}"
+                                AutomationProperties.Name="{TemplateBinding CloseButtonText}"
+                                ToolTip.Tip="{TemplateBinding CloseButtonText}"
+                                VerticalAlignment="Top"
+                            >
+                                <ui:SymbolIcon Symbol="Close" Size="Inline" />
+                            </ui:ActionButton>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+        <ControlTheme x:Key="{x:Type ui:EmptyState}" TargetType="ui:EmptyState">
+            <Setter Property="MaxWidth" Value="380" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel
+                        Spacing="{DynamicResource UniversalSpaceLg}"
+                        Margin="{DynamicResource UniversalInset2Xl}"
+                    >
+                        <ui:SymbolIcon
+                            Symbol="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=Info}"
+                            Size="Large"
+                            HorizontalAlignment="Center"
+                            Foreground="{DynamicResource UniversalSecondaryForeground}"
+                            IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        />
+                        <TextBlock
+                            Text="{TemplateBinding Title}"
+                            Classes="page-title"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap"
+                        />
+                        <TextBlock
+                            Text="{TemplateBinding Description}"
+                            Classes="caption"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap"
+                            IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        />
+                        <StackPanel
+                            Spacing="{DynamicResource UniversalSpaceSm}"
+                            HorizontalAlignment="Center"
+                        >
+                            <ContentPresenter Content="{TemplateBinding PrimaryAction}" />
+                            <ContentPresenter Content="{TemplateBinding SecondaryAction}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+    <Style Selector="ui|StatusBanner:info">
+        <Setter Property="Background" Value="{DynamicResource UniversalInfoBackground}" /><Setter
+            Property="Foreground"
+            Value="{DynamicResource UniversalInfoBrush}"
+        />
+    </Style>
+    <Style Selector="ui|StatusBanner:success">
+        <Setter Property="Background" Value="{DynamicResource UniversalSuccessBackground}" /><Setter
+            Property="Foreground"
+            Value="{DynamicResource UniversalSuccessBrush}"
+        />
+    </Style>
+    <Style Selector="ui|StatusBanner:warning">
+        <Setter Property="Background" Value="{DynamicResource UniversalWarningBackground}" /><Setter
+            Property="Foreground"
+            Value="{DynamicResource UniversalWarningBrush}"
+        />
+    </Style>
+    <Style Selector="ui|StatusBanner:danger">
+        <Setter Property="Background" Value="{DynamicResource UniversalDangerBackground}" /><Setter
+            Property="Foreground"
+            Value="{DynamicResource UniversalDangerBrush}"
+        />
+    </Style>
+    <Style Selector="ui|ToastHost">
+        <Setter Property="HorizontalAlignment" Value="Right" /><Setter
+            Property="VerticalAlignment"
+            Value="Bottom"
+        /><Setter Property="MaxWidth" Value="380" />
+        <Setter Property="Margin" Value="{DynamicResource UniversalInsetXl}" />
+    </Style>
+    <Style Selector="StackPanel.universal-toast-stack">
+        <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceSm}" />
+    </Style>
+</Styles>

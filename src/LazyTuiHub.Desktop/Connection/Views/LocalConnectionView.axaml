@@ -1,0 +1,38 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Connection"
+    x:Class="LazyTuiHub.Desktop.Connection.LocalConnectionView"
+    x:DataType="vm:LocalConnectionViewModel"
+>
+    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+        <ui:Field Label="Workspace database" LabelTarget="{Binding #WorkspaceDatabase}">
+            <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                <TextBox
+                    x:Name="WorkspaceDatabase"
+                    Text="{Binding LocalPath, Mode=TwoWay}"
+                    PlaceholderText="Choose a workspace database…"
+                    AutomationProperties.Name="Workspace database"
+                />
+                <WrapPanel Orientation="Horizontal">
+                    <ui:ActionButton Content="Browse…" Command="{Binding BrowseCommand}" />
+                    <ui:ActionButton Content="New…" Command="{Binding NewCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </ui:Field>
+        <ui:StatusBanner
+            Severity="Danger"
+            Message="{Binding ErrorMessage}"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        />
+        <ui:ActionButton
+            Content="Open workspace"
+            Emphasis="Prominent"
+            Command="{Binding OpenCommand}"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Center"
+            IsDefault="True"
+        />
+    </StackPanel>
+</UserControl>

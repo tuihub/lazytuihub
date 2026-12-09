@@ -6,6 +6,8 @@ namespace LazyTuiHub.Plugins;
 
 public sealed class RetentionRuntime : IRetentionCleanup
 {
+    public const string CleanupNotice = "Expired records in tables managed by retention will be permanently deleted.";
+
     private readonly DaoRegistry daos;
     private readonly RetentionCatalog catalog;
 

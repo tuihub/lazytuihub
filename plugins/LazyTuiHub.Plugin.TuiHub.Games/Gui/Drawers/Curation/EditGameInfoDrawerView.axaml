@@ -1,0 +1,61 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.EditGameInfoDrawerView"
+    x:DataType="local:EditGameInfoDrawerViewModel"
+>
+    <ui:DrawerFormScaffold
+        Title="Edit game info"
+        Description="Personal edits take priority over linked catalog values."
+        IsBusy="{Binding IsBusy}"
+        ErrorMessage="{Binding ErrorMessage}"
+        PrimaryButtonText="Save changes"
+        PrimaryCommand="{Binding SubmitCommand}"
+        CloseCommand="{Binding CloseCommand}"
+    >
+        <ui:Field Label="Library title">
+            <TextBox Text="{Binding Title}" />
+        </ui:Field>
+        <ui:Field Label="Categories">
+            <ui:TokenField ItemsSource="{Binding Categories}" PlaceholderText="Add a category…" />
+        </ui:Field>
+        <ItemsControl ItemsSource="{Binding Fields}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:GameFieldEditViewModel">
+                    <ui:Field Label="{Binding Label}">
+                        <ui:Field.HeaderAccessory>
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="{DynamicResource UniversalSpaceSm}"
+                            >
+                                <TextBlock
+                                    Classes="caption"
+                                    Text="{Binding Source}"
+                                    VerticalAlignment="Center"
+                                />
+                                <ui:ActionButton
+                                    Emphasis="Quiet"
+                                    Content="Reset to source"
+                                    IsVisible="{Binding CanReset}"
+                                    Command="{Binding ResetCommand}"
+                                />
+                            </StackPanel>
+                        </ui:Field.HeaderAccessory>
+                        <TextBox
+                            Text="{Binding Value}"
+                            AcceptsReturn="{Binding Multiline}"
+                            TextWrapping="Wrap"
+                        />
+                    </ui:Field>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ui:DrawerFormScaffold>
+</UserControl>

@@ -2,45 +2,36 @@
 
 中文 | [English](desktop-ui-review.en.md)
 
-## 检查产品交互
+在消费者使用的抽象层验收能力。通用控件需要可用的契约和默认交互，交付的业务页面需要让用户完成任务。组件本身完成，不要求迁移无关插件页。[框架可用性](../../.agents/notes/2026-12-07-framework-usability.zh.md)
 
-通过公开控件和绑定状态检查插件拥有的真实 Avalonia 页面。准备代表性数据，覆盖改动影响的生命周期，例如更新后保留选择、失败草稿、窄窗详情往返、命令可用状态或退出。组件演示或内部调用成功，不足以证明用户可以完成任务。[框架可用性标准](../../.agents/notes/2026-12-07-framework-usability.zh.md) 同样适用于 UI。
+## 核对负责该行为的层级
 
-下列无窗口场景操作恢复后的 Avalonia 桌面。涉及平台特性时，再按目标缩放、外观和激活状态检查真实窗口。macOS 行为可对照 Apple HIG 和独立原生样板；Avalonia 主题不代表 AppKit 等价。涉及输入法或辅助技术时，使用实际输入法或辅助工具。之前的 SwiftUI 产品驱动及命令已退役。[原生设计图](../../.agents/notes/2026-11-30-mvp-macos-desktop-design.zh.md) 继续作为参照，不证明恢复后的界面已经实现全部原生交互。
+用 [Universal UI 图册](universal-ui.zh.md)审阅组件／骨架状态，用[桌面](desktop-mvp.zh.md)审阅连接、设置、Reader 和 Games 流程。缺陷归主题适配、通用组件／骨架或业务状态／操作对应层处理。业务页面不通过私有皮肤或布局事件补丁修复共享控件。
 
-## 操作 Avalonia 页面
+每种设计用新进程启动。响应式变化覆盖明暗、减弱动效和 390／720／1024／1280 DIP 档位，检查层次、中英文可读性、键盘焦点、悬停、选中、禁用／忙碌／错误状态、动作可达性、抽屉退出与焦点回归。确认期间即使背景选择变化，执行目标也须与用户看到的目标一致。
 
-新增页面或修改共享控件时，在真实插件页面和实际主题下，操作这次改动影响的控件。[阅读器工具栏](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Layout.cs) 给出最小接入实例，[游戏书架](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Visual.cs) 还测量字形、封面、文字对比度和动画。
+参考对应官方资料：macOS 看 Apple HIG，Fluent 看 WinUI 3／Windows 桌面规范，Material 看 M3。Fluent Web 是独立参考，不能替代 WinUI。所选设计不等于宿主 OS；记录实际后端、OS、设计、缩放和覆盖状态。Headless 绘图不证明 IME、辅助技术播报、系统合成效果或原生窗口行为；声明这些能力时，应在对应宿主验证。
 
-## 声明场景
-
-1. 使用已有的无窗口桌面驱动和独立工作区。准备与改动相关的代表性数据，例如长标题和缺失封面。等到资源实际就绪再开始测量。
-2. 给 xUnit 测试添加 `[Trait(DesktopVisualScene.Trait, "true")]`。页面使用唯一短名，页面和控件的短名须能用作文件名。跨设计系统的改动应覆盖所支持的设计和明暗模式。按改动范围在交互场景中操作相关窗口宽度、选中态、禁用态、按压、弹层或返回导航。
-3. 声明悬停和聚焦时应保持位置的控件及区域。给驱动指定一个无关的可聚焦控件，以及目标范围外的指针静止位置。对于有意移动的元素，在交互场景中检查其位移。涉及动效时采集实际过渡，并验证“减少动态效果”下的行为。
-
-```csharp
-var scene = new DesktopVisualScene(driver, "reader", design, mode);
-scene.Interaction("subscribe", "Add subscription", addButton);
-scene.Track("feed-picker", feedPicker);
-await scene.CheckAsync(readFilter);
-```
-
-`Interaction` 驱动指针移入、移出、键盘聚焦、聚焦时悬停和移出后保留焦点。使用 `hover` 和 `alternate` 可从两个位置触发同一控件，使用 `checkHover` 可在指针仍悬停时验证控件自身的约定。`IconLabel` 测量组合按钮中文字和图标的可见像素。可选的 `fluentSpecimen` 指向[官方参照样板](../../.agents/prototypes/design-baselines/web/fluent.jsx)中同文案、同图标的微软 Fluent UI React 控件。`Contrast` 测量文字与实际背景的对比度。共享驱动与报告会自动发现这些测试和区域。[场景接口](../../tests/LazyTuiHub.Tests/Desktop/DesktopVisualScene.cs)
-
-## 运行与判读
+## 操作产品流程
 
 ```sh
-mise -E development run setup:design-baselines
-mise -E development run review:desktop
+mise -E development run gallery:ui -- --design fluent
+mise -E development run test:desktop
+mise run check
 ```
 
-首次使用或样板依赖变化时运行第一条。打开 `.local/desktop-review/index.html` 查看最近一次成功报告，每次运行都有独立的 JSON 测量和 PNG 局部图。修复问题时保留前一次报告，使用相同的数据、主题、缩放、字体和输入状态复测。产品与官方 Web 样板均在后台无窗口渲染。
+使用隔离工作区和可控数据，操作真实控件，通过公开绑定和操作观察状态。断言围绕实际行为：命令可用性、锁定目标、失败草稿、选中条目、分栏显隐、溢出动作可达性和有用的焦点恢复。截图只说明该帧绘制结果；computer use 图片未捕获弹层，本身不能证明应用缺陷。
 
-| 检查项 | 判读依据 |
-| --- | --- |
-| 布局与交互 | 在产品测试中验证约定的边界、焦点、命中位置、排版基线或状态转换。调整窗口并执行曾触发问题的实际操作。 |
-| 绘制范围 | 检查两次静止采样的噪声数、悬停和聚焦时的差分，以及移出后的残留像素。整卡可点击时分别悬停封面与标题。画面未稳定时回查资源加载和动画。 |
-| 图文对齐 | 对照四档抗锯齿阈值下的可见中心偏移、局部原图与对应的官方样板。报告用逻辑单位表示字形偏移，用设备像素表示着色范围。 |
-| 设计判定 | 依据相应平台的设计规范与权威样板解释差异，记录实际验证的平台、主题和渲染器。涉及系统合成、字体回退或平台特有行为时，补查原生渲染。 |
+交付审阅覆盖：
 
-可稳定复现的行为和布局回归进入常规产品测试。像素报告按需运行，生成局部证据，无需前台窗口。平台相关的整页截图不作为 CI 门禁。[设计系统 Note](../../.agents/notes/2026-11-18-mvp-design-systems.zh.md)
+- 未提供开发数据库时选择连接、本地打开、远程认证、会话过期、重连反馈和设置保存。设计／插件变更重启后生效，明暗与动效即时生效。
+- Reader 来源计数、订阅及首次抓取、全文检索、安全原生阅读块与外链、已读／未读、续页及窄窗列表／正文返回。
+- Games 范围／来源导航、含缺图和长标题的 2:3 海报同行对齐、键盘／列表操作，以及各独立抽屉的操作和失败草稿。
+
+这些是验收要求，不代表当前工作区已经通过。报告实际执行命令、失败、修正和定向复跑范围，不把部分复跑写成完整套件一次通过。
+
+## 退役的像素报告流程
+
+旧 `review:desktop`、`DesktopVisualScene` 登记、依赖业务控件名称的报告及像素噪声／字形中心断言随旧展示层退役，不为复现旧分数恢复它们。正常字体光栅化、光学中心或原生与 Skia 的差异，不构成页面增加 0.5 DIP 补丁的理由。
+
+产品测试保留有意义的行为／布局回归，图片用于视觉审阅。独立[设计参照](../../.agents/prototypes/design-baselines/README.zh.md)与[框架对照](ui-comparison.zh.md)仍是带各自前提的可选证据，不引入另一套产品工具链，也不认证新的桌面实现。

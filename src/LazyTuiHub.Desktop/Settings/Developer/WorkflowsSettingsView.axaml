@@ -1,0 +1,95 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Settings.Developer"
+    xmlns:framework="using:LazyTuiHub.Framework"
+    x:Class="LazyTuiHub.Desktop.Settings.Developer.WorkflowsSettingsView"
+    x:DataType="vm:WorkflowsSettingsViewModel"
+>
+    <ui:WorkspaceScaffold
+        LayoutMode="MasterDetail"
+        ContentMasterWidth="260"
+        IsInspectorOpen="{Binding IsDetailOpen}"
+        BackLabel="Back to workflows"
+    >
+        <ui:WorkspaceScaffold.Content>
+            <ui:PageScaffold
+                Title="Workflows"
+                Subtitle="{Binding CountSummary}"
+                IsEmpty="{Binding IsEmpty}"
+                IsBusy="{Binding IsBusy}"
+            >
+                <ui:PageScaffold.EmptyContent>
+                    <ui:EmptyState
+                        Title="No saved workflows"
+                        Description="Plugin workflows appear here after they are registered in the workspace."
+                    />
+                </ui:PageScaffold.EmptyContent>
+                <ListBox
+                    ItemsSource="{Binding Definitions}"
+                    SelectedItem="{Binding Selected}"
+                    IsEnabled="{Binding !IsBusy}"
+                    AutomationProperties.Name="Saved workflows"
+                >
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="framework:PipelineDefinition">
+                            <ui:ListTile Title="{Binding Name}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </ui:PageScaffold>
+        </ui:WorkspaceScaffold.Content>
+        <ui:WorkspaceScaffold.Inspector>
+            <ui:PageScaffold
+                Title="{Binding Selected.Name}"
+                Subtitle="{Binding PlanStatus}"
+                UseBodyPadding="True"
+            >
+                <ui:PageScaffold.CommandBar>
+                    <ui:CommandBar>
+                        <ui:CommandBar.PrimaryItems>
+                            <ui:ActionButton
+                                Content="Run workflow…"
+                                Command="{Binding OpenRunnerCommand}"
+                            />
+                        </ui:CommandBar.PrimaryItems>
+                    </ui:CommandBar>
+                </ui:PageScaffold.CommandBar>
+                <ui:PageScaffold.FilterBar>
+                    <ui:SegmentedSelector
+                        ItemsSource="{Binding Tabs}"
+                        SelectedItem="{Binding SelectedTab}"
+                    />
+                </ui:PageScaffold.FilterBar>
+                <ui:PageScaffold.Banner>
+                    <ui:StatusBanner
+                        Severity="Danger"
+                        Message="{Binding ErrorMessage}"
+                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                </ui:PageScaffold.Banner>
+                <Grid>
+                    <ScrollViewer
+                        IsVisible="{Binding ShowsPlan}"
+                        HorizontalScrollBarVisibility="Disabled"
+                    >
+                        <SelectableTextBlock
+                            Text="{Binding Plan}"
+                            TextWrapping="Wrap"
+                            Classes="mono"
+                        />
+                    </ScrollViewer>
+                    <TextBox
+                        IsVisible="{Binding !ShowsPlan}"
+                        Text="{Binding Definition}"
+                        IsReadOnly="True"
+                        AcceptsReturn="True"
+                        Classes="mono"
+                        AutomationProperties.Name="Workflow definition"
+                    />
+                </Grid>
+            </ui:PageScaffold>
+        </ui:WorkspaceScaffold.Inspector>
+    </ui:WorkspaceScaffold>
+</UserControl>

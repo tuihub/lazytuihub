@@ -1,0 +1,103 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading.HtmlArticleDocumentView"
+    x:Name="DocumentRoot"
+    x:DataType="local:ArticleDetailViewModel"
+>
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="local:ArticleParagraph" x:DataType="local:ArticleParagraph">
+            <local:ArticleInlineText
+                Runs="{Binding Runs}"
+                Classes="reading"
+                TextWrapping="Wrap"
+                OpenLinkCommand="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).OpenLinkCommand}"
+            />
+        </DataTemplate>
+        <DataTemplate DataType="local:ArticleHeading" x:DataType="local:ArticleHeading">
+            <StackPanel>
+                <Border Height="{DynamicResource UniversalSpaceSm}" />
+                <local:ArticleInlineText
+                    Runs="{Binding Runs}"
+                    Classes.section-title="{Binding IsMajor}"
+                    Classes.item-title="{Binding !IsMajor}"
+                    TextWrapping="Wrap"
+                    OpenLinkCommand="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).OpenLinkCommand}"
+                />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate DataType="local:ArticleQuote" x:DataType="local:ArticleQuote">
+            <Border
+                BorderThickness="3,0,0,0"
+                BorderBrush="{DynamicResource UniversalAccentBrush}"
+                Background="{DynamicResource UniversalSurfaceBrush}"
+                Padding="{DynamicResource UniversalCardPadding}"
+            >
+                <local:ArticleInlineText
+                    Runs="{Binding Runs}"
+                    Classes="reading"
+                    TextWrapping="Wrap"
+                    OpenLinkCommand="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).OpenLinkCommand}"
+                />
+            </Border>
+        </DataTemplate>
+        <DataTemplate DataType="local:ArticleCode" x:DataType="local:ArticleCode">
+            <ui:Card Padding="{DynamicResource UniversalCardPadding}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <ui:ActionButton
+                        Content="Copy code"
+                        Emphasis="Quiet"
+                        Command="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).CopyCodeCommand}"
+                        CommandParameter="{Binding Text}"
+                        HorizontalAlignment="Right"
+                    />
+                    <ScrollViewer
+                        Grid.Row="1"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled"
+                    >
+                        <SelectableTextBlock Text="{Binding Text}" Classes="mono" />
+                    </ScrollViewer>
+                </Grid>
+            </ui:Card>
+        </DataTemplate>
+        <DataTemplate DataType="local:ArticleList" x:DataType="local:ArticleList">
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:ArticleListItem">
+                        <Grid
+                            ColumnDefinitions="Auto,*"
+                            ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                            Margin="0,0,0,4"
+                        >
+                            <TextBlock Text="{Binding Marker}" Classes="reading" />
+                            <local:ArticleInlineText
+                                Grid.Column="1"
+                                Runs="{Binding Runs}"
+                                Classes="reading"
+                                TextWrapping="Wrap"
+                                OpenLinkCommand="{Binding #DocumentRoot.((local:ArticleDetailViewModel)DataContext).OpenLinkCommand}"
+                            />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </DataTemplate>
+        <DataTemplate DataType="local:ArticleImage" x:DataType="local:ArticleImage">
+            <ui:RemoteImage
+                Source="{Binding Source}"
+                AlternativeText="{Binding AlternativeText}"
+                DecodeWidth="700"
+            />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+    <ItemsControl ItemsSource="{Binding Blocks}">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Spacing="{DynamicResource UniversalSpaceLg}" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+    </ItemsControl>
+</UserControl>

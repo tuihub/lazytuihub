@@ -60,7 +60,10 @@ public sealed class RssTests
             var restarted = restartedApp.Services.GetRequiredService<RssOperations>();
             var restartedWorkflows = restartedApp.Services.GetRequiredService<WorkflowRuntime>();
             Assert.Equal(
-                feed,
+                feed with
+                {
+                    FeedTitle = "MVP fixture",
+                },
                 Assert.Single(
                     await restartedWorkflows.CollectAsync<FeedRecord>(
                         "rss.subscribe",

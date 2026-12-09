@@ -1,0 +1,169 @@
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:LazyTuiHub.UniversalUi"
+>
+    <Styles.Resources>
+        <ControlTheme x:Key="UniversalUi.InteractiveCardTheme" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource UniversalSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
+            <Setter
+                Property="BorderThickness"
+                Value="{DynamicResource UniversalHairlineThickness}"
+            />
+            <Setter Property="CornerRadius" Value="{DynamicResource UniversalCardRadius}" />
+            <Setter Property="Padding" Value="{DynamicResource UniversalCardPadding}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                        >
+                            <ContentPresenter
+                                Name="PART_ContentPresenter"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                RecognizesAccessKey="True"
+                            />
+                        </Border>
+                        <Border
+                            Name="StateLayer"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            IsHitTestVisible="False"
+                            AutomationProperties.AccessibilityView="Raw"
+                        />
+                        <Border
+                            Name="FocusRing"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BorderBrush="{DynamicResource UniversalAccentBrush}"
+                            BorderThickness="2"
+                            Opacity="0"
+                            IsHitTestVisible="False"
+                            AutomationProperties.AccessibilityView="Raw"
+                        />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#StateLayer">
+                <Setter Property="Background" Value="{DynamicResource UniversalHoverBrush}" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+                <Setter
+                    Property="Foreground"
+                    Value="{DynamicResource UniversalSelectedForeground}"
+                />
+            </Style>
+            <Style Selector="^:pressed /template/ Border#StateLayer">
+                <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#FocusRing">
+                <Setter Property="Opacity" Value="1" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.45" />
+            </Style>
+            <Style Selector="^:disabled /template/ Border#StateLayer">
+                <Setter Property="Background" Value="Transparent" />
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+    <Style Selector="local|Card">
+        <Setter Property="Background" Value="{DynamicResource UniversalSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource UniversalHairlineThickness}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalCardRadius}" />
+        <Setter Property="Padding" Value="{DynamicResource UniversalCardPadding}" />
+    </Style>
+    <Style Selector="local|Card /template/ StackPanel#PART_Layout">
+        <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceMd}" />
+    </Style>
+    <Style Selector="local|ListTile">
+        <Setter Property="Padding" Value="{DynamicResource UniversalRowPadding}" />
+    </Style>
+    <Style Selector="local|ListTile /template/ DockPanel#PART_Layout">
+        <Setter Property="HorizontalSpacing" Value="{DynamicResource UniversalSpaceSm}" />
+    </Style>
+    <Style Selector="local|ListTile /template/ StackPanel#PART_Text">
+        <Setter Property="Spacing" Value="{DynamicResource UniversalSpaceXs}" />
+    </Style>
+    <Style Selector="local|ListTile /template/ ContentPresenter#PART_Description">
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSecondaryForeground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected local|ListTile /template/ ContentPresenter#PART_Description, ListBoxItem:disabled local|ListTile /template/ ContentPresenter#PART_Description">
+        <Setter
+            Property="Foreground"
+            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=local:ListTile}}"
+        />
+    </Style>
+    <Style Selector="Border.universal-list-badge">
+        <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+        <Setter Property="Padding" Value="{DynamicResource UniversalInsetXs}" />
+    </Style>
+    <Style Selector="TextBlock.universal-list-badge-text">
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSelectedForeground}" />
+        <Setter Property="FontFeatures" Value="tnum" />
+    </Style>
+    <Style Selector="local|ListTile.universal-expansion-header">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="local|ExpansionTile">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.universal-interactive-card">
+        <Setter Property="Theme" Value="{StaticResource UniversalUi.InteractiveCardTheme}" />
+    </Style>
+    <Style Selector="local|RemoteImage">
+        <Setter Property="Background" Value="{DynamicResource UniversalSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource UniversalHairlineThickness}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalCardRadius}" />
+        <Setter Property="MinHeight" Value="{DynamicResource UniversalControlHeight}" />
+        <Setter Property="MinWidth" Value="{DynamicResource UniversalControlHeight}" />
+    </Style>
+    <Style Selector="TextBlock.universal-image-fallback">
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSecondaryForeground}" />
+        <Setter Property="Margin" Value="{DynamicResource UniversalInsetLg}" />
+    </Style>
+    <Style Selector="ProgressBar.universal-progress:reduced-motion:indeterminate">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border
+                    Background="{DynamicResource UniversalDividerBrush}"
+                    CornerRadius="{DynamicResource UniversalControlRadius}"
+                    MinHeight="{DynamicResource UniversalSpaceXs}"
+                    MinWidth="{DynamicResource UniversalSpaceXs}"
+                >
+                    <Border
+                        Name="PART_Indicator"
+                        Background="{DynamicResource UniversalAccentBrush}"
+                        CornerRadius="{DynamicResource UniversalControlRadius}"
+                        Width="{DynamicResource UniversalSpaceXl}"
+                        Height="{DynamicResource UniversalSpaceXs}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                    />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ProgressBar.universal-progress[Orientation=Vertical]:reduced-motion:indeterminate /template/ Border#PART_Indicator">
+        <Setter Property="Width" Value="{DynamicResource UniversalSpaceXs}" /><Setter
+            Property="Height"
+            Value="{DynamicResource UniversalSpaceXl}"
+        />
+    </Style>
+</Styles>

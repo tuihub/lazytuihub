@@ -1,0 +1,29 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Lists"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Lists.CardSpecimen"
+    x:DataType="vm:CardSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <CheckBox Content="Enabled 启用" IsChecked="{Binding IsEnabled}" />
+            <ui:Field Label="标题内容 / Title content">
+                <TextBox Text="{Binding Title}" />
+            </ui:Field>
+            <ui:Card Header="{Binding Title}" IsEnabled="{Binding IsEnabled}">
+                <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                    <TextBlock
+                        Text="相关内容保留标准控件行为。Related content keeps standard control behavior."
+                        TextWrapping="Wrap"
+                    />
+                    <Button Content="Action 动作" />
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

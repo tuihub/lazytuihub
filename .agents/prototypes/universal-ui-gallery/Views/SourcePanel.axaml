@@ -1,0 +1,47 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cat="using:LazyTuiHub.UniversalUi.Gallery.Catalog"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Views.SourcePanel"
+    x:DataType="cat:GalleryEntry"
+    IsVisible="{Binding HasSource}"
+>
+    <Expander Header="调用码 / Source" HorizontalContentAlignment="Stretch">
+        <TabControl MaxHeight="240">
+            <TabItem Header="AXAML">
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Top"
+                        Content="Copy AXAML"
+                        Tag="{Binding AxamlSource}"
+                        Click="CopySource"
+                    />
+                    <TextBox
+                        Classes="mono"
+                        Text="{Binding AxamlSource, Mode=OneWay}"
+                        IsReadOnly="True"
+                        AcceptsReturn="True"
+                        TextWrapping="NoWrap"
+                    />
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="ViewModel">
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Top"
+                        Content="Copy C#"
+                        Tag="{Binding ModelSource}"
+                        Click="CopySource"
+                    />
+                    <TextBox
+                        Classes="mono"
+                        Text="{Binding ModelSource, Mode=OneWay}"
+                        IsReadOnly="True"
+                        AcceptsReturn="True"
+                        TextWrapping="NoWrap"
+                    />
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </Expander>
+</UserControl>

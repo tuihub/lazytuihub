@@ -1,0 +1,48 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    xmlns:games="using:LazyTuiHub.Plugin.TuiHub.Games"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.ReassignEntryDrawerView"
+    x:DataType="local:ReassignEntryDrawerViewModel"
+>
+    <ui:DrawerFormScaffold
+        Title="Reassign entry"
+        Description="Move this one installation or collection record to the correct game."
+        IsBusy="{Binding IsBusy}"
+        ErrorMessage="{Binding ErrorMessage}"
+        PrimaryButtonText="{Binding SubmitText}"
+        PrimaryCommand="{Binding SubmitCommand}"
+        CloseCommand="{Binding CloseCommand}"
+    >
+        <ui:Card>
+            <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
+                <TextBlock Classes="item-title" Text="{Binding EntryTitle}" TextWrapping="Wrap" />
+                <SelectableTextBlock
+                    Classes="caption"
+                    Text="{Binding EntryDescription}"
+                    TextWrapping="Wrap"
+                />
+            </StackPanel>
+        </ui:Card>
+        <ui:SegmentedSelector ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" />
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" IsVisible="{Binding !IsSplit}">
+            <ui:SearchField Text="{Binding Query}" PlaceholderText="Find target game…" />
+            <ListBox
+                ItemsSource="{Binding Targets}"
+                SelectedItem="{Binding SelectedTarget}"
+                MaxHeight="400"
+            >
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="games:GameShelfItem">
+                        <ui:ListTile Title="{Binding Title}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </StackPanel>
+        <ui:Field Label="New game title" IsVisible="{Binding IsSplit}">
+            <TextBox Text="{Binding Title}" />
+        </ui:Field>
+    </ui:DrawerFormScaffold>
+</UserControl>

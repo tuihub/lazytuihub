@@ -1,0 +1,40 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GameObservationView"
+    x:DataType="local:GameObservationViewModel"
+>
+    <ui:Card Margin="0,0,0,8">
+        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+            <TextBlock Text="{Binding Title}" Classes="item-title" />
+            <TextBlock Text="{Binding Detail}" Classes="caption" TextWrapping="Wrap" />
+            <SelectableTextBlock
+                Text="{Binding Entry.Location}"
+                Classes="mono"
+                TextWrapping="Wrap"
+                IsVisible="{Binding !!Entry.Location}"
+            />
+            <TextBlock
+                Text="{Binding Evidence}"
+                Classes="caption"
+                TextWrapping="Wrap"
+                IsVisible="{Binding !!Evidence}"
+            />
+            <TextBlock
+                Text="{Binding Activity}"
+                Classes="caption"
+                TextWrapping="Wrap"
+                IsVisible="{Binding !!Activity}"
+            />
+            <ui:ActionButton
+                Content="Reassign…"
+                Emphasis="Quiet"
+                Command="{Binding ReassignCommand}"
+                IsVisible="{Binding CanReassign}"
+                HorizontalAlignment="Left"
+            />
+        </StackPanel>
+    </ui:Card>
+</UserControl>

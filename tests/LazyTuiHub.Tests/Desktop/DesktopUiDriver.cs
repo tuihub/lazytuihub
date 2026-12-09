@@ -1,11 +1,9 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -15,7 +13,16 @@ namespace LazyTuiHub.Tests;
 
 internal sealed class DesktopUiDriver(Window window, CancellationToken token)
 {
-    public Window Window { get; set; } = window;
+    public Window Window { get; } = window;
+
+    public static T Named<T>(Control root, string name)
+        where T : Control =>
+        Assert.Single(root.GetSelfAndVisualDescendants().OfType<T>(), control =>
+            control.IsEffectivelyVisible
+            && control.Bounds.Width > 0
+            && control.Bounds.Height > 0
+            && ControlAutomationPeer.CreatePeerForElement(control).GetName() == name
+        );
 
     public async Task ResizeAsync(double width, double height)
     {
@@ -43,7 +50,7 @@ internal sealed class DesktopUiDriver(Window window, CancellationToken token)
                 break;
             Assert.True(
                 Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5),
-                $"{target.Name} never became hittable at {center}."
+                $"{target.Name ?? target.GetType().Name} never became hittable at {center}; hit={hit?.GetType().Name}:{(hit as Control)?.Name}, bounds={target.Bounds}, root={root.ClientSize}."
             );
             await Task.Delay(16, token);
         }
@@ -70,8 +77,22 @@ internal sealed class DesktopUiDriver(Window window, CancellationToken token)
 
     public async Task SettleAsync()
     {
+        Window.UpdateLayout();
+        await Task.Delay(16, token);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background, token);
         Window.UpdateLayout();
+    }
+
+    public async Task UntilAsync(Func<bool> completed, string description)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (!completed())
+        {
+            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5), description);
+            await Task.Delay(16, token);
+            await SettleAsync();
+        }
     }
 
     public async Task CaptureAsync(string name, TopLevel? root = null)
@@ -80,70 +101,22 @@ internal sealed class DesktopUiDriver(Window window, CancellationToken token)
         if (string.IsNullOrEmpty(directory))
             return;
         Directory.CreateDirectory(directory);
-        var visualRoot = root ?? Window;
-        var (image, _) = await CaptureFrameAsync(visualRoot);
-        await File.WriteAllBytesAsync(Path.Combine(directory, name + ".png"), image, token);
-        var controls = visualRoot
-            .GetVisualDescendants()
-            .OfType<Control>()
-            .Where(control =>
-                control.IsEffectivelyVisible && (control.Name != null || control is TextBlock or Button or ComboBox)
-            )
-            .Select(control => new
-            {
-                Type = control.GetType().Name,
-                control.Name,
-                Text = control is TextBlock text ? text.Text : null,
-                Position = control.TranslatePoint(default, visualRoot)?.ToString(),
-                Size = control.Bounds.Size.ToString(),
-                Enabled = control.IsEffectivelyEnabled,
-                Focused = control.IsFocused,
-                Typography = DescribeTypography(control),
-            });
-        await File.WriteAllTextAsync(
-            Path.Combine(directory, name + ".json"),
-            JsonSerializer.Serialize(controls),
+        await File.WriteAllBytesAsync(
+            Path.Combine(directory, name + ".png"),
+            await CaptureFrameAsync(root ?? Window),
             token
         );
     }
 
-    public async Task<(byte[] Png, bool Settled)> CaptureFrameAsync(TopLevel root)
+    public async Task<byte[]> CaptureFrameAsync(TopLevel root)
     {
-        byte[] previous = [];
-        var started = Stopwatch.GetTimestamp();
-        while (true)
-        {
-            using var frame = root.CaptureRenderedFrame();
-            Assert.NotNull(frame);
-            using var image = new MemoryStream();
-            frame.Save(image, new PngBitmapEncoderOptions());
-            var current = image.ToArray();
-            var settled = current.AsSpan().SequenceEqual(previous);
-            previous = current;
-            if (settled || Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(5))
-                return (current, settled);
-            await Task.Delay(16, token);
-        }
-    }
-
-    private static object? DescribeTypography(Control control) =>
-        control switch
-        {
-            TextBlock text => DescribeFont(text.FontFamily, text.FontSize, text.FontWeight, text.Foreground),
-            TemplatedControl item => DescribeFont(item.FontFamily, item.FontSize, item.FontWeight, item.Foreground),
-            _ => null,
-        };
-
-    private static object DescribeFont(FontFamily family, double fontSize, FontWeight weight, IBrush? foreground)
-    {
-        FontManager.Current.TryGetGlyphTypeface(new Typeface(family, weight: weight), out var face);
-        return new
-        {
-            Family = family.ToString(),
-            ResolvedFamily = face?.FamilyName,
-            FontSize = fontSize,
-            Weight = weight.ToString(),
-            Foreground = foreground?.ToString(),
-        };
+        await SettleAsync();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        root.UpdateLayout();
+        using var frame = root.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        using var image = new MemoryStream();
+        frame.Save(image, new PngBitmapEncoderOptions());
+        return image.ToArray();
     }
 }

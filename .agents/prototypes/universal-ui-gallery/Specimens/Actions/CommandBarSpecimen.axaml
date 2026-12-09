@@ -1,0 +1,70 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Actions"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Actions.CommandBarSpecimen"
+    x:DataType="vm:CommandBarSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <TextBlock
+                Text="显式分组 / Explicit primary and secondary groups"
+                Classes="section-title"
+            />
+            <CheckBox Content="Command CanExecute" IsChecked="{Binding CanInvoke}" />
+            <ui:CommandBar Name="CommandBarPreview" OverflowLabel="More actions 更多操作">
+                <ui:CommandBar.PrimaryItems>
+                    <ui:ActionButton
+                        Content="First 第一项"
+                        Command="{Binding InvokeCommand}"
+                        CommandParameter="first"
+                    />
+                    <ui:ActionButton
+                        Content="Second 第二项"
+                        Command="{Binding InvokeCommand}"
+                        CommandParameter="second"
+                    />
+                    <ui:ActionButton
+                        Content="Third 第三项"
+                        Command="{Binding InvokeCommand}"
+                        CommandParameter="third"
+                    />
+                </ui:CommandBar.PrimaryItems>
+                <ui:CommandBar.SecondaryItems>
+                    <MenuItem
+                        Header="Secondary 更多命令"
+                        Command="{Binding InvokeCommand}"
+                        CommandParameter="secondary"
+                    />
+                    <ui:ActionMenuItem
+                        Header="Confirmed action 确认命令"
+                        Command="{Binding InvokeCommand}"
+                        CommandParameter="confirmed-secondary"
+                    >
+                        <ui:ActionMenuItem.Confirmation>
+                            <ui:Confirmation
+                                Title="Confirm menu action? 确认菜单操作？"
+                                Message="The menu keeps its captured parameter. 菜单保留捕获的参数。"
+                                ConfirmText="Confirm 确认"
+                                CancelText="Cancel 取消"
+                                Role="Destructive"
+                            />
+                        </ui:ActionMenuItem.Confirmation>
+                    </ui:ActionMenuItem>
+                    <Separator />
+                    <MenuItem Header="Disabled 不可用" IsEnabled="False" />
+                </ui:CommandBar.SecondaryItems>
+            </ui:CommandBar>
+            <TextBlock
+                Text="主项横向滚动，secondary 留在更多菜单；不会自动把 primary 分流。Primary items scroll horizontally; secondary items remain in More. No automatic primary redistribution."
+                TextWrapping="Wrap"
+                Classes="caption"
+            />
+            <TextBlock Text="{Binding Result}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

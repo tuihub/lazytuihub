@@ -1,0 +1,25 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed.ArticlePaginationView"
+    x:DataType="local:ArticleListViewModel"
+>
+    <StackPanel Spacing="{DynamicResource UniversalSpaceSm}" IsVisible="{Binding HasNextPage}">
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding LoadMoreCommand.IsRunning}" />
+        <ui:StatusBanner
+            Severity="Danger"
+            Message="{Binding MoreError}"
+            ActionText="Retry"
+            ActionCommand="{Binding LoadMoreCommand}"
+            IsVisible="{Binding MoreError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        />
+        <ui:ActionButton
+            Content="Load more articles"
+            Emphasis="Quiet"
+            Command="{Binding LoadMoreCommand}"
+            HorizontalAlignment="Stretch"
+        />
+    </StackPanel>
+</UserControl>

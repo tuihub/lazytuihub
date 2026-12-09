@@ -1,0 +1,127 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Settings.Storage"
+    x:Class="LazyTuiHub.Desktop.Settings.Storage.StorageRetentionView"
+    x:DataType="vm:StorageRetentionViewModel"
+>
+    <ui:PageScaffold
+        Title="Storage &amp; retention"
+        UseBodyPadding="True"
+        IsBusy="{Binding IsBusy}"
+    >
+        <ui:PageScaffold.Banner>
+            <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Message="{Binding ErrorMessage}"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+                <ui:StatusBanner
+                    Severity="Info"
+                    Message="{Binding CleanupResult}"
+                    IsVisible="{Binding CleanupResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+            </StackPanel>
+        </ui:PageScaffold.Banner>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="720" Spacing="{DynamicResource UniversalSpaceLg}">
+                <ui:Card>
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                        <TextBlock Text="Storage providers" Classes="section-title" />
+                        <ui:EmptyState
+                            IsVisible="{Binding !HasProviders}"
+                            Title="No active storage providers"
+                            Description="Inspect plugin requirements below to diagnose missing or unavailable storage."
+                        />
+                        <ItemsControl ItemsSource="{Binding Providers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:StorageStatusItem">
+                                    <ui:ListTile
+                                        Title="{Binding Title}"
+                                        Description="{Binding Description}"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ui:Card>
+                <ui:ExpansionTile
+                    Title="Plugin table requirements"
+                    Description="Provider compatibility and availability"
+                >
+                    <ItemsControl ItemsSource="{Binding Requirements}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:StorageStatusItem">
+                                <ui:ListTile
+                                    Title="{Binding Title}"
+                                    Description="{Binding Description}"
+                                />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ui:ExpansionTile>
+                <ui:Card>
+                    <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                        <TextBlock Text="Retention targets" Classes="section-title" />
+                        <TextBlock
+                            Text="Only tables explicitly delegated by their plugins participate in shared cleanup."
+                            TextWrapping="Wrap"
+                            Classes="caption"
+                        />
+                        <ui:EmptyState
+                            IsVisible="{Binding !HasTargets}"
+                            Title="No retention targets"
+                            Description="Active plugins have not delegated any tables to shared cleanup."
+                        />
+                        <ItemsControl ItemsSource="{Binding Targets}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RetentionTargetViewModel">
+                                    <ui:ExpansionTile
+                                        Title="{Binding Table}"
+                                        Description="{Binding Owner}"
+                                    >
+                                        <ui:ExpansionTile.Trailing>
+                                            <ToggleSwitch
+                                                IsChecked="{Binding IsEnabled}"
+                                                IsEnabled="{Binding !IsBusy}"
+                                                Content="{Binding State}"
+                                                AutomationProperties.Name="{Binding Table}"
+                                            />
+                                        </ui:ExpansionTile.Trailing>
+                                        <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
+                                            <ui:ListTile
+                                                Title="Namespace"
+                                                Description="{Binding Namespace}"
+                                            />
+                                            <ui:ListTile
+                                                Title="Last cleanup"
+                                                Description="{Binding LastCleanup}"
+                                            />
+                                            <ui:StatusBanner
+                                                Severity="Warning"
+                                                Message="{Binding Reason}"
+                                                IsVisible="{Binding Reason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            />
+                                            <ui:StatusBanner
+                                                Severity="Danger"
+                                                Message="{Binding ErrorMessage}"
+                                                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            />
+                                        </StackPanel>
+                                    </ui:ExpansionTile>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ui:ActionButton
+                            Content="Clean expired records…"
+                            Command="{Binding CleanCommand}"
+                            IsEnabled="{Binding !IsBusy}"
+                        />
+                    </StackPanel>
+                </ui:Card>
+            </StackPanel>
+        </ScrollViewer>
+    </ui:PageScaffold>
+</UserControl>

@@ -23,6 +23,13 @@ service SessionService {
   rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse) {
     option (google.api.http) = { post: "/v1/sessions:revokeSession" body: "*" };
   }
+
+  // Inspects the bearer session presented with this request. The response never
+  // includes credentials. Clients can use this read to verify a saved session
+  // or reconnect without repeating an action whose result is unknown.
+  rpc InspectSession(InspectSessionRequest) returns (InspectSessionResponse) {
+    option (google.api.http) = { get: "/v1/sessions:inspectSession" };
+  }
 }
 
 // Request for AuthenticateUser.
@@ -51,3 +58,32 @@ message RevokeSessionRequest {}
 
 // Response for RevokeSession.
 message RevokeSessionResponse {}
+
+// Request for InspectSession. The bearer header identifies the session.
+message InspectSessionRequest {}
+
+// Response for InspectSession.
+message InspectSessionResponse {
+  // Output only. The authenticated user's sign-in name.
+  string username = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The selected account ID. The user's personal account is used
+  // when the X-LazyTuiHub-Account header is absent.
+  string account = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Time at which this session expires.
+  google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Explicit resource grants for the selected account.
+  repeated SessionGrant grants = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the user owns the selected account. An account owner
+  // also has read-write access to that account's plugin data.
+  bool owns_account = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An explicit resource permission of the authenticated user.
+message SessionGrant {
+  // Output only. The granted LazyTuiHub resource URI.
+  string uri = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows reading the resource.
+  bool can_read = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows writing the resource.
+  bool can_write = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

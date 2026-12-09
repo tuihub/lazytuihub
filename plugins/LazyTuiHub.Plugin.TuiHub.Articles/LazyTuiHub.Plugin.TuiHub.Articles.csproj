@@ -5,7 +5,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <PluginProtoRoot>Api/Protos</PluginProtoRoot>
   </PropertyGroup>
   <ItemGroup>
@@ -14,6 +13,8 @@
     <PluginEntryPoint Include="ClientGui" Type="$(RootNamespace).Desktop.ArticleDesktopPlugin" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <PackageReference Include="Humanizer.Core" Version="3.0.10" />
     <ProjectReference Include="../../src/LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk.Avalonia/LazyTuiHub.Sdk.Avalonia.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />

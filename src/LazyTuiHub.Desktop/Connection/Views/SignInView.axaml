@@ -1,0 +1,48 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Connection"
+    x:Class="LazyTuiHub.Desktop.Connection.SignInView"
+    x:DataType="vm:SignInViewModel"
+>
+    <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+        <ui:Field
+            Label="Server URL"
+            ErrorText="{Binding EndpointError}"
+            IsVisible="{Binding CanEditEndpoint}"
+        >
+            <TextBox
+                Text="{Binding Endpoint, Mode=TwoWay}"
+                PlaceholderText="https://tuihub.example.com"
+            />
+        </ui:Field>
+        <ui:Field Label="Username">
+            <TextBox Text="{Binding Username, Mode=TwoWay}" PlaceholderText="Username" />
+        </ui:Field>
+        <ui:Field Label="Password">
+            <TextBox
+                Text="{Binding Password, Mode=TwoWay}"
+                PasswordChar="●"
+                PlaceholderText="Password"
+            >
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
+        </ui:Field>
+        <ui:StatusBanner
+            Severity="Danger"
+            Message="{Binding ErrorMessage}"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        />
+        <ui:ActionButton
+            Content="Sign in"
+            Emphasis="Prominent"
+            Command="{Binding SignInCommand}"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Center"
+            IsDefault="True"
+        />
+    </StackPanel>
+</UserControl>

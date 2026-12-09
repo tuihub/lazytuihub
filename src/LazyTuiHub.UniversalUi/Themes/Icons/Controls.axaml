@@ -1,0 +1,46 @@
+<ResourceDictionary
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+>
+    <ControlTheme x:Key="UniversalUi.IconTheme" TargetType="PathIcon">
+        <Setter Property="Width" Value="{DynamicResource ActionIconSize}" />
+        <Setter Property="Height" Value="{DynamicResource ActionIconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Viewbox>
+                    <Canvas
+                        Width="{DynamicResource UniversalIcon.ViewBoxSize}"
+                        Height="{DynamicResource UniversalIcon.ViewBoxSize}"
+                    >
+                        <Path
+                            Data="{TemplateBinding Data}"
+                            Fill="{TemplateBinding Foreground}"
+                            Stretch="None"
+                        />
+                    </Canvas>
+                </Viewbox>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+    <ControlTheme
+        x:Key="{x:Type ui:SymbolIcon}"
+        TargetType="ui:SymbolIcon"
+        BasedOn="{StaticResource UniversalUi.IconTheme}"
+    >
+        <Setter Property="Width" Value="{DynamicResource UniversalIcon.RegularSize}" />
+        <Setter Property="Height" Value="{DynamicResource UniversalIcon.RegularSize}" />
+        <Style Selector="^:inline">
+            <Setter Property="Width" Value="{DynamicResource UniversalIcon.InlineSize}" />
+            <Setter Property="Height" Value="{DynamicResource UniversalIcon.InlineSize}" />
+        </Style>
+        <Style Selector="^:large">
+            <Setter Property="Width" Value="{DynamicResource UniversalIcon.LargeSize}" />
+            <Setter Property="Height" Value="{DynamicResource UniversalIcon.LargeSize}" />
+        </Style>
+    </ControlTheme>
+    <StaticResource x:Key="ActionGlyph" ResourceKey="UniversalUi.IconTheme" />
+</ResourceDictionary>

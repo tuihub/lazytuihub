@@ -2,9 +2,9 @@
 
 English | [中文](desktop-mvp.zh.md)
 
-## Run and use
+The desktop uses Avalonia and [Universal UI](universal-ui.en.md). AppShell owns workspace connection, authentication and unified settings. Activated plugins contribute the business destinations. The [UI decision](../../.agents/notes/2026-12-08-mvp-avalonia-universal-ui.en.md) records the current architecture; [UI review](desktop-ui-review.en.md) distinguishes the delivery requirements from observed verification.
 
-Run the product desktop application from the repository root:
+## Start and connect
 
 ```sh
 mise run run:desktop
@@ -12,80 +12,69 @@ mise run run:desktop -- --database /path/to/workspace.db
 mise run run:desktop -- --endpoint https://SERVER
 ```
 
-The mise tasks supply the checkout's `.local/workspace/` path. Local builds and locally published packages require an explicit `--database` path or `database` environment setting; only CI distributions may default to the platform's per-user application-data directory. The CLI, server and local desktop can use the same selected workspace. The adjacent `keys/` directory protects pagination tokens and provider credentials. Pass a separate database path for an experiment. The host reads `plugins/plugins.json` from the distribution; `--plugin-directory` selects another deployment.
+The default development task opens the connection page without injecting a database path. Local builds and local Release packages open a workspace only after an explicit `--database`, `database` environment setting or file selection. They do not silently create a database under the user's application-data directory. Only CI distributions may use the platform's per-user default. CLI/server commands retain their explicit-path requirements. [Delivery policy](../../.agents/notes/2026-11-24-dotnet-delivery.en.md)
 
-In Reader, choose the + button beside Library, enter an HTTP/HTTPS feed URL and an optional name, then choose Subscribe. Select the feed and use the refresh button to retrieve articles through the RSS pipeline. Select an article to read its stored content, choose Mark read, or filter read/unread articles. Load more requests the next API page; the UI does not cap the total number of articles. With All sources selected, refresh reloads saved articles. The refresh button’s context menu also offers Reload saved articles, including changes from background refresh. Article content is displayed as selectable text, including any source markup; HTML rendering and opening external links are not implemented.
+Open or create a local database through the connection page, or enter an HTTPS server and sign in. The window starts before the workspace host is created. Switching workspaces or signing out releases the workspace session, page cache and associated services. Local single-account mode opens directly; access-enabled local workspaces and remote servers use the same explicit authentication flow. Errors keep the connection target and useful input visible. A network interruption preserves loaded content and offers reconnect; session expiry asks the user to authenticate again.
 
-Open **Find an operation** beside Appearance or press Command+K on macOS or Ctrl+K on other systems. Search by action or description and fill the named fields. This includes actions such as **games · log-session** and **workflow · run**. The same workspace lists operations under `mise run run:cli -- games --help`. An operation with `DataLossNotice` explains its effect and requires explicit confirmation before it runs. Use `mise run run:desktop -- --endpoint https://SERVER` to open a remote reader and session, feed and article operations.
+The CLI, server and local desktop can share an explicitly selected database. Adjacent `keys/` protect pagination tokens and provider credentials. Use a separate database for experiments. The distribution supplies `plugins/plugins.json`; `--plugin-directory` selects another deployment. Local desktop services run in-process without a loopback HTTP listener, while remote mode uses the HTTPS client.
 
-Workflows shows saved definitions, the current execution plan and reasons a graph cannot execute. Open Operations to save a definition, run it once or watch its output until cancelled.
+## Navigation and settings
 
-Plugins shows saved enablement separately from this startup's activation and file availability. Enable/disable changes apply after restarting. Required plugins cannot be disabled. The desktop reader requires the article library. Disabling the RSS plugin removes subscription controls and stops fetching. Saved articles remain readable. Missing or disabled plugins retain page declarations and existing data. Ordinary retention policies continue under the storage agreement. Changing pages preserves the current page instance and its in-memory selection; selection and filters are not saved across restarts. Appearance preferences are saved separately on this device.
+The main navigation comes from active, permitted plugin module declarations. Reader supports local and remote workspaces; the current Games module is local. Plugin availability, permission and remote support determine visibility through the same descriptor model. If no business module is available, settings remains accessible so the user can inspect or enable plugins.
 
-## Game library
+The fixed entries are settings and the command palette. Cmd+K on macOS or Ctrl+K elsewhere opens operations; Cmd/Ctrl+, opens settings. macOS menu and sidebar shortcuts follow the actual host, irrespective of the selected design.
 
-Open **Games** to browse the poster shelf. Switch to **List view**, search by title or alias, or choose **Installed**, **Online** or **Needs match**. The **More filters** button opens category and source selectors over the shelf. Click a game or focus it with the arrow keys and press Enter. On narrow screens, Back or Escape returns to your place in the shelf. Enable **Appearance → Reduce motion** to open panels immediately.
+Settings groups workspace/account, appearance, plugins, storage/retention, workflows/operations and optional plugin contributions. Plugins may register a settings section; they are not required to move high-frequency business actions out of their module. Games catalog/key diagnostics belong here, while account connection and folder scans stay in Games.
 
-Open **Games → Sources → Steam**, connect the account and complete sign-in in the browser. The first sync opens that account’s games. If the host has no `Games__steam__WebApiKey`, enter a personal [Steam Web API key](https://steamcommunity.com/dev/apikey) in the masked field. **Sync** refreshes the snapshot. Other platforms import their collections when you choose **Sync**. Under **Local folders**, choose **Discover installed games** and select a game directory, downloads folder or drive. Details show the files that identified each installation. **Game folder** imports every immediate subfolder of an already organized library. In game details, **Auto-fill** uses known source IDs, **Identify** lets you search and confirm individual matches, and **Edit info** lets you change fields or restore source values. Choose **Reassign** beside an installation or collection entry to correct its game. The game library Note lists the catalog and Steam key settings. [Game library Note](../../.agents/notes/2026-11-23-mvp-games.en.md)
+Plugin settings show saved enablement separately from current activation and missing files. Changes require restart; required plugins cannot be disabled. Missing or disabled plugins retain their saved metadata and data under the plugin/storage contracts. Storage cleanup requires the operation's data-loss notice and explicit confirmation. Workflows show definitions, execution plans and non-executable reasons. Operations uses typed parameter models and data templates, supports cancellation/output and refreshes affected modules after writes. It is a developer tool, not the login screen.
 
-Prepare the official game datasets with `mise run setup:datasets` before building. Compilation embeds the prepared data and does not retrieve a new publication. Installed game detection and cross-platform ID matching then work offline. [Game dataset setup](streaming-mvp.en.md)
+## Appearance and layout
 
-Use **View games** next to a source to browse its inventory and **All games** to return. **More filters → Sort by** orders games by title, last played or most played. The detail view shows playtime per Steam account. **Follow game news** adds that game to Reader and fetches its latest articles. The same action under **Sources** follows the games currently in that source.
+Choose Automatic, Fluent, MacOS or Material under settings. Automatic uses the host only to select a default. Save a different design and show a restart-required banner; the running process retains its installed theme and windows. System/Light/Dark and Reduce Motion apply immediately. Appearance failures remain visible rather than silently discarding the preference.
 
-## Appearance
+`--desktop-settings` explicitly selects the preference file. Workspace-relative preferences and explicit overrides remain distinct from permission to open a database. The launcher and connection flow own resolving the path; views do not invent developer paths or database defaults.
 
-Open Appearance at the bottom of the navigation pane, then choose Automatic, Fluent, macOS, or Material under Design system. Automatic follows the platform: macOS uses its macOS theme, Windows/Linux use Fluent, and the future Android mapping uses Material. Color mode independently selects System, Light, or Dark. `--desktop-settings /path/to/desktop.json` explicitly selects the preference file. Otherwise a local workspace stores `desktop.json` beside its actual database. A remote connection can use an explicit database path solely to locate that preference file without opening the database. With neither path, a remote session keeps appearance preferences only in memory.
+UniversalUi owns the 600/840/1200-DIP window classes and the four scaffolds. Wide workspaces can show source navigation, collection and inspector; narrower workspaces use fewer inline panes, overlays and a back action. Drawers own their scrim, keyboard containment, busy-close protection and useful focus return. Plugins bind slots and selected state instead of rearranging controls in code-behind. The [component guide](universal-ui.en.md) contains the visual resources and authoring constraints.
 
-Changing the design rebuilds the window while retaining the current page, reader selection/filter, loaded articles, unfinished subscription input, and ongoing operations. Color-only changes update existing controls. Scrolling, focus, and text selection may reset when the window is rebuilt. Background tasks continue; plugin enablement still requires a cold restart.
+## Reader
 
-Official GUI plugins reference `LazyTuiHub.Sdk.Avalonia` and call `AddDesktopPage<TPage>`, where `TPage : Avalonia.Controls.Control`. Plugins own their C#/AXAML pages, composition and state under `Gui/`; the host supplies navigation and caches page instances. Use Avalonia's control, binding, layout and styling model directly. Use standard Avalonia controls in plugin pages. Apply `accent` to the main action, `secondary` to a supporting action, `quiet` to a text action and `icon` to an icon button with an accessible name. Set `navigation` or `collection` on a ListBox to use the corresponding selection and keyboard focus treatment. Text roles include `title`, `headline`, `section`, `item-title`, `reading`, `caption` and `metadata`. Use dynamic resources such as `SurfaceBrush`, `DividerBrush` and `SecondaryText` for custom composition. Other standard controls inherit the active base theme. `AddDesktopPage` registers a transient view factory; keep state in plugin-owned services/models when it should survive a design switch. Initialize data once per model rather than on every view load. The shell caches views within their window; design changes do not reload plugin assemblies.
+Reader belongs to Articles. RSS optionally supplies subscription management through `IArticleSources`; removing RSS hides its management actions while saved articles remain readable.
 
-Place `<PathIcon Classes="action" Data="{DynamicResource ActionIconRefresh}" />` in an icon button. Use `action inline` beside text. Icons follow the active design and foreground color. Put the tooltip and accessible name on the button. For a new action, define the same resource key in each [design's icon dictionary](../../src/LazyTuiHub.Desktop/Appearance/Icons/).
+Use the source sidebar and Unread, Today or All articles groups. Source counts and the current read-state scope accompany full-text search. Article rows show source/time, title, clean text excerpt and unread state. Cursor loading appends results; a failed next page can be retried without discarding loaded content. Read state changes explicitly through the action or shortcut, so moving through a list does not consume unread entries. Updating an unread item preserves the active reading view until the user moves or refreshes.
 
-Fluent uses Avalonia's official theme; macOS uses Devolutions' theme with Fluent fallbacks for uncovered controls; Material uses CCSWE Material with the project’s M3 palette, Roboto type, and button templates. Native title bars remain controlled by the operating system. Complete native interaction, full Material 3 conformance, and Android support are not established by theme selection.
+Subscription creation and rename use separate drawer state. Creation is followed by the first fetch; a failed fetch leaves the saved subscription available for retry. Unsubscribe explains that collected articles remain. The reading area projects AngleSharp-parsed HTML into native headings, paragraphs, inline text, quotations, code, lists, links and images. It runs no JavaScript, external CSS, forms or embedded active documents. HTTP/HTTPS links go through the platform service; images use shared `RemoteImage` loading and placeholders.
 
-## Responsive content
+Find, read/unread, original-link and detail/back shortcuts must respect editor focus and input-method composition. The reader's view models own query, selection and operations; framework scaffolds own responsive presentation.
 
-Fluent shows labelled destinations in wide windows, an icon column from 641 to 1007 logical units, and a menu at 640 or below. In the icon column, an icon opens its page directly. The menu button reveals labels over the page. Material shows a labelled rail for the four standard destinations and moves them to a bottom bar when the window is narrower than 600 or shorter than 480 logical units. Appearance stays available in the header when the bar is at the bottom. If the registered destinations do not fit the chosen Material pattern, a sidebar or drawer lists the full set. The Mac appearance uses a sidebar and switches to an overlay at 992 or below.
+## Games
 
-Each `AdaptivePane` independently changes from a list/detail split to a single pane at 768 logical units of available page width. Click a list item or press Enter to open its details; Back restores the list and keyboard focus. Workflows and Plugins use the same arrangement.
+Games combines online collections and local installations with source metadata and personal overrides. Prepare official datasets with `mise run setup:datasets`; compilation embeds the selected offline snapshot rather than downloading during a build. [Game library](../../.agents/notes/2026-11-23-mvp-games.en.md) · [Dataset setup](streaming-mvp.en.md)
 
-Resizing keeps the existing views, selection, draft input, and loaded data. It does not reload services or change the theme. The current detail/list state also survives a design switch. Article cards prioritize source, title, excerpt, unread state, and publication date. Card previews occupy a limited number of lines; the stored title/content and full reading view remain complete. Reading text uses a maximum line width, and source URLs follow the body. Subscription entry opens a separate panel; ordinary loaded-count messages appear beside Library, while failures stay visible. The source content still displays as text rather than rendered HTML.
+Use the left navigation for All games, Installed, Online, Needs match and individual sources. Sources & folders changes the main canvas without replacing the whole navigation context. The shelf offers search, category/provider filters, sorting and poster/list views. Posters keep a 2:3 cover area, a fixed two-line title slot and one metadata line, including missing covers and long titles. Shared interactive cards own selection, hover and keyboard focus; the grid supports directional navigation.
 
-## Composition and lifecycle
+The inspector shows installations, online ownership/playtime and field provenance. Add game, Connect account, Scan folder, Identify, Edit information and Reassign entry each use a separate drawer view model. Failed submissions retain their drafts. Personal field overrides can be cleared back to source values; reassignment captures the particular installation or collection record being moved. News subscriptions can navigate to Reader when that module is available.
 
-| Component | Responsibility |
-| - | - |
-| [Application host](../../src/LazyTuiHub/) | Shared service/plugin composition; a generic host for desktop mode and a web host for HTTP/CLI mode. |
-| [LazyTuiHub.Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/) | Page registration, workspace refresh, adaptive panes, motion and host-tracked GUI operations. |
-| [Desktop](../../src/LazyTuiHub.Desktop/) | Avalonia application/window, page composition, workflow/plugin inspectors, UI operation tracking, and shutdown. |
-| [Article reader plugin](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Gui/) | Owns the reader and its state. It reads articles through typed operations. RSS supplies the optional subscription-source adapter. |
-| [Plugin framework](../../src/LazyTuiHub.Plugins/) | Plain page declarations, owner identity, retained metadata, dependency activation, and cold-start enablement. |
+Use configured provider credentials and official catalog sources. Steam may require the host's shared Web API key or a personal key. Catalog/key diagnostics explain missing prerequisites without displaying secrets. Launching game executables and live process timing are outside this UI increment.
 
-In single-account mode, the local desktop starts eligible plugin tasks. Both local and remote desktop modes run without an HTTP listener. Business and DAO code do not reference Avalonia. The host loads the ClientGui entry point from the same DLL as the business plugin. Its page implementation stays internal. `AddDesktopPage` contributes a plain page declaration and a keyed Avalonia control factory. Only active plugins contribute navigation entries; factories run on the UI thread when a page is first opened. The default shared assembly context preserves contract and Avalonia type identity.
+## Plugin authoring and lifecycle
 
-Reader actions run service work away from the UI thread and serialize operations within the page. Errors remain visible; an error is not converted into an empty successful result. Closing the main window cancels and awaits tracked UI operations, then stops hosted tasks before disposing services. Cancellation does not undo completed database changes or provide durable workflow suspension.
+| Area | Owner |
+| --- | --- |
+| Theme resources, semantic controls, responsive scaffolds and shared image loading | `LazyTuiHub.UniversalUi` |
+| Module/settings declarations, view-model support and host service contracts | `LazyTuiHub.Sdk.Avalonia` |
+| Connection/session lifecycle, unified settings, platform services and command palette | `LazyTuiHub.Desktop` |
+| Business subnavigation, data projection, view models and typed operations | The owning plugin's `Gui/` and frontend layer |
 
-The restored desktop uses compiled XAML bindings, adaptive panes and virtualized lists. Native SwiftUI settings, connection banners, inspector composition and close-last-window behavior are not implied by this restoration. The [native UI evaluation](../../.agents/notes/2026-12-07-mvp-native-ui-evaluation.en.md) records the trade-off. The HTTPS client supports sessions, feeds and articles. Workspace administration and the game library run locally. HTML rendering, an in-app server picker and Android or legacy Windows GUI support remain open. [Renderer selection](../../.agents/notes/2026-11-17-mvp-ui-comparison.en.md) · [Comparison prototypes](ui-comparison.en.md)
+Register modules through `AddDesktopPage` and optional settings through `AddDesktopSettingsSection`. Declarations supply icon/order, remote support and optional read-resource requirements. The host creates and caches a module within the active workspace session, then releases it when that session ends. Server and CLI code stay independent of Avalonia.
 
-## Verification
+Views use parameterless construction, compiled bindings and polymorphic data templates. Inject business services and `RunDesktopOperation` into view models; use host navigation, toast, external-URI, clipboard and file-picker services instead of reaching into a window or visual tree. Closing cancels and drains tracked work without blocking the UI thread; cancellation does not undo committed changes.
 
-Run the desktop interaction suite and generate review images without controlling the computer:
+## Verify the delivery
 
 ```sh
 mise -E development run test:desktop
+mise -E development run gallery:ui -- --design fluent
+mise run check
 ```
 
-[DesktopUiDriver](../../tests/LazyTuiHub.Tests/Desktop/DesktopUiDriver.cs) sends Avalonia headless mouse and keyboard input to real controls, resizes windows, and captures Skia-rendered frames. [The layout scenario](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Layout.cs) creates a temporary SQLite workspace and local RSS server, enters a subscription through the form, fetches articles, opens details, marks read, returns with restored focus, and navigates inspectors. It checks all three designs at 1280, 820, and 390 logical units, plus the appearance flyout and dark mode. The task saves PNGs and matching JSON control snapshots (bounds, fonts, foreground colors, enabled/focused states) to ignored `.local/desktop/`; `LAZYTUIHUB_UI_ARTIFACTS` controls capture output when invoking the test runner directly. Tests also run under the normal product test gate without writing screenshots.
-
-Use the headless `mise -E development run test:desktop` for automated interaction checks. On macOS, `open -g -j /path/to/LazyTuiHub.app` starts the packaged app hidden in the background while another application is in use.
-
-The [game library scenario](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Games.cs) checks poster geometry, title colors, stable scope widths and toolbar position, alias search, narrow-screen focus, personal edits, source reset, reassignment and account forms.
-
-For new UI, use the [desktop UI self-review standard](desktop-ui-review.en.md). Run `mise -E development run review:desktop` to generate the shared report for the reader toolbar and game shelf.
-
-The appearance flyout is checked through its open state, its visual root, and keyboard interaction with its color picker. Captures use the popup’s actual visual root, whether an overlay or a separate window; a missing popup in a computer-use image alone is not evidence that the application failed. Generated images support visual review rather than exact-pixel golden-file gates. The [design-system audit](../../.agents/notes/2026-11-18-mvp-design-systems.en.md) records the library comparison, component ownership and platform limits. Run `mise -E development run setup:design-baselines` once, `mise -E development run render:design-baselines:avalonia` to generate library samples, and `mise -E development run run:design-baselines` to compare them with official interactive references. Headless rendering does not establish native popup placement, operating-system font parity, accessibility, or GPU performance.
-
-`mise run test` exercises pagination, read state, input errors, plugin removal and restoration, local desktop startup without an HTTP listener, and cooperative shutdown. It runs as part of `mise run check`. The desktop, Articles and Games projects suppress AVLN3001 for constructor-injected compiled XAML views.
-
-The 2026-11-18 macOS ARM64 native pass also exercised subscription creation, HTTP feed fetch, Chinese display, mark-read/unread filtering, workflow inspection, plugin disable/re-enable across restarts, retained read state, light/dark switching, and window shutdown. Accessibility labels identify article/plugin names rather than serialized objects. These observations do not establish full assistive-technology coverage, IME composition, GPU performance, or native behavior on other platforms.
+Follow the [UI review guide](desktop-ui-review.en.md) for the component states and connection/Reader/Games journeys. Record the actual OS, backend and design. A prior prototype, gallery smoke or successful build does not establish completion of these journeys, native parity, Android support or legacy Windows GUI support. Independent [framework comparisons](ui-comparison.en.md) remain historical references, not another supported product frontend.

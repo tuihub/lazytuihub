@@ -1,0 +1,130 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Feed.ArticleListView"
+    x:DataType="local:ArticleListViewModel"
+>
+    <ui:PageScaffold
+        Title="{Binding Title}"
+        Subtitle="{Binding Subtitle}"
+        IsEmpty="{Binding IsEmpty}"
+    >
+        <ui:PageScaffold.IsBusy>
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding Path="IsBusy" /><Binding Path="RefreshOperation.IsRunning" />
+            </MultiBinding>
+        </ui:PageScaffold.IsBusy>
+        <ui:PageScaffold.Search>
+            <ui:SearchField
+                x:Name="ArticleSearch"
+                Text="{Binding SearchText, Mode=TwoWay}"
+                PlaceholderText="Search articles…"
+                ScopeName="Articles"
+                AutomationProperties.Name="Search articles"
+            />
+        </ui:PageScaffold.Search>
+        <ui:PageScaffold.CommandBar>
+            <ui:CommandBar>
+                <ui:ActionButton
+                    Emphasis="Quiet"
+                    Command="{Binding RefreshCommand}"
+                    IsEnabled="{Binding !RefreshOperation.IsRunning}"
+                    ToolTip.Tip="Refresh articles"
+                    AutomationProperties.Name="Refresh articles"
+                >
+                    <ui:SymbolIcon Symbol="Refresh" />
+                </ui:ActionButton>
+                <ui:CommandBar.SecondaryItems>
+                    <MenuItem Header="Reload saved articles" Command="{Binding ReloadCommand}" />
+                    <MenuItem
+                        Header="Mark visible as read"
+                        Command="{Binding MarkVisibleReadCommand}"
+                    />
+                </ui:CommandBar.SecondaryItems>
+            </ui:CommandBar>
+        </ui:PageScaffold.CommandBar>
+        <ui:PageScaffold.FilterBar>
+            <ui:SegmentedSelector
+                IsVisible="{Binding ShowReadFilter}"
+                ItemsSource="{Binding ReadFilters}"
+                SelectedItem="{Binding ReadFilter, Mode=TwoWay}"
+                AutomationProperties.Name="Read status"
+            />
+        </ui:PageScaffold.FilterBar>
+        <ui:PageScaffold.Banner>
+            <StackPanel>
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Title="Subscription action failed"
+                    Message="{Binding Navigation.ErrorMessage}"
+                    IsVisible="{Binding Navigation.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Message="{Binding RefreshError}"
+                    ActionText="Retry"
+                    ActionCommand="{Binding RefreshCommand}"
+                    IsVisible="{Binding RefreshError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+                <ui:StatusBanner
+                    Severity="Danger"
+                    Message="{Binding ErrorMessage}"
+                    ActionText="Retry"
+                    ActionCommand="{Binding ReloadCommand}"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+            </StackPanel>
+        </ui:PageScaffold.Banner>
+        <ui:PageScaffold.EmptyContent>
+            <ui:EmptyState
+                Icon="RssFeed"
+                Title="{Binding EmptyTitle}"
+                Description="{Binding EmptyDescription}"
+            >
+                <ui:EmptyState.PrimaryAction>
+                    <ui:ActionButton
+                        Content="Add subscription"
+                        Emphasis="Prominent"
+                        IsVisible="{Binding Navigation.CanSubscribe}"
+                        Command="{Binding AddSubscriptionCommand}"
+                    />
+                </ui:EmptyState.PrimaryAction>
+                <ui:EmptyState.SecondaryAction>
+                    <ui:ActionButton
+                        Content="Clear search and filters"
+                        Emphasis="Quiet"
+                        IsVisible="{Binding !NoSubscriptions}"
+                        Command="{Binding ClearFiltersCommand}"
+                    />
+                </ui:EmptyState.SecondaryAction>
+            </ui:EmptyState>
+        </ui:PageScaffold.EmptyContent>
+        <Grid RowDefinitions="*,Auto">
+            <ListBox
+                x:Name="Articles"
+                ItemsSource="{Binding Items}"
+                SelectedItem="{Binding SelectedArticle, Mode=TwoWay}"
+                ScrollViewer.ScrollChanged="ListScrolled"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                AutomationProperties.Name="Articles"
+            >
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem" x:DataType="local:ArticleCardModel">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                    </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:ArticleCardModel">
+                        <local:ArticleCardView />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SelectedArticle.OpenCommand}" />
+                </ListBox.KeyBindings>
+            </ListBox>
+            <local:ArticlePaginationView Grid.Row="1" />
+        </Grid>
+    </ui:PageScaffold>
+</UserControl>

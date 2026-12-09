@@ -1,0 +1,130 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.Desktop.Connection"
+    x:Class="LazyTuiHub.Desktop.Connection.ConnectionView"
+    x:DataType="vm:ConnectionViewModel"
+>
+    <UserControl.DataTemplates>
+        <DataTemplate
+            DataType="vm:LocalConnectionViewModel"
+            x:DataType="vm:LocalConnectionViewModel"
+        >
+            <vm:LocalConnectionView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:SignInViewModel" x:DataType="vm:SignInViewModel">
+            <vm:SignInView />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+    <Grid RowDefinitions="*,Auto">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ui:Card
+                MaxWidth="440"
+                Margin="{DynamicResource UniversalPagePadding}"
+                Padding="{DynamicResource UniversalCardPadding}"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+            >
+                <StackPanel Spacing="{DynamicResource UniversalSpaceXl}">
+                    <StackPanel
+                        Spacing="{DynamicResource UniversalSpaceSm}"
+                        HorizontalAlignment="Center"
+                    >
+                        <ui:SymbolIcon
+                            Symbol="GridView"
+                            Size="Large"
+                            HorizontalAlignment="Center"
+                        />
+                        <TextBlock
+                            Text="LazyTuiHub"
+                            Classes="headline"
+                            HorizontalAlignment="Center"
+                        />
+                        <TextBlock
+                            Text="Open a local workspace or connect to a LazyTuiHub server."
+                            Classes="caption"
+                            TextAlignment="Center"
+                        />
+                    </StackPanel>
+                    <ui:StatusBanner
+                        Severity="Danger"
+                        Message="{Binding ErrorMessage}"
+                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                    <ui:StatusBanner
+                        Severity="Warning"
+                        IsVisible="{Binding SessionExpired}"
+                        Message="Your session has expired. Sign in again to continue."
+                    />
+                    <TextBlock
+                        Text="{Binding TargetSummary}"
+                        IsVisible="{Binding IsLocked}"
+                        Classes="caption"
+                    />
+                    <ui:ProgressIndicator IsVisible="{Binding IsWorking}" />
+                    <StackPanel
+                        Spacing="{DynamicResource UniversalSpaceXl}"
+                        IsEnabled="{Binding IsInputEnabled}"
+                    >
+                        <ui:SegmentedSelector
+                            ItemsSource="{Binding Modes}"
+                            SelectedItem="{Binding Mode, Mode=TwoWay}"
+                            IsVisible="{Binding !IsLocked}"
+                        />
+                        <ContentControl Content="{Binding ActiveForm}" />
+                        <ui:ActionButton
+                            Content="Switch workspace…"
+                            Emphasis="Quiet"
+                            Command="{Binding SwitchWorkspaceCommand}"
+                            IsVisible="{Binding IsLocked}"
+                            HorizontalAlignment="Center"
+                        />
+                        <ItemsControl
+                            ItemsSource="{Binding Recent.Items}"
+                            IsVisible="{Binding !IsLocked}"
+                        >
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RecentConnection">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <ui:ActionButton
+                                            Emphasis="Quiet"
+                                            CommandParameter="{Binding}"
+                                            Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.UseCommand}"
+                                            HorizontalContentAlignment="Stretch"
+                                        >
+                                            <ui:ListTile
+                                                Title="{Binding Title}"
+                                                Description="{Binding Description}"
+                                            />
+                                        </ui:ActionButton>
+                                        <ui:ActionButton
+                                            Grid.Column="1"
+                                            Content="Remove"
+                                            Emphasis="Quiet"
+                                            CommandParameter="{Binding}"
+                                            Command="{Binding $parent[UserControl].((vm:ConnectionViewModel)DataContext).Recent.RemoveCommand}"
+                                        />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ui:StatusBanner
+                            Severity="Danger"
+                            Message="{Binding Recent.ErrorMessage}"
+                            IsVisible="{Binding Recent.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+        </ScrollViewer>
+        <ui:ActionButton
+            Grid.Row="1"
+            Content="Color mode"
+            Emphasis="Quiet"
+            Command="{Binding ToggleColorCommand}"
+            HorizontalAlignment="Left"
+            Margin="{DynamicResource UniversalPagePadding}"
+        />
+    </Grid>
+</UserControl>

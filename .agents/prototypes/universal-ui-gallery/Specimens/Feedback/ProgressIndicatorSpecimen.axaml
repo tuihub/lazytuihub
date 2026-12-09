@@ -1,0 +1,33 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Feedback"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Feedback.ProgressIndicatorSpecimen"
+    x:DataType="vm:ProgressIndicatorSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <CheckBox Content="Indeterminate 不确定进度" IsChecked="{Binding IsIndeterminate}" />
+            <ui:Field Label="Value (0–1)">
+                <Slider Minimum="0" Maximum="1" Value="{Binding Value}" />
+            </ui:Field>
+            <ui:ProgressIndicator
+                Name="ProgressIndicatorPreview"
+                Minimum="0"
+                Maximum="1"
+                Value="{Binding Value}"
+                IsIndeterminate="{Binding IsIndeterminate}"
+                AutomationProperties.Name="Progress 进度"
+            />
+            <TextBlock
+                Text="使用标准范围和不确定状态；Reduce Motion 由正式库消费。Standard range and indeterminate state; the library consumes Reduce Motion."
+                Classes="caption"
+                TextWrapping="Wrap"
+            />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

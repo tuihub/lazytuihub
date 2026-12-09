@@ -1,0 +1,88 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading.ArticleDetailView"
+    x:DataType="local:ArticleDetailViewModel"
+>
+    <Grid>
+        <Grid IsVisible="{Binding HasSelection}" RowDefinitions="Auto,Auto,*">
+            <Border
+                BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource UniversalDividerBrush}"
+                Padding="{DynamicResource UniversalRowPadding}"
+            >
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource UniversalSpaceSm}">
+                    <TextBlock
+                        Text="{Binding SourceTitle}"
+                        Classes="caption"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                    />
+                    <ui:CommandBar Grid.Column="1">
+                        <ui:ActionButton
+                            Emphasis="Quiet"
+                            Command="{Binding ToggleReadCommand}"
+                            ToolTip.Tip="{Binding ReadAction}"
+                            AutomationProperties.Name="{Binding ReadAction}"
+                        >
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Spacing="{DynamicResource UniversalSpaceSm}"
+                            >
+                                <ui:SymbolIcon Symbol="{Binding ReadIcon}" /><TextBlock Text="{Binding ReadAction}" />
+                            </StackPanel>
+                        </ui:ActionButton>
+                        <ui:ActionButton
+                            Emphasis="Quiet"
+                            Command="{Binding OpenOriginalCommand}"
+                            ToolTip.Tip="Open original"
+                            AutomationProperties.Name="Open original"
+                        >
+                            <ui:SymbolIcon Symbol="OpenExternal" />
+                        </ui:ActionButton>
+                        <ui:CommandBar.SecondaryItems>
+                            <MenuItem
+                                Header="Copy article link"
+                                Command="{Binding CopyLinkCommand}"
+                            />
+                        </ui:CommandBar.SecondaryItems>
+                    </ui:CommandBar>
+                </Grid>
+            </Border>
+            <ui:StatusBanner
+                Grid.Row="1"
+                Severity="Danger"
+                Message="{Binding ErrorMessage}"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            />
+            <ScrollViewer
+                x:Name="ArticleScroll"
+                AutomationProperties.Name="Article content"
+                Grid.Row="2"
+                HorizontalScrollBarVisibility="Disabled"
+            >
+                <StackPanel
+                    MaxWidth="700"
+                    Margin="{DynamicResource UniversalPagePadding}"
+                    Spacing="{DynamicResource UniversalSpaceLg}"
+                >
+                    <TextBlock Text="{Binding PublishedAt}" Classes="caption" />
+                    <SelectableTextBlock
+                        Text="{Binding Title}"
+                        Classes="headline"
+                        TextWrapping="Wrap"
+                    />
+                    <Border Height="1" Background="{DynamicResource UniversalDividerBrush}" />
+                    <local:HtmlArticleDocumentView />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <ui:EmptyState
+            IsVisible="{Binding !HasSelection}"
+            Icon="Reader"
+            Title="Select an article to read"
+        />
+    </Grid>
+</UserControl>

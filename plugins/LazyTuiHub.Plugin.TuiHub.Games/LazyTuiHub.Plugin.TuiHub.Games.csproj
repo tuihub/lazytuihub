@@ -6,16 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PluginEntryPoint Include="Server" Type="$(RootNamespace).GamesPlugin" />
     <PluginEntryPoint Include="ClientGui" Type="$(RootNamespace).Desktop.GameDesktopPlugin" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Humanizer.Core" Version="3.0.10" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk.Avalonia/LazyTuiHub.Sdk.Avalonia.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
-    <PackageReference Include="Avalonia.Controls.ItemsRepeater" Version="12.0.0" />
   </ItemGroup>
   <Import Project=".local/datasets/current.props" Condition="'$(GameDatasetDirectory)' == '' and Exists('.local/datasets/current.props')" />
   <ItemGroup Condition="'$(GameDatasetDirectory)' != ''">

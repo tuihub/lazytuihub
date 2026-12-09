@@ -1,97 +1,107 @@
 using System.Text.Json;
-using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
-using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.UniversalUi;
 using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Desktop;
 
 public sealed partial class DesktopAppearance
 {
+    private const string RestartNotice = "设计系统偏好已保存，重启应用后生效。";
     private readonly AppearanceSettings settings;
-    private bool initialized;
-    public AppearancePreferences Preferences { get; private set; }
+    private readonly ILogger<DesktopAppearance> logger;
+    private DesktopApp? application;
+    private UniversalDesign? installedDesign;
+    private string? loadError;
+
+    public AppearancePreferences Preferences { get; private set; } = new();
+    public UniversalDesign EffectiveDesign => installedDesign ?? UniversalStyles.ResolveDesign(Preferences.Design);
+    public bool RestartRequired =>
+        installedDesign is { } current && UniversalStyles.ResolveDesign(Preferences.Design) != current;
     public string Status { get; private set; } = string.Empty;
-    public DesignSystem EffectiveDesign => Resolve(Preferences.Design);
+    public string? LoadError
+    {
+        get => loadError;
+        private set
+        {
+            if (string.Equals(loadError, value, StringComparison.Ordinal))
+                return;
+            loadError = value;
+            LoadErrorChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public event EventHandler? LoadErrorChanged;
 
     public DesktopAppearance(AppearanceSettings settings, ILogger<DesktopAppearance> logger)
     {
         this.settings = settings;
+        this.logger = logger;
+        Load();
+    }
+
+    public void Initialize(DesktopApp app)
+    {
+        if (application is not null)
+            return;
+        var design = UniversalStyles.ResolveDesign(Preferences.Design);
+        app.Styles.Add(UniversalStyles.CreateTheme(design));
+        installedDesign = design;
+        application = app;
+        ApplyImmediatePreferences();
+    }
+
+    public void AttachWorkspace(string? database)
+    {
+        if (!settings.UseWorkspace(database))
+            return;
+        if (database is not null)
+            Load();
+        else
+        {
+            LoadError = null;
+            Status = RestartRequired ? RestartNotice : string.Empty;
+        }
+        ApplyImmediatePreferences();
+    }
+
+    public bool Change(AppearancePreferences preferences)
+    {
+        settings.Save(preferences);
+        Preferences = preferences;
+        LoadError = null;
+        ApplyImmediatePreferences();
+        Status = RestartRequired ? RestartNotice : string.Empty;
+        return RestartRequired;
+    }
+
+    private void Load()
+    {
         try
         {
             Preferences = settings.Load();
+            LoadError = null;
+            Status = RestartRequired ? RestartNotice : string.Empty;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
-            Preferences = new();
+            LoadError = error.Message;
             Status = $"Could not load appearance settings: {error.Message}";
             LogSettingsFailure(logger, error);
         }
     }
 
-    public void Initialize(DesktopApp app)
+    private void ApplyImmediatePreferences()
     {
-        if (initialized)
+        if (application is null)
             return;
-        ReplaceTheme(app, CreateTheme(EffectiveDesign));
-        ApplyColor(app);
-        initialized = true;
-    }
-
-    public bool Change(DesktopApp app, AppearancePreferences preferences)
-    {
-        var rebuild = Resolve(preferences.Design) != EffectiveDesign;
-        settings.Save(preferences);
-        if (rebuild)
-            ReplaceTheme(app, CreateTheme(Resolve(preferences.Design)));
-        Preferences = preferences;
-        ApplyColor(app);
-        Status = string.Empty;
-        return rebuild;
-    }
-
-    private static DesignSystem Resolve(DesignSystem design)
-    {
-        if (design != DesignSystem.Auto)
-            return design;
-        if (OperatingSystem.IsMacOS())
-            return DesignSystem.MacOS;
-        return OperatingSystem.IsAndroid() ? DesignSystem.Material : DesignSystem.Fluent;
-    }
-
-    private static Styles CreateTheme(DesignSystem design)
-    {
-        if (design == DesignSystem.MacOS)
-            Devolutions.AvaloniaControls.Initialization.Initialize();
-        var source = new Uri($"avares://LazyTuiHub.Desktop/Appearance/{design}.axaml");
-        return (Styles)new StyleInclude(source) { Source = source }.Loaded;
-    }
-
-    private static void ReplaceTheme(DesktopApp app, Styles theme)
-    {
-        var previous = app.DesignStyles.ToArray();
-        app.DesignStyles.Clear();
-        foreach (var style in previous.OfType<Styles>())
-        {
-            foreach (var disposable in style.OfType<IDisposable>())
-                disposable.Dispose();
-        }
-        app.DesignStyles.Add(theme);
-    }
-
-    private void ApplyColor(DesktopApp app)
-    {
-        app.Resources["ReduceMotion"] = Preferences.ReduceMotion;
-        if (EffectiveDesign == DesignSystem.MacOS && DesktopMotion.Reduced)
-            app.Resources["MacProgressTransitions"] = null;
-        else
-            app.Resources.Remove("MacProgressTransitions");
-        app.RequestedThemeVariant = Preferences.Color switch
+        application.RequestedThemeVariant = Preferences.Color switch
         {
             ColorMode.Light => ThemeVariant.Light,
             ColorMode.Dark => ThemeVariant.Dark,
             _ => ThemeVariant.Default,
         };
+        UniversalMotion.SetReducedMotion(application, Preferences.ReduceMotion);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not load desktop appearance settings.")]

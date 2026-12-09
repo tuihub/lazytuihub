@@ -2,9 +2,9 @@
 
 [English](desktop-mvp.en.md) | 中文
 
-## 运行与使用
+桌面采用 Avalonia 与 [Universal UI](universal-ui.zh.md)。AppShell 维护工作区连接、认证和统一设置，已激活插件提供业务导航。[UI 决策](../../.agents/notes/2026-12-08-mvp-avalonia-universal-ui.zh.md)记录当前架构，[UI 自查](desktop-ui-review.zh.md)区分交付要求与实际验证。
 
-在仓库根目录运行产品桌面界面：
+## 启动与连接
 
 ```sh
 mise run run:desktop
@@ -12,82 +12,69 @@ mise run run:desktop -- --database /path/to/workspace.db
 mise run run:desktop -- --endpoint https://SERVER
 ```
 
-mise 任务显式传入仓库 `.local/workspace/` 下的路径。本地构建和本地发布包必须通过 `--database` 或 `database` 环境配置选择工作区；只有 CI 分发包可以默认使用平台的用户应用数据目录。CLI、服务端和本地桌面可使用同一工作区，邻近的 `keys/` 保存分页令牌与平台凭证的保护密钥。实验使用独立数据库路径。宿主读取分发目录的 `plugins/plugins.json`，可用 `--plugin-directory` 指定其他插件部署。
+默认开发任务不注入数据库路径，直接打开连接页。本地构建和本地 Release 包只在显式 `--database`、`database` 环境设置或文件选择后打开工作区，不暗自在用户应用数据目录创建数据库。只有 CI 发行包可使用平台用户目录默认值。CLI／服务器仍要求明确路径。[交付政策](../../.agents/notes/2026-11-24-dotnet-delivery.zh.md)
 
-在 Reader 中点击 Library 旁的 +，输入 HTTP／HTTPS 订阅地址和可选名称，点击 Subscribe。选择订阅后使用刷新按钮，通过 RSS 管线抓取文章。选择文章可阅读已存储的正文，点击 Mark read 标记已读，也可按已读／未读筛选。Load more 请求下一页，界面不限制文章总数。选择 All sources 时，刷新按钮重新读取已保存的文章。刷新按钮的右键菜单也提供 Reload saved articles，用来读取包括后台刷新结果在内的工作区内容。正文以可选择的文本显示，源内容中的标记也会显示；尚未实现 HTML 渲染和打开外部链接。
+在连接页打开或新建本地数据库，或输入 HTTPS 服务器并登录。先启动窗口，再创建工作区宿主；切换工作区或退出登录时释放工作区会话、页面缓存和对应服务。本地单账户模式直接进入，启用访问控制的本地工作区与远程服务器使用正式认证流程。失败时保留目标地址和有用输入。网络中断保留已加载内容并提供重连，会话过期则要求重新认证。
 
-点击外观设置旁的 **Find an operation**，也可以在 macOS 按 Command+K，其他系统按 Ctrl+K。输入操作名称或说明中的关键词，再填写参数。例如，**games · log-session** 可记录游玩时长，**workflow · run** 可运行工作流。CLI 通过 `mise run run:cli -- games --help` 展示同一工作区的游戏能力。运行 `mise run run:desktop -- --endpoint https://SERVER` 可使用远程阅读器及会话、订阅和文章操作。
+CLI、服务器和本地桌面可以共用显式选择的数据库。相邻 `keys/` 保护分页令牌与提供方凭据，实验使用单独数据库。发行目录提供 `plugins/plugins.json`，`--plugin-directory` 可选择另一部署。本地桌面直接调用进程内服务，不启动回环 HTTP 监听；远程模式使用 HTTPS 客户端。
 
-Workflows 展示已保存的定义、当前执行计划和不可执行原因。在操作面板中可以保存定义、单次运行工作流，或持续运行并查看输出，直到取消。
+## 导航与设置
 
-Plugins 分别展示已保存的启用设置、本次启动的激活状态和文件可用性。启用／关闭在重启后生效，必要插件不能关闭。桌面阅读器依赖文章库插件。关闭 RSS 后，抓取停止，订阅控件隐藏，已保存的文章仍可阅读。插件缺失或关闭时保留页面声明和既有数据；常规保留策略继续遵循存储约定。切换页面会保留页面实例及内存中的选择，重启不会保留选择和筛选条件，外观偏好则单独保存在本机。
+顶层业务导航来自已激活且有权限的插件模块声明。Reader 支持本地和远程工作区，当前 Games 模块仅本地。插件可用性、权限和远程支持通过同一描述符模型决定入口是否显示。没有可用业务模块时仍可进入设置，检查或启用插件。
 
-操作声明 `DataLossNotice` 时，操作表单说明后果并要求明确确认后才执行。
+固定入口为设置与命令面板。macOS 用 Cmd+K、其他宿主用 Ctrl+K 打开操作；Cmd/Ctrl+, 打开设置。macOS 菜单及侧栏快捷键遵循真实宿主，不随设计选择变化。
 
-## 游戏库
+设置分为工作区／账户、外观、插件、存储／保留、工作流／操作以及可选插件分区。插件可以注册设置分区，但不必把高频业务动作迁出自身模块。Games 目录／密钥诊断放在设置，账户连接和目录扫描留在 Games。
 
-打开 **Games** 浏览封面墙。可以切换到 **List view**，按标题或别名搜索，或选择 **Installed**、**Online**、**Needs match**。点击 **More filters**，在书架上方的浮层中筛选分类和资料来源。单击游戏或用方向键聚焦后按 Enter 打开详情。窄屏使用返回按钮或 Esc 回到原来的浏览位置。在 **Appearance → Reduce motion** 中勾选减少动态效果，面板会立即显示。
+插件设置分别展示保存的启用偏好、本次激活态和文件缺失状态。开关重启后生效，必需插件不能关闭。缺失或停用插件按插件／存储契约保留元数据与数据。存储清理展示操作的数据损失说明并明确确认。工作流展示定义、执行计划和不可执行原因；操作终端使用类型化参数模型和数据模板，支持取消／输出，写操作后通知相关模块刷新。它是开发工具，不承担登录页职责。
 
-打开 **Games → Sources → Steam**，连接账户并在浏览器完成登录。首次同步后会打开该账户的游戏库。宿主未设置 `Games__steam__WebApiKey` 时，可在密码输入框填入个人 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。点击 **Sync** 可再次同步。其他平台在连接后点击 **Sync** 导入收藏。打开 **Local folders → Discover installed games**，选择游戏目录、下载目录或数据盘，即可递归查找安装。游戏详情会列出识别所依据的文件。已经按游戏分好目录的收藏也可用 **Game folder** 逐个导入一级子目录。打开游戏详情后，**Auto-fill** 根据来源 ID 补全资料，**Identify** 可手动搜索和确认匹配，**Edit info** 可修改资料或恢复来源值。安装或收藏记录归错游戏时，在该记录旁点击 **Reassign**。[游戏库 Note](../../.agents/notes/2026-11-23-mvp-games.zh.md)
+## 外观与布局
 
-构建前运行 `mise run setup:datasets` 准备官方游戏数据集。编译嵌入已经准备的数据，不访问网络查询新发布。安装目录识别和跨平台 ID 匹配随后可离线运行。[游戏数据集准备](streaming-mvp.zh.md)
+在设置中选择 Automatic、Fluent、MacOS 或 Material。Automatic 仅借宿主决定默认。修改设计后保存并显示“重启后生效”，当前进程保留已安装主题和窗口；System／Light／Dark 与 Reduce Motion 即时生效。外观读写错误保持可见，不静默丢弃偏好。
 
-在来源旁点击 **View games** 可单独浏览该来源的库存，点击 **All games** 返回完整书架。**More filters → Sort by** 可按标题、最近游玩或游玩时长排序。游戏详情按 Steam 账户列出游玩记录。点击 **Follow game news** 即可订阅该游戏并在 Reader 阅读最新文章。在 **Sources** 中使用同一操作可订阅该来源当前列出的游戏。
+`--desktop-settings` 显式指定偏好文件。工作区相对配置和显式覆盖不等于打开数据库的权限；启动与连接流程负责定位，视图不自行引入开发路径或数据库默认值。
 
-## 外观
+UniversalUi 维护 600／840／1200 DIP 窗口分类及四大骨架。宽工作区可并排显示来源导航、集合和检查器；窄工作区通过较少分栏、覆盖层和返回动作呈现。抽屉维护遮罩、键盘约束、忙碌时防误关及有用的焦点回归。插件绑定插槽与选择状态，不在代码后置中搬运控件。[组件指南](universal-ui.zh.md)说明视觉资源和编写约束。
 
-打开导航栏底部的 Appearance，在 Design system 中选择 Automatic、Fluent、macOS 或 Material。Automatic 在 macOS 选用 macOS 外观，在 Windows/Linux 选用 Fluent；Android 的 Material 映射尚未验证。Color mode 独立选择 System、Light 或 Dark。`--desktop-settings /path/to/desktop.json` 显式指定偏好文件；否则本地工作区将 `desktop.json` 放在实际数据库旁。远程连接可用显式数据库路径仅定位偏好文件，不打开数据库。两种路径都未提供时，远程外观只在当前会话保存。
+## Reader
 
-切换设计系统会重建窗口，保留当前页面、阅读选择／筛选、已加载文章、未提交的订阅输入和正在进行的操作。只切换明暗则直接更新原控件。重建时滚动位置、焦点和文本选择可能重置。后台任务继续运行，插件开关仍需冷启动才能生效。
+Reader 属于 Articles。RSS 经 `IArticleSources` 可选提供订阅管理；移除 RSS 后隐藏管理动作，已保存文章继续可读。
 
-官方 GUI 插件引用 `LazyTuiHub.Sdk.Avalonia`，调用 `AddDesktopPage<TPage>`，其中 `TPage : Avalonia.Controls.Control`。插件在 `Gui/` 自行维护 C#/AXAML 页面、组合和状态，宿主接入导航并缓存页面实例。直接使用 Avalonia 的控件、绑定、布局和样式模型。插件页面使用标准 Avalonia 控件。主操作用 `accent`，次要操作用 `secondary`，文本按钮用 `quiet`，图标按钮用 `icon` 并设置无障碍名称。在 ListBox 上使用 `navigation` 或 `collection` 即可获得对应的选中与键盘焦点反馈。文字角色包括 `title`、`headline`、`section`、`item-title`、`reading`、`caption` 和 `metadata`。自定义布局通过动态资源获取 `SurfaceBrush`、`DividerBrush` 或 `SecondaryText`。其他标准控件继承当前基础主题。`AddDesktopPage` 注册瞬态视图工厂；需要跨设计切换保留的状态放入插件自己的服务／模型。数据按模型初始化一次，避免每次加载视图都重新读取。外壳在当前窗口内缓存视图，切换设计不重新加载插件程序集。
+通过来源侧栏和 Unread、Today、All articles 分组导航，结合来源计数、已读范围和全文检索。文章行显示来源／时间、标题、清洗后的摘要和未读状态。游标续载追加结果，下一页失败可原地重试，不丢已加载内容。已读状态通过动作或快捷键明确改变，方向键浏览不会消耗未读；在未读视图更新状态时保留当前正文，直到用户切换或刷新。
 
-在图标按钮中使用 `<PathIcon Classes="action" Data="{DynamicResource ActionIconRefresh}" />`。和文字并排时把类设为 `action inline`。图标随当前设计和前景色变化。工具提示和无障碍名称设置在按钮上。新增操作时，在三套主题的[图标字典](../../src/LazyTuiHub.Desktop/Appearance/Icons/)中定义同一个资源键。
+新建和重命名订阅使用独立抽屉状态。新建后首次抓取；抓取失败保留已保存订阅，供后续重试。退订说明已收集文章仍保留。阅读区将 AngleSharp 解析的 HTML 投影为原生标题、段落、行内文本、引用、代码、列表、链接和图片，不执行 JavaScript、外部 CSS、表单或嵌入式主动文档。HTTP／HTTPS 外链经过平台服务，图片复用 `RemoteImage` 和占位。
 
-Fluent 使用 Avalonia 官方主题；macOS 使用 Devolutions 主题，尚未覆盖的控件回退到其内置 Fluent 样式；Material 使用 CCSWE Material，并接入项目维护的 M3 色板、Roboto 字体和按钮模板。原生标题栏继续遵循操作系统。主题选择不代表已完成全部原生交互、完整 Material 3 规范或 Android 支持。
+查找、已读／未读、打开原文及详情返回快捷键需尊重编辑器焦点和输入法组合态。Reader ViewModel 维护查询、选择及操作，框架骨架维护响应式展示。
 
-## 响应式内容组织
+## Games
 
-Fluent 在宽窗口显示带标签的侧栏，宽度为 641 至 1007 个逻辑单位时收成图标栏，640 及以下通过菜单导航。点击图标可直接进入页面，点击菜单按钮可在正文上方展开标签。Material 在左侧导航轨显示当前四个入口。窗口宽度小于 600 或高度小于 480 时，这些入口移到底部，外观设置移到页头。已注册入口的数量超出相应样式的适用范围时，侧栏或抽屉会列出全部入口。Mac 外观沿用侧栏，在 992 及以下切换为覆盖式菜单。
+Games 汇总在线收藏、本地安装、来源资料和个人覆盖。通过 `mise run setup:datasets` 准备官方数据集，编译嵌入已选离线快照，不在构建时下载。[游戏库](../../.agents/notes/2026-11-23-mvp-games.zh.md) · [数据集准备](streaming-mvp.zh.md)
 
-每个 `AdaptivePane` 独立按页面可用宽度判断：不超过 768 个逻辑单位时，列表和详情改为单栏切换。点击列表项或按 Enter 进入详情；Back 返回列表并恢复键盘焦点。Workflows 和 Plugins 共用这个布局。
+左栏提供 All games、Installed、Online、Needs match 和具体来源；Sources & folders 切换主画布，保留导航上下文。书架提供搜索、分类／提供方筛选、排序和海报／列表视图。海报保持 2:3 封面、固定两行标题槽及一行辅助信息，缺图和长标题也同行对齐。共享交互卡片维护选中、悬停与键盘焦点，网格支持方向键导航。
 
-调整尺寸保留原有视图、选择、草稿和已加载数据，不重新加载服务或切换主题。当前处于列表还是详情也会跨设计切换保留。文章卡片依次呈现来源、标题、摘要、未读状态和发布日期。预览限制显示行数，已存储的标题／正文及完整阅读内容不被截断。正文限制行宽，来源网址放到文末。订阅输入放在独立面板；普通加载数量放在 Library 旁，失败信息继续显示。源内容仍按文本展示，不渲染 HTML。
+检查器展示安装、在线持有／游玩时长和字段来源。新增、账户连接、目录扫描、匹配、资料编辑、记录归属迁移分别使用独立抽屉 ViewModel。提交失败保留草稿；字段覆盖可恢复来源值，迁移锁定具体安装或收藏记录。订阅新闻后可跳转到可用的 Reader 模块。
 
-## 装配与生命周期
+使用配置好的提供方凭据与官方目录来源。Steam 可能需要宿主共享 Web API Key 或个人 Key；目录／密钥诊断说明缺失前提，不显示秘密。启动游戏可执行文件和实时进程计时不在本轮 UI 范围。
 
-| 部分 | 职责 |
-| - | - |
-| [应用宿主](../../src/LazyTuiHub/) | 共用服务／插件装配；桌面模式使用通用宿主，HTTP／CLI 模式使用 Web 宿主。 |
-| [LazyTuiHub.Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/) | 注册页面、刷新工作区、使用自适应面板与动效，并将界面操作交给宿主跟踪。 |
-| [桌面层](../../src/LazyTuiHub.Desktop/) | Avalonia 应用／窗口、页面装配、工作流／插件检查器、界面操作跟踪及退出。 |
-| [文章阅读插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Gui/) | 维护阅读器及其状态，通过类型化操作读取文章。RSS 提供可选的订阅源适配器。 |
-| [插件框架](../../src/LazyTuiHub.Plugins/) | 普通页面声明、所属插件、元数据保留、依赖激活和冷启动开关。 |
+## 插件编写与生命周期
 
-单账户模式下，本地桌面启动已启用的插件后台任务。本地和远程桌面模式都无需启动 HTTP 监听。业务和 DAO 代码不引用 Avalonia。宿主从业务插件 DLL 加载 ClientGui 入口，页面实现在插件内部维护。`AddDesktopPage` 同时提交普通页面声明和带键的 Avalonia 控件工厂；导航只接入已激活插件的页面，首次打开页面时才在 UI 线程创建控件。默认共享程序集上下文保持契约和 Avalonia 类型身份一致。
+| 范围 | 维护方 |
+| --- | --- |
+| 主题资源、语义控件、响应式骨架、共享图像加载 | `LazyTuiHub.UniversalUi` |
+| 模块／设置声明、ViewModel 支持及宿主服务契约 | `LazyTuiHub.Sdk.Avalonia` |
+| 连接／会话生命周期、统一设置、平台服务和命令面板 | `LazyTuiHub.Desktop` |
+| 业务子导航、数据投影、ViewModel 和类型化操作 | 对应插件的 `Gui/` 与前端层 |
 
-阅读操作将服务工作移出 UI 线程，同一页面内串行执行。错误保留在界面上，不转换为空的成功结果。关闭主窗口时取消并等待受跟踪的界面操作，再停止后台任务，最后释放服务。取消不回滚已经提交的数据库变更，也不提供工作流的持久化暂停。
+通过 `AddDesktopPage` 注册模块，通过可选的 `AddDesktopSettingsSection` 注册设置分区。声明提供图标／顺序、远程支持和可选读资源要求。宿主在当前工作区会话内创建、缓存模块，结束会话时释放。服务端和 CLI 代码继续独立于 Avalonia。
 
-桌面端使用编译式 XAML 绑定、自适应分栏和列表虚拟化。HTTPS 客户端支持会话、订阅和文章，工作区管理及游戏库在本地运行。HTML 渲染、应用内服务端选择器及 Android 或旧版 Windows 图形界面仍待实现或验证。[渲染框架选型](../../.agents/notes/2026-11-17-mvp-ui-comparison.zh.md) · [比较原型](ui-comparison.zh.md) 恢复 Avalonia 不代表同时复现 SwiftUI 原生设置、连接横幅、检查器组合或最后一窗关闭后的行为。[原生 UI 评估](../../.agents/notes/2026-12-07-mvp-native-ui-evaluation.zh.md) 记录这项取舍。
+View 使用无参构造、编译式绑定和多态数据模板。业务服务及 `RunDesktopOperation` 注入 ViewModel；导航、Toast、外链、剪贴板和文件选择使用宿主服务，不访问窗口或视觉树。关窗时取消并排空已跟踪工作，不阻塞 UI 线程；取消不回滚已提交变化。
 
-## 验证
-
-无需操作电脑即可运行桌面交互场景并生成审阅截图：
+## 验证交付
 
 ```sh
 mise -E development run test:desktop
+mise -E development run gallery:ui -- --design fluent
+mise run check
 ```
 
-[DesktopUiDriver](../../tests/LazyTuiHub.Tests/Desktop/DesktopUiDriver.cs) 向真实控件发送 Avalonia 无窗口鼠标和键盘输入，调整窗口尺寸，并捕获 Skia 绘制的画面。[布局场景](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Layout.cs) 创建临时 SQLite 工作区和本地 RSS 服务，通过表单输入订阅、抓取文章、进入详情、标记已读、返回并恢复焦点，再切换检查器页面。场景检查三套设计在 1280、820、390 个逻辑单位下的布局，以及外观弹层和深色模式。任务将 PNG 及同名 JSON 控件快照（边界、字体、前景色、启用／焦点状态）写入已忽略的 `.local/desktop/`；直接调用测试运行器时，可通过 `LAZYTUIHUB_UI_ARTIFACTS` 指定截图目录。常规产品测试也执行这些场景，但不写截图。
-
-自动检查桌面交互时，优先运行无窗口的 `mise -E development run test:desktop`。在 macOS 上验证打包产物时，可用 `open -g -j /path/to/LazyTuiHub.app` 在后台隐藏启动，避免打断正在使用的应用。
-
-[游戏库交互场景](../../tests/LazyTuiHub.Tests/Desktop/DesktopTests.Games.cs) 检查封面比例、标题颜色、筛选项宽度和工具栏位置，并通过实际控件验证别名搜索、窄屏返回焦点、资料编辑、字段恢复、归属纠错与账户表单。
-
-新增页面或修改共享控件时，按[桌面 UI 自查标准](desktop-ui-review.zh.md)登记场景。运行 `mise -E development run review:desktop` 生成阅读器工具栏、游戏书架等页面的统一报告。
-
-外观弹层通过打开状态、独立视觉根节点和颜色选择器的键盘交互验证；截图使用弹层实际所在的视觉根节点，既支持覆盖式弹层，也支持独立窗口。computer use 截图未包含弹层，本身不能证明应用失败。生成图像用于人工审阅，不引入逐像素基准图门禁。[设计系统审查](../../.agents/notes/2026-11-18-mvp-design-systems.zh.md) 记录组件库对照、产品组件的维护归属和平台边界。首次执行 `mise -E development run setup:design-baselines`，用 `mise -E development run render:design-baselines:avalonia` 生成组件库样板，再用 `mise -E development run run:design-baselines` 对照官方交互参考。无窗口渲染不代表原生弹层位置、系统字体一致性、无障碍或 GPU 性能已经验证。
-
-`mise run test` 验证分页、已读状态、输入错误、插件移除与恢复、本地桌面无 HTTP 监听和协作关闭。`mise run check` 包含这些测试。桌面、文章和游戏项目针对构造函数注入的编译式 XAML 视图抑制 AVLN3001。
-
-2026-11-18 的 macOS ARM64 原生检查还实际操作了添加订阅、通过 HTTP 抓取订阅、中文显示、标记已读／未读筛选、工作流查看、重启后的插件关闭／恢复、已读状态保留、明暗切换和窗口退出。辅助功能名称使用文章标题和插件名称，不显示序列化对象。这些观察不代表完整辅助技术覆盖、输入法组合输入、GPU 性能或其他平台的原生表现已经验证。
+按 [UI 自查指南](desktop-ui-review.zh.md)验证组件状态及连接／Reader／Games 流程，记录实际 OS、后端和设计。既往原型、图册 smoke 或成功构建不证明这些流程完成，也不证明原生一致性、Android 或旧版 Windows GUI 已支持。独立[框架对照](ui-comparison.zh.md)保留历史参考用途，不是另一套产品前端。

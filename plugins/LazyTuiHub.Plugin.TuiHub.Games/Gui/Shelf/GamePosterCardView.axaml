@@ -1,0 +1,52 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GamePosterCardView"
+    x:DataType="local:GamePosterItemViewModel"
+>
+    <ui:InteractiveCard
+        IsSelected="{Binding IsSelected}"
+        Command="{Binding SelectCommand}"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.Name="{Binding Title}"
+        Padding="{DynamicResource UniversalInsetSm}"
+    >
+        <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
+            <Panel>
+                <local:GameCoverView DataContext="{Binding Artwork}" />
+                <Border
+                    IsVisible="{Binding HasBadge}"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom"
+                    Padding="8,4"
+                    Background="{DynamicResource UniversalElevatedBrush}"
+                    BorderBrush="{DynamicResource UniversalDividerBrush}"
+                    CornerRadius="{DynamicResource UniversalControlRadius}"
+                    BorderThickness="{DynamicResource UniversalHairlineThickness}"
+                    Margin="{DynamicResource UniversalInsetSm}"
+                >
+                    <TextBlock Text="{Binding BadgeText}" Classes="caption" />
+                </Border>
+            </Panel>
+            <TextBlock
+                Text="{Binding Title}"
+                Classes="item-title"
+                Height="{DynamicResource UniversalTwoLineTitleHeight}"
+                MaxLines="2"
+                TextWrapping="Wrap"
+                TextTrimming="CharacterEllipsis"
+                ToolTip.Tip="{Binding Title}"
+            />
+            <TextBlock
+                Text="{Binding Caption}"
+                Classes="caption"
+                Height="{DynamicResource UniversalCaptionLineHeight}"
+                MaxLines="1"
+                TextTrimming="CharacterEllipsis"
+                FontFeatures="tnum"
+            />
+        </StackPanel>
+    </ui:InteractiveCard>
+</UserControl>

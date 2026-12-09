@@ -1,0 +1,58 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.GameCoverView"
+    x:DataType="local:GameCoverViewModel"
+>
+    <ui:AspectRatioBox>
+        <ui:RemoteImage
+            Source="{Binding CoverUrl}"
+            DecodeWidth="360"
+            Stretch="UniformToFill"
+            AlternativeText="{Binding Title}"
+        >
+            <ui:RemoteImage.Placeholder>
+                <Grid RowDefinitions="*,Auto" Background="{DynamicResource UniversalSurfaceBrush}">
+                    <StackPanel
+                        Spacing="{DynamicResource UniversalSpaceSm}"
+                        VerticalAlignment="Center"
+                        Margin="{DynamicResource UniversalInsetMd}"
+                    >
+                        <ui:RemoteImage
+                            Source="{Binding FallbackIconUrl}"
+                            DecodeWidth="64"
+                            Stretch="Uniform"
+                            Width="32"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            MinWidth="0"
+                            MinHeight="0"
+                        >
+                            <ui:RemoteImage.Placeholder>
+                                <ui:SymbolIcon Symbol="Games" Size="Large" />
+                            </ui:RemoteImage.Placeholder>
+                        </ui:RemoteImage>
+                        <TextBlock
+                            Text="{Binding Title}"
+                            Classes="item-title"
+                            TextWrapping="Wrap"
+                            TextAlignment="Center"
+                            MaxLines="3"
+                            TextTrimming="CharacterEllipsis"
+                        />
+                    </StackPanel>
+                    <TextBlock
+                        Grid.Row="1"
+                        Text="{Binding Label}"
+                        Classes="caption"
+                        TextWrapping="Wrap"
+                        TextAlignment="Center"
+                        Margin="{DynamicResource UniversalInsetSm}"
+                    />
+                </Grid>
+            </ui:RemoteImage.Placeholder>
+        </ui:RemoteImage>
+    </ui:AspectRatioBox>
+</UserControl>

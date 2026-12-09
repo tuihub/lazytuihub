@@ -1,0 +1,42 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:local="using:LazyTuiHub.Plugin.TuiHub.Games.Desktop"
+    x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.ConnectAccountDrawerView"
+    x:DataType="local:ConnectAccountDrawerViewModel"
+>
+    <ui:DrawerFormScaffold
+        Title="{Binding Title}"
+        Description="{Binding Description}"
+        IsBusy="{Binding IsBusy}"
+        ErrorMessage="{Binding ErrorMessage}"
+        PrimaryButtonText="{Binding SubmitText}"
+        PrimaryCommand="{Binding SubmitCommand}"
+        CloseCommand="{Binding CloseCommand}"
+    >
+        <ui:DrawerFormScaffold.ExtraFooterContent>
+            <ui:ActionButton
+                Content="Cancel sign-in"
+                Command="{Binding SubmitCancelCommand}"
+                IsVisible="{Binding SubmitCommand.IsRunning}"
+            />
+        </ui:DrawerFormScaffold.ExtraFooterContent>
+        <ui:Field Label="{Binding CredentialLabel}" IsVisible="{Binding UsesToken}">
+            <TextBox Text="{Binding Secret}" PasswordChar="●" />
+        </ui:Field>
+        <ui:ActionButton
+            Emphasis="Quiet"
+            Content="Open provider token settings"
+            Command="{Binding OpenTokenSettingsCommand}"
+            HorizontalAlignment="Left"
+            IsVisible="{Binding UsesToken}"
+        />
+        <ui:StatusBanner
+            Severity="Info"
+            Title="Connecting your account"
+            Message="Finish the browser step, then return here. Your library will synchronize after verification. You can cancel below."
+            IsVisible="{Binding AwaitingBrowser}"
+        />
+    </ui:DrawerFormScaffold>
+</UserControl>

@@ -8,11 +8,11 @@ category: architecture
 
 ## 产品桌面
 
-Avalonia 重新作为产品桌面与官方 GUI 插件框架。插件通过 `LazyTuiHub.Sdk.Avalonia` 注册 `AddDesktopPage<TPage>`，提供用 C#/AXAML 编写的 Avalonia `Control`，维护页面布局、绑定和状态。宿主挂载并缓存页面、接入导航、跟踪桌面操作。服务、DAO、HTTP 和 CLI 保持独立。本地桌面在同一进程共享工作区和服务，不启动 HTTP 监听；HTTPS 前端先按连接选择可用能力，再组合页面。[桌面指南](../../docs/development/desktop-mvp.zh.md)
+Avalonia 是产品 UI 基座。官方插件通过 `Sdk.Avalonia` 注册模块，维护业务内容／状态，用编译式绑定和无参 View 组合 UniversalUi 骨架插槽。AppShell 维护连接／认证、统一设置和工作区内的模块生命周期。本地／远程共用描述符模型，业务服务、DAO、HTTP 和 CLI 保持独立；本地桌面直接调用进程内服务，不启动 HTTP 监听。[当前 UI 决策](2026-12-08-mvp-avalonia-universal-ui.zh.md) · [桌面指南](../../docs/development/desktop-mvp.zh.md)
 
 [原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md) 后，撤回 SwiftUI/AppKit 产品、macOS 绑定层及不依赖渲染器的 Universal/Gallery 契约。修正后的原生文本绑定与 Gallery 确实工作；本次取舍针对公共框架未来的维护和使用者可用性，不是技术不可能或已有投入。产品 Swift 工具通过独立的[仓库后继 Note](2026-12-07-native-ui-tooling-retirement.zh.md) 退役。
 
-恢复的桌面使用 Avalonia 响应式分栏、主题与页面生命周期，不承诺原生 AppKit/SwiftUI 控件，也不承诺复现原生实验的全部功能。[设计系统评估](2026-11-18-mvp-design-systems.zh.md) 区分主题行为、原生证据和平台边界。真实页面仍需提供清楚的错误、插件可用状态、数据归属和有目的的选择与焦点行为，通过受支持的 Avalonia API 和 [UI 自查流程](../../docs/development/desktop-ui-review.zh.md) 检查。
+当前契约在冷启动安装一套设计，并使用共享响应式骨架。明暗／动效即时生效，设计热切换及其窗口替换状态机制被移除；不承诺原生 AppKit／SwiftUI 控件。下列比较证据保留历史用途，不是当前桌面验收。[设计系统评估](2026-11-18-mvp-design-systems.zh.md) · [UI 自查](../../docs/development/desktop-ui-review.zh.md)
 
 ## 早期框架比较
 
