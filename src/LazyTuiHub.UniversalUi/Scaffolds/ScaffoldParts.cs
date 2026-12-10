@@ -12,6 +12,20 @@ namespace LazyTuiHub.UniversalUi;
 
 internal sealed class ScaffoldParts : AvaloniaObject
 {
+    internal interface IShellNavigationHost
+    {
+        bool IsMergedMode { get; }
+        void AttachSubNavigation(WorkspaceScaffold owner, Control? subNavigation);
+        void DetachSubNavigation(WorkspaceScaffold owner);
+        void NotifySubNavigationInvoked();
+    }
+
+    internal interface IToggleOwner
+    {
+        void RegisterPageToggleHost(Control page);
+        void UnregisterPageToggleHost(Control page);
+    }
+
     internal const double ProgressHeight = 2;
 
     internal static readonly AttachedProperty<bool> NavigationVisibleProperty = AvaloniaProperty.RegisterAttached<
@@ -24,6 +38,29 @@ internal sealed class ScaffoldParts : AvaloniaObject
         Control,
         ICommand?
     >("NavigationCommand", inherits: true);
+    internal static readonly AttachedProperty<UniversalSymbol> NavigationIconProperty =
+        AvaloniaProperty.RegisterAttached<ScaffoldParts, Control, UniversalSymbol>(
+            "NavigationIcon",
+            UniversalSymbol.SidebarLeft,
+            inherits: true
+        );
+    internal static readonly AttachedProperty<string> NavigationLabelProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        string
+    >("NavigationLabel", "Show navigation", inherits: true);
+    internal static readonly AttachedProperty<IShellNavigationHost?> ShellHostProperty =
+        AvaloniaProperty.RegisterAttached<ScaffoldParts, Control, IShellNavigationHost?>("ShellHost", inherits: true);
+    internal static readonly AttachedProperty<IToggleOwner?> ToggleOwnerProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        IToggleOwner?
+    >("ToggleOwner", inherits: true);
+    internal static readonly AttachedProperty<bool> EmbeddedNavigationProperty = AvaloniaProperty.RegisterAttached<
+        ScaffoldParts,
+        Control,
+        bool
+    >("EmbeddedNavigation", inherits: true);
     internal static readonly AttachedProperty<ICommand?> DrawerCloseCommandProperty = AvaloniaProperty.RegisterAttached<
         ScaffoldParts,
         Control,

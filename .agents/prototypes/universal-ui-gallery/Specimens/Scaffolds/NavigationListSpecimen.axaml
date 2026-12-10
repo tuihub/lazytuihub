@@ -1,0 +1,79 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Scaffolds.NavigationListSpecimen"
+    x:DataType="vm:NavigationListSample"
+>
+    <Grid ColumnDefinitions="240,*" ColumnSpacing="{DynamicResource UniversalSpaceLg}">
+        <Border
+            Background="{DynamicResource UniversalWindowBackground}"
+            BorderBrush="{DynamicResource UniversalDividerBrush}"
+            BorderThickness="0,0,1,0"
+        >
+            <ui:NavigationList
+                Header="Library 资料库"
+                SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+            >
+                <ui:NavigationSection ItemsSource="{Binding Primary}">
+                    <ui:NavigationSection.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NavigationListSample+NavigationEntry">
+                            <Grid
+                                ColumnDefinitions="*,Auto"
+                                ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                            >
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                <ui:Badge Grid.Column="1" Content="{Binding Count}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ui:NavigationSection.ItemTemplate>
+                </ui:NavigationSection>
+                <ui:NavigationSection Header="Sources 来源" ItemsSource="{Binding Sources}">
+                    <ui:NavigationSection.HeaderAccessory>
+                        <ui:ActionButton
+                            Icon="Add"
+                            Emphasis="Quiet"
+                            Command="{Binding AddSourceCommand}"
+                            AutomationProperties.Name="Add source"
+                        />
+                    </ui:NavigationSection.HeaderAccessory>
+                    <ui:NavigationSection.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NavigationListSample+NavigationEntry">
+                            <Grid
+                                ColumnDefinitions="*,Auto"
+                                ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                            >
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                                <ui:Badge Grid.Column="1" Content="{Binding Count}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ui:NavigationSection.ItemTemplate>
+                </ui:NavigationSection>
+                <ui:NavigationList.Footer>
+                    <ui:ActionButton
+                        Icon="Folder"
+                        Content="Manage sources 管理来源"
+                        Emphasis="Quiet"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Command="{Binding ManageSourcesCommand}"
+                    />
+                </ui:NavigationList.Footer>
+            </ui:NavigationList>
+        </Border>
+        <StackPanel
+            Grid.Column="1"
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceSm}"
+        >
+            <TextBlock Text="Grouped sidebar selection 分组侧栏单选" Classes="section-title" />
+            <TextBlock Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock
+                Text="多个 NavigationSection 自动互斥并共享一个 SelectedItem，底部槽位保持固定。Multiple NavigationSections share one SelectedItem with automatic cross-section exclusion and a sticky footer."
+                Classes="caption"
+                TextWrapping="Wrap"
+            />
+        </StackPanel>
+    </Grid>
+</UserControl>

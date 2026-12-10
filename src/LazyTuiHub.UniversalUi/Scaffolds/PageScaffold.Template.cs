@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
@@ -20,14 +21,23 @@ public sealed partial class PageScaffold
     private const double InlineSearchOnlyWidth = 520;
     private const double SearchWidth = 220;
     private const double EmptyWidth = 400;
+    private const double DefaultBoundedBodyWidth = 720;
+    private const double CompactActionsCapWidth = 600;
+    private const double CompactActionsRatio = 0.65;
+    private const double MinCompactActionsWidth = 160;
     private Grid? header;
-    private Button? navigationButton;
+    private ActionButton? navigationButton;
+    private ScaffoldParts.IToggleOwner? registeredToggleOwner;
     private ContentControl? leadingHost;
     private ContentControl? searchHost;
     private ContentControl? actionsHost;
     private ContentControl? filterHost;
     private ContentControl? bannerHost;
+    private Grid? canvas;
     private ContentControl? bodyHost;
+    private ScrollViewer? bodyScroll;
+    private Grid? bodyFrame;
+    private ColumnDefinition? bodyColumn;
     private ContentControl? emptyHost;
     private ScrollViewer? emptyScroll;
     private TextBlock? titleText;
@@ -35,6 +45,7 @@ public sealed partial class PageScaffold
     private ProgressIndicator? progress;
     private Control? observedBanner;
     private Control? observedFilter;
+    private bool bodyInScroll;
 
     public PageScaffold() =>
         ScaffoldViewport.Observe(this, value => Classes.Set("compact", value < WindowSizeClass.Expanded));
@@ -87,6 +98,15 @@ public sealed partial class PageScaffold
         filterHost = ScaffoldParts.Slot(FilterBarProperty, "universal-page-filter");
         Grid.SetRow(filterHost, FilterRow);
         bodyHost = ScaffoldParts.Slot(BodyProperty, "universal-page-body");
+        bodyColumn = new ColumnDefinition(GridLength.Star);
+        bodyFrame = new Grid { Classes = { "universal-page-body-frame" }, ColumnDefinitions = { bodyColumn } };
+        bodyScroll = new ScrollViewer
+        {
+            Content = bodyFrame,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            IsVisible = false,
+        };
         emptyHost = ScaffoldParts.Slot(EmptyContentProperty, "universal-page-empty");
         emptyHost.MaxWidth = EmptyWidth;
         emptyHost.HorizontalAlignment = HorizontalAlignment.Center;
@@ -100,7 +120,8 @@ public sealed partial class PageScaffold
             VerticalContentAlignment = VerticalAlignment.Center,
             AllowAutoHide = false,
         };
-        var canvas = new Grid { Children = { bodyHost, emptyScroll } };
+        bodyInScroll = false;
+        canvas = new Grid { Children = { bodyHost, bodyScroll, emptyScroll } };
         Grid.SetRow(canvas, BodyRow);
         return new Grid
         {
@@ -115,11 +136,20 @@ public sealed partial class PageScaffold
         base.OnApplyTemplate(e);
         ObserveChildVisibility(ref observedBanner, Banner);
         ObserveChildVisibility(ref observedFilter, FilterBar);
+        SyncToggleHostRegistration();
+        UpdateHeader();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SyncToggleHostRegistration();
         UpdateHeader();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        UnregisterToggleHost();
         ObserveChildVisibility(ref observedBanner, null);
         ObserveChildVisibility(ref observedFilter, null);
         base.OnDetachedFromVisualTree(e);
@@ -132,13 +162,39 @@ public sealed partial class PageScaffold
             ObserveChildVisibility(ref observedBanner, Banner);
         else if (change.Property == FilterBarProperty)
             ObserveChildVisibility(ref observedFilter, FilterBar);
+        else if (change.Property == ScaffoldParts.ToggleOwnerProperty || change.Property == IsVisibleProperty)
+            SyncToggleHostRegistration();
         if (
             change.Property.OwnerType == typeof(PageScaffold)
             || change.Property == BoundsProperty
             || change.Property == ScaffoldParts.NavigationVisibleProperty
             || change.Property == ScaffoldParts.NavigationCommandProperty
+            || change.Property == ScaffoldParts.NavigationIconProperty
+            || change.Property == ScaffoldParts.NavigationLabelProperty
         )
             UpdateHeader();
+    }
+
+    private void SyncToggleHostRegistration()
+    {
+        var owner = IsVisible ? GetValue(ScaffoldParts.ToggleOwnerProperty) : null;
+        if (ReferenceEquals(owner, registeredToggleOwner))
+            return;
+        UnregisterToggleHost();
+        if (owner is not null)
+        {
+            registeredToggleOwner = owner;
+            owner.RegisterPageToggleHost(this);
+        }
+    }
+
+    private void UnregisterToggleHost()
+    {
+        if (registeredToggleOwner is not null)
+        {
+            registeredToggleOwner.UnregisterPageToggleHost(this);
+            registeredToggleOwner = null;
+        }
     }
 
     private void ObserveChildVisibility(ref Control? field, Control? next)
@@ -171,16 +227,50 @@ public sealed partial class PageScaffold
         searchHost.IsVisible = Search is not null;
         navigationButton.IsVisible = GetValue(ScaffoldParts.NavigationVisibleProperty);
         navigationButton.Command = GetValue(ScaffoldParts.NavigationCommandProperty);
+        navigationButton.Icon = GetValue(ScaffoldParts.NavigationIconProperty);
+        var navLabel = GetValue(ScaffoldParts.NavigationLabelProperty);
+        AutomationProperties.SetName(navigationButton, navLabel);
+        ToolTip.SetTip(navigationButton, navLabel);
         leadingHost!.IsVisible = HeaderLeading is not null;
         actionsHost!.IsVisible = CommandBar is not null;
+        actionsHost.MaxWidth =
+            Bounds.Width > 0 && Bounds.Width < CompactActionsCapWidth
+                ? Math.Max(Bounds.Width * CompactActionsRatio, MinCompactActionsWidth)
+                : double.PositiveInfinity;
         filterHost!.IsVisible = FilterBar is { IsVisible: true };
         bannerHost!.IsVisible = Banner is { IsVisible: true };
         titleText!.IsVisible = !string.IsNullOrEmpty(Title);
         subtitleText!.IsVisible = !string.IsNullOrEmpty(Subtitle);
         progress!.IsVisible = IsBusy;
-        bodyHost.IsVisible = !IsEmpty;
-        bodyHost.Classes.Set("padded", UseBodyPadding);
+        UpdateBodyLayout();
         emptyHost!.IsVisible = IsEmpty;
         emptyScroll!.IsVisible = IsEmpty;
+    }
+
+    private void UpdateBodyLayout()
+    {
+        var layout = BodyLayout;
+        var scrollable = layout is PageBodyLayout.Scrollable or PageBodyLayout.Form or PageBodyLayout.Reading;
+        if (scrollable != bodyInScroll)
+        {
+            if (scrollable)
+            {
+                canvas!.Children.Remove(bodyHost!);
+                bodyFrame!.Children.Add(bodyHost!);
+            }
+            else
+            {
+                bodyFrame!.Children.Remove(bodyHost!);
+                canvas!.Children.Insert(0, bodyHost!);
+            }
+            bodyInScroll = scrollable;
+        }
+        var maxWidth = double.IsFinite(BodyMaxWidth) && BodyMaxWidth > 0 ? BodyMaxWidth : DefaultBoundedBodyWidth;
+        bodyColumn!.MaxWidth = layout == PageBodyLayout.Form ? maxWidth : double.PositiveInfinity;
+        bodyHost!.MaxWidth = layout == PageBodyLayout.Reading ? maxWidth : double.PositiveInfinity;
+        bodyHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+        bodyHost.Classes.Set("padded", layout == PageBodyLayout.Padded);
+        bodyHost.IsVisible = !IsEmpty;
+        bodyScroll!.IsVisible = scrollable && !IsEmpty;
     }
 }

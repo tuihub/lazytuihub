@@ -51,7 +51,7 @@
             <ui:PageScaffold
                 Title="{Binding Selected.Title}"
                 Subtitle="窗口宽度由上方四档按钮控制 / Resize using the gallery width buttons"
-                UseBodyPadding="True"
+                BodyLayout="Padded"
             >
                 <StackPanel Spacing="{DynamicResource UniversalSpaceSm}">
                     <TextBox

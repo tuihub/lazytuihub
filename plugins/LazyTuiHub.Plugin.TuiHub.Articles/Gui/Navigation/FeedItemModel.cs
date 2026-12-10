@@ -20,6 +20,8 @@ internal sealed partial class FeedItemModel(
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UnsubscribeTitle))]
     private string title = title;
 
+    public override string ToString() => Title;
+
     internal void Update(ArticleSource updated, int unread)
     {
         Source = updated;

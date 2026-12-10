@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LazyTuiHub.Sdk.Avalonia;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
@@ -14,19 +16,18 @@ internal sealed partial class GamesNavigationViewModel(
 
     public bool CanViewSources { get; } = canViewSources;
     public IRelayCommand ShowSourcesCommand { get; } = new RelayCommand(showSources);
+    public ObservableCollection<GameNavigationItemViewModel> Library { get; } =
+    [
+        .. Scopes.Select(value =>
+        {
+            var label = value is "All" ? "All games" : value;
+            return new GameNavigationItemViewModel(label, label, value, null, 0);
+        }),
+    ];
+    public ObservableCollection<GameNavigationItemViewModel> Sources { get; } = [];
 
     [ObservableProperty]
-    private IReadOnlyList<GameNavigationItemViewModel> library = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSources))]
-    private IReadOnlyList<GameNavigationItemViewModel> sources = [];
-
-    [ObservableProperty]
-    private GameNavigationItemViewModel? selectedLibraryItem;
-
-    [ObservableProperty]
-    private GameNavigationItemViewModel? selectedSourceItem;
+    private GameNavigationItemViewModel? selectedItem;
 
     [ObservableProperty]
     private bool sourcesSelected;
@@ -45,21 +46,14 @@ internal sealed partial class GamesNavigationViewModel(
         suppressingSelection = true;
         try
         {
-            Library = Scopes
-                .Select(value =>
-                {
-                    var label = value is "All" ? "All games" : value;
-                    return new GameNavigationItemViewModel(
-                        label,
-                        label,
-                        value,
-                        null,
-                        GameOperations.FilterShelf(games, "", null, null, value).Count()
-                    );
-                })
-                .ToArray();
-            Sources = origins
-                .Select(origin =>
+            foreach (var item in Library)
+                item.Count = GameOperations.FilterShelf(games, "", null, null, item.Scope).Count();
+            CollectionSync.Reconcile(
+                Sources,
+                origins,
+                item => item.Origin!.Id,
+                origin => origin.Id,
+                origin =>
                 {
                     var title = GameNames.OriginTitle(origin);
                     var tip = origin.Local ? origin.CurrentDevicePath ?? origin.Label : title;
@@ -70,8 +64,16 @@ internal sealed partial class GamesNavigationViewModel(
                         origin,
                         originCounts.GetValueOrDefault(origin.Id)
                     );
-                })
-                .ToArray();
+                },
+                (item, origin) =>
+                {
+                    var title = GameNames.OriginTitle(origin);
+                    var tip = origin.Local ? origin.CurrentDevicePath ?? origin.Label : title;
+                    item.Update(title, tip, origin, originCounts.GetValueOrDefault(origin.Id));
+                },
+                StringComparer.Ordinal
+            );
+            OnPropertyChanged(nameof(HasSources));
             Select(scope, originId, managingSources);
         }
         finally
@@ -85,14 +87,14 @@ internal sealed partial class GamesNavigationViewModel(
         suppressingSelection = true;
         try
         {
-            SelectedLibraryItem =
-                !managingSources && originId is null
-                    ? Library.FirstOrDefault(item => item.Scope.Equals(scope, StringComparison.Ordinal))
-                    : null;
-            SelectedSourceItem =
-                !managingSources && originId is not null
-                    ? Sources.FirstOrDefault(item => string.Equals(item.Origin?.Id, originId, StringComparison.Ordinal))
-                    : null;
+            if (managingSources)
+                SelectedItem = null;
+            else if (originId is null)
+                SelectedItem = Library.FirstOrDefault(item => item.Scope.Equals(scope, StringComparison.Ordinal));
+            else
+                SelectedItem = Sources.FirstOrDefault(item =>
+                    string.Equals(item.Origin?.Id, originId, StringComparison.Ordinal)
+                );
             SourcesSelected = managingSources;
         }
         finally
@@ -101,20 +103,10 @@ internal sealed partial class GamesNavigationViewModel(
         }
     }
 
-    partial void OnSelectedLibraryItemChanged(GameNavigationItemViewModel? value)
+    partial void OnSelectedItemChanged(GameNavigationItemViewModel? value)
     {
         if (suppressingSelection || value is null)
             return;
-        SelectedSourceItem = null;
-        SourcesSelected = false;
-        browse(value);
-    }
-
-    partial void OnSelectedSourceItemChanged(GameNavigationItemViewModel? value)
-    {
-        if (suppressingSelection || value is null)
-            return;
-        SelectedLibraryItem = null;
         SourcesSelected = false;
         browse(value);
     }

@@ -10,7 +10,10 @@ using Avalonia.Metadata;
 namespace LazyTuiHub.UniversalUi;
 
 /// <summary>Design-specific top-level navigation over the caller's original destination objects.</summary>
-public sealed partial class AppShellScaffold : TemplatedControl
+public sealed partial class AppShellScaffold
+    : TemplatedControl,
+        ScaffoldParts.IShellNavigationHost,
+        ScaffoldParts.IToggleOwner
 {
     public static readonly StyledProperty<IEnumerable?> DestinationsProperty = AvaloniaProperty.Register<
         AppShellScaffold,
@@ -59,6 +62,10 @@ public sealed partial class AppShellScaffold : TemplatedControl
         false,
         defaultBindingMode: BindingMode.TwoWay
     );
+    public static readonly StyledProperty<bool> MergeWorkspaceNavigationProperty = AvaloniaProperty.Register<
+        AppShellScaffold,
+        bool
+    >(nameof(MergeWorkspaceNavigation), true);
     public static readonly DirectProperty<AppShellScaffold, WindowSizeClass> SizeClassProperty =
         AvaloniaProperty.RegisterDirect<AppShellScaffold, WindowSizeClass>(nameof(SizeClass), control =>
             control.SizeClass
@@ -156,5 +163,12 @@ public sealed partial class AppShellScaffold : TemplatedControl
     {
         get => GetValue(IsPaneOpenProperty);
         set => SetValue(IsPaneOpenProperty, value);
+    }
+
+    /// <summary>When true, Fluent and macOS merge the active workspace's SubNavigation beneath its Level-1 header.</summary>
+    public bool MergeWorkspaceNavigation
+    {
+        get => GetValue(MergeWorkspaceNavigationProperty);
+        set => SetValue(MergeWorkspaceNavigationProperty, value);
     }
 }

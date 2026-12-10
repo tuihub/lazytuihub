@@ -6,72 +6,65 @@
     x:Class="LazyTuiHub.Desktop.Settings.General.AppearanceSectionView"
     x:DataType="vm:AppearanceSectionViewModel"
 >
-    <ui:PageScaffold Title="Appearance">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="{DynamicResource UniversalPagePadding}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MaxWidth="720" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
-                    <ui:StatusBanner
-                        Severity="Warning"
-                        IsVisible="{Binding RestartRequired}"
-                        Title="Restart required"
-                        Message="The new design system will take effect the next time you start LazyTuiHub."
-                    />
-                    <ui:StatusBanner
-                        Severity="Warning"
-                        Message="{Binding LoadStatus}"
-                        IsVisible="{Binding LoadStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    />
-                    <ui:StatusBanner
-                        Severity="Danger"
-                        Message="{Binding ErrorMessage}"
-                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    />
-                    <ui:Card>
-                        <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
-                            <ui:ListTile
-                                Title="Design system"
-                                Description="Visual layout, controls and action conventions (applies after restart)"
-                            >
-                                <ui:ListTile.Trailing>
-                                    <ComboBox
-                                        ItemsSource="{Binding Designs}"
-                                        SelectedItem="{Binding Design}"
-                                        AutomationProperties.Name="Design system"
-                                    />
-                                </ui:ListTile.Trailing>
-                            </ui:ListTile>
-                            <Separator />
-                            <ui:ListTile
-                                Title="Color mode"
-                                Description="Choose light, dark, or match your system appearance"
-                            >
-                                <ui:ListTile.Trailing>
-                                    <ui:SegmentedSelector
-                                        ItemsSource="{Binding Colors}"
-                                        SelectedItem="{Binding Color}"
-                                        AutomationProperties.Name="Color mode"
-                                    />
-                                </ui:ListTile.Trailing>
-                            </ui:ListTile>
-                            <Separator />
-                            <ui:ListTile
-                                Title="Reduce motion"
-                                Description="Minimize panel reveal and progress animations"
-                            >
-                                <ui:ListTile.Trailing>
-                                    <ToggleSwitch
-                                        IsChecked="{Binding ReduceMotion}"
-                                        AutomationProperties.Name="Reduce motion"
-                                    />
-                                </ui:ListTile.Trailing>
-                            </ui:ListTile>
-                        </StackPanel>
-                    </ui:Card>
+    <ui:PageScaffold Title="Appearance" BodyLayout="Form">
+        <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
+            <ui:StatusBanner
+                Severity="Warning"
+                IsVisible="{Binding RestartRequired}"
+                Title="Restart required"
+                Message="The new design system will take effect the next time you start LazyTuiHub."
+            />
+            <ui:StatusBanner
+                Severity="Warning"
+                Message="{Binding LoadStatus}"
+                IsVisible="{Binding LoadStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            />
+            <ui:StatusBanner
+                Severity="Danger"
+                Message="{Binding ErrorMessage}"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            />
+            <ui:Card>
+                <StackPanel Spacing="{DynamicResource UniversalSpaceMd}">
+                    <ui:ListTile
+                        Title="Design system"
+                        Description="Visual layout, controls and action conventions (applies after restart)"
+                    >
+                        <ui:ListTile.Trailing>
+                            <ComboBox
+                                ItemsSource="{Binding Designs}"
+                                SelectedItem="{Binding Design}"
+                                AutomationProperties.Name="Design system"
+                            />
+                        </ui:ListTile.Trailing>
+                    </ui:ListTile>
+                    <Separator />
+                    <ui:ListTile
+                        Title="Color mode"
+                        Description="Choose light, dark, or match your system appearance"
+                    >
+                        <ui:ListTile.Trailing>
+                            <ui:SegmentedSelector
+                                ItemsSource="{Binding Colors}"
+                                SelectedItem="{Binding Color}"
+                                AutomationProperties.Name="Color mode"
+                            />
+                        </ui:ListTile.Trailing>
+                    </ui:ListTile>
+                    <Separator />
+                    <ui:ListTile
+                        Title="Reduce motion"
+                        Description="Minimize panel reveal and progress animations"
+                    >
+                        <ui:ListTile.Trailing>
+                            <ToggleSwitch
+                                IsChecked="{Binding ReduceMotion}"
+                                AutomationProperties.Name="Reduce motion"
+                            />
+                        </ui:ListTile.Trailing>
+                    </ui:ListTile>
                 </StackPanel>
-            </Grid>
-        </ScrollViewer>
+            </ui:Card>
+        </StackPanel>
     </ui:PageScaffold>
 </UserControl>

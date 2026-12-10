@@ -1,0 +1,36 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:LazyTuiHub.UniversalUi"
+    xmlns:vm="using:LazyTuiHub.UniversalUi.Gallery.Specimens.Lists"
+    x:Class="LazyTuiHub.UniversalUi.Gallery.Specimens.Lists.BadgeSpecimen"
+    x:DataType="vm:BadgeSample"
+>
+    <ScrollViewer>
+        <StackPanel
+            Margin="{DynamicResource UniversalPagePadding}"
+            Spacing="{DynamicResource UniversalSpaceLg}"
+        >
+            <ui:Field Label="Text 文本">
+                <TextBox Text="{Binding Label}" />
+            </ui:Field>
+            <TextBlock Text="Semantic tones 语义色阶" Classes="section-title" />
+            <WrapPanel
+                ItemSpacing="{DynamicResource UniversalSpaceSm}"
+                LineSpacing="{DynamicResource UniversalSpaceSm}"
+            >
+                <ui:Badge Content="Neutral 12" Tone="Neutral" />
+                <ui:Badge Content="Elevated 封面标签" Tone="Elevated" />
+                <ui:Badge Content="Accent 标签" Tone="Accent" />
+                <ui:Badge Content="{Binding Label}" Tone="Success" />
+                <ui:Badge Content="Needs match 待匹配" Tone="Warning" />
+                <ui:Badge Content="Disconnected 已断开" Tone="Danger" />
+            </WrapPanel>
+            <TextBlock
+                Text="在 Material 设计下自动呈现胶囊圆角；在 Fluent / macOS 下沿用控件圆角与等宽数字。Adapts shape to the active design system (pill in Material, control radius in Fluent / macOS) with tabular numerals."
+                Classes="caption"
+                TextWrapping="Wrap"
+            />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

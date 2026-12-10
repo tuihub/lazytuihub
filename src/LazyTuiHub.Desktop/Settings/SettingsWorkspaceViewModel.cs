@@ -101,40 +101,7 @@ public sealed partial class SettingsWorkspaceViewModel : DesktopViewModel, IWork
     private object? activeContent;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedGeneralSection))]
-    [NotifyPropertyChangedFor(nameof(SelectedAdvancedSection))]
-    [NotifyPropertyChangedFor(nameof(SelectedExtensionSection))]
     private SettingsSection selectedSection;
-
-    public SettingsSection? SelectedGeneralSection
-    {
-        get => GeneralSections.Contains(SelectedSection) ? SelectedSection : null;
-        set
-        {
-            if (value is not null)
-                SelectedSection = value;
-        }
-    }
-
-    public SettingsSection? SelectedAdvancedSection
-    {
-        get => AdvancedSections.Contains(SelectedSection) ? SelectedSection : null;
-        set
-        {
-            if (value is not null)
-                SelectedSection = value;
-        }
-    }
-
-    public SettingsSection? SelectedExtensionSection
-    {
-        get => ExtensionSections.Contains(SelectedSection) ? SelectedSection : null;
-        set
-        {
-            if (value is not null)
-                SelectedSection = value;
-        }
-    }
 
     partial void OnSelectedSectionChanged(SettingsSection value) => InitializeSelectedCommand.Execute(null);
 

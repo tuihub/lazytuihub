@@ -56,10 +56,14 @@ public sealed partial class PageScaffold : TemplatedControl
         nameof(Body),
         null
     );
-    public static readonly StyledProperty<bool> UseBodyPaddingProperty = AvaloniaProperty.Register<PageScaffold, bool>(
-        nameof(UseBodyPadding),
-        false
-    );
+    public static readonly StyledProperty<PageBodyLayout> BodyLayoutProperty = AvaloniaProperty.Register<
+        PageScaffold,
+        PageBodyLayout
+    >(nameof(BodyLayout), PageBodyLayout.Fill);
+    public static readonly StyledProperty<double> BodyMaxWidthProperty = AvaloniaProperty.Register<
+        PageScaffold,
+        double
+    >(nameof(BodyMaxWidth), double.NaN);
 
     static PageScaffold() =>
         TemplateProperty.OverrideDefaultValue<PageScaffold>(
@@ -123,9 +127,16 @@ public sealed partial class PageScaffold : TemplatedControl
         get => GetValue(BodyProperty);
         set => SetValue(BodyProperty, value);
     }
-    public bool UseBodyPadding
+    public PageBodyLayout BodyLayout
     {
-        get => GetValue(UseBodyPaddingProperty);
-        set => SetValue(UseBodyPaddingProperty, value);
+        get => GetValue(BodyLayoutProperty);
+        set => SetValue(BodyLayoutProperty, value);
+    }
+
+    /// <summary>Optional maximum width for Form and Reading body layouts; defaults to 720 DIP when NaN.</summary>
+    public double BodyMaxWidth
+    {
+        get => GetValue(BodyMaxWidthProperty);
+        set => SetValue(BodyMaxWidthProperty, value);
     }
 }

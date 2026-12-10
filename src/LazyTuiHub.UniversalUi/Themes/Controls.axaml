@@ -19,6 +19,13 @@
     <Style Selector="TextBox[AcceptsReturn=True]">
         <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
+    <Style Selector="TextBox.multiline">
+        <Setter Property="AcceptsReturn" Value="True" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MinHeight" Value="96" />
+        <Setter Property="MaxHeight" Value="220" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
     <Style Selector="MenuFlyoutPresenter, ToolTip">
         <Setter Property="Background" Value="{DynamicResource UniversalElevatedBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
@@ -27,5 +34,12 @@
     </Style>
     <Style Selector="Separator">
         <Setter Property="Background" Value="{DynamicResource UniversalDividerBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.10" />
+            </Transitions>
+        </Setter>
     </Style>
 </Styles>

@@ -19,7 +19,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
         <Setter Property="BorderThickness" Value="1,0,0,0" />
     </Style>
-    <Style Selector="Border.universal-workspace-back-bar">
+    <Style Selector="Border.universal-workspace-back-bar, Border.universal-workspace-nav-bar">
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
@@ -35,6 +35,66 @@
     </Style>
     <Style Selector="Button.universal-shell-pane-toggle">
         <Setter Property="Margin" Value="8,8,8,4" />
+    </Style>
+    <Style Selector="ui|AppShellScaffold.navigation-rail Button.universal-shell-pane-toggle">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+    <Style Selector="Grid.universal-shell-merged-body">
+        <Setter Property="Margin" Value="8,4" />
+    </Style>
+    <Style Selector="ui|AppShellScaffold.navigation-rail Grid.universal-shell-merged-body">
+        <Setter Property="Margin" Value="4,4" />
+    </Style>
+    <Style Selector="StackPanel.universal-shell-merged-section">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.universal-shell-merged-footer">
+        <Setter Property="Spacing" Value="4" />
+        <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="Separator.universal-shell-merged-divider">
+        <Setter Property="Margin" Value="6,4" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+        <Setter Property="MinHeight" Value="{DynamicResource UniversalNavRowHeight}" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource UniversalHoverBrush}" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header:pointerover">
+        <Setter Property="Background" Value="{DynamicResource UniversalHoverBrush}" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header.selected">
+        <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSelectedForeground}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header.active-parent">
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.universal-shell-group-header.rail">
+        <Setter Property="Padding" Value="4,6" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.universal-shell-fluent-indicator">
+        <Setter Property="Width" Value="3" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource UniversalAccentBrush}" />
+    </Style>
+    <Style Selector="ui|SymbolIcon.universal-shell-group-chevron">
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSecondaryForeground}" />
+    </Style>
+    <Style Selector="Border.universal-shell-subnav-host">
+        <Setter Property="Padding" Value="8,0,0,4" />
     </Style>
     <Style Selector="Border.universal-shell-header">
         <Setter Property="MinHeight" Value="44" />
@@ -84,6 +144,12 @@
     </Style>
     <Style Selector="ui|PageScaffold.compact /template/ ContentControl.universal-page-body.padded">
         <Setter Property="Padding" Value="{DynamicResource UniversalPageCompactPadding}" />
+    </Style>
+    <Style Selector="Grid.universal-page-body-frame">
+        <Setter Property="Margin" Value="{DynamicResource UniversalPagePadding}" />
+    </Style>
+    <Style Selector="ui|PageScaffold.compact /template/ Grid.universal-page-body-frame">
+        <Setter Property="Margin" Value="{DynamicResource UniversalPageCompactPadding}" />
     </Style>
     <Style Selector="ContentControl.universal-page-filter, ContentControl.universal-page-banner">
         <Setter Property="Padding" Value="{DynamicResource UniversalPageHorizontalPadding}" />

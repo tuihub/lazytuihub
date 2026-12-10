@@ -23,9 +23,12 @@
                 />
                 <TextBlock Text="{Binding Description}" Classes="caption" TextWrapping="Wrap" />
             </StackPanel>
-            <Border Grid.Column="1" Classes="universal-list-badge" VerticalAlignment="Top">
-                <TextBlock Text="{Binding State}" Classes="caption universal-list-badge-text" />
-            </Border>
+            <ui:Badge
+                Grid.Column="1"
+                Content="{Binding State}"
+                Tone="{Binding StateTone}"
+                VerticalAlignment="Top"
+            />
         </Grid>
         <ui:CommandBar>
             <ui:ActionButton

@@ -5,31 +5,29 @@
 >
     <Styles.Resources>
         <ControlTheme x:Key="{x:Type ui:CommandBar}" TargetType="ui:CommandBar">
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Grid
                         ColumnDefinitions="*,Auto"
-                        ColumnSpacing="{DynamicResource UniversalSpaceSm}"
+                        ColumnSpacing="{TemplateBinding ItemSpacing}"
                         Background="{TemplateBinding Background}"
                     >
-                        <ScrollViewer
-                            Name="PART_PrimaryScroll"
-                            HorizontalScrollBarVisibility="Auto"
-                            VerticalScrollBarVisibility="Disabled"
+                        <ItemsControl
+                            Name="PART_PrimaryItems"
+                            ItemsSource="{TemplateBinding PrimaryItems}"
                             VerticalAlignment="Center"
                         >
-                            <ItemsControl ItemsSource="{TemplateBinding PrimaryItems}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel
-                                            Orientation="Horizontal"
-                                            Spacing="{DynamicResource UniversalSpaceSm}"
-                                            VerticalAlignment="Center"
-                                        />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </ScrollViewer>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel
+                                        Orientation="Horizontal"
+                                        Spacing="{Binding ItemSpacing, RelativeSource={RelativeSource AncestorType=ui:CommandBar}}"
+                                        VerticalAlignment="Center"
+                                    />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
                         <ui:ActionButton
                             Name="PART_Overflow"
                             Grid.Column="1"

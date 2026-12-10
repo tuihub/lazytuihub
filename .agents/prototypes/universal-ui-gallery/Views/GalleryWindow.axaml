@@ -62,6 +62,7 @@
         </Border>
         <ui:AppShellScaffold
             Name="GalleryShell"
+            MergeWorkspaceNavigation="False"
             Destinations="{Binding Entries}"
             SelectedDestination="{Binding SelectedEntry}"
             IsPaneOpen="{Binding IsPaneOpen}"

@@ -19,6 +19,12 @@
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
             <Setter Property="Template">
                 <ControlTemplate>
                     <Panel>
@@ -43,7 +49,13 @@
                             CornerRadius="{TemplateBinding CornerRadius}"
                             IsHitTestVisible="False"
                             AutomationProperties.AccessibilityView="Raw"
-                        />
+                        >
+                            <Border.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="Background" Duration="0:0:0.10" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
                         <Border
                             Name="FocusRing"
                             CornerRadius="{TemplateBinding CornerRadius}"
@@ -52,7 +64,13 @@
                             Opacity="0"
                             IsHitTestVisible="False"
                             AutomationProperties.AccessibilityView="Raw"
-                        />
+                        >
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
                     </Panel>
                 </ControlTemplate>
             </Setter>
@@ -108,14 +126,44 @@
             Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=local:ListTile}}"
         />
     </Style>
-    <Style Selector="Border.universal-list-badge">
+    <Style Selector="local|Badge">
         <Setter Property="Background" Value="{DynamicResource UniversalSelectionBrush}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
-        <Setter Property="Padding" Value="{DynamicResource UniversalInsetXs}" />
-    </Style>
-    <Style Selector="TextBlock.universal-list-badge-text">
         <Setter Property="Foreground" Value="{DynamicResource UniversalSelectedForeground}" />
-        <Setter Property="FontFeatures" Value="tnum" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="local|Badge /template/ ContentPresenter.universal-badge-content">
+        <Setter
+            Property="TextElement.Foreground"
+            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=local:Badge}}"
+        />
+        <Setter Property="TextElement.FontFeatures" Value="tnum" />
+    </Style>
+    <Style Selector="local|Badge:elevated">
+        <Setter Property="Background" Value="{DynamicResource UniversalElevatedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalPrimaryForeground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource UniversalHairlineThickness}" />
+        <Setter Property="Padding" Value="8,3" />
+    </Style>
+    <Style Selector="local|Badge:accent">
+        <Setter Property="Background" Value="{DynamicResource UniversalInfoBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalAccentBrush}" />
+    </Style>
+    <Style Selector="local|Badge:success">
+        <Setter Property="Background" Value="{DynamicResource UniversalSuccessBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalSuccessBrush}" />
+    </Style>
+    <Style Selector="local|Badge:warning">
+        <Setter Property="Background" Value="{DynamicResource UniversalWarningBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalWarningBrush}" />
+    </Style>
+    <Style Selector="local|Badge:danger">
+        <Setter Property="Background" Value="{DynamicResource UniversalDangerBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource UniversalDangerBrush}" />
     </Style>
     <Style Selector="local|ListTile.universal-expansion-header">
         <Setter Property="Padding" Value="0" />
@@ -127,12 +175,10 @@
         <Setter Property="Theme" Value="{StaticResource UniversalUi.InteractiveCardTheme}" />
     </Style>
     <Style Selector="local|RemoteImage">
-        <Setter Property="Background" Value="{DynamicResource UniversalSurfaceBrush}" />
+        <Setter Property="Background" Value="{DynamicResource UniversalWindowBackground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource UniversalDividerBrush}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource UniversalHairlineThickness}" />
-        <Setter Property="CornerRadius" Value="{DynamicResource UniversalCardRadius}" />
-        <Setter Property="MinHeight" Value="{DynamicResource UniversalControlHeight}" />
-        <Setter Property="MinWidth" Value="{DynamicResource UniversalControlHeight}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{DynamicResource UniversalControlRadius}" />
     </Style>
     <Style Selector="TextBlock.universal-image-fallback">
         <Setter Property="Foreground" Value="{DynamicResource UniversalSecondaryForeground}" />

@@ -11,4 +11,6 @@ public sealed class SettingsSection(string id, string title, string group, Unive
     public UniversalSymbol Icon { get; } = icon;
     public object Content => content ??= create();
     public object? CreatedContent => content;
+
+    public override string ToString() => Title;
 }

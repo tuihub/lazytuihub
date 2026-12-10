@@ -48,6 +48,8 @@
     <FontWeight x:Key="UniversalMonoWeight">Normal</FontWeight>
     <x:Double x:Key="UniversalTwoLineTitleHeight">40</x:Double>
     <x:TimeSpan x:Key="UniversalMotion.Duration">0:0:0.250</x:TimeSpan>
+    <x:TimeSpan x:Key="UniversalMotion.ExitDuration">0:0:0.200</x:TimeSpan>
+    <x:TimeSpan x:Key="UniversalMotion.FastDuration">0:0:0.140</x:TimeSpan>
     <x:Double x:Key="UniversalMotion.Offset">24</x:Double>
     <SplineEasing x:Key="UniversalMotion.Easing" X1="0.05" Y1="0.7" X2="0.1" Y2="1" />
     <ResourceDictionary.ThemeDictionaries>

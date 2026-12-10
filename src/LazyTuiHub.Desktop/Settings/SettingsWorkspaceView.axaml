@@ -61,48 +61,32 @@
         CompactStartsAtNavigation="True"
     >
         <ui:WorkspaceScaffold.SubNavigation>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                <StackPanel
-                    Spacing="{DynamicResource UniversalSpaceLg}"
-                    Margin="12,16"
-                    IsEnabled="{Binding !IsBusy}"
-                >
-                    <TextBlock Text="Settings" Classes="page-title" Margin="6,0" />
-                    <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
-                        <TextBlock Text="General" Classes="caption" Margin="6,0" />
-                        <ListBox
-                            ItemsSource="{Binding GeneralSections}"
-                            SelectedItem="{Binding SelectedGeneralSection, Mode=TwoWay}"
-                            ItemTemplate="{StaticResource SectionItemTemplate}"
-                            AutomationProperties.Name="General settings"
-                        />
-                    </StackPanel>
-                    <StackPanel
-                        Spacing="{DynamicResource UniversalSpaceXs}"
-                        IsVisible="{Binding HasAdvancedSections}"
-                    >
-                        <TextBlock Text="Advanced" Classes="caption" Margin="6,0" />
-                        <ListBox
-                            ItemsSource="{Binding AdvancedSections}"
-                            SelectedItem="{Binding SelectedAdvancedSection, Mode=TwoWay}"
-                            ItemTemplate="{StaticResource SectionItemTemplate}"
-                            AutomationProperties.Name="Advanced settings"
-                        />
-                    </StackPanel>
-                    <StackPanel
-                        Spacing="{DynamicResource UniversalSpaceXs}"
-                        IsVisible="{Binding HasExtensionSections}"
-                    >
-                        <TextBlock Text="Extensions" Classes="caption" Margin="6,0" />
-                        <ListBox
-                            ItemsSource="{Binding ExtensionSections}"
-                            SelectedItem="{Binding SelectedExtensionSection, Mode=TwoWay}"
-                            ItemTemplate="{StaticResource SectionItemTemplate}"
-                            AutomationProperties.Name="Extension settings"
-                        />
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
+            <ui:NavigationList
+                Header="Settings"
+                SelectedItem="{Binding SelectedSection, Mode=TwoWay}"
+                IsEnabled="{Binding !IsBusy}"
+            >
+                <ui:NavigationSection
+                    Header="General"
+                    AccessibleListName="General settings"
+                    ItemsSource="{Binding GeneralSections}"
+                    ItemTemplate="{StaticResource SectionItemTemplate}"
+                />
+                <ui:NavigationSection
+                    Header="Advanced"
+                    AccessibleListName="Advanced settings"
+                    IsVisible="{Binding HasAdvancedSections}"
+                    ItemsSource="{Binding AdvancedSections}"
+                    ItemTemplate="{StaticResource SectionItemTemplate}"
+                />
+                <ui:NavigationSection
+                    Header="Extensions"
+                    AccessibleListName="Extension settings"
+                    IsVisible="{Binding HasExtensionSections}"
+                    ItemsSource="{Binding ExtensionSections}"
+                    ItemTemplate="{StaticResource SectionItemTemplate}"
+                />
+            </ui:NavigationList>
         </ui:WorkspaceScaffold.SubNavigation>
         <ui:WorkspaceScaffold.Content>
             <Grid RowDefinitions="Auto,*">
@@ -113,7 +97,11 @@
                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     Margin="16,12,16,0"
                 />
-                <ContentControl Grid.Row="1" Content="{Binding ActiveContent}" />
+                <TransitioningContentControl
+                    Grid.Row="1"
+                    Content="{Binding ActiveContent}"
+                    PageTransition="{DynamicResource UniversalPageTransition}"
+                />
             </Grid>
         </ui:WorkspaceScaffold.Content>
     </ui:WorkspaceScaffold>

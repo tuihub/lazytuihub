@@ -11,7 +11,7 @@ namespace LazyTuiHub.UniversalUi;
 
 /// <summary>A persistent navigation, content, inspector and modal form workspace.</summary>
 /// <remarks>Window size classes use the owning TopLevel width. Resizing retains the slot controls and their drafts.</remarks>
-public sealed partial class WorkspaceScaffold : TemplatedControl
+public sealed partial class WorkspaceScaffold : TemplatedControl, ScaffoldParts.IToggleOwner
 {
     public static readonly StyledProperty<WorkspaceLayoutMode> LayoutModeProperty = AvaloniaProperty.Register<
         WorkspaceScaffold,
@@ -92,12 +92,6 @@ public sealed partial class WorkspaceScaffold : TemplatedControl
         TemplateProperty.OverrideDefaultValue<WorkspaceScaffold>(
             new FuncControlTemplate<WorkspaceScaffold>((owner, _) => owner.BuildTemplate())
         );
-
-    public WorkspaceScaffold() => ScaffoldViewport.Observe(this, value =>
-        {
-            SetAndRaise(SizeClassProperty, ref sizeClass, value);
-            UpdateLayoutState();
-        });
 
     public WorkspaceLayoutMode LayoutMode
     {

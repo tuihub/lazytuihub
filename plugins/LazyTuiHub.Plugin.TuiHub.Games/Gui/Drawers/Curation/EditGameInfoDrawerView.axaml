@@ -6,13 +6,6 @@
     x:Class="LazyTuiHub.Plugin.TuiHub.Games.Desktop.EditGameInfoDrawerView"
     x:DataType="local:EditGameInfoDrawerViewModel"
 >
-    <UserControl.Styles>
-        <Style Selector="TextBox.multiline">
-            <Setter Property="MinHeight" Value="96" />
-            <Setter Property="MaxHeight" Value="220" />
-            <Setter Property="VerticalContentAlignment" Value="Top" />
-        </Style>
-    </UserControl.Styles>
     <ui:DrawerFormScaffold
         Title="Edit game info"
         Description="Personal edits take priority over linked catalog values."

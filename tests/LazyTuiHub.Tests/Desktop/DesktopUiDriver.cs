@@ -36,19 +36,22 @@ internal sealed class DesktopUiDriver(Window window, CancellationToken token)
         target.BringIntoView();
         var root = TopLevel.GetTopLevel(target)!;
         var started = Stopwatch.GetTimestamp();
+        const double settleDistance = 0.5;
         Point center;
+        Point? previousCenter = null;
         while (true)
         {
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             root.UpdateLayout();
             center = target.TranslatePoint(new(target.Bounds.Width / 2, target.Bounds.Height / 2), root)!.Value;
             var hit = root.InputHitTest(center) as Visual;
-            if (
+            var hittable =
                 target.IsEffectivelyEnabled
                 && target.IsEffectivelyVisible
-                && hit?.GetSelfAndVisualAncestors().Contains(target) == true
-            )
+                && hit?.GetSelfAndVisualAncestors().Contains(target) == true;
+            if (hittable && previousCenter is { } prev && Point.Distance(prev, center) < settleDistance)
                 break;
+            previousCenter = hittable ? center : null;
             Assert.True(
                 Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5),
                 $"{target.Name ?? target.GetType().Name} never became hittable at {center}; hit={hit?.GetType().Name}:{(hit as Control)?.Name}, bounds={target.Bounds}, root={root.ClientSize}."

@@ -21,19 +21,14 @@ public sealed partial class ListTile
         var trailing = Slot(TrailingProperty, "PART_Trailing", scope);
         trailing.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(trailing, Dock.Right);
-        var badge = new Border
+        var badge = new Badge
         {
-            Classes = { "universal-list-badge" },
             VerticalAlignment = VerticalAlignment.Center,
             [!IsVisibleProperty] = new TemplateBinding(BadgeProperty)
             {
                 Converter = new FuncValueConverter<string?, bool>(value => !string.IsNullOrEmpty(value)),
             },
-            Child = new TextBlock
-            {
-                Classes = { "caption", "universal-list-badge-text" },
-                [!TextBlock.TextProperty] = new TemplateBinding(BadgeProperty),
-            },
+            [!ContentControl.ContentProperty] = new TemplateBinding(BadgeProperty),
         };
         DockPanel.SetDock(badge, Dock.Right);
         var text = new StackPanel

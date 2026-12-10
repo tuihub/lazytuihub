@@ -43,17 +43,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="x:String">
-                                <Border
-                                    Background="{DynamicResource UniversalSelectionBrush}"
-                                    CornerRadius="{DynamicResource UniversalControlRadius}"
-                                    Padding="8,2"
-                                >
-                                    <TextBlock
-                                        Text="{Binding}"
-                                        Classes="caption"
-                                        Foreground="{DynamicResource UniversalSelectedForeground}"
-                                    />
-                                </Border>
+                                <ui:Badge Content="{Binding}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

@@ -27,83 +27,39 @@
                     VerticalAlignment="Center"
                     TextTrimming="CharacterEllipsis"
                 />
-                <Border
+                <ui:Badge
                     Grid.Column="2"
-                    Classes="universal-list-badge"
+                    Content="{Binding Badge}"
                     IsVisible="{Binding Badge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    VerticalAlignment="Center"
-                >
-                    <TextBlock Text="{Binding Badge}" Classes="caption universal-list-badge-text" />
-                </Border>
+                />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid RowDefinitions="*,Auto">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="{DynamicResource UniversalSpaceLg}" Margin="12,16">
-                <StackPanel Spacing="{DynamicResource UniversalSpaceXs}">
-                    <TextBlock Text="Library" Classes="caption" Margin="6,0" />
-                    <ListBox
-                        ItemsSource="{Binding Library}"
-                        SelectedItem="{Binding SelectedLibraryItem, Mode=TwoWay}"
-                        ItemTemplate="{StaticResource GameNavTemplate}"
-                        AutomationProperties.Name="Game library views"
-                    >
-                        <ListBox.Styles>
-                            <Style
-                                Selector="ListBoxItem"
-                                x:DataType="local:GameNavigationItemViewModel"
-                            >
-                                <Setter
-                                    Property="AutomationProperties.Name"
-                                    Value="{Binding Title}"
-                                />
-                            </Style>
-                        </ListBox.Styles>
-                    </ListBox>
-                </StackPanel>
-                <StackPanel
-                    Spacing="{DynamicResource UniversalSpaceXs}"
-                    IsVisible="{Binding HasSources}"
-                >
-                    <TextBlock Text="Sources" Classes="caption" Margin="6,0" />
-                    <ListBox
-                        ItemsSource="{Binding Sources}"
-                        SelectedItem="{Binding SelectedSourceItem, Mode=TwoWay}"
-                        ItemTemplate="{StaticResource GameNavTemplate}"
-                        AutomationProperties.Name="Game sources"
-                    >
-                        <ListBox.Styles>
-                            <Style
-                                Selector="ListBoxItem"
-                                x:DataType="local:GameNavigationItemViewModel"
-                            >
-                                <Setter
-                                    Property="AutomationProperties.Name"
-                                    Value="{Binding Title}"
-                                />
-                            </Style>
-                        </ListBox.Styles>
-                    </ListBox>
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
-        <Border
-            Grid.Row="1"
-            BorderBrush="{DynamicResource UniversalDividerBrush}"
-            BorderThickness="0,1,0,0"
-            IsVisible="{Binding CanViewSources}"
-            Padding="12,8"
-        >
+    <ui:NavigationList SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
+        <ui:NavigationSection
+            Header="Library"
+            AccessibleListName="Game library views"
+            ItemsSource="{Binding Library}"
+            ItemTemplate="{StaticResource GameNavTemplate}"
+        />
+        <ui:NavigationSection
+            Header="Sources"
+            AccessibleListName="Game sources"
+            IsVisible="{Binding HasSources}"
+            ItemsSource="{Binding Sources}"
+            ItemTemplate="{StaticResource GameNavTemplate}"
+        />
+        <ui:NavigationList.Footer>
             <ui:ActionButton
                 Icon="FolderSearch"
                 Content="Sources &amp; folders"
                 Emphasis="Quiet"
+                IsVisible="{Binding CanViewSources}"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Left"
                 Command="{Binding ShowSourcesCommand}"
                 AutomationProperties.Name="Sources and folders"
             />
-        </Border>
-    </Grid>
+        </ui:NavigationList.Footer>
+    </ui:NavigationList>
 </UserControl>

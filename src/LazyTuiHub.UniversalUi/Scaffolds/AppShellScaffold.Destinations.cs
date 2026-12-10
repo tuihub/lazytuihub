@@ -3,66 +3,143 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using FluentAvalonia.UI.Controls;
 
 namespace LazyTuiHub.UniversalUi;
 
 public sealed partial class AppShellScaffold
 {
-    private sealed class FluentDestination : FANavigationViewItem
+    private sealed class MergedDestinationEntry : StackPanel
     {
-        protected override Type StyleKeyOverride => typeof(FANavigationViewItem);
-        private static readonly StyledProperty<object?> SymbolProperty = AvaloniaProperty.Register<
-            FluentDestination,
-            object?
-        >("Symbol");
-        private static readonly StyledProperty<string?> LabelProperty = AvaloniaProperty.Register<
-            FluentDestination,
-            string?
-        >("Label");
-        private readonly AppShellScaffold owner;
-        private readonly ContentControl label;
+        private const int LabelColumn = 2;
+        private const int ChevronColumn = 3;
 
-        internal FluentDestination(AppShellScaffold owner, object? destination)
+        protected override Type StyleKeyOverride => typeof(StackPanel);
+
+        private readonly Button headerButton;
+        private readonly Border accentIndicator;
+        private readonly Control label;
+        private readonly SymbolIcon chevron;
+        private readonly Border subNavigationHost;
+        private Avalonia.Data.BindingExpressionBase? subNavigationContextBinding;
+        private bool isExpanded;
+
+        internal object Destination { get; }
+
+        internal MergedDestinationEntry(AppShellScaffold owner, object destination, bool fluent)
         {
-            this.owner = owner;
-            DataContext = destination;
-            label = new ContentControl
+            Destination = destination;
+            Classes.Add("universal-shell-group");
+            accentIndicator = new Border { Classes = { "universal-shell-fluent-indicator" }, IsVisible = false };
+            var icon = new SymbolIcon
             {
-                Content = destination,
-                ContentTemplate = owner.DestinationTemplate,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                IsVisible = owner.DestinationIconBinding is not null,
             };
-            Content = label;
-            SetValue(LabelProperty, destination?.ToString());
-            if (owner.DestinationLabelBinding is { } labelBinding)
-                Bind(LabelProperty, labelBinding);
             if (owner.DestinationIconBinding is { } iconBinding)
-                Bind(SymbolProperty, iconBinding);
-            UpdateDestination();
+                icon.Bind(SymbolIcon.SymbolProperty, iconBinding);
+            label = CreateLabel(owner, destination, compact: false);
+            label.Classes.Add("universal-shell-group-label");
+            chevron = new SymbolIcon
+            {
+                Symbol = UniversalSymbol.ChevronRight,
+                Size = SymbolIconSize.Inline,
+                VerticalAlignment = VerticalAlignment.Center,
+                Classes = { "universal-shell-group-chevron" },
+                IsVisible = false,
+            };
+            Grid.SetColumn(icon, 1);
+            Grid.SetColumn(label, LabelColumn);
+            Grid.SetColumn(chevron, ChevronColumn);
+            var row = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"),
+                Classes = { "universal-shell-destination" },
+                Children = { accentIndicator, icon, label, chevron },
+            };
+            headerButton = new Button
+            {
+                DataContext = destination,
+                Classes = { "universal-shell-group-header" },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = row,
+            };
+            if (fluent)
+                headerButton.Classes.Add("fluent");
+            if (owner.DestinationLabelBinding is { } labelBinding)
+            {
+                headerButton.Bind(AutomationProperties.NameProperty, labelBinding);
+                headerButton.Bind(ToolTip.TipProperty, labelBinding);
+            }
+            else
+            {
+                var fallback = destination.ToString() ?? string.Empty;
+                AutomationProperties.SetName(headerButton, fallback);
+                ToolTip.SetTip(headerButton, fallback);
+            }
+            headerButton.Click += (_, _) => owner.ActivateMergedDestination(Destination);
+            subNavigationHost = new Border
+            {
+                Classes = { "universal-shell-subnav-host" },
+                ClipToBounds = true,
+                IsVisible = false,
+                Opacity = 0,
+            };
+            subNavigationHost.SetValue(ScaffoldParts.EmbeddedNavigationProperty, true);
+            Children.Add(headerButton);
+            Children.Add(subNavigationHost);
         }
 
-        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        internal void UpdateState(
+            bool selected,
+            bool compactRail,
+            bool expanded,
+            WorkspaceScaffold? hostedOwner,
+            Control? hostedSubNavigation,
+            bool animate
+        )
         {
-            base.OnPropertyChanged(change);
-            if (label is not null && (change.Property == SymbolProperty || change.Property == LabelProperty))
-                UpdateDestination();
+            var hasSubNav = selected && hostedSubNavigation is not null;
+            var showExpanded = hasSubNav && expanded && !compactRail;
+            headerButton.Classes.Set("selected", selected && !showExpanded);
+            headerButton.Classes.Set("active-parent", selected && showExpanded);
+            headerButton.Classes.Set("rail", compactRail);
+            accentIndicator.IsVisible = selected && !showExpanded && headerButton.Classes.Contains("fluent");
+            label.IsVisible = !compactRail;
+            chevron.IsVisible = !compactRail && hasSubNav;
+            if (hasSubNav)
+            {
+                if (!ReferenceEquals(subNavigationHost.Child, hostedSubNavigation))
+                {
+                    subNavigationContextBinding?.Dispose();
+                    subNavigationContextBinding = hostedOwner is not null
+                        ? subNavigationHost.Bind(
+                            DataContextProperty,
+                            new Avalonia.Data.Binding(nameof(DataContext)) { Source = hostedOwner }
+                        )
+                        : null;
+                    subNavigationHost.Child = hostedSubNavigation;
+                }
+            }
+            else if (subNavigationHost.Child is not null)
+            {
+                ReleaseHostedSubNavigation();
+            }
+            if (isExpanded != showExpanded || !animate)
+            {
+                isExpanded = showExpanded;
+                ScaffoldAnimator.AnimateDisclosure(subNavigationHost, chevron, showExpanded, animate);
+            }
         }
 
-        private void UpdateDestination()
+        internal void ReleaseHostedSubNavigation()
         {
-            var title = GetValue(LabelProperty) ?? "";
-            AutomationProperties.SetName(this, title);
-            ToolTip.SetTip(this, title);
-            if (owner.DestinationTemplate is null)
-                label.Content = title;
-            var symbol = GetValue(SymbolProperty);
-            IconSource =
-                symbol is not null
-                && owner.TryFindResource($"UniversalIcon.{symbol}", out var resource)
-                && resource is Geometry geometry
-                    ? new FAPathIconSource { Data = geometry }
-                    : null;
+            subNavigationContextBinding?.Dispose();
+            subNavigationContextBinding = null;
+            if (subNavigationHost.Child is not null)
+                subNavigationHost.Child = null;
+            subNavigationHost.ClearValue(DataContextProperty);
         }
     }
 
@@ -70,7 +147,7 @@ public sealed partial class AppShellScaffold
     {
         protected override Type StyleKeyOverride => typeof(Grid);
 
-        internal DestinationContent(AppShellScaffold owner, object? destination, bool compact)
+        internal DestinationContent(AppShellScaffold owner, object? destination, bool compact, bool fluent)
         {
             DataContext = destination;
             Classes.Add("universal-shell-destination");
@@ -80,41 +157,14 @@ public sealed partial class AppShellScaffold
                 HorizontalAlignment = HorizontalAlignment.Center,
                 IsVisible = owner.DestinationIconBinding is not null,
             };
-            var template = compact
-                ? owner.CompactDestinationTemplate ?? owner.DestinationTemplate
-                : owner.DestinationTemplate;
-            Control label;
-            if (template is not null)
-            {
-                label = new ContentControl
-                {
-                    Content = destination,
-                    ContentTemplate = template,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                    HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-                };
-            }
-            else
-            {
-                var text = new TextBlock
-                {
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxLines = 1,
-                    TextAlignment = compact ? TextAlignment.Center : TextAlignment.Left,
-                };
-                if (owner.DestinationLabelBinding is { } labelBinding)
-                    text.Bind(TextBlock.TextProperty, labelBinding);
-                else
-                    text.Text = destination?.ToString() ?? string.Empty;
-                label = text;
-            }
+            var label = CreateLabel(owner, destination, compact);
             if (compact)
             {
                 const double compactRowSpacing = 2;
                 RowDefinitions = new RowDefinitions("Auto,Auto");
                 RowSpacing = compactRowSpacing;
                 label.HorizontalAlignment = HorizontalAlignment.Center;
+                label.IsVisible = !fluent;
                 Grid.SetRow(label, 1);
                 label.Classes.Add("caption");
                 Children.Add(new Border { Child = icon, Classes = { "universal-shell-rail-indicator" } });
@@ -129,5 +179,34 @@ public sealed partial class AppShellScaffold
             if (owner.DestinationIconBinding is { } iconBinding)
                 icon.Bind(SymbolIcon.SymbolProperty, iconBinding);
         }
+    }
+
+    private static Control CreateLabel(AppShellScaffold owner, object? destination, bool compact)
+    {
+        var template = compact
+            ? owner.CompactDestinationTemplate ?? owner.DestinationTemplate
+            : owner.DestinationTemplate;
+        if (template is not null)
+        {
+            return new ContentControl
+            {
+                Content = destination,
+                ContentTemplate = template,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+            };
+        }
+        var text = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            TextAlignment = compact ? TextAlignment.Center : TextAlignment.Left,
+        };
+        if (owner.DestinationLabelBinding is { } labelBinding)
+            text.Bind(TextBlock.TextProperty, labelBinding);
+        else
+            text.Text = destination?.ToString() ?? string.Empty;
+        return text;
     }
 }

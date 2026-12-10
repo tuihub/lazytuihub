@@ -11,13 +11,33 @@ internal sealed partial class GameNavigationItemViewModel(
     int count
 ) : ObservableObject
 {
-    public string Title { get; } = title;
-    public string ToolTip { get; } = toolTip;
     public string Scope { get; } = scope;
-    public GameOrigin? Origin { get; } = origin;
-    public string? Badge { get; } = count > 0 ? count.ToString(System.Globalization.CultureInfo.CurrentCulture) : null;
-    public bool NeedsMatch => Scope is "Needs match" && count > 0;
+    public GameOrigin? Origin { get; private set; } = origin;
     public UniversalSymbol Icon => ResolveIcon();
+
+    [ObservableProperty]
+    private string title = title;
+
+    [ObservableProperty]
+    private string toolTip = toolTip;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Badge))]
+    [NotifyPropertyChangedFor(nameof(NeedsMatch))]
+    private int count = count;
+
+    public string? Badge => Count > 0 ? Count.ToString(System.Globalization.CultureInfo.CurrentCulture) : null;
+    public bool NeedsMatch => Scope is "Needs match" && Count > 0;
+
+    public override string ToString() => Title;
+
+    internal void Update(string nextTitle, string nextToolTip, GameOrigin? nextOrigin, int nextCount)
+    {
+        Origin = nextOrigin;
+        Title = nextTitle;
+        ToolTip = nextToolTip;
+        Count = nextCount;
+    }
 
     private UniversalSymbol ResolveIcon()
     {

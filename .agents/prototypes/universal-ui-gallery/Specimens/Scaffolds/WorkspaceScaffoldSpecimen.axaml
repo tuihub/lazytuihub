@@ -39,7 +39,7 @@
                 <ui:PageScaffold
                     Title="Canvas 主画布"
                     Subtitle="窄窗推入检查器；抽屉关闭后还原焦点 / Inspector navigation and drawer focus return"
-                    UseBodyPadding="True"
+                    BodyLayout="Padded"
                 >
                     <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
                         <ui:ActionButton
@@ -58,7 +58,7 @@
                 </ui:PageScaffold>
             </ui:WorkspaceScaffold.Content>
             <ui:WorkspaceScaffold.Inspector>
-                <ui:PageScaffold Title="Inspector 检查器" UseBodyPadding="True">
+                <ui:PageScaffold Title="Inspector 检查器" BodyLayout="Padded">
                     <ui:Field Label="独立检查器草稿 / Inspector draft">
                         <TextBox Text="{Binding InspectorDraft}" />
                     </ui:Field>

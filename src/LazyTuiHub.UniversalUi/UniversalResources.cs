@@ -12,6 +12,7 @@ public static class UniversalResources
         var resources = new ResourceDictionary
         {
             ["UniversalReduceMotion"] = UniversalMotion.Reduced,
+            ["UniversalPageTransition"] = new DesignPageTransition(),
             ["UniversalBodyFont"] = BodyFont(design),
             ["UniversalMonoFont"] = new FontFamily(
                 "SF Mono, Cascadia Mono, JetBrains Mono, Menlo, Consolas, monospace"

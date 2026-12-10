@@ -85,7 +85,10 @@
                 <local:GamesNavigationView DataContext="{Binding Navigation}" />
             </ui:WorkspaceScaffold.SubNavigation>
             <ui:WorkspaceScaffold.Content>
-                <ContentControl Content="{Binding Content}" />
+                <TransitioningContentControl
+                    Content="{Binding Content}"
+                    PageTransition="{DynamicResource UniversalPageTransition}"
+                />
             </ui:WorkspaceScaffold.Content>
             <ui:WorkspaceScaffold.Inspector>
                 <ContentControl Content="{Binding Selection.Current}" />

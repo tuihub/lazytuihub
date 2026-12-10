@@ -20,9 +20,6 @@
                 AlternativeText="{Binding Title}"
                 Width="36"
                 Height="54"
-                CornerRadius="{DynamicResource UniversalControlRadius}"
-                MinWidth="0"
-                MinHeight="0"
             >
                 <ui:RemoteImage.Placeholder>
                     <ui:SymbolIcon Symbol="Games" />

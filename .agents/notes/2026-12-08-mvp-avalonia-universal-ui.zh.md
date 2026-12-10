@@ -24,12 +24,12 @@ category: architecture
 
 | 维护方 | 采纳职责 |
 | --- | --- |
-| UniversalUi | `AppShellScaffold`、`WorkspaceScaffold`、`PageScaffold`、`DrawerFormScaffold`；动作／确认、命令分组、输入／标签、内容／选择、共享图片与反馈，不依赖工作区或业务模型。 |
-| Sdk.Avalonia | 本地／远程共用的模块描述符、可选设置分区注册、ViewModel 支持及宿主服务契约。 |
+| UniversalUi | 三层控件库：自适应布局／行为骨架（`AppShellScaffold`、`WorkspaceScaffold`、带 `BodyLayout` 的 `PageScaffold`、`DrawerFormScaffold`、`NavigationList`/`NavigationSection`、无底色自适应 `CommandBar`）；克制的原子组件（`ActionButton`、`Confirmation`、`Field`、`SearchField`、`TokenField`、`Card`、`InteractiveCard`、`ListTile`、`Badge`、`ExpansionTile`、`SegmentedSelector`、`RemoteImage` 及反馈组件）；以及不暴露第三方主题 API 的 `UniversalTheme` + `DesignContent` 自定义组件兜底层。不依赖工作区或业务模型。 |
+| Sdk.Avalonia | 本地／远程共用的模块描述符、可选设置分区注册、ViewModel／集合辅助（`CollectionSync`）及宿主服务契约。 |
 | Desktop | 先窗口后工作区的启动、连接／认证、工作区会话、统一设置、全局命令面板、平台服务和已跟踪任务停机。 |
 | 业务插件 | 模块子导航、数据投影、小型 ViewModel、类型化操作及插槽中的业务表单。 |
 
-框架维护 600／840／1200 DIP 窗口分类及超宽版心策略。骨架维护分栏折叠、抽屉遮罩、忙碌防误关、键盘约束和有用的焦点回归。业务视图选择意图、绑定状态，不在缩放事件中改写 Grid 行列。保留选中项和有效草稿，不为亚像素滚动恢复堆叠状态机制。
+框架维护 600／840／1200 DIP 窗口分类、符合各设计系统习惯的导航层级与超宽版心策略。Fluent（`Left → LeftCompact → LeftMinimal`）与 MacOS（`≥ 840` 内联／`< 840` 覆盖）将当前 `WorkspaceScaffold.SubNavigation` 融合到选中一级入口下的单一可折叠侧栏中；Material 保留固定 Navigation Rail（`≥ 600`）／底部导航栏（`< 600`），由 `WorkspaceScaffold` 按自身宽度管理子导航分栏。骨架维护折叠按钮落点（含无 `PageScaffold` 时的兜底导航条）、双向抽屉／分栏／分组动效与 `UniversalPageTransition` 视图切换（均遵守 `UniversalMotion.Reduced`）、忙碌防误关、键盘约束和有用的焦点回归。业务视图选择意图、绑定状态，不在缩放事件中改写 Grid 行列。保留选中项和有效草稿，不为亚像素滚动恢复堆叠状态机制。
 
 AppShell 固定维护连接／认证和设置，主导航全部来自已激活且有权限的插件。Workflows、Plugins、Operations 收入设置，Cmd/Ctrl+K 保留操作面板入口。插件设置注册可选。模块实例属于工作区会话，在切换工作区／退出登录时释放，不跨替换窗口搬运。
 
@@ -65,4 +65,4 @@ waiter 提供组件／骨架分工参考，不提供全局主动作顺序。其�
 
 [桌面指南](../../docs/development/desktop-mvp.zh.md)说明采纳的流程，[自查指南](../../docs/development/desktop-ui-review.zh.md)定义组件和完整产品验收。分别冷启动各设计，审阅明暗、减弱动效和 390／720／1024／1280 DIP 布局，再验证连接／设置、Reader 和 Games 流程，保留现有仓库检查。此前原型计数、成功构建或呈现 smoke 都不构成本 PRD 完成声明；运行新实现时记录实际结果及剩余缺口。
 
-独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)通过 `mise -E development run gallery:ui` 提供交互示例。原图册的无头验证驱动和静态正则门禁已退役。`mise run test` 在三套设计下验证输入控件的辅助说明，并验证 Material 指针确认后宿主能继续绘制。`mise -E development run test:desktop` 运行连接、设置、Reader 和 Games 操作流程，截图写入 `.local/desktop/`。各流程按实际运行的设计、明暗和窗口宽度记录覆盖范围。原生输入法组合输入、读屏播报和桌面合成仍需实机验证。
+独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)通过 `mise -E development run gallery:ui` 提供交互示例，涵盖 `NavigationList`、`Badge`、`PageScaffold.BodyLayout`、自适应 `CommandBar` 及 `UniversalTheme`／`DesignContent` 兜底容器。原图册的无头验证驱动和静态正则门禁已退役。`mise run test` 在三套设计下验证输入辅助说明、`UniversalTheme`、惰性 `DesignContent`、Material `Badge` 胶囊样式、`CommandBar` 自适应溢出、跨宽度一／二级导航协同（含融合侧栏 `DataContext` 继承、常规与减弱动效下的内联折叠及兜底开关按钮）、`NavigationList` 跨分组单选与 `CollectionSync.Reconcile`、`PageScaffold.BodyLayout` 以及 Material 指针确认后宿主继续绘制。`mise -E development run test:desktop` 运行连接、设置、Reader 和 Games 操作流程，截图写入 `.local/desktop/`。各流程按实际运行的设计、明暗和窗口宽度记录覆盖范围。原生输入法组合输入、读屏播报和桌面合成仍需实机验证。

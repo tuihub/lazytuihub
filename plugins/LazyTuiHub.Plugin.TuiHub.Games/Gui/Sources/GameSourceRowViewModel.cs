@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using LazyTuiHub.UniversalUi;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games.Desktop;
 
@@ -16,6 +17,7 @@ internal sealed record GameSourceRowViewModel(
     public bool IsLocal => Origin.Local;
     public string Title => Origin.Local ? Origin.CurrentDevicePath ?? Origin.Label : Origin.Label;
     public string State => Origin.Connected ? "Connected" : "Disconnected";
+    public BadgeTone StateTone => Origin.Connected ? BadgeTone.Success : BadgeTone.Neutral;
     public string Description
     {
         get

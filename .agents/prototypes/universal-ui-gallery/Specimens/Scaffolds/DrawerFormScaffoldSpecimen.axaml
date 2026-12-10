@@ -21,7 +21,7 @@
             CloseDrawerCommand="{Binding CloseCommand}"
         >
             <ui:WorkspaceScaffold.Content>
-                <ui:PageScaffold Title="Drawer host 抽屉宿主" UseBodyPadding="True">
+                <ui:PageScaffold Title="Drawer host 抽屉宿主" BodyLayout="Padded">
                     <StackPanel Spacing="{DynamicResource UniversalSpaceLg}">
                         <ui:ActionButton
                             Name="OpenForm"

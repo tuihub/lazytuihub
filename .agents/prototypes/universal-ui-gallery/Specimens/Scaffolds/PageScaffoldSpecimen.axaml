@@ -14,12 +14,14 @@
             <CheckBox Content="Busy 忙碌" IsChecked="{Binding IsBusy}" />
             <CheckBox Content="Empty 空状态" IsChecked="{Binding IsEmpty}" />
             <CheckBox Content="Banner 横幅" IsChecked="{Binding ShowBanner}" />
+            <ComboBox ItemsSource="{Binding BodyLayouts}" SelectedItem="{Binding BodyLayout}" />
         </WrapPanel>
         <ui:PageScaffold
             Grid.Row="1"
             Name="PagePreview"
             Title="Page title 页面标题"
-            Subtitle="标准页头、搜索、命令、筛选、状态与主体"
+            Subtitle="标准页头、搜索、命令、筛选、状态与主体布局"
+            BodyLayout="{Binding BodyLayout}"
             IsBusy="{Binding IsBusy}"
             IsEmpty="{Binding IsEmpty}"
         >

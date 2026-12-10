@@ -24,6 +24,9 @@ public sealed class UniversalStyles : Styles
         Include($"Actions/Themes/{design}.axaml");
         Include("Inputs/Themes/Shared.axaml");
         Include("Presentation/Themes/Shared.axaml");
+        if (design == UniversalDesign.Material)
+            Include("Presentation/Themes/Material.axaml");
+        Include("Navigation/Themes/Shared.axaml");
         Include("CommandBars/Themes/Shared.axaml");
         Include($"Selection/Themes/{design}.axaml");
         Include("Scaffolds/Themes/Shared.axaml");

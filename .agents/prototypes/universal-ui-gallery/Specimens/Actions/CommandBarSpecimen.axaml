@@ -12,55 +12,82 @@
             Spacing="{DynamicResource UniversalSpaceLg}"
         >
             <TextBlock
-                Text="显式分组 / Explicit primary and secondary groups"
+                Text="自适应工具栏与溢出菜单 / Adaptive toolbar and overflow menu"
                 Classes="section-title"
             />
-            <CheckBox Content="Command CanExecute" IsChecked="{Binding CanInvoke}" />
-            <ui:CommandBar Name="CommandBarPreview" OverflowLabel="More actions 更多操作">
-                <ui:CommandBar.PrimaryItems>
-                    <ui:ActionButton
-                        Content="First 第一项"
-                        Command="{Binding InvokeCommand}"
-                        CommandParameter="first"
-                    />
-                    <ui:ActionButton
-                        Content="Second 第二项"
-                        Command="{Binding InvokeCommand}"
-                        CommandParameter="second"
-                    />
-                    <ui:ActionButton
-                        Content="Third 第三项"
-                        Command="{Binding InvokeCommand}"
-                        CommandParameter="third"
-                    />
-                </ui:CommandBar.PrimaryItems>
-                <ui:CommandBar.SecondaryItems>
-                    <MenuItem
-                        Header="Secondary 更多命令"
-                        Command="{Binding InvokeCommand}"
-                        CommandParameter="secondary"
-                    />
-                    <ui:ActionMenuItem
-                        Header="Confirmed action 确认命令"
-                        Command="{Binding InvokeCommand}"
-                        CommandParameter="confirmed-secondary"
-                    >
-                        <ui:ActionMenuItem.Confirmation>
-                            <ui:Confirmation
-                                Title="Confirm menu action? 确认菜单操作？"
-                                Message="The menu keeps its captured parameter. 菜单保留捕获的参数。"
-                                ConfirmText="Confirm 确认"
-                                CancelText="Cancel 取消"
-                                Role="Destructive"
-                            />
-                        </ui:ActionMenuItem.Confirmation>
-                    </ui:ActionMenuItem>
-                    <Separator />
-                    <MenuItem Header="Disabled 不可用" IsEnabled="False" />
-                </ui:CommandBar.SecondaryItems>
-            </ui:CommandBar>
+            <WrapPanel ItemSpacing="{DynamicResource UniversalSpaceMd}">
+                <CheckBox Content="Command CanExecute" IsChecked="{Binding CanInvoke}" />
+                <CheckBox Content="AutoOverflow 自动收纳" IsChecked="{Binding AutoOverflow}" />
+                <CheckBox Content="Narrow container 240 DIP" IsChecked="{Binding NarrowPreview}" />
+            </WrapPanel>
+            <Border
+                Width="{Binding PreviewWidth}"
+                HorizontalAlignment="Left"
+                BorderBrush="{DynamicResource UniversalDividerBrush}"
+                BorderThickness="{DynamicResource UniversalHairlineThickness}"
+                CornerRadius="{DynamicResource UniversalControlRadius}"
+                Padding="{DynamicResource UniversalInsetSm}"
+            >
+                <ui:CommandBar
+                    Name="CommandBarPreview"
+                    AutoOverflow="{Binding AutoOverflow}"
+                    OverflowLabel="More actions 更多操作"
+                >
+                    <ui:CommandBar.PrimaryItems>
+                        <ui:ActionButton
+                            Content="Primary 主操作"
+                            Icon="Add"
+                            Emphasis="Prominent"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="primary"
+                        />
+                        <ui:ActionButton
+                            Content="Refresh 刷新"
+                            Icon="Refresh"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="refresh"
+                        />
+                        <ui:ActionButton
+                            Content="Filter 筛选"
+                            Icon="Filter"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="filter"
+                        />
+                        <ui:ActionButton
+                            Content="Export 导出"
+                            Icon="OpenExternal"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="export"
+                        />
+                    </ui:CommandBar.PrimaryItems>
+                    <ui:CommandBar.SecondaryItems>
+                        <MenuItem
+                            Header="Secondary 更多命令"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="secondary"
+                        />
+                        <ui:ActionMenuItem
+                            Header="Confirmed action 确认命令"
+                            Command="{Binding InvokeCommand}"
+                            CommandParameter="confirmed-secondary"
+                        >
+                            <ui:ActionMenuItem.Confirmation>
+                                <ui:Confirmation
+                                    Title="Confirm menu action? 确认菜单操作？"
+                                    Message="The menu keeps its captured parameter. 菜单保留捕获的参数。"
+                                    ConfirmText="Confirm 确认"
+                                    CancelText="Cancel 取消"
+                                    Role="Destructive"
+                                />
+                            </ui:ActionMenuItem.Confirmation>
+                        </ui:ActionMenuItem>
+                        <Separator />
+                        <MenuItem Header="Disabled 不可用" IsEnabled="False" />
+                    </ui:CommandBar.SecondaryItems>
+                </ui:CommandBar>
+            </Border>
             <TextBlock
-                Text="主项横向滚动，secondary 留在更多菜单；不会自动把 primary 分流。Primary items scroll horizontally; secondary items remain in More. No automatic primary redistribution."
+                Text="工具栏默认无外框底色；按当前设计系统间距与空间预算自动将放不下的主按钮收纳进更多菜单（优先保留 Prominent 动作）。Unstyled adaptive bar: excess primary buttons overflow into More according to design rules and available width while preserving Prominent actions longest."
                 TextWrapping="Wrap"
                 Classes="caption"
             />

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using LazyTuiHub.UniversalUi;
 using Xunit;
 using CommandBar = LazyTuiHub.UniversalUi.CommandBar;
 
@@ -59,5 +60,72 @@ public sealed class CommandBarTests
             await ui.Driver.SettleAsync();
             Assert.False(more.IsEffectivelyVisible);
             Assert.False(menu.IsOpen);
+        });
+
+    [Fact]
+    public Task AdaptiveOverflowMovesExcessPrimaryButtonsToMoreAndRestoresWhenWidened() =>
+        UniversalUiTest.RunAsync(async ui =>
+        {
+            var invoked = new RecordingCommand();
+            var prominent = new ActionButton
+            {
+                Content = "Primary action",
+                Emphasis = ActionEmphasis.Prominent,
+                Command = invoked,
+                CommandParameter = "primary",
+            };
+            var flyoutButton = new ActionButton
+            {
+                Content = "Sort",
+                Flyout = new MenuFlyout { Items = { new MenuItem { Header = "By title" } } },
+            };
+            var overflowTarget = new ActionButton
+            {
+                Content = "Export catalog",
+                Command = invoked,
+                CommandParameter = "export",
+            };
+            var callerHidden = new ActionButton
+            {
+                Content = "Hidden action",
+                IsVisible = false,
+                Command = invoked,
+                CommandParameter = "hidden",
+            };
+            var bar = new CommandBar
+            {
+                Width = 240,
+                OverflowLabel = "More actions",
+                PrimaryItems = { prominent, flyoutButton, overflowTarget, callerHidden },
+            };
+            await ui.Driver.ResizeAsync(840, 360);
+            await ui.ShowAsync(bar);
+            await ui.Driver.SettleAsync();
+
+            Assert.True(prominent.IsVisible);
+            Assert.True(flyoutButton.IsVisible);
+            Assert.False(overflowTarget.IsVisible);
+            Assert.False(callerHidden.IsVisible);
+
+            var more = DesktopUiDriver.Named<Button>(bar, bar.OverflowLabel);
+            Assert.True(more.IsEffectivelyVisible);
+            await ui.Driver.ClickAsync(more);
+            var menu = Assert.IsType<MenuFlyout>(more.Flyout);
+            var proxy = Assert.Single(menu.Items.OfType<MenuItem>());
+            Assert.Equal("Export catalog", proxy.Header);
+            await ui.Driver.ClickAsync(proxy);
+            Assert.Equal("export", Assert.Single(invoked.Parameters));
+
+            bar.Width = 760;
+            await ui.Driver.SettleAsync();
+            Assert.True(overflowTarget.IsVisible);
+            Assert.False(callerHidden.IsVisible);
+            Assert.False(more.IsEffectivelyVisible);
+
+            bar.Width = 240;
+            bar.AutoOverflow = false;
+            await ui.Driver.SettleAsync();
+            Assert.True(overflowTarget.IsVisible);
+            Assert.False(more.IsEffectivelyVisible);
         });
 }

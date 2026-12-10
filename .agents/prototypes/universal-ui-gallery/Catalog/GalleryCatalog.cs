@@ -56,6 +56,15 @@ internal static class GalleryCatalog
             "SymbolIcon"
         ),
         new(
+            "theme-escape-hatch",
+            TokensGroup,
+            "UniversalTheme & DesignContent",
+            "自定义组件的主题上下文与按需多设计兜底容器 / Theme snapshot and lazy per-design container for custom plugin widgets",
+            UniversalSymbol.AutoFix,
+            () => new ThemeEscapeHatchSample(),
+            "ThemeEscapeHatch"
+        ),
+        new(
             "app-shell-scaffold",
             ScaffoldsGroup,
             "AppShellScaffold",
@@ -92,6 +101,15 @@ internal static class GalleryCatalog
             "DrawerFormScaffold"
         ),
         new(
+            "navigation-list",
+            ScaffoldsGroup,
+            "NavigationList",
+            "分组侧栏列表、跨分组单选互斥与固定底部槽位 / Grouped sidebar navigation with cross-section exclusion and sticky footer",
+            UniversalSymbol.SidebarLeft,
+            () => new NavigationListSample(),
+            "NavigationList"
+        ),
+        new(
             "action-button",
             ActionsGroup,
             "ActionButton",
@@ -104,7 +122,7 @@ internal static class GalleryCatalog
             "command-bar",
             ActionsGroup,
             "CommandBar",
-            "显式主项与更多菜单；主项横向滚动 / Explicit primary and more groups; horizontal primary scrolling",
+            "透明自适应工具栏，按设计与空间自动收纳溢出按钮 / Unstyled adaptive toolbar with design-aware overflow into More",
             UniversalSymbol.MoreHorizontal,
             () => new CommandBarSample(),
             "CommandBar"
@@ -171,6 +189,15 @@ internal static class GalleryCatalog
             UniversalSymbol.ListView,
             () => new ListTileSample(),
             "ListTile"
+        ),
+        new(
+            "badge",
+            ListsGroup,
+            "Badge",
+            "语义徽章与状态标签，随设计系统自适应形态 / Semantic count, status and tag badge adapted to the active design",
+            UniversalSymbol.Info,
+            () => new BadgeSample(),
+            "Badge"
         ),
         new(
             "expansion-tile",

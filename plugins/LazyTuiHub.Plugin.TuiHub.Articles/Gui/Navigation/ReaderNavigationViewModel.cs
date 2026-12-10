@@ -41,11 +41,9 @@ internal sealed partial class ReaderNavigationViewModel(
     private bool isLibraryEmpty = true;
 
     [ObservableProperty]
-    private FeedItemModel? selectedSmartView;
+    private FeedItemModel? selectedItem;
 
-    [ObservableProperty]
-    private FeedItemModel? selectedSource;
-    public FeedItemModel SelectedScope => SelectedSource ?? SelectedSmartView ?? SmartViews[AllViewIndex];
+    public FeedItemModel SelectedScope => SelectedItem ?? SmartViews[AllViewIndex];
     public bool HasSubscriptions => CanSubscribe || Sources.Count > 0;
     public int UnreadCount => SmartViews[0].UnreadCount;
 
@@ -71,22 +69,28 @@ internal sealed partial class ReaderNavigationViewModel(
         suppressingSelection = true;
         try
         {
-            SyncSources(catalog.Sources, counts);
+            CollectionSync.Reconcile(
+                Sources,
+                catalog.Sources,
+                item => item.Name,
+                model => model.Name,
+                model =>
+                    new(model.Name, model.Title, ReaderScopeKind.Source, model)
+                    {
+                        UnreadCount = counts.GetValueOrDefault(model.Name)?.UnreadCount ?? 0,
+                    },
+                (item, model) => item.Update(model, counts.GetValueOrDefault(model.Name)?.UnreadCount ?? 0),
+                StringComparer.Ordinal
+            );
             OnPropertyChanged(nameof(HasSubscriptions));
             OnPropertyChanged(nameof(UnreadCount));
             var selected = selectedSourceName ?? (previous.Kind == ReaderScopeKind.Source ? previous.Name : null);
             if (
                 Sources.FirstOrDefault(item => string.Equals(item.Name, selected, StringComparison.Ordinal)) is { } feed
             )
-            {
-                SelectedSmartView = null;
-                SelectedSource = feed;
-            }
-            else if (SelectedSmartView is null)
-            {
-                SelectedSource = null;
-                SelectedSmartView = SmartViews[UnreadCount > 0 ? 0 : AllViewIndex];
-            }
+                SelectedItem = feed;
+            else if (SelectedItem is null || !SmartViews.Contains(SelectedItem))
+                SelectedItem = SmartViews[UnreadCount > 0 ? 0 : AllViewIndex];
         }
         finally
         {
@@ -94,44 +98,7 @@ internal sealed partial class ReaderNavigationViewModel(
         }
     }
 
-    private void SyncSources(IReadOnlyList<ArticleSource> latest, Dictionary<string, ArticleSourceCount> counts)
-    {
-        var active = latest.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
-        for (var i = Sources.Count - 1; i >= 0; i--)
-        {
-            if (!active.Contains(Sources[i].Name))
-                Sources.RemoveAt(i);
-        }
-        for (var i = 0; i < latest.Count; i++)
-        {
-            var source = latest[i];
-            var unread = counts.GetValueOrDefault(source.Name)?.UnreadCount ?? 0;
-            var existingIndex = -1;
-            for (var j = i; j < Sources.Count; j++)
-            {
-                if (string.Equals(Sources[j].Name, source.Name, StringComparison.Ordinal))
-                {
-                    existingIndex = j;
-                    break;
-                }
-            }
-            if (existingIndex >= 0)
-            {
-                Sources[existingIndex].Update(source, unread);
-                if (existingIndex != i)
-                    Sources.Move(existingIndex, i);
-            }
-            else
-            {
-                Sources.Insert(
-                    i,
-                    new(source.Name, source.Title, ReaderScopeKind.Source, source) { UnreadCount = unread }
-                );
-            }
-        }
-    }
-
-    public void SelectAll() => SelectedSmartView = SmartViews[AllViewIndex];
+    public void SelectAll() => SelectedItem = SmartViews[AllViewIndex];
 
     public void FlagRefresh(string source, bool failed)
     {
@@ -139,19 +106,10 @@ internal sealed partial class ReaderNavigationViewModel(
             item.RefreshFailed = failed;
     }
 
-    partial void OnSelectedSmartViewChanged(FeedItemModel? value)
+    partial void OnSelectedItemChanged(FeedItemModel? value)
     {
         if (suppressingSelection || value is null)
             return;
-        SelectedSource = null;
-        onScopeSelected(value);
-    }
-
-    partial void OnSelectedSourceChanged(FeedItemModel? value)
-    {
-        if (suppressingSelection || value is null)
-            return;
-        SelectedSmartView = null;
         onScopeSelected(value);
     }
 

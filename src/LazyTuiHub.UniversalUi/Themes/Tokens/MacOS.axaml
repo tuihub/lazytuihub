@@ -47,9 +47,11 @@
     <x:Double x:Key="UniversalMonoLineHeight">18</x:Double>
     <FontWeight x:Key="UniversalMonoWeight">Normal</FontWeight>
     <x:Double x:Key="UniversalTwoLineTitleHeight">36</x:Double>
-    <x:TimeSpan x:Key="UniversalMotion.Duration">0:0:0.200</x:TimeSpan>
+    <x:TimeSpan x:Key="UniversalMotion.Duration">0:0:0.220</x:TimeSpan>
+    <x:TimeSpan x:Key="UniversalMotion.ExitDuration">0:0:0.175</x:TimeSpan>
+    <x:TimeSpan x:Key="UniversalMotion.FastDuration">0:0:0.120</x:TimeSpan>
     <x:Double x:Key="UniversalMotion.Offset">16</x:Double>
-    <SplineEasing x:Key="UniversalMotion.Easing" X1="0.25" Y1="0.1" X2="0.25" Y2="1" />
+    <SplineEasing x:Key="UniversalMotion.Easing" X1="0.22" Y1="1" X2="0.36" Y2="1" />
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="UniversalWindowBackground" Color="#ECECEC" />

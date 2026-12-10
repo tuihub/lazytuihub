@@ -23,6 +23,12 @@
             <tokens:SymbolIconSpecimen />
         </DataTemplate>
         <DataTemplate
+            DataType="{x:Type tokens:ThemeEscapeHatchSample}"
+            x:DataType="tokens:ThemeEscapeHatchSample"
+        >
+            <tokens:ThemeEscapeHatchSpecimen />
+        </DataTemplate>
+        <DataTemplate
             DataType="{x:Type scaffolds:AppShellScaffoldSample}"
             x:DataType="scaffolds:AppShellScaffoldSample"
         >
@@ -45,6 +51,12 @@
             x:DataType="scaffolds:DrawerFormScaffoldSample"
         >
             <scaffolds:DrawerFormScaffoldSpecimen />
+        </DataTemplate>
+        <DataTemplate
+            DataType="{x:Type scaffolds:NavigationListSample}"
+            x:DataType="scaffolds:NavigationListSample"
+        >
+            <scaffolds:NavigationListSpecimen />
         </DataTemplate>
         <DataTemplate
             DataType="{x:Type actions:ActionButtonSample}"
@@ -90,6 +102,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type lists:ListTileSample}" x:DataType="lists:ListTileSample">
             <lists:ListTileSpecimen />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type lists:BadgeSample}" x:DataType="lists:BadgeSample">
+            <lists:BadgeSpecimen />
         </DataTemplate>
         <DataTemplate
             DataType="{x:Type lists:ExpansionTileSample}"

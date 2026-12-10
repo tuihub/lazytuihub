@@ -22,9 +22,17 @@ public static partial class UniversalMotion
         var effective = reduced || cachedSystemReduced.Value;
         application.Resources["UniversalReduceMotion"] = effective;
         if (effective)
+        {
             application.Resources["UniversalMotion.Duration"] = TimeSpan.Zero;
+            application.Resources["UniversalMotion.ExitDuration"] = TimeSpan.Zero;
+            application.Resources["UniversalMotion.FastDuration"] = TimeSpan.Zero;
+        }
         else
+        {
             application.Resources.Remove("UniversalMotion.Duration");
+            application.Resources.Remove("UniversalMotion.ExitDuration");
+            application.Resources.Remove("UniversalMotion.FastDuration");
+        }
     }
 
     private static bool SystemReducesMotion() => cachedSystemReduced ??= QuerySystemReducesMotion();
