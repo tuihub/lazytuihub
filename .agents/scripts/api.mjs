@@ -111,10 +111,14 @@ async function generate(files, include, sources) {
           selected.paths,
           servicePrefixes.get(service) ?? '',
         );
-        await writeFile(
-          client,
-          bindingHeader + (await readFile(client, 'utf8')).replace(/^\uFEFF/, '') + bindings.client,
-        );
+        let nswagClient = (await readFile(client, 'utf8')).replace(/^\uFEFF/, '');
+        if (bindings.clientAliases.length > 0) {
+          nswagClient = nswagClient.replace(
+            '    using System = global::System;',
+            `    using System = global::System;\n${bindings.clientAliases.join('\n')}`,
+          );
+        }
+        await writeFile(client, bindingHeader + nswagClient + bindings.client);
         const shared = path.join(temporary, `${service}Bindings.g.cs`);
         await writeFile(shared, bindingHeader + bindings.shared);
         artifacts.push([shared, path.join(directory, '../Api/Generated', path.basename(shared))]);

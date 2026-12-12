@@ -13,6 +13,7 @@ import {
 import Apps from '@react-spectrum/s2/icons/Apps';
 import Bookmark from '@react-spectrum/s2/icons/Bookmark';
 import BrightnessContrast from '@react-spectrum/s2/icons/BrightnessContrast';
+import Calendar from '@react-spectrum/s2/icons/Calendar';
 import ChevronDoubleLeft from '@react-spectrum/s2/icons/ChevronDoubleLeft';
 import ChevronDoubleRight from '@react-spectrum/s2/icons/ChevronDoubleRight';
 import Close from '@react-spectrum/s2/icons/Close';
@@ -94,6 +95,8 @@ function renderModuleIcon(icon: string | null) {
     case 'game':
     case 'games':
       return <Apps />;
+    case 'calendar':
+      return <Calendar />;
     default:
       return <Plugin />;
   }

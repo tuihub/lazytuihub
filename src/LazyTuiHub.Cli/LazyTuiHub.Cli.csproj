@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/LazyTuiHub.Plugin.TuiHub.Calendar.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
   </ItemGroup>
   <Import Project="../LazyTuiHub/BundlePlugins.targets" />

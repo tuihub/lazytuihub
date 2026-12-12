@@ -19,7 +19,7 @@ category: architecture
 | 宿主前端 | `/`、`/assets/*`、`/nodes`、`/workflows`、`/operations`、`/settings` | 内嵌宿主 SPA（`LazyTuiHub.WebShell/*`），提供 `GET`/`HEAD` SPA 回退与强 SHA-256 `ETag`/`304`。`Access:Enabled=true` 时允许未认证访问（仅含代码，不含工作区数据）。 |
 | 宿主后端 API | `/api/v1/*`、`/api/v1/events` | Proto + Google AIP 的 `SessionService`、`WorkerService` 与含 19 个 RPC 的 `ControlService`（状态、启动引导、集群、工作流、插件、DAO、能力、目录浏览），以及 `/api/v1/events` SSE 事件流。启用 `Access:Enabled=true` 时，[AccessHosting](../../src/LazyTuiHub/Access/AccessHosting.cs) 强制要求 HTTPS（明文返回 `403`）、Bearer 令牌、可选 `X-LazyTuiHub-Account` 与 `Cache-Control: no-store`，仅放行 `POST /api/v1/sessions:authenticateUser`（含 gRPC 路径）与 `GET`/`HEAD /api/v1/workspace:inspectWorkspaceStatus`。 |
 | 插件前端 | `/plugins/{pluginId}/{pageId}/*`、`/plugins/{pluginId}/assets/*` | SPA 插件页面路由（`"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝）与仅激活插件可访问的内嵌静态产物（`LazyTuiHub.WebUi/*` 经 `WebAssetStore` 提供，停用或缺失返回 `404`，绝不回退 SPA）。 |
-| 插件后端 API | `/api/plugins/{pluginId}/*` | 经 `PluginEndpoints`（`PluginRegistration.MapEndpoints`）挂载。官方插件（`Core`、`Rss`、`Articles`、`Games`）统一在 `/api/plugins/{pluginId}/v1/*` 使用 Proto + Google AIP；第三方插件不限 API 格式，并自动继承 HTTPS／Bearer 鉴权与激活态 `404`。 |
+| 插件后端 API | `/api/plugins/{pluginId}/*` | 经 `PluginEndpoints`（`PluginRegistration.MapEndpoints`）挂载。官方插件（`Core`、`Rss`、`Articles`、`Calendar`、`Games`）统一在 `/api/plugins/{pluginId}/v1/*` 使用 Proto + Google AIP；第三方插件不限 API 格式，并自动继承 HTTPS／Bearer 鉴权与激活态 `404`。 |
 
 ### 单 DLL 交付、原生 DOM 挂载契约与技术栈
 
@@ -54,6 +54,7 @@ category: architecture
   - **宿主外壳（`src/LazyTuiHub.Web/web`）**：登录门禁、带动态 `DeclaredPage` 与 `setPageBadge` 的可折叠侧栏、节点监控（`/nodes`）、按需加载 `@xyflow/react` 工作流画布（`/workflows`）、全局 `Cmd/Ctrl+K` 操作面板与 `/operations`、`DirectoryBrowserDialog`，以及统一设置（`/settings`：外观、账户与授权、无损插件管理、存储与 DAO）。
   - **Reader（`plugins/LazyTuiHub.Plugin.TuiHub.Articles/web`）**：调用 Articles（`/api/plugins/lazytuihub.plugin.tuihub.articles/v1/*`）及激活时的 RSS（`/api/plugins/lazytuihub.plugin.tuihub.rss/v1/*`）；容器响应三栏阅读台、未读视图标读后保持当前文章继续可读的显式非自动已读语义，以及基于原生 `DOMParser` 白名单的 HTML 净化（零 `dangerouslySetInnerHTML`、脚本、内联样式、iframe、表单或不安全协议）。
   - **Games（`plugins/LazyTuiHub.Plugin.TuiHub.Games/web`）**：调用 `GamesService`（`/api/plugins/lazytuihub.plugin.tuihub.games/v1/*`）；范围／来源导航与 `needsMatch` 角标、Sources & Folders、2:3 海报网格 + Spectrum `TableView`、防过期异步检查器及全部六个弹窗（[Games Note](2026-11-23-mvp-games.zh.md)）。
+  - **Calendar（`plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web`）**：调用 `CalendarService`（`/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*`）；交互式迷你月历与四组图层（本地、CalDAV、订阅、插件足迹）、日／周／月／年视图含 12 月热力图与年度足迹编年史、语义与重要度筛选、右侧详情栏及全部 Spectrum 2 弹窗（[Calendar Note](2026-12-12-mvp-calendar.zh.md)）。
 
 ## 验证清单与开放范围
 
@@ -67,6 +68,7 @@ category: architecture
 - **设置（`/settings`）**：外观与语言持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及 DAO 保留暂停／恢复／清理。
 - **Reader**：宽／中／窄三栏响应、侧栏未读角标、订阅新增／重命名／刷新／退订（首抓失败可重试；退订保留文章）、停用 RSS 优雅降级、显式非自动已读、安全 HTML 渲染及在输入／IME 下避让的快捷键（`M`、`j`/`k`、`Mod+F`、`Escape`）。
 - **Games**：范围／来源导航与 `needsMatch` 角标、Sources & Folders、长标题／缺图 2:3 海报对齐、`TableView` 右对齐 `tabular-nums`、防过期异步检查器与逐字段来源／一键恢复，以及全部六个弹窗（含 `DirectoryBrowserDialog` 在 `ScanDirectoryDialog` 之上正常交互）。
+- **Calendar**：侧栏 `<Calendar />` 图标与双语标题、本地日历与重复／里程碑事件在日／周／月／年四视图下的增删改、CalDAV 发现与双向 `PUT` 同步、`.ics` 订阅刷新与导入导出、插件足迹与年视图热力图／编年史的实时 SSE 联动、语义与重要度筛选及快捷键（`T`、`D`/`W`/`M`/`Y`、`ArrowLeft`/`ArrowRight`、`N`）。
 - **明暗主题、CJK 输入法与无障碍**：双配色核对、键盘焦点流转、弹窗焦点约束、真实中／日文输入法组合（候选回车不误触发搜索或快捷键）与读屏导航。
 
 汇报时须如实列出实际浏览器、操作系统、配色模式、已测流程及任何失败或局部复跑范围。

@@ -138,6 +138,651 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SummarizeArticlesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections:
+    get:
+      tags:
+        - CalendarService
+      description: Lists configured CalDAV account connections visible to the current
+        account.
+      operationId: CalendarService_ListCalDavConnections
+      parameters:
+        - name: pageSize
+          in: query
+          description: Optional. Maximum number of connections to return per page. Zero
+            defaults to 50.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Opaque continuation token from a prior
+            ListCalDavConnections response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCalDavConnectionsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections/{calDavConnection}:
+    get:
+      tags:
+        - CalendarService
+      description: Reads a single CalDAV account connection by resource name.
+      operationId: CalendarService_GetCalDavConnection
+      parameters:
+        - name: calDavConnection
+          in: path
+          description: The calDavConnection id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalDavConnection"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections/{calDavConnection}:disconnect:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Wipes stored CalDAV credentials and removes the connection. By default
+         preserves previously synced calendars as read-only unless `delete_calendars` is true.
+      operationId: CalendarService_DisconnectCalDavConnection
+      parameters:
+        - name: calDavConnection
+          in: path
+          description: The calDavConnection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisconnectCalDavConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisconnectCalDavConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections/{calDavConnection}:sync:
+    post:
+      tags:
+        - CalendarService
+      description: Re-discovers calendars and runs incremental sync for an active
+        CalDAV connection.
+      operationId: CalendarService_SyncCalDavConnection
+      parameters:
+        - name: calDavConnection
+          in: path
+          description: The calDavConnection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncCalDavConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncCalDavConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections:connectCalDavAccount:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Connects a CalDAV account via RFC 6764 / RFC 4791 discovery, encrypts
+        the
+         credential at rest, discovers VEVENT calendars, and runs an initial sync.
+      operationId: CalendarService_ConnectCalDavAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectCalDavAccountRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectCalDavAccountResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars:
+    get:
+      tags:
+        - CalendarService
+      description: Lists calendars readable by the current account in stable
+        resource-ID order.
+      operationId: CalendarService_ListCalendars
+      parameters:
+        - name: pageSize
+          in: query
+          description: Optional. Maximum number of calendars to return per page. Zero
+            defaults to 50.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Opaque continuation token from a prior ListCalendars
+            response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCalendarsResponse"
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Creates a user-owned local calendar. Supplying a repeated `request_id`
+        with
+         matching inputs returns the original calendar idempotently.
+
+         Example HTTP request, with `BASE_URL` set to the plugin API base URL:
+
+         ```sh
+         curl -X POST "${BASE_URL}/v1/calendars" \
+           -H 'Content-Type: application/json' \
+           -d '{"displayName":"Personal","color":"#2563eb","timeZone":"Asia/Shanghai","visible":true}'
+         ```
+      operationId: CalendarService_CreateCalendar
+      parameters:
+        - name: calendarId
+          in: query
+          description: Optional. Lowercase hyphenated UUID for the calendar. Generated
+            when omitted.
+          schema:
+            type: string
+        - name: requestId
+          in: query
+          description: Optional. UUID version 4 deduplicating retries of this creation
+            request.
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Calendar"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Calendar"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}:
+    get:
+      tags:
+        - CalendarService
+      description: Reads a single calendar by resource name. Unknown calendars return
+        NOT_FOUND.
+      operationId: CalendarService_GetCalendar
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Calendar"
+    delete:
+      tags:
+        - CalendarService
+      description: >-
+        Deletes a calendar. Set `force` to true to also delete stored child
+        events;
+         otherwise deletion fails with FAILED_PRECONDITION if the calendar is non-empty.
+      operationId: CalendarService_DeleteCalendar
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: force
+          in: query
+          description: >-
+            Optional. When true, deletes all child events belonging to this
+            calendar.
+             When false, fails with FAILED_PRECONDITION if the calendar still contains events.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: OK
+          content: {}
+    patch:
+      tags:
+        - CalendarService
+      description: >-
+        Updates mutable calendar settings (`display_name`, `description`,
+        `color`,
+         `time_zone`, and `visible`). User overrides are preserved across refreshes.
+      operationId: CalendarService_UpdateCalendar
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: updateMask
+          in: query
+          description: >-
+            Optional. Field mask selecting mutable fields (`display_name`,
+            `description`,
+             `color`, `time_zone`, `visible`). Omission updates all provided mutable fields.
+          schema:
+            type: string
+            format: field-mask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Calendar"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Calendar"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}/events:
+    get:
+      tags:
+        - CalendarService
+      description: Lists stored event definitions belonging to one calendar.
+      operationId: CalendarService_ListCalendarEvents
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: Optional. Maximum number of events to return per page. Zero
+            defaults to 50.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Opaque continuation token from a prior ListCalendarEvents
+            response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCalendarEventsResponse"
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Creates an event inside a local calendar. Subscription and plugin
+        calendars
+         reject direct user creation with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+      operationId: CalendarService_CreateCalendarEvent
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: calendarEventId
+          in: query
+          description: Optional. Lowercase hyphenated UUID for the event. Generated when
+            omitted.
+          schema:
+            type: string
+        - name: requestId
+          in: query
+          description: Optional. UUID version 4 deduplicating retries of this creation
+            request.
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarEvent"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}/events/{event}:
+    get:
+      tags:
+        - CalendarService
+      description: Reads a single stored calendar event by resource name.
+      operationId: CalendarService_GetCalendarEvent
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: event
+          in: path
+          description: The event id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+    delete:
+      tags:
+        - CalendarService
+      description: >-
+        Deletes an event from a local calendar. Read-only subscription and
+        plugin
+         calendars reject deletion with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+      operationId: CalendarService_DeleteCalendarEvent
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: event
+          in: path
+          description: The event id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content: {}
+    patch:
+      tags:
+        - CalendarService
+      description: >-
+        Updates an event inside a local calendar. Read-only subscription and
+        plugin
+         calendars reject modification with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+      operationId: CalendarService_UpdateCalendarEvent
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+        - name: event
+          in: path
+          description: The event id.
+          required: true
+          schema:
+            type: string
+        - name: updateMask
+          in: query
+          description: Optional. Field mask specifying mutable event fields to update.
+          schema:
+            type: string
+            format: field-mask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarEvent"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}:exportIcs:
+    get:
+      tags:
+        - CalendarService
+      description: >-
+        Exports a calendar and its events as an RFC 5545 `.ics` document
+        including
+         `PRIORITY` and `X-LAZYTUIHUB-*` extension properties.
+      operationId: CalendarService_ExportCalendarIcs
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportCalendarIcsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}:importIcs:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Imports RFC 5545 `.ics` content into a local calendar, preserving
+        standard
+         `VEVENT` fields and `X-LAZYTUIHUB-*` semantic extensions.
+      operationId: CalendarService_ImportCalendarIcs
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCalendarIcsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportCalendarIcsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars/{calendar}:refresh:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Refreshes a remote `.ics` subscription calendar through the workflow
+        pipeline.
+         Fetch or parse failures retain previously synced events and persist `last_sync_error`.
+      operationId: CalendarService_RefreshCalendar
+      parameters:
+        - name: calendar
+          in: path
+          description: The calendar id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshCalendarRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshCalendarResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars:checkCalendarAccess:
+    get:
+      tags:
+        - CalendarService
+      description: Checks which workspace-level calendar permissions the current
+        account holds.
+      operationId: CalendarService_CheckCalendarAccess
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckCalendarAccessResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calendars:subscribeCalendar:
+    post:
+      tags:
+        - CalendarService
+      description: |-
+        Subscribes to a remote RFC 5545 `.ics` or `webcal://` calendar feed.
+         `webcal://` and `webcals://` URIs are normalized to `https://`.
+      operationId: CalendarService_SubscribeCalendar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscribeCalendarRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscribeCalendarResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/chronicle:summarize:
+    post:
+      tags:
+        - CalendarService
+      description: |-
+        Aggregates per-day activity buckets, semantic and importance totals, and
+         highlighted chronicle entries over a requested date range.
+      operationId: CalendarService_SummarizeChronicle
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SummarizeChronicleRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SummarizeChronicleResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/occurrences:query:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Expands recurring and single events into concrete occurrences over a
+        time
+         range in the caller's time zone, capped at 5,000 occurrences.
+      operationId: CalendarService_QueryOccurrences
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueryOccurrencesRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryOccurrencesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/pluginCalendars:syncPluginCalendar:
+    post:
+      tags:
+        - CalendarService
+      description: >-
+        Ensures a plugin-owned calendar exists and idempotently upserts events
+        by
+         `(ical_uid, recurrence_id)` without overwriting user display overrides.
+      operationId: CalendarService_SyncPluginCalendar
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncPluginCalendarRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncPluginCalendarResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/pluginEvents:remove:
+    post:
+      tags:
+        - CalendarService
+      description: Removes one or more plugin-owned events by RFC 5545 UID from a
+        plugin calendar.
+      operationId: CalendarService_RemovePluginEvents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemovePluginEventsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemovePluginEventsResponse"
   /api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting:
     post:
       tags:
@@ -1592,6 +2237,420 @@ components:
             $ref: "#/components/schemas/FilesystemEntry"
           description: Output only. Sorted child directory entries visible at this location.
       description: Response for BrowseFilesystem.
+    CalDavConnection:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Identifier. Connection resource name,
+            `calDavConnections/{cal_dav_connection}`.
+        displayName:
+          type: string
+          description: Optional. User-visible label for this CalDAV account connection.
+        serverUri:
+          readOnly: true
+          type: string
+          description: Output only. Normalized CalDAV server entry URI.
+        calendarHomeUri:
+          readOnly: true
+          type: string
+          description: Output only. Discovered RFC 4791 `calendar-home-set` or direct
+            calendar collection URI.
+        authMode:
+          readOnly: true
+          enum:
+            - CAL_DAV_AUTH_MODE_UNSPECIFIED
+            - CAL_DAV_AUTH_MODE_BASIC
+            - CAL_DAV_AUTH_MODE_BEARER
+          type: string
+          description: Output only. Authentication scheme configured for this connection.
+          format: enum
+        username:
+          readOnly: true
+          type: string
+          description: Output only. Username associated with HTTP Basic authentication, if
+            any.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Time of the most recent successful sync across this
+            connection.
+          format: date-time
+        lastSyncError:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic message from the last failed sync, or empty
+            when healthy.
+        calendarCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of discovered CalDAV calendars currently
+            attached to this connection.
+          format: int32
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may sync or disconnect this
+            connection.
+      description: >-
+        A configured RFC 4791 CalDAV account connection. Credentials are
+        encrypted
+         at rest and never returned in API responses.
+    Calendar:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Identifier. The calendar resource name, in the form
+            `calendars/{calendar}`.
+        sourceKind:
+          readOnly: true
+          enum:
+            - CALENDAR_SOURCE_KIND_UNSPECIFIED
+            - LOCAL
+            - SUBSCRIPTION
+            - PLUGIN
+            - CALDAV
+          type: string
+          description: Output only. How this calendar is managed and populated.
+          format: enum
+        displayName:
+          type: string
+          description: >-
+            Optional. User-visible title. For subscriptions and plugin
+            calendars, a
+             non-empty user title overrides the upstream title across refreshes and syncs.
+        localizedTitles:
+          type: object
+          additionalProperties:
+            type: string
+          description: >-
+            Optional. Locale-keyed titles (for example `zh-CN`) supplied by
+            plugin
+             integrations when no user override is set.
+        description:
+          type: string
+          description: Optional. Human-readable description of the calendar.
+        color:
+          type: string
+          description: Optional. Display accent color (for example `#2563eb`).
+        timeZone:
+          type: string
+          description: Optional. Default IANA time zone identifier for this calendar.
+        visible:
+          type: boolean
+          description: Optional. Whether occurrences from this calendar appear by default
+            in views.
+        subscriptionUri:
+          readOnly: true
+          type: string
+          description: Output only. Normalized HTTP or HTTPS `.ics` URI for subscription
+            calendars.
+        ownerPluginId:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin identifier when `source_kind` is `PLUGIN`.
+        externalCalendarKey:
+          readOnly: true
+          type: string
+          description: Output only. Stable plugin-scoped key when `source_kind` is `PLUGIN`.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Time of the most recent successful refresh or plugin
+            sync.
+          format: date-time
+        lastSyncError:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic message from the last failed refresh, or
+            empty when healthy.
+        eventCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of stored events currently belonging to this
+            calendar.
+          format: int32
+        canEditEvents:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may create, edit, or delete events
+            in this calendar.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may update settings, refresh, or
+            delete this calendar.
+        caldavConnection:
+          readOnly: true
+          type: string
+          description: Output only. Associated CalDAV connection name when `source_kind`
+            is `CALDAV`.
+        remoteUri:
+          readOnly: true
+          type: string
+          description: Output only. Remote CalDAV calendar collection URI when
+            `source_kind` is `CALDAV`.
+      description: |-
+        A calendar container in the user's workspace, backed by local storage, a
+         remote RFC 5545 iCalendar subscription, or another LazyTuiHub plugin.
+    CalendarEvent:
+      required:
+        - summary
+      type: object
+      properties:
+        name:
+          type: string
+          description: Identifier. The event resource name,
+            `calendars/{calendar}/events/{calendar_event}`.
+        icalUid:
+          type: string
+          description: >-
+            Optional. RFC 5545 `UID` identifying this event across imports and
+            syncs.
+             Generated automatically when omitted on creation.
+        summary:
+          type: string
+          description: Required. Short event title corresponding to RFC 5545 `SUMMARY`.
+        description:
+          type: string
+          description: Optional. Detailed notes corresponding to RFC 5545 `DESCRIPTION`.
+        location:
+          type: string
+          description: Optional. Physical or virtual venue corresponding to RFC 5545
+            `LOCATION`.
+        uri:
+          type: string
+          description: Optional. Associated link corresponding to RFC 5545 `URL`.
+        allDay:
+          type: boolean
+          description: Optional. Whether this event uses floating all-day `VALUE=DATE`
+            bounds (`start_date` and `end_date`).
+        startTime:
+          type: string
+          description: Optional. Event start instant for timed events (`all_day` is false).
+          format: date-time
+        endTime:
+          type: string
+          description: Optional. Event end instant for timed events (`all_day` is false).
+          format: date-time
+        startDate:
+          type: string
+          description: Optional. Floating civil start date when `all_day` is true.
+          format: date
+        endDate:
+          type: string
+          description: Optional. Exclusive floating civil end date when `all_day` is true.
+          format: date
+        timeZone:
+          type: string
+          description: Optional. IANA time zone identifier associated with `start_time`
+            and recurrence expansion.
+        recurrenceRule:
+          type: string
+          description: Optional. RFC 5545 `RRULE` expression without a leading `RRULE:`
+            prefix.
+        exceptionTimes:
+          type: array
+          items:
+            type: string
+            format: date-time
+          description: Optional. Excluded recurrence start instants corresponding to RFC
+            5545 `EXDATE`.
+        confirmation:
+          enum:
+            - EVENT_CONFIRMATION_UNSPECIFIED
+            - CONFIRMED
+            - TENTATIVE
+            - CANCELLED
+          type: string
+          description: "Optional. RFC 5545 event confirmation (`STATUS`: `CONFIRMED`,
+            `TENTATIVE`, or `CANCELLED`). Defaults to `CONFIRMED`."
+          format: enum
+        categories:
+          type: array
+          items:
+            type: string
+          description: Optional. Category tags corresponding to RFC 5545 `CATEGORIES`.
+        priority:
+          type: integer
+          description: >-
+            Optional. RFC 5545 `PRIORITY` (`0` undefined, `1` highest through
+            `9` lowest).
+             Automatically aligned with `importance` when one is omitted.
+          format: int32
+        semanticKind:
+          enum:
+            - EVENT_SEMANTIC_KIND_UNSPECIFIED
+            - SCHEDULE
+            - RECORD
+            - MILESTONE
+          type: string
+          description: Optional. Business semantic role of this entry. Defaults to
+            `SCHEDULE`.
+          format: enum
+        importance:
+          enum:
+            - EVENT_IMPORTANCE_UNSPECIFIED
+            - LOW
+            - NORMAL
+            - HIGH
+            - LANDMARK
+          type: string
+          description: Optional. Importance tier bidirectionally mapped to RFC 5545
+            `priority`.
+          format: enum
+        badge:
+          type: string
+          description: Optional. Short icon or badge token rendered alongside the event in
+            UI views.
+        ownerPluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the plugin that produced this event, if
+            any.
+        targetReference:
+          allOf:
+            - $ref: "#/components/schemas/EventTargetReference"
+          description: Optional. Reference linking this event back to a plugin domain
+            object.
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional. Flat string metadata pairs preserved across `.ics` export
+            and import as `X-LAZYTUIHUB-ATTR-*`.
+        readOnly:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether direct user modification or deletion of this
+            event is blocked.
+        createTime:
+          readOnly: true
+          type: string
+          description: Output only. Creation timestamp recorded by the workspace.
+          format: date-time
+        updateTime:
+          readOnly: true
+          type: string
+          description: Output only. Last modification timestamp recorded by the workspace.
+          format: date-time
+        recurrenceId:
+          type: string
+          description: Optional. RFC 5545 `RECURRENCE-ID` token when this event overrides
+            one instance of a recurring series.
+      description: >-
+        A standard RFC 5545 calendar event (`VEVENT`) augmented with LazyTuiHub
+         semantic classification, importance, and cross-plugin reference metadata.
+    CalendarOccurrence:
+      type: object
+      properties:
+        calendarEvent:
+          type: string
+          description: Resource name of the underlying event,
+            `calendars/{calendar}/events/{calendar_event}`.
+        calendar:
+          type: string
+          description: Resource name of the owning calendar, `calendars/{calendar}`.
+        icalUid:
+          type: string
+          description: RFC 5545 event UID.
+        summary:
+          type: string
+          description: Event summary.
+        description:
+          type: string
+          description: Event description.
+        location:
+          type: string
+          description: Event location.
+        uri:
+          type: string
+          description: Event link URI.
+        calendarColor:
+          type: string
+          description: Display accent color inherited from the owning calendar.
+        allDay:
+          type: boolean
+          description: Whether this occurrence represents a floating all-day span.
+        startTime:
+          type: string
+          description: Occurrence start instant resolved in the requested viewer time zone.
+          format: date-time
+        endTime:
+          type: string
+          description: Occurrence end instant resolved in the requested viewer time zone.
+          format: date-time
+        startDate:
+          type: string
+          description: Floating civil start date for all-day events, or viewer-local start
+            date.
+          format: date
+        endDate:
+          type: string
+          description: Exclusive floating civil end date for all-day events, or
+            viewer-local exclusive end date.
+          format: date
+        confirmation:
+          enum:
+            - EVENT_CONFIRMATION_UNSPECIFIED
+            - CONFIRMED
+            - TENTATIVE
+            - CANCELLED
+          type: string
+          description: RFC 5545 event confirmation (`STATUS`).
+          format: enum
+        categories:
+          type: array
+          items:
+            type: string
+          description: Event category tags.
+        priority:
+          type: integer
+          description: RFC 5545 priority (`0..9`).
+          format: int32
+        semanticKind:
+          enum:
+            - EVENT_SEMANTIC_KIND_UNSPECIFIED
+            - SCHEDULE
+            - RECORD
+            - MILESTONE
+          type: string
+          description: Event semantic classification.
+          format: enum
+        importance:
+          enum:
+            - EVENT_IMPORTANCE_UNSPECIFIED
+            - LOW
+            - NORMAL
+            - HIGH
+            - LANDMARK
+          type: string
+          description: Event importance tier.
+          format: enum
+        badge:
+          type: string
+          description: Short icon or badge token.
+        ownerPluginId:
+          type: string
+          description: Producing plugin identifier, when populated by a plugin.
+        targetReference:
+          allOf:
+            - $ref: "#/components/schemas/EventTargetReference"
+          description: Optional link back to a domain object owned by another plugin.
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          description: Flat metadata attributes attached to the event.
+        readOnly:
+          type: boolean
+          description: Whether the underlying event is read-only to direct user editing.
+        recurring:
+          type: boolean
+          description: Whether this occurrence was expanded from a recurring rule (`RRULE`).
+      description: A concrete occurrence of a calendar event expanded into a requested
+        time window.
     CapabilityActionInfo:
       type: object
       properties:
@@ -1676,6 +2735,14 @@ components:
           type: string
           description: Output only. Provider-scoped entry identifier.
       description: A candidate external catalog entry identified by provider and ID.
+    CheckCalendarAccessResponse:
+      type: object
+      properties:
+        canWrite:
+          type: boolean
+          description: Whether the caller can create, subscribe, or modify calendars in
+            this workspace.
+      description: Response for CheckCalendarAccess.
     CheckFeedAccessResponse:
       type: object
       properties:
@@ -1683,6 +2750,73 @@ components:
           type: boolean
           description: Whether the caller can add subscriptions to this workspace.
       description: Response for CheckFeedAccess.
+    ChronicleDayBucket:
+      type: object
+      properties:
+        date:
+          type: string
+          description: Viewer-local civil calendar date.
+          format: date
+        scheduleCount:
+          type: integer
+          description: Number of `SCHEDULE` occurrences intersecting this date.
+          format: int32
+        recordCount:
+          type: integer
+          description: Number of `RECORD` occurrences intersecting this date.
+          format: int32
+        milestoneCount:
+          type: integer
+          description: Number of `MILESTONE` occurrences intersecting this date.
+          format: int32
+        highestImportance:
+          enum:
+            - EVENT_IMPORTANCE_UNSPECIFIED
+            - LOW
+            - NORMAL
+            - HIGH
+            - LANDMARK
+          type: string
+          description: Highest importance tier among occurrences on this date.
+          format: enum
+      description: Per-day aggregated activity counts for year heatmaps and chronicle
+        summaries.
+    ChronicleTotals:
+      type: object
+      properties:
+        totalCount:
+          type: integer
+          description: Total expanded occurrences matching the filter.
+          format: int32
+        scheduleCount:
+          type: integer
+          description: Total `SCHEDULE` occurrences.
+          format: int32
+        recordCount:
+          type: integer
+          description: Total `RECORD` occurrences.
+          format: int32
+        milestoneCount:
+          type: integer
+          description: Total `MILESTONE` occurrences.
+          format: int32
+        lowImportanceCount:
+          type: integer
+          description: Total occurrences with `LOW` importance.
+          format: int32
+        normalImportanceCount:
+          type: integer
+          description: Total occurrences with `NORMAL` importance.
+          format: int32
+        highImportanceCount:
+          type: integer
+          description: Total occurrences with `HIGH` importance.
+          format: int32
+        landmarkImportanceCount:
+          type: integer
+          description: Total occurrences with `LANDMARK` importance.
+          format: int32
+      description: Aggregated occurrence counts across a chronicle query range.
     CleanDaoRetentionRequest:
       type: object
       properties: {}
@@ -1780,6 +2914,50 @@ components:
             Output only. Interactive browser authorization URI when `status` is
              `pending`.
       description: Response for ConnectAccount.
+    ConnectCalDavAccountRequest:
+      required:
+        - serverUri
+        - secret
+      type: object
+      properties:
+        serverUri:
+          type: string
+          description: Required. CalDAV server base URL, principal URL, or direct calendar
+            collection URL.
+        authMode:
+          enum:
+            - CAL_DAV_AUTH_MODE_UNSPECIFIED
+            - CAL_DAV_AUTH_MODE_BASIC
+            - CAL_DAV_AUTH_MODE_BEARER
+          type: string
+          description: Optional. Authentication mode (`BASIC` or `BEARER`). Defaults to
+            `BASIC`.
+          format: enum
+        username:
+          type: string
+          description: Optional. Username for HTTP Basic authentication.
+        secret:
+          type: string
+          description: Required. Password, app-specific password, or Bearer token.
+            Encrypted at rest and never returned.
+        displayName:
+          type: string
+          description: Optional. User-visible label for this CalDAV connection.
+      description: Request for ConnectCalDavAccount.
+    ConnectCalDavAccountResponse:
+      type: object
+      properties:
+        connection:
+          allOf:
+            - $ref: "#/components/schemas/CalDavConnection"
+          description: The newly connected CalDAV account record (without credentials).
+        calendars:
+          type: array
+          items:
+            $ref: "#/components/schemas/Calendar"
+          description: Discovered and initially synced CalDAV calendars belonging to this
+            connection.
+      description: Response for ConnectCalDavAccount.
     DaoCapabilityInfo:
       type: object
       properties:
@@ -2005,6 +3183,33 @@ components:
           description: Output only. Whether a host restart is required for activation
             changes.
       description: Response for DisablePlugin.
+    DisconnectCalDavConnectionRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. CalDAV connection name,
+            `calDavConnections/{cal_dav_connection}`.
+        deleteCalendars:
+          type: boolean
+          description: Optional. When true, deletes synced calendars and events; when
+            false, retains them read-only.
+      description: Request for DisconnectCalDavConnection.
+    DisconnectCalDavConnectionResponse:
+      type: object
+      properties:
+        deletedCalendarCount:
+          type: integer
+          description: Number of calendars deleted when `delete_calendars` is true.
+          format: int32
+        preservedCalendarCount:
+          type: integer
+          description: Number of calendars preserved as disconnected read-only snapshots
+            when `delete_calendars` is false.
+          format: int32
+      description: Response for DisconnectCalDavConnection.
     DisconnectConnectionRequest:
       required:
         - connection
@@ -2098,6 +3303,21 @@ components:
           description: Output only. Whether a host restart is required for activation
             changes.
       description: Response for EnablePlugin.
+    EventTargetReference:
+      type: object
+      properties:
+        dataType:
+          type: string
+          description: Optional. Data type identifier registered by the producing plugin
+            (for example `games.game`).
+        key:
+          type: string
+          description: Optional. Stable object key within the producing plugin's data type.
+        routeUri:
+          type: string
+          description: Optional. Relative Web UI route URI to inspect the referenced object.
+      description: A link from a calendar event back to a domain object owned by
+        another plugin.
     ExecutePacketRequest:
       required:
         - instance
@@ -2175,6 +3395,16 @@ components:
             $ref: "#/components/schemas/WorkflowNodeProgress"
           description: Output only. Progress events recorded for nodes during execution.
       description: Response for ExecuteWorkflow.
+    ExportCalendarIcsResponse:
+      type: object
+      properties:
+        icsContent:
+          type: string
+          description: Serialized RFC 5545 `.ics` document.
+        suggestedFilename:
+          type: string
+          description: Suggested `.ics` filename derived from the calendar title.
+      description: Response for ExportCalendarIcs.
     Feed:
       required:
         - uri
@@ -2771,6 +4001,44 @@ components:
              When the request omits `recipient` or supplies an empty value, this is
              `Hello, World!`.
       description: Response for GenerateGreeting.
+    ImportCalendarIcsRequest:
+      required:
+        - name
+        - icsContent
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. The target local calendar name, `calendars/{calendar}`.
+        icsContent:
+          type: string
+          description: Required. UTF-8 RFC 5545 `.ics` payload up to 8 MiB.
+        replaceExisting:
+          type: boolean
+          description: Optional. When true, removes existing events in this local calendar
+            absent from the payload.
+      description: Request for ImportCalendarIcs.
+    ImportCalendarIcsResponse:
+      type: object
+      properties:
+        calendar:
+          allOf:
+            - $ref: "#/components/schemas/Calendar"
+          description: Updated target calendar metadata.
+        importedEventCount:
+          type: integer
+          description: Number of newly inserted events.
+          format: int32
+        updatedEventCount:
+          type: integer
+          description: Number of existing events updated by matching `(ical_uid,
+            recurrence_id)`.
+          format: int32
+        removedEventCount:
+          type: integer
+          description: Number of events removed when `replace_existing` is true.
+          format: int32
+      description: Response for ImportCalendarIcs.
     ImportCatalogEntryRequest:
       required:
         - provider
@@ -3234,6 +4502,42 @@ components:
           type: string
           description: A continuation token, or empty at the end of the collection.
       description: Response for ListArticles.
+    ListCalDavConnectionsResponse:
+      type: object
+      properties:
+        calDavConnections:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalDavConnection"
+          description: Configured CalDAV connections visible to the caller in this page.
+        nextPageToken:
+          type: string
+          description: Continuation token for the next page, or empty when complete.
+      description: Response for ListCalDavConnections.
+    ListCalendarEventsResponse:
+      type: object
+      properties:
+        calendarEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarEvent"
+          description: Stored event definitions belonging to the requested calendar.
+        nextPageToken:
+          type: string
+          description: Continuation token for the next page, or empty when complete.
+      description: Response for ListCalendarEvents.
+    ListCalendarsResponse:
+      type: object
+      properties:
+        calendars:
+          type: array
+          items:
+            $ref: "#/components/schemas/Calendar"
+          description: The calendars visible to the caller in this page.
+        nextPageToken:
+          type: string
+          description: Continuation token for the next page, or empty when complete.
+      description: Response for ListCalendars.
     ListFeedsResponse:
       type: object
       properties:
@@ -3602,6 +4906,78 @@ components:
             type: string
           description: Output only. Operations exported for remote invocation.
       description: Inventory reported by the primary coordinator node.
+    QueryOccurrencesRequest:
+      required:
+        - rangeStartTime
+        - rangeEndTime
+      type: object
+      properties:
+        rangeStartTime:
+          type: string
+          description: Required. Inclusive window start instant.
+          format: date-time
+        rangeEndTime:
+          type: string
+          description: Required. Exclusive window end instant (must be strictly after
+            `range_start_time`).
+          format: date-time
+        viewerTimeZone:
+          type: string
+          description: Optional. Viewer IANA time zone identifier used for floating
+            all-day dates. Defaults to `UTC`.
+        calendars:
+          type: array
+          items:
+            type: string
+          description: >-
+            Optional. Calendar resource names (`calendars/{calendar}`) to
+            include.
+             When empty, queries all readable visible calendars.
+        semanticKinds:
+          type: array
+          items:
+            enum:
+              - EVENT_SEMANTIC_KIND_UNSPECIFIED
+              - SCHEDULE
+              - RECORD
+              - MILESTONE
+            type: string
+            format: enum
+          description: Optional. Restricts results to occurrences matching any listed
+            semantic kind.
+        minImportance:
+          enum:
+            - EVENT_IMPORTANCE_UNSPECIFIED
+            - LOW
+            - NORMAL
+            - HIGH
+            - LANDMARK
+          type: string
+          description: Optional. Minimum importance tier (`LOW` through `LANDMARK`)
+            required to match.
+          format: enum
+        query:
+          type: string
+          description: Optional. Case-insensitive text filter matched against summary,
+            description, location, and categories.
+        includeHiddenCalendars:
+          type: boolean
+          description: Optional. When true and `calendars` is empty, also includes hidden
+            calendars (`visible = false`).
+      description: Request for QueryOccurrences.
+    QueryOccurrencesResponse:
+      type: object
+      properties:
+        occurrences:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarOccurrence"
+          description: Expanded occurrences sorted chronologically by start time.
+        truncated:
+          type: boolean
+          description: Whether expansion hit the 5,000 occurrence safety cap and truncated
+            remaining results.
+      description: Response for QueryOccurrences.
     QueryShelfResponse:
       type: object
       properties:
@@ -3612,6 +4988,33 @@ components:
             $ref: "#/components/schemas/GameShelfItem"
           description: Output only. Filtered and sorted game shelf entries.
       description: Response for QueryShelf.
+    RefreshCalendarRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. The subscription calendar name, `calendars/{calendar}`.
+      description: Request for RefreshCalendar.
+    RefreshCalendarResponse:
+      type: object
+      properties:
+        calendar:
+          allOf:
+            - $ref: "#/components/schemas/Calendar"
+          description: Updated calendar state after the refresh attempt.
+        upsertedEventCount:
+          type: integer
+          description: Number of events inserted or updated from the fetched `.ics`
+            snapshot.
+          format: int32
+        removedEventCount:
+          type: integer
+          description: Number of stale upstream events pruned during snapshot
+            reconciliation.
+          format: int32
+      description: Response for RefreshCalendar.
     RefreshFeedRequest:
       required:
         - name
@@ -3630,6 +5033,33 @@ components:
             updated.
           format: int32
       description: Response for RefreshFeed.
+    RemovePluginEventsRequest:
+      required:
+        - ownerPluginId
+        - externalCalendarKey
+        - icalUids
+      type: object
+      properties:
+        ownerPluginId:
+          type: string
+          description: Required. Producing plugin identifier owning the calendar.
+        externalCalendarKey:
+          type: string
+          description: Required. Stable calendar key within `owner_plugin_id`.
+        icalUids:
+          type: array
+          items:
+            type: string
+          description: Required. RFC 5545 event UIDs to remove from the plugin calendar.
+      description: Request for RemovePluginEvents.
+    RemovePluginEventsResponse:
+      type: object
+      properties:
+        removedEventCount:
+          type: integer
+          description: Number of stored events removed.
+          format: int32
+      description: Response for RemovePluginEvents.
     ResumeDaoRetentionRequest:
       required:
         - owner
@@ -3847,6 +5277,41 @@ components:
           description: Output only. Newly created library game entry owning the split
             observation.
       description: Response for SplitObservation.
+    SubscribeCalendarRequest:
+      required:
+        - subscriptionUri
+      type: object
+      properties:
+        subscriptionUri:
+          type: string
+          description: Required. Remote `.ics`, `http://`, `https://`, `webcal://`, or
+            `webcals://` URI.
+        displayName:
+          type: string
+          description: Optional. User title override. When omitted, the upstream
+            `X-WR-CALNAME` or host is shown.
+        color:
+          type: string
+          description: Optional. Display accent color (for example `#0f766e`).
+        timeZone:
+          type: string
+          description: Optional. Default IANA time zone identifier.
+        calendarId:
+          type: string
+          description: Optional. Lowercase hyphenated UUID for the subscription calendar.
+        requestId:
+          type: string
+          description: Optional. UUID version 4 deduplicating retries of this subscription
+            request.
+      description: Request for SubscribeCalendar.
+    SubscribeCalendarResponse:
+      type: object
+      properties:
+        calendar:
+          allOf:
+            - $ref: "#/components/schemas/Calendar"
+          description: The created subscription calendar.
+      description: Response for SubscribeCalendar.
     SuggestCandidatesResponse:
       type: object
       properties:
@@ -3868,6 +5333,118 @@ components:
           description: Counts grouped by source. Sources with no visible articles are
             omitted.
       description: Response for SummarizeArticles.
+    SummarizeChronicleRequest:
+      required:
+        - rangeStartTime
+        - rangeEndTime
+      type: object
+      properties:
+        rangeStartTime:
+          type: string
+          description: Required. Inclusive chronicle window start instant.
+          format: date-time
+        rangeEndTime:
+          type: string
+          description: Required. Exclusive chronicle window end instant.
+          format: date-time
+        viewerTimeZone:
+          type: string
+          description: Optional. Viewer IANA time zone identifier used for day bucketing.
+            Defaults to `UTC`.
+        calendars:
+          type: array
+          items:
+            type: string
+          description: Optional. Calendar resource names (`calendars/{calendar}`) to
+            include.
+        semanticKinds:
+          type: array
+          items:
+            enum:
+              - EVENT_SEMANTIC_KIND_UNSPECIFIED
+              - SCHEDULE
+              - RECORD
+              - MILESTONE
+            type: string
+            format: enum
+          description: Optional. Restricts aggregation to occurrences matching any listed
+            semantic kind.
+        minImportance:
+          enum:
+            - EVENT_IMPORTANCE_UNSPECIFIED
+            - LOW
+            - NORMAL
+            - HIGH
+            - LANDMARK
+          type: string
+          description: Optional. Minimum importance tier required to include an occurrence.
+          format: enum
+        query:
+          type: string
+          description: Optional. Case-insensitive text filter matched against summary,
+            description, location, and categories.
+        includeHiddenCalendars:
+          type: boolean
+          description: Optional. When true and `calendars` is empty, also includes hidden
+            calendars.
+        highlightLimit:
+          type: integer
+          description: Optional. Maximum number of highlighted milestone and record
+            occurrences to return. Defaults to 200.
+          format: int32
+      description: Request for SummarizeChronicle.
+    SummarizeChronicleResponse:
+      type: object
+      properties:
+        dayBuckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChronicleDayBucket"
+          description: Non-empty per-day activity buckets sorted by ascending `date`.
+        totals:
+          allOf:
+            - $ref: "#/components/schemas/ChronicleTotals"
+          description: Aggregated counts across the requested range.
+        highlights:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarOccurrence"
+          description: Highlighted milestone and record occurrences sorted newest first.
+        truncated:
+          type: boolean
+          description: Whether underlying occurrence expansion hit the 5,000 occurrence
+            safety cap.
+      description: Response for SummarizeChronicle.
+    SyncCalDavConnectionRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. CalDAV connection name,
+            `calDavConnections/{cal_dav_connection}`.
+        force:
+          type: boolean
+          description: Optional. When true, bypasses the `getctag` fast-path and forces
+            full calendar reconciliation.
+      description: Request for SyncCalDavConnection.
+    SyncCalDavConnectionResponse:
+      type: object
+      properties:
+        connection:
+          allOf:
+            - $ref: "#/components/schemas/CalDavConnection"
+          description: Updated CalDAV connection status after synchronization.
+        syncedCalendarCount:
+          type: integer
+          description: Number of calendars synchronized during this pass.
+          format: int32
+        processedEventCount:
+          type: integer
+          description: Number of events inserted, updated, or pruned during this pass.
+          format: int32
+      description: Response for SyncCalDavConnection.
     SyncConnectionRequest:
       required:
         - connection
@@ -3891,6 +5468,66 @@ components:
           description: Output only. Number of games synchronized from the provider.
           format: int32
       description: Response for SyncConnection.
+    SyncPluginCalendarRequest:
+      required:
+        - ownerPluginId
+        - externalCalendarKey
+        - displayName
+      type: object
+      properties:
+        ownerPluginId:
+          type: string
+          description: Required. Producing plugin identifier (for example
+            `lazytuihub.plugin.tuihub.games`).
+        externalCalendarKey:
+          type: string
+          description: Required. Stable calendar key unique within `owner_plugin_id`.
+        displayName:
+          type: string
+          description: Required. Default upstream title shown when the user has not
+            renamed the calendar.
+        localizedTitles:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional. Locale-keyed titles supplied by the producing plugin.
+        description:
+          type: string
+          description: Optional. Default calendar description.
+        color:
+          type: string
+          description: Optional. Default display accent color applied when creating the
+            calendar.
+        timeZone:
+          type: string
+          description: Optional. Default IANA time zone identifier.
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarEvent"
+          description: Optional. Events to idempotently upsert by `(ical_uid,
+            recurrence_id)`.
+        pruneMissingEvents:
+          type: boolean
+          description: Optional. When true, removes plugin events in this calendar not
+            present in `events`.
+      description: Request for SyncPluginCalendar.
+    SyncPluginCalendarResponse:
+      type: object
+      properties:
+        calendar:
+          allOf:
+            - $ref: "#/components/schemas/Calendar"
+          description: The ensured or updated plugin calendar.
+        upsertedEventCount:
+          type: integer
+          description: Number of events inserted or updated.
+          format: int32
+        removedEventCount:
+          type: integer
+          description: Number of events pruned when `prune_missing_events` is true.
+          format: int32
+      description: Response for SyncPluginCalendar.
     UnlinkCatalogRequest:
       required:
         - game
@@ -4282,6 +5919,10 @@ components:
 tags:
   - name: ArticleService
     description: Manages articles collected from any source in this workspace.
+  - name: CalendarService
+    description: |-
+      Manages local calendars, RFC 5545 `.ics` subscriptions, cross-plugin event
+       ledgers, occurrence expansion, and chronicle summaries.
   - name: ControlService
     description: >-
       Operates the LazyTuiHub host control plane for workspace status, cluster

@@ -137,6 +137,21 @@ export function requestBindings(registry, service, config, paths, prefix = '') {
             ${method.name}Async(${call});`);
   }
   const protoNamespace = descriptor.file.proto.options.csharpNamespace;
+  const serviceTypes = new Set(
+    descriptor.methods
+      .flatMap((method) => [method.input, method.output])
+      .filter((type) => type.file.proto.options.csharpNamespace === protoNamespace)
+      .map((type) => type.name),
+  );
+  const aliasesFor = (targetNamespace) => {
+    const segments = new Set(targetNamespace.split('.'));
+    return [...serviceTypes]
+      .filter((name) => segments.has(name))
+      .sort()
+      .map((name) => `    using ${name} = global::${protoNamespace}.${name};`);
+  };
+  const sharedAliases = aliasesFor(apiNamespace);
+  const clientAliases = aliasesFor(config.namespace);
   const forwards = descriptor.methods.map(
     (method) =>
       `        public override Task<${method.output.typeName === 'google.protobuf.Empty' ? 'global::Google.Protobuf.WellKnownTypes.Empty' : method.output.name}> ${method.name}(${method.input.name} request, global::Grpc.Core.ServerCallContext context) =>
@@ -154,7 +169,7 @@ ${[...parsers.values()].map((p) => p.source).join('\n\n')}
 {
     using System.Threading.Tasks;
     using ${protoNamespace};
-
+${sharedAliases.length ? `${sharedAliases.join('\n')}\n` : ''}
     internal sealed class ${service}Endpoint(global::${config.requestInterface} application)
         : global::${protoNamespace}.${service}.${service}Base
     {
@@ -169,7 +184,7 @@ namespace ${config.namespace}
     using System.Threading.Tasks;
     using ${apiNamespace};
 ${config.additionalNamespaceUsages.map((ns) => `    using ${ns};`).join('\n')}
-
+${clientAliases.length ? `${clientAliases.join('\n')}\n` : ''}
     public partial class ${config.className} : global::${config.requestInterface}
     {
         static partial void UpdateJsonSerializerSettings(System.Text.Json.JsonSerializerOptions settings) =>
@@ -177,5 +192,5 @@ ${config.additionalNamespaceUsages.map((ns) => `    using ${ns};`).join('\n')}
 ${methods.length ? `\n${methods.join('\n\n')}\n` : ''}    }
 }
 `;
-  return { client, shared };
+  return { client, shared, clientAliases };
 }

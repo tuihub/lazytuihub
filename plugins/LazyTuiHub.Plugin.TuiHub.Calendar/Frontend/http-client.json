@@ -1,0 +1,10 @@
+{
+  "namespace": "LazyTuiHub.Plugin.TuiHub.Calendar.Frontend",
+  "requestInterface": "LazyTuiHub.Plugin.TuiHub.Calendar.Api.ICalendarApi",
+  "service": "CalendarService",
+  "className": "CalendarHttpClient",
+  "exceptionClass": "CalendarApiException",
+  "additionalNamespaceUsages": [
+    "LazyTuiHub.Api.Calendar.V1"
+  ]
+}

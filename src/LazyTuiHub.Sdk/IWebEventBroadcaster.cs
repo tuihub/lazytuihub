@@ -1,4 +1,4 @@
-namespace LazyTuiHub.Web;
+namespace LazyTuiHub.Sdk;
 
 public interface IWebEventBroadcaster
 {

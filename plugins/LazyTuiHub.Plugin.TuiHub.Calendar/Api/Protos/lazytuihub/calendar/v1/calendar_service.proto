@@ -1,0 +1,738 @@
+syntax = "proto3";
+
+package lazytuihub.calendar.v1;
+
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "lazytuihub/calendar/v1/calendar.proto";
+
+option csharp_namespace = "LazyTuiHub.Api.Calendar.V1";
+option go_package = "github.com/tuihub/lazytuihub/api/calendar/apiv1;calendarpb";
+option java_multiple_files = true;
+option java_outer_classname = "CalendarServiceProto";
+option java_package = "io.github.tuihub.lazytuihub.calendar.v1";
+
+// Manages local calendars, RFC 5545 `.ics` subscriptions, cross-plugin event
+// ledgers, occurrence expansion, and chronicle summaries.
+service CalendarService {
+  // Checks which workspace-level calendar permissions the current account holds.
+  rpc CheckCalendarAccess(CheckCalendarAccessRequest) returns (CheckCalendarAccessResponse) {
+    option (google.api.http) = {
+      get: "/v1/calendars:checkCalendarAccess"
+    };
+    option (google.api.method_signature) = "";
+  }
+
+  // Creates a user-owned local calendar. Supplying a repeated `request_id` with
+  // matching inputs returns the original calendar idempotently.
+  //
+  // Example HTTP request, with `BASE_URL` set to the plugin API base URL:
+  //
+  // ```sh
+  // curl -X POST "${BASE_URL}/v1/calendars" \
+  //   -H 'Content-Type: application/json' \
+  //   -d '{"displayName":"Personal","color":"#2563eb","timeZone":"Asia/Shanghai","visible":true}'
+  // ```
+  rpc CreateCalendar(CreateCalendarRequest) returns (Calendar) {
+    option (google.api.http) = {
+      post: "/v1/calendars"
+      body: "calendar"
+    };
+    option (google.api.method_signature) = "calendar,calendar_id";
+  }
+
+  // Subscribes to a remote RFC 5545 `.ics` or `webcal://` calendar feed.
+  // `webcal://` and `webcals://` URIs are normalized to `https://`.
+  rpc SubscribeCalendar(SubscribeCalendarRequest) returns (SubscribeCalendarResponse) {
+    option (google.api.http) = {
+      post: "/v1/calendars:subscribeCalendar"
+      body: "*"
+    };
+  }
+
+  // Lists calendars readable by the current account in stable resource-ID order.
+  rpc ListCalendars(ListCalendarsRequest) returns (ListCalendarsResponse) {
+    option (google.api.http) = {
+      get: "/v1/calendars"
+    };
+    option (google.api.method_signature) = "";
+  }
+
+  // Reads a single calendar by resource name. Unknown calendars return NOT_FOUND.
+  rpc GetCalendar(GetCalendarRequest) returns (Calendar) {
+    option (google.api.http) = {
+      get: "/v1/{name=calendars/*}"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Updates mutable calendar settings (`display_name`, `description`, `color`,
+  // `time_zone`, and `visible`). User overrides are preserved across refreshes.
+  rpc UpdateCalendar(UpdateCalendarRequest) returns (Calendar) {
+    option (google.api.http) = {
+      patch: "/v1/{calendar.name=calendars/*}"
+      body: "calendar"
+    };
+    option (google.api.method_signature) = "calendar,update_mask";
+  }
+
+  // Deletes a calendar. Set `force` to true to also delete stored child events;
+  // otherwise deletion fails with FAILED_PRECONDITION if the calendar is non-empty.
+  rpc DeleteCalendar(DeleteCalendarRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/v1/{name=calendars/*}"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Refreshes a remote `.ics` subscription calendar through the workflow pipeline.
+  // Fetch or parse failures retain previously synced events and persist `last_sync_error`.
+  rpc RefreshCalendar(RefreshCalendarRequest) returns (RefreshCalendarResponse) {
+    option (google.api.http) = {
+      post: "/v1/{name=calendars/*}:refresh"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Imports RFC 5545 `.ics` content into a local calendar, preserving standard
+  // `VEVENT` fields and `X-LAZYTUIHUB-*` semantic extensions.
+  rpc ImportCalendarIcs(ImportCalendarIcsRequest) returns (ImportCalendarIcsResponse) {
+    option (google.api.http) = {
+      post: "/v1/{name=calendars/*}:importIcs"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name,ics_content";
+  }
+
+  // Exports a calendar and its events as an RFC 5545 `.ics` document including
+  // `PRIORITY` and `X-LAZYTUIHUB-*` extension properties.
+  rpc ExportCalendarIcs(ExportCalendarIcsRequest) returns (ExportCalendarIcsResponse) {
+    option (google.api.http) = {
+      get: "/v1/{name=calendars/*}:exportIcs"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Creates an event inside a local calendar. Subscription and plugin calendars
+  // reject direct user creation with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+  rpc CreateCalendarEvent(CreateCalendarEventRequest) returns (CalendarEvent) {
+    option (google.api.http) = {
+      post: "/v1/{parent=calendars/*}/events"
+      body: "calendar_event"
+    };
+    option (google.api.method_signature) = "parent,calendar_event,calendar_event_id";
+  }
+
+  // Lists stored event definitions belonging to one calendar.
+  rpc ListCalendarEvents(ListCalendarEventsRequest) returns (ListCalendarEventsResponse) {
+    option (google.api.http) = {
+      get: "/v1/{parent=calendars/*}/events"
+    };
+    option (google.api.method_signature) = "parent";
+  }
+
+  // Reads a single stored calendar event by resource name.
+  rpc GetCalendarEvent(GetCalendarEventRequest) returns (CalendarEvent) {
+    option (google.api.http) = {
+      get: "/v1/{name=calendars/*/events/*}"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Updates an event inside a local calendar. Read-only subscription and plugin
+  // calendars reject modification with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+  rpc UpdateCalendarEvent(UpdateCalendarEventRequest) returns (CalendarEvent) {
+    option (google.api.http) = {
+      patch: "/v1/{calendar_event.name=calendars/*/events/*}"
+      body: "calendar_event"
+    };
+    option (google.api.method_signature) = "calendar_event,update_mask";
+  }
+
+  // Deletes an event from a local calendar. Read-only subscription and plugin
+  // calendars reject deletion with FAILED_PRECONDITION (`CALENDAR_READ_ONLY`).
+  rpc DeleteCalendarEvent(DeleteCalendarEventRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      delete: "/v1/{name=calendars/*/events/*}"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Expands recurring and single events into concrete occurrences over a time
+  // range in the caller's time zone, capped at 5,000 occurrences.
+  rpc QueryOccurrences(QueryOccurrencesRequest) returns (QueryOccurrencesResponse) {
+    option (google.api.http) = {
+      post: "/v1/occurrences:query"
+      body: "*"
+    };
+  }
+
+  // Aggregates per-day activity buckets, semantic and importance totals, and
+  // highlighted chronicle entries over a requested date range.
+  rpc SummarizeChronicle(SummarizeChronicleRequest) returns (SummarizeChronicleResponse) {
+    option (google.api.http) = {
+      post: "/v1/chronicle:summarize"
+      body: "*"
+    };
+  }
+
+  // Ensures a plugin-owned calendar exists and idempotently upserts events by
+  // `(ical_uid, recurrence_id)` without overwriting user display overrides.
+  rpc SyncPluginCalendar(SyncPluginCalendarRequest) returns (SyncPluginCalendarResponse) {
+    option (google.api.http) = {
+      post: "/v1/pluginCalendars:syncPluginCalendar"
+      body: "*"
+    };
+  }
+
+  // Removes one or more plugin-owned events by RFC 5545 UID from a plugin calendar.
+  rpc RemovePluginEvents(RemovePluginEventsRequest) returns (RemovePluginEventsResponse) {
+    option (google.api.http) = {
+      post: "/v1/pluginEvents:remove"
+      body: "*"
+    };
+  }
+
+  // Connects a CalDAV account via RFC 6764 / RFC 4791 discovery, encrypts the
+  // credential at rest, discovers VEVENT calendars, and runs an initial sync.
+  rpc ConnectCalDavAccount(ConnectCalDavAccountRequest) returns (ConnectCalDavAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/calDavConnections:connectCalDavAccount"
+      body: "*"
+    };
+  }
+
+  // Lists configured CalDAV account connections visible to the current account.
+  rpc ListCalDavConnections(ListCalDavConnectionsRequest) returns (ListCalDavConnectionsResponse) {
+    option (google.api.http) = {
+      get: "/v1/calDavConnections"
+    };
+    option (google.api.method_signature) = "";
+  }
+
+  // Reads a single CalDAV account connection by resource name.
+  rpc GetCalDavConnection(GetCalDavConnectionRequest) returns (CalDavConnection) {
+    option (google.api.http) = {
+      get: "/v1/{name=calDavConnections/*}"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Re-discovers calendars and runs incremental sync for an active CalDAV connection.
+  rpc SyncCalDavConnection(SyncCalDavConnectionRequest) returns (SyncCalDavConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{name=calDavConnections/*}:sync"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Wipes stored CalDAV credentials and removes the connection. By default
+  // preserves previously synced calendars as read-only unless `delete_calendars` is true.
+  rpc DisconnectCalDavConnection(DisconnectCalDavConnectionRequest) returns (DisconnectCalDavConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{name=calDavConnections/*}:disconnect"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+}
+
+// Request for CheckCalendarAccess.
+message CheckCalendarAccessRequest {}
+
+// Response for CheckCalendarAccess.
+message CheckCalendarAccessResponse {
+  // Whether the caller can create, subscribe, or modify calendars in this workspace.
+  bool can_write = 1;
+}
+
+// Request for CreateCalendar.
+message CreateCalendarRequest {
+  // Required. The local calendar to create. Its `name` is ignored.
+  Calendar calendar = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Lowercase hyphenated UUID for the calendar. Generated when omitted.
+  string calendar_id = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. UUID version 4 deduplicating retries of this creation request.
+  string request_id = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4
+  ];
+}
+
+// Request for SubscribeCalendar.
+message SubscribeCalendarRequest {
+  // Required. Remote `.ics`, `http://`, `https://`, `webcal://`, or `webcals://` URI.
+  string subscription_uri = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. User title override. When omitted, the upstream `X-WR-CALNAME` or host is shown.
+  string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Display accent color (for example `#0f766e`).
+  string color = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Default IANA time zone identifier.
+  string time_zone = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Lowercase hyphenated UUID for the subscription calendar.
+  string calendar_id = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. UUID version 4 deduplicating retries of this subscription request.
+  string request_id = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4
+  ];
+}
+
+// Response for SubscribeCalendar.
+message SubscribeCalendarResponse {
+  // The created subscription calendar.
+  Calendar calendar = 1;
+}
+
+// Request for ListCalendars.
+message ListCalendarsRequest {
+  // Optional. Maximum number of calendars to return per page. Zero defaults to 50.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Opaque continuation token from a prior ListCalendars response.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ListCalendars.
+message ListCalendarsResponse {
+  // The calendars visible to the caller in this page.
+  repeated Calendar calendars = 1;
+
+  // Continuation token for the next page, or empty when complete.
+  string next_page_token = 2;
+}
+
+// Request for GetCalendar.
+message GetCalendarRequest {
+  // Required. The calendar resource name, `calendars/{calendar}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+}
+
+// Request for UpdateCalendar.
+message UpdateCalendarRequest {
+  // Required. The calendar resource with updated mutable settings.
+  Calendar calendar = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Field mask selecting mutable fields (`display_name`, `description`,
+  // `color`, `time_zone`, `visible`). Omission updates all provided mutable fields.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteCalendar.
+message DeleteCalendarRequest {
+  // Required. The calendar resource name, `calendars/{calendar}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+
+  // Optional. When true, deletes all child events belonging to this calendar.
+  // When false, fails with FAILED_PRECONDITION if the calendar still contains events.
+  bool force = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for RefreshCalendar.
+message RefreshCalendarRequest {
+  // Required. The subscription calendar name, `calendars/{calendar}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+}
+
+// Response for RefreshCalendar.
+message RefreshCalendarResponse {
+  // Updated calendar state after the refresh attempt.
+  Calendar calendar = 1;
+
+  // Number of events inserted or updated from the fetched `.ics` snapshot.
+  int32 upserted_event_count = 2;
+
+  // Number of stale upstream events pruned during snapshot reconciliation.
+  int32 removed_event_count = 3;
+}
+
+// Request for ImportCalendarIcs.
+message ImportCalendarIcsRequest {
+  // Required. The target local calendar name, `calendars/{calendar}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+
+  // Required. UTF-8 RFC 5545 `.ics` payload up to 8 MiB.
+  string ics_content = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. When true, removes existing events in this local calendar absent from the payload.
+  bool replace_existing = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ImportCalendarIcs.
+message ImportCalendarIcsResponse {
+  // Updated target calendar metadata.
+  Calendar calendar = 1;
+
+  // Number of newly inserted events.
+  int32 imported_event_count = 2;
+
+  // Number of existing events updated by matching `(ical_uid, recurrence_id)`.
+  int32 updated_event_count = 3;
+
+  // Number of events removed when `replace_existing` is true.
+  int32 removed_event_count = 4;
+}
+
+// Request for ExportCalendarIcs.
+message ExportCalendarIcsRequest {
+  // Required. The calendar resource name to export, `calendars/{calendar}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+}
+
+// Response for ExportCalendarIcs.
+message ExportCalendarIcsResponse {
+  // Serialized RFC 5545 `.ics` document.
+  string ics_content = 1;
+
+  // Suggested `.ics` filename derived from the calendar title.
+  string suggested_filename = 2;
+}
+
+// Request for CreateCalendarEvent.
+message CreateCalendarEventRequest {
+  // Required. The parent local calendar name, `calendars/{calendar}`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).child_type = "lazytuihub.tuihub.org/CalendarEvent"
+  ];
+
+  // Required. The event to create. Its `name` is ignored.
+  CalendarEvent calendar_event = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Lowercase hyphenated UUID for the event. Generated when omitted.
+  string calendar_event_id = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. UUID version 4 deduplicating retries of this creation request.
+  string request_id = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4
+  ];
+}
+
+// Request for ListCalendarEvents.
+message ListCalendarEventsRequest {
+  // Required. The parent calendar name, `calendars/{calendar}`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).child_type = "lazytuihub.tuihub.org/CalendarEvent"
+  ];
+
+  // Optional. Maximum number of events to return per page. Zero defaults to 50.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Opaque continuation token from a prior ListCalendarEvents response.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ListCalendarEvents.
+message ListCalendarEventsResponse {
+  // Stored event definitions belonging to the requested calendar.
+  repeated CalendarEvent calendar_events = 1;
+
+  // Continuation token for the next page, or empty when complete.
+  string next_page_token = 2;
+}
+
+// Request for GetCalendarEvent.
+message GetCalendarEventRequest {
+  // Required. The event resource name, `calendars/{calendar}/events/{calendar_event}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/CalendarEvent"
+  ];
+}
+
+// Request for UpdateCalendarEvent.
+message UpdateCalendarEventRequest {
+  // Required. The event resource containing updated fields.
+  CalendarEvent calendar_event = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Field mask specifying mutable event fields to update.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteCalendarEvent.
+message DeleteCalendarEventRequest {
+  // Required. The event resource name, `calendars/{calendar}/events/{calendar_event}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/CalendarEvent"
+  ];
+}
+
+// Request for QueryOccurrences.
+message QueryOccurrencesRequest {
+  // Required. Inclusive window start instant.
+  google.protobuf.Timestamp range_start_time = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Exclusive window end instant (must be strictly after `range_start_time`).
+  google.protobuf.Timestamp range_end_time = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Viewer IANA time zone identifier used for floating all-day dates. Defaults to `UTC`.
+  string viewer_time_zone = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Calendar resource names (`calendars/{calendar}`) to include.
+  // When empty, queries all readable visible calendars.
+  repeated string calendars = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+
+  // Optional. Restricts results to occurrences matching any listed semantic kind.
+  repeated EventSemanticKind semantic_kinds = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Minimum importance tier (`LOW` through `LANDMARK`) required to match.
+  EventImportance min_importance = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Case-insensitive text filter matched against summary, description, location, and categories.
+  string query = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. When true and `calendars` is empty, also includes hidden calendars (`visible = false`).
+  bool include_hidden_calendars = 8 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryOccurrences.
+message QueryOccurrencesResponse {
+  // Expanded occurrences sorted chronologically by start time.
+  repeated CalendarOccurrence occurrences = 1;
+
+  // Whether expansion hit the 5,000 occurrence safety cap and truncated remaining results.
+  bool truncated = 2;
+}
+
+// Request for SummarizeChronicle.
+message SummarizeChronicleRequest {
+  // Required. Inclusive chronicle window start instant.
+  google.protobuf.Timestamp range_start_time = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Exclusive chronicle window end instant.
+  google.protobuf.Timestamp range_end_time = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Viewer IANA time zone identifier used for day bucketing. Defaults to `UTC`.
+  string viewer_time_zone = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Calendar resource names (`calendars/{calendar}`) to include.
+  repeated string calendars = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
+  ];
+
+  // Optional. Restricts aggregation to occurrences matching any listed semantic kind.
+  repeated EventSemanticKind semantic_kinds = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Minimum importance tier required to include an occurrence.
+  EventImportance min_importance = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Case-insensitive text filter matched against summary, description, location, and categories.
+  string query = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. When true and `calendars` is empty, also includes hidden calendars.
+  bool include_hidden_calendars = 8 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Maximum number of highlighted milestone and record occurrences to return. Defaults to 200.
+  int32 highlight_limit = 9 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SummarizeChronicle.
+message SummarizeChronicleResponse {
+  // Non-empty per-day activity buckets sorted by ascending `date`.
+  repeated ChronicleDayBucket day_buckets = 1;
+
+  // Aggregated counts across the requested range.
+  ChronicleTotals totals = 2;
+
+  // Highlighted milestone and record occurrences sorted newest first.
+  repeated CalendarOccurrence highlights = 3;
+
+  // Whether underlying occurrence expansion hit the 5,000 occurrence safety cap.
+  bool truncated = 4;
+}
+
+// Request for SyncPluginCalendar.
+message SyncPluginCalendarRequest {
+  // Required. Producing plugin identifier (for example `lazytuihub.plugin.tuihub.games`).
+  string owner_plugin_id = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Stable calendar key unique within `owner_plugin_id`.
+  string external_calendar_key = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Default upstream title shown when the user has not renamed the calendar.
+  string display_name = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Locale-keyed titles supplied by the producing plugin.
+  map<string, string> localized_titles = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Default calendar description.
+  string description = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Default display accent color applied when creating the calendar.
+  string color = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Default IANA time zone identifier.
+  string time_zone = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Events to idempotently upsert by `(ical_uid, recurrence_id)`.
+  repeated CalendarEvent events = 8 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. When true, removes plugin events in this calendar not present in `events`.
+  bool prune_missing_events = 9 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SyncPluginCalendar.
+message SyncPluginCalendarResponse {
+  // The ensured or updated plugin calendar.
+  Calendar calendar = 1;
+
+  // Number of events inserted or updated.
+  int32 upserted_event_count = 2;
+
+  // Number of events pruned when `prune_missing_events` is true.
+  int32 removed_event_count = 3;
+}
+
+// Request for RemovePluginEvents.
+message RemovePluginEventsRequest {
+  // Required. Producing plugin identifier owning the calendar.
+  string owner_plugin_id = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Stable calendar key within `owner_plugin_id`.
+  string external_calendar_key = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. RFC 5545 event UIDs to remove from the plugin calendar.
+  repeated string ical_uids = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for RemovePluginEvents.
+message RemovePluginEventsResponse {
+  // Number of stored events removed.
+  int32 removed_event_count = 1;
+}
+
+// Request for ConnectCalDavAccount.
+message ConnectCalDavAccountRequest {
+  // Required. CalDAV server base URL, principal URL, or direct calendar collection URL.
+  string server_uri = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Authentication mode (`BASIC` or `BEARER`). Defaults to `BASIC`.
+  CalDavAuthMode auth_mode = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Username for HTTP Basic authentication.
+  string username = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Required. Password, app-specific password, or Bearer token. Encrypted at rest and never returned.
+  string secret = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. User-visible label for this CalDAV connection.
+  string display_name = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ConnectCalDavAccount.
+message ConnectCalDavAccountResponse {
+  // The newly connected CalDAV account record (without credentials).
+  CalDavConnection connection = 1;
+
+  // Discovered and initially synced CalDAV calendars belonging to this connection.
+  repeated Calendar calendars = 2;
+}
+
+// Request for ListCalDavConnections.
+message ListCalDavConnectionsRequest {
+  // Optional. Maximum number of connections to return per page. Zero defaults to 50.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Opaque continuation token from a prior ListCalDavConnections response.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ListCalDavConnections.
+message ListCalDavConnectionsResponse {
+  // Configured CalDAV connections visible to the caller in this page.
+  repeated CalDavConnection cal_dav_connections = 1;
+
+  // Continuation token for the next page, or empty when complete.
+  string next_page_token = 2;
+}
+
+// Request for GetCalDavConnection.
+message GetCalDavConnectionRequest {
+  // Required. CalDAV connection name, `calDavConnections/{cal_dav_connection}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/CalDavConnection"
+  ];
+}
+
+// Request for SyncCalDavConnection.
+message SyncCalDavConnectionRequest {
+  // Required. CalDAV connection name, `calDavConnections/{cal_dav_connection}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/CalDavConnection"
+  ];
+
+  // Optional. When true, bypasses the `getctag` fast-path and forces full calendar reconciliation.
+  bool force = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SyncCalDavConnection.
+message SyncCalDavConnectionResponse {
+  // Updated CalDAV connection status after synchronization.
+  CalDavConnection connection = 1;
+
+  // Number of calendars synchronized during this pass.
+  int32 synced_calendar_count = 2;
+
+  // Number of events inserted, updated, or pruned during this pass.
+  int32 processed_event_count = 3;
+}
+
+// Request for DisconnectCalDavConnection.
+message DisconnectCalDavConnectionRequest {
+  // Required. CalDAV connection name, `calDavConnections/{cal_dav_connection}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference).type = "lazytuihub.tuihub.org/CalDavConnection"
+  ];
+
+  // Optional. When true, deletes synced calendars and events; when false, retains them read-only.
+  bool delete_calendars = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for DisconnectCalDavConnection.
+message DisconnectCalDavConnectionResponse {
+  // Number of calendars deleted when `delete_calendars` is true.
+  int32 deleted_calendar_count = 1;
+
+  // Number of calendars preserved as disconnected read-only snapshots when `delete_calendars` is false.
+  int32 preserved_calendar_count = 2;
+}

@@ -116,6 +116,14 @@ public sealed class WebHostTests
             Assert.Equal("text/javascript", activePluginAsset.Content.Headers.ContentType?.MediaType);
             Assert.NotNull(activePluginAsset.Headers.ETag);
 
+            using var activeCalendarAsset = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.calendar/assets/index.js",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, activeCalendarAsset.StatusCode);
+            Assert.Equal("text/javascript", activeCalendarAsset.Content.Headers.ContentType?.MediaType);
+            Assert.NotNull(activeCalendarAsset.Headers.ETag);
+
             using var missingPluginAsset = await http.GetAsync(
                 "/plugins/lazytuihub.plugin.tuihub.core/assets/index.js",
                 Token
@@ -209,14 +217,22 @@ public sealed class WebHostTests
             var bootstrap = await http.GetFromJsonAsync<JsonElement>("/api/v1/workspace:bootstrap", Token);
             Assert.False(bootstrap.TryGetProperty("plugins", out _));
             var pages = bootstrap.GetProperty("pages").EnumerateArray().ToArray();
-            Assert.Equal(["reader", "games"], pages.Select(page => page.GetProperty("id").GetString()).ToArray());
+            Assert.Equal(
+                ["reader", "games", "calendar"],
+                pages.Select(page => page.GetProperty("id").GetString()).ToArray()
+            );
             Assert.Equal("阅读", pages[0].GetProperty("localizedTitles").GetProperty("zh-CN").GetString());
             Assert.Equal("游戏库", pages[1].GetProperty("localizedTitles").GetProperty("zh-CN").GetString());
+            Assert.Equal("日历", pages[2].GetProperty("localizedTitles").GetProperty("zh-CN").GetString());
             Assert.All(pages, page =>
                 Assert.StartsWith("/plugins/", page.GetProperty("entryUri").GetString(), StringComparison.Ordinal)
             );
             Assert.All(pages, page =>
                 Assert.Contains("/assets/", page.GetProperty("entryUri").GetString(), StringComparison.Ordinal)
+            );
+            Assert.Equal(
+                "/plugins/lazytuihub.plugin.tuihub.calendar/assets/index.js",
+                pages[2].GetProperty("entryUri").GetString()
             );
             var activeIds = bootstrap
                 .GetProperty("activePluginIds")
@@ -226,6 +242,7 @@ public sealed class WebHostTests
             Assert.Contains("lazytuihub.plugin.tuihub.articles", activeIds);
             Assert.Contains("lazytuihub.plugin.tuihub.rss", activeIds);
             Assert.Contains("lazytuihub.plugin.tuihub.games", activeIds);
+            Assert.Contains("lazytuihub.plugin.tuihub.calendar", activeIds);
 
             var nodes = await http.GetFromJsonAsync<JsonElement>("/api/v1/cluster:inspect", Token);
             Assert.Equal("local", nodes.GetProperty("primary").GetProperty("id").GetString());

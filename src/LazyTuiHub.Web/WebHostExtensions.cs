@@ -1,3 +1,4 @@
+using LazyTuiHub.Sdk;
 using LazyTuiHub.Web.Endpoints;
 using LazyTuiHub.Web.Events;
 using LazyTuiHub.Web.Hosting;
