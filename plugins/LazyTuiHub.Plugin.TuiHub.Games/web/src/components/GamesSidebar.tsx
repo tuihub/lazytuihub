@@ -2,6 +2,7 @@ import { ActionButton, Divider, Text } from '@react-spectrum/s2';
 import AddIcon from '@react-spectrum/s2/icons/Add';
 import AlertTriangleIcon from '@react-spectrum/s2/icons/AlertTriangle';
 import AppsAllIcon from '@react-spectrum/s2/icons/AppsAll';
+import CloseIcon from '@react-spectrum/s2/icons/Close';
 import CloudIcon from '@react-spectrum/s2/icons/Cloud';
 import DeviceDesktopIcon from '@react-spectrum/s2/icons/DeviceDesktop';
 import FolderIcon from '@react-spectrum/s2/icons/Folder';
@@ -15,6 +16,9 @@ import type { GamesOverview, ShelfScope } from '../types';
 
 interface GamesSidebarProps {
   readonly overview: GamesOverview | undefined;
+  readonly isOverlay?: boolean;
+  readonly isClosing?: boolean;
+  readonly onCloseOverlay?: () => void;
 }
 
 const sectionDividerStyle = style({
@@ -29,7 +33,12 @@ interface ScopeNavEntry {
   readonly highlight?: boolean;
 }
 
-export function GamesSidebar({ overview }: GamesSidebarProps) {
+export function GamesSidebar({
+  overview,
+  isOverlay = false,
+  isClosing = false,
+  onCloseOverlay,
+}: GamesSidebarProps) {
   const { t } = useGamesI18n();
   const section = useGamesStore((state) => state.section);
   const scope = useGamesStore((state) => state.scope);
@@ -80,7 +89,24 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
   ];
 
   return (
-    <aside className="games-sidebar" aria-label={t('games.sidebar.navAria')}>
+    <aside
+      className={`games-sidebar${isOverlay ? ' is-overlay' : ''}${isClosing ? ' is-closing' : ''}`}
+      inert={isClosing || undefined}
+      aria-label={t('games.sidebar.navAria')}
+    >
+      {isOverlay ? (
+        <div className="games-drawer-top">
+          <span className="games-inspector-kicker">{t('games.sidebar.navAria')}</span>
+          <ActionButton
+            isQuiet
+            size="XS"
+            aria-label={t('games.sidebar.closeAria')}
+            onPress={() => onCloseOverlay?.()}
+          >
+            <CloseIcon />
+          </ActionButton>
+        </div>
+      ) : null}
       <div className="games-sidebar-scroll">
         <div className="games-sidebar-group">
           <div className="games-sidebar-heading">{t('games.sidebar.libraryHeading')}</div>

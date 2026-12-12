@@ -38,15 +38,6 @@ interface SourcesViewProps {
   readonly isRssActive: boolean;
 }
 
-const headerStyle = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  flexWrap: 'wrap',
-  gap: 12,
-  marginBottom: 20,
-});
-
 const actionRowStyle = style({
   display: 'flex',
   alignItems: 'center',
@@ -194,32 +185,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
 
   return (
     <div className="games-sources-view">
-      <div className={headerStyle}>
-        <div>
-          <Heading level={2}>{t('games.sources.title')}</Heading>
-          <Text>{t('games.sources.subtitle')}</Text>
-        </div>
-        {canManage ? (
-          <div className={actionRowStyle}>
-            <Button
-              variant="accent"
-              isDisabled={overview.providers.length === 0}
-              onPress={() => openDialog({ type: 'connect-account' })}
-            >
-              <UserAddIcon />
-              <Text>{t('games.sources.connectButton')}</Text>
-            </Button>
-            <Button
-              variant="secondary"
-              isDisabled={overview.scanners.length === 0}
-              onPress={() => openDialog({ type: 'scan-directory' })}
-            >
-              <FolderSearchIcon />
-              <Text>{t('games.sources.scanButton')}</Text>
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      <p className="games-sources-subtitle">{t('games.sources.subtitle')}</p>
 
       {actionError ? (
         <InlineAlert variant="negative" styles={style({ marginBottom: 16 })}>

@@ -10,7 +10,7 @@ import {
   type TextFieldRef,
 } from '@react-spectrum/s2';
 import Add from '@react-spectrum/s2/icons/Add';
-import MenuHamburger from '@react-spectrum/s2/icons/MenuHamburger';
+import ListBulleted from '@react-spectrum/s2/icons/ListBulleted';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { type RefObject, useEffect, useMemo, useRef } from 'react';
@@ -23,6 +23,7 @@ import type { Article, Feed, LayoutMode, ReaderScope } from '../types';
 interface ArticleStreamPaneProps {
   layoutMode: LayoutMode;
   locale: string;
+  isSourcesActive: boolean;
   scopeTitle: string;
   articles: Article[];
   totalMatching: number;
@@ -47,79 +48,6 @@ interface ArticleStreamPaneProps {
   onRetryList: () => void;
   onLoadMore: () => void;
 }
-
-const paneRoot = style({
-  display: 'flex',
-  flexDirection: 'column',
-  height: 'full',
-  minHeight: 0,
-  backgroundColor: 'base',
-  borderEndWidth: 1,
-  borderEndColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderBottomWidth: 0,
-  borderStartWidth: 0,
-});
-
-const narrowPaneRoot = style({
-  display: 'flex',
-  flexDirection: 'column',
-  height: 'full',
-  minHeight: 0,
-  backgroundColor: 'base',
-});
-
-const headerBar = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-  height: 52,
-  paddingX: 12,
-  flexShrink: 0,
-  borderBottomWidth: 1,
-  borderBottomColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderStartWidth: 0,
-  borderEndWidth: 0,
-});
-
-const headerLeft = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  minWidth: 0,
-  flexGrow: 1,
-});
-
-const headerTitle = style({
-  font: 'title-sm',
-  color: 'heading',
-  margin: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-});
-
-const headerCount = style({
-  font: 'detail-sm',
-  color: 'neutral-subdued',
-  flexShrink: 0,
-});
-
-const searchBarWrap = style({
-  paddingX: 12,
-  paddingY: 8,
-  flexShrink: 0,
-  borderBottomWidth: 1,
-  borderBottomColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderStartWidth: 0,
-  borderEndWidth: 0,
-});
 
 const fullWidthSearch = style({
   width: 'full',
@@ -226,6 +154,7 @@ function ArticleStreamRow({ article, sourceLabel, locale, isSelected, onSelect }
 export function ArticleStreamPane({
   layoutMode,
   locale,
+  isSourcesActive,
   scopeTitle,
   articles,
   totalMatching,
@@ -465,11 +394,11 @@ export function ArticleStreamPane({
 
   return (
     <section
-      className={layoutMode === 'narrow' ? narrowPaneRoot : paneRoot}
+      className={`lth-reader-stream-pane${layoutMode === 'narrow' ? ' is-narrow' : ''}`}
       aria-label={t('reader.stream.regionAria')}
     >
-      <header className={headerBar}>
-        <div className={headerLeft}>
+      <header className="lth-reader-pane-header">
+        <div className="lth-reader-stream-header-left">
           <ActionButton
             isQuiet
             size="S"
@@ -478,15 +407,16 @@ export function ArticleStreamPane({
                 ? t('reader.stream.toggleSourcesAria')
                 : t('reader.stream.openSourcesAria')
             }
+            aria-pressed={isSourcesActive}
             onPress={onToggleSources}
           >
-            <MenuHamburger />
+            <ListBulleted />
           </ActionButton>
-          <h2 className={headerTitle} title={scopeTitle}>
+          <h2 className="lth-reader-pane-title" title={scopeTitle}>
             {scopeTitle}
           </h2>
           {totalMatching > 0 ? (
-            <span className={`${headerCount} lth-reader-tabular`}>{totalMatching}</span>
+            <span className="lth-reader-count-pill lth-reader-tabular">{totalMatching}</span>
           ) : null}
         </div>
 
@@ -505,12 +435,12 @@ export function ArticleStreamPane({
         </ActionButton>
       </header>
 
-      <div className={searchBarWrap}>
+      <div className="lth-reader-search-bar">
         <SearchField
           ref={searchFieldRef}
           aria-label={t('reader.stream.searchAria')}
           placeholder={t('reader.stream.searchPlaceholder')}
-          size="M"
+          size="S"
           styles={fullWidthSearch}
           value={searchInput}
           onChange={setSearchInput}

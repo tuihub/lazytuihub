@@ -41,52 +41,6 @@ interface SourcesPaneProps {
   onCopyFeedUrl: (feed: Feed) => void;
 }
 
-const paneRoot = style({
-  display: 'flex',
-  flexDirection: 'column',
-  height: 'full',
-  minHeight: 0,
-  backgroundColor: 'layer-1',
-  borderEndWidth: 1,
-  borderEndColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderBottomWidth: 0,
-  borderStartWidth: 0,
-});
-
-const paneHeader = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  height: 52,
-  paddingX: 12,
-  flexShrink: 0,
-  borderBottomWidth: 1,
-  borderBottomColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderStartWidth: 0,
-  borderEndWidth: 0,
-});
-
-const paneTitle = style({
-  font: 'title-sm',
-  color: 'heading',
-  margin: 0,
-});
-
-const scrollBody = style({
-  flexGrow: 1,
-  minHeight: 0,
-  overflowY: 'auto',
-  paddingY: 8,
-  paddingX: 8,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 16,
-});
-
 const sectionGroup = style({
   display: 'flex',
   flexDirection: 'column',
@@ -123,12 +77,6 @@ const emptySubsWrap = style({
   gap: 8,
   paddingX: 8,
   paddingY: 4,
-});
-
-const countText = style({
-  font: 'detail-sm',
-  color: 'neutral-subdued',
-  flexShrink: 0,
 });
 
 const feedErrorBox = style({
@@ -228,9 +176,12 @@ export function SourcesPane({
   ];
 
   return (
-    <aside className={paneRoot} aria-label={t('reader.sources.paneAria')}>
-      <div className={paneHeader}>
-        <h2 className={paneTitle}>{t('reader.sources.paneTitle')}</h2>
+    <aside
+      className={`lth-reader-sources-pane${isDrawer ? ' is-drawer' : ''}`}
+      aria-label={t('reader.sources.paneAria')}
+    >
+      <div className="lth-reader-pane-header">
+        <h2 className="lth-reader-pane-title">{t('reader.sources.paneTitle')}</h2>
         {isDrawer && onCloseDrawer ? (
           <ActionButton
             isQuiet
@@ -243,7 +194,7 @@ export function SourcesPane({
         ) : null}
       </div>
 
-      <div className={scrollBody}>
+      <div className="lth-reader-sources-scroll">
         <nav className={sectionGroup} aria-label={t('reader.sources.smartViewsAria')}>
           {smartViews.map((item) => {
             const active = isSameScope(scope, item.scope);
@@ -261,7 +212,7 @@ export function SourcesPane({
                 </span>
                 <span className="lth-reader-nav-label">{item.label}</span>
                 {item.count > 0 ? (
-                  <span className={`${countText} lth-reader-tabular`}>{item.count}</span>
+                  <span className="lth-reader-count-pill lth-reader-tabular">{item.count}</span>
                 ) : null}
               </button>
             );
@@ -347,7 +298,7 @@ export function SourcesPane({
                       </span>
                       <span className="lth-reader-nav-label">{entry.label}</span>
                       {entry.unreadCount > 0 ? (
-                        <span className={`${countText} lth-reader-tabular`}>
+                        <span className="lth-reader-count-pill lth-reader-tabular">
                           {entry.unreadCount}
                         </span>
                       ) : null}
@@ -437,7 +388,9 @@ export function SourcesPane({
                   </span>
                   <span className="lth-reader-nav-label">{entry.label}</span>
                   {entry.unreadCount > 0 ? (
-                    <span className={`${countText} lth-reader-tabular`}>{entry.unreadCount}</span>
+                    <span className="lth-reader-count-pill lth-reader-tabular">
+                      {entry.unreadCount}
+                    </span>
                   ) : null}
                 </button>
               );

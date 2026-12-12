@@ -39,7 +39,7 @@ import {
 } from '../format';
 import { formatGamesError, useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
-import type { GameAvailability, GameDetail, GamesOverview } from '../types';
+import type { GameAvailability, GameDetail, GamesLayoutMode, GamesOverview } from '../types';
 import { CoverArt } from './CoverArt';
 
 interface GameInspectorProps {
@@ -47,6 +47,8 @@ interface GameInspectorProps {
   readonly context: PluginMountContext;
   readonly overview: GamesOverview | undefined;
   readonly isRssActive: boolean;
+  readonly layoutMode: GamesLayoutMode;
+  readonly isClosing?: boolean;
 }
 
 const actionBarStyle = style({
@@ -100,7 +102,14 @@ function collectAliases(detail: GameDetail): string[] {
   return aliases;
 }
 
-export function GameInspector({ api, context, overview, isRssActive }: GameInspectorProps) {
+export function GameInspector({
+  api,
+  context,
+  overview,
+  isRssActive,
+  layoutMode,
+  isClosing = false,
+}: GameInspectorProps) {
   const { locale, t } = useGamesI18n();
   const queryClient = useQueryClient();
   const selectedGameId = useGamesStore((state) => state.selectedGameId);
@@ -231,8 +240,17 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
     });
   };
 
+  const isDrawer = layoutMode === 'medium';
+  const isBottomSheet = layoutMode === 'mobile';
+  const inspectorClass = `games-inspector${isDrawer ? ' is-drawer' : ''}${isBottomSheet ? ' is-bottom-sheet' : ''}${isClosing ? ' is-closing' : ''}`;
+
   return (
-    <aside className="games-inspector" aria-label={t('games.inspector.ariaLabel')}>
+    <aside
+      className={inspectorClass}
+      inert={isClosing || undefined}
+      aria-label={t('games.inspector.ariaLabel')}
+    >
+      {isBottomSheet ? <div className="games-sheet-handle" aria-hidden="true" /> : null}
       <div className="games-inspector-top">
         <span className="games-inspector-kicker">{t('games.inspector.kicker')}</span>
         <ActionButton

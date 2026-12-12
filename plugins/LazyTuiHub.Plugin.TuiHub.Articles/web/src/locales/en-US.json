@@ -133,5 +133,7 @@
   "reader.toast.renamedTitle": "Subscription renamed",
   "reader.toast.unsubscribeFailedTitle": "Failed to unsubscribe",
   "reader.toast.unsubscribedDesc": "Collected articles remain readable in Reader.",
-  "reader.toast.unsubscribedTitle": "Unsubscribed from {name}"
+  "reader.toast.unsubscribedTitle": "Unsubscribed from {name}",
+  "reader.workspace.resizeSourcesAria": "Resize sources sidebar",
+  "reader.workspace.resizeStreamAria": "Resize article list"
 }

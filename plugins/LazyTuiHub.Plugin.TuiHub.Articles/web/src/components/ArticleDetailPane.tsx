@@ -37,32 +37,6 @@ interface ArticleDetailPaneProps {
   onRetry: () => void;
 }
 
-const paneRoot = style({
-  display: 'flex',
-  flexDirection: 'column',
-  flexGrow: 1,
-  minWidth: 0,
-  height: 'full',
-  minHeight: 0,
-  backgroundColor: 'base',
-});
-
-const toolbar = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-  height: 52,
-  paddingX: 16,
-  flexShrink: 0,
-  borderBottomWidth: 1,
-  borderBottomColor: 'gray-200',
-  borderStyle: 'solid',
-  borderTopWidth: 0,
-  borderStartWidth: 0,
-  borderEndWidth: 0,
-});
-
 const toolbarGroup = style({
   display: 'flex',
   alignItems: 'center',
@@ -101,9 +75,9 @@ const emptyHint = style({
 });
 
 const readingColumn = style({
-  maxWidth: '[620px]',
+  maxWidth: '[680px]',
   marginX: 'auto',
-  paddingX: 28,
+  paddingX: 32,
   paddingTop: 28,
   paddingBottom: 64,
   display: 'flex',
@@ -112,9 +86,9 @@ const readingColumn = style({
 });
 
 const narrowReadingColumn = style({
-  maxWidth: '[620px]',
+  maxWidth: '[680px]',
   marginX: 'auto',
-  paddingX: 20,
+  paddingX: 16,
   paddingTop: 20,
   paddingBottom: 48,
   display: 'flex',
@@ -234,8 +208,8 @@ export function ArticleDetailPane({
     : '';
 
   return (
-    <main className={paneRoot} aria-label={t('reader.detail.regionAria')}>
-      <header className={toolbar}>
+    <main className="lth-reader-detail-pane" aria-label={t('reader.detail.regionAria')}>
+      <header className="lth-reader-pane-header is-detail">
         <div className={toolbarGroup}>
           {layoutMode === 'narrow' ? (
             <ActionButton isQuiet size="S" onPress={onBack}>
@@ -307,7 +281,10 @@ export function ArticleDetailPane({
             <ProgressCircle isIndeterminate aria-label={t('reader.detail.loadingAria')} />
           </div>
         ) : (
-          <article className={layoutMode === 'narrow' ? narrowReadingColumn : readingColumn}>
+          <article
+            key={article.name}
+            className={`lth-reader-article-sheet ${layoutMode === 'narrow' ? narrowReadingColumn : readingColumn}`}
+          >
             <header className={articleHeader}>
               <div className={metaRow}>
                 <span>{sourceLabel}</span>

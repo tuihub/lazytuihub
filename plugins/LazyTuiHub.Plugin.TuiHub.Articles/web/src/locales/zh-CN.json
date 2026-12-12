@@ -133,5 +133,7 @@
   "reader.toast.renamedTitle": "已重命名订阅",
   "reader.toast.unsubscribeFailedTitle": "取消订阅失败",
   "reader.toast.unsubscribedDesc": "已收取的文章仍保留在阅读器中。",
-  "reader.toast.unsubscribedTitle": "已取消订阅 {name}"
+  "reader.toast.unsubscribedTitle": "已取消订阅 {name}",
+  "reader.workspace.resizeSourcesAria": "调整来源侧栏宽度",
+  "reader.workspace.resizeStreamAria": "调整文章列表宽度"
 }

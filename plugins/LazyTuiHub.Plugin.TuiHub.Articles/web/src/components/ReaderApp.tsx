@@ -2,6 +2,9 @@ import type { ColorScheme, PluginMountContext } from '@lazytuihub/plugin-contrac
 import { Provider, type TextFieldRef } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useContext,
   useEffect,
@@ -13,15 +16,22 @@ import {
 import { formatSourceFallbackLabel } from '../format';
 import { useReaderData } from '../hooks/useReaderData';
 import { ReaderIntlProvider, resolveReaderLocale, useReaderI18n } from '../i18n';
-import { ReaderStoreContext, useReaderStore } from '../store';
+import {
+  ReaderStoreContext,
+  resolveReaderPaneWidths,
+  SOURCES_MIN_WIDTH,
+  STREAM_MIN_WIDTH,
+  useReaderStore,
+} from '../store';
 import type { Article, Feed, LayoutMode } from '../types';
 import { ArticleDetailPane } from './ArticleDetailPane';
 import { ArticleStreamPane } from './ArticleStreamPane';
 import { FeedDialogs } from './FeedDialogs';
 import { SourcesPane } from './SourcesPane';
 
-const WIDE_MIN_WIDTH = 980;
-const MEDIUM_MIN_WIDTH = 720;
+const WIDE_MIN_WIDTH = 1020;
+const MEDIUM_MIN_WIDTH = 680;
+const OVERLAY_EXIT_MS = 200;
 
 function computeLayoutMode(width: number): LayoutMode {
   if (width >= WIDE_MIN_WIDTH) {
@@ -31,6 +41,131 @@ function computeLayoutMode(width: number): LayoutMode {
     return 'medium';
   }
   return 'narrow';
+}
+
+function useOverlayPresence(open: boolean, instant: boolean, durationMs = OVERLAY_EXIT_MS) {
+  const [keptMounted, setKeptMounted] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setKeptMounted(true);
+      return;
+    }
+    if (instant) {
+      setKeptMounted(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setKeptMounted(false), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [open, instant, durationMs]);
+
+  const present = open || (!instant && keptMounted);
+  return { present, closing: !open && present };
+}
+
+interface PanelResizerProps {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly dragging: boolean;
+  readonly onDraggingChange: (dragging: boolean) => void;
+  readonly onChange: (next: number) => void;
+  readonly onReset: () => void;
+}
+
+function PanelResizer({
+  label,
+  value,
+  min,
+  max,
+  dragging,
+  onDraggingChange,
+  onChange,
+  onReset,
+}: PanelResizerProps) {
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.();
+    };
+  }, []);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    cleanupDragRef.current?.();
+
+    const startX = event.clientX;
+    const startWidth = value;
+    const maxAtStart = max;
+    const sign = document.dir === 'rtl' ? -1 : 1;
+    onDraggingChange(true);
+
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      cleanupDragRef.current = null;
+      onDraggingChange(false);
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.min(
+        maxAtStart,
+        Math.max(min, Math.round(startWidth + (moveEvent.clientX - startX) * sign)),
+      );
+      onChange(next);
+    };
+
+    cleanupDragRef.current = finish;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const sign = document.dir === 'rtl' ? -1 : 1;
+    const step = event.shiftKey ? 24 : 12;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = (event.key === 'ArrowRight' ? 1 : -1) * sign * step;
+      onChange(Math.min(max, Math.max(min, value + delta)));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(min);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(max);
+    } else if (event.key === 'Enter' || event.key === 'Backspace' || event.key === 'Delete') {
+      event.preventDefault();
+      event.stopPropagation();
+      onReset();
+    }
+  };
+
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      className="lth-reader-resizer"
+      data-dragging={dragging ? 'true' : undefined}
+      onPointerDown={handlePointerDown}
+      onDoubleClick={onReset}
+      onKeyDown={handleKeyDown}
+    />
+  );
 }
 
 const providerStyles = style({
@@ -59,13 +194,17 @@ function ReaderWorkspace({
   const selectedArticleName = useReaderStore((state) => state.selectedArticleName);
   const narrowPane = useReaderStore((state) => state.narrowPane);
   const sourcesDrawerOpen = useReaderStore((state) => state.sourcesDrawerOpen);
-  const sidebarCollapsedByUser = useReaderStore((state) => state.sidebarCollapsedByUser);
+  const sidebarOpen = useReaderStore((state) => state.sidebarOpen);
+  const preferredSourcesWidth = useReaderStore((state) => state.preferredSourcesWidth);
+  const preferredStreamWidth = useReaderStore((state) => state.preferredStreamWidth);
   const dialog = useReaderStore((state) => state.dialog);
 
   const setNarrowPane = useReaderStore((state) => state.setNarrowPane);
   const setSourcesDrawerOpen = useReaderStore((state) => state.setSourcesDrawerOpen);
   const toggleSourcesDrawer = useReaderStore((state) => state.toggleSourcesDrawer);
   const toggleWideSidebar = useReaderStore((state) => state.toggleWideSidebar);
+  const setPreferredSourcesWidth = useReaderStore((state) => state.setPreferredSourcesWidth);
+  const setPreferredStreamWidth = useReaderStore((state) => state.setPreferredStreamWidth);
   const setDialog = useReaderStore((state) => state.setDialog);
 
   const deskRef = useRef<HTMLDivElement | null>(null);
@@ -73,12 +212,16 @@ function ReaderWorkspace({
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const savedListScrollTopRef = useRef<number>(0);
 
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    Math.max(320, Math.round(window.innerWidth)),
+  );
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() =>
     computeLayoutMode(window.innerWidth),
   );
+  const [activeResizePane, setActiveResizePane] = useState<'sources' | 'stream' | null>(null);
 
-  // Measure the actual plugin mount container width so breakpoints track the
-  // available reading desk space even when the Host sidebar collapses or expands.
+  // Measure the actual plugin mount container width so breakpoints and pane
+  // width budgets track the available reading desk space live.
   useEffect(() => {
     const element = deskRef.current;
     if (!element) {
@@ -86,7 +229,9 @@ function ReaderWorkspace({
     }
     const updateWidth = (width: number) => {
       if (width > 0) {
-        setLayoutMode(computeLayoutMode(width));
+        const rounded = Math.round(width);
+        setContainerWidth(rounded);
+        setLayoutMode(computeLayoutMode(rounded));
       }
     };
     updateWidth(element.getBoundingClientRect().width);
@@ -102,12 +247,30 @@ function ReaderWorkspace({
     return () => observer.disconnect();
   }, []);
 
-  // Automatically close transient drawer when entering wide mode.
+  // Automatically close transient drawer when entering wide mode and clear active drag on narrow.
   useEffect(() => {
     if (layoutMode === 'wide' && sourcesDrawerOpen) {
       setSourcesDrawerOpen(false);
     }
+    if (layoutMode === 'narrow') {
+      setActiveResizePane(null);
+    }
   }, [layoutMode, setSourcesDrawerOpen, sourcesDrawerOpen]);
+
+  // Dismiss overlay sources drawer on Escape when no modal dialog is open.
+  useEffect(() => {
+    if (layoutMode === 'wide' || !sourcesDrawerOpen || dialog) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSourcesDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [layoutMode, sourcesDrawerOpen, dialog, setSourcesDrawerOpen]);
 
   // Preserve list scroll position when pushing into detail and returning on narrow viewports.
   useEffect(() => {
@@ -219,12 +382,21 @@ function ReaderWorkspace({
     }
   }, [layoutMode, store]);
 
+  const handleToggleSources = useCallback(() => {
+    if (layoutMode === 'wide') {
+      toggleWideSidebar();
+    } else {
+      toggleSourcesDrawer();
+    }
+  }, [layoutMode, toggleSourcesDrawer, toggleWideSidebar]);
+
   // Register keyboard shortcuts exclusively through the Host's plugin shortcut registry.
   const latestHandlersRef = useRef({
     toggleRead: () => {},
     nextArticle: () => {},
     prevArticle: () => {},
     focusSearch: () => {},
+    toggleSources: () => {},
     escape: () => {},
   });
 
@@ -237,6 +409,7 @@ function ReaderWorkspace({
     nextArticle: () => handleStepArticle(1),
     prevArticle: () => handleStepArticle(-1),
     focusSearch: handleFocusSearch,
+    toggleSources: handleToggleSources,
     escape: handleEscapeShortcut,
   };
 
@@ -261,6 +434,10 @@ function ReaderWorkspace({
       context.shortcuts.register('k', (event) => {
         event.preventDefault();
         latestHandlersRef.current.prevArticle();
+      }),
+      context.shortcuts.register('Mod+B', (event) => {
+        event.preventDefault();
+        latestHandlersRef.current.toggleSources();
       }),
       context.shortcuts.register('Mod+F', (event) => {
         event.preventDefault();
@@ -305,20 +482,28 @@ function ReaderWorkspace({
     void data.invalidateReaderQueries();
   }, [data, scope.kind, selectedFeed]);
 
-  const handleToggleSources = useCallback(() => {
-    if (layoutMode === 'wide') {
-      toggleWideSidebar();
-    } else {
-      toggleSourcesDrawer();
-    }
-  }, [layoutMode, toggleSourcesDrawer, toggleWideSidebar]);
+  const isWide = layoutMode === 'wide';
+  const isNarrow = layoutMode === 'narrow';
+  const isSourcesActive = isWide ? sidebarOpen : sourcesDrawerOpen;
 
-  const showWideSidebar = layoutMode === 'wide' && !sidebarCollapsedByUser;
-  const showDrawer = layoutMode !== 'wide' && sourcesDrawerOpen;
-  const showStreamPane = layoutMode !== 'narrow' || narrowPane === 'list';
-  const showDetailPane = layoutMode !== 'narrow' || narrowPane === 'detail';
+  const prefersReducedMotion =
+    context.reducedMotion ||
+    (typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  const sourcesElement = (
+  const { sourcesWidth, streamWidth, sourcesMaxDrag, streamMaxDrag } = resolveReaderPaneWidths(
+    containerWidth,
+    layoutMode,
+    preferredSourcesWidth,
+    preferredStreamWidth,
+    sidebarOpen,
+  );
+
+  const instantOverlay = prefersReducedMotion || isWide;
+  const sourcesOverlay = useOverlayPresence(!isWide && sourcesDrawerOpen, instantOverlay);
+
+  const renderSourcesPane = (isDrawer: boolean) => (
     <SourcesPane
       totals={data.totals}
       rssAvailable={data.rssAvailable}
@@ -326,7 +511,7 @@ function ReaderWorkspace({
       isLoadingFeeds={data.feedsQuery.isLoading}
       subscribedSources={data.subscribedSources}
       otherSources={data.otherSources}
-      isDrawer={showDrawer}
+      isDrawer={isDrawer}
       onCloseDrawer={() => setSourcesDrawerOpen(false)}
       onRefreshFeed={(feedName) => void data.refreshFeedAction(feedName)}
       onCopyFeedUrl={(feed) => void handleCopyFeedUrl(feed)}
@@ -340,14 +525,49 @@ function ReaderWorkspace({
         className="lth-reader-desk"
         data-layout={layoutMode}
         data-color-scheme={colorScheme}
-        data-reduced-motion={context.reducedMotion || undefined}
+        data-reduced-motion={context.reducedMotion ? 'true' : 'false'}
+        data-resizing={activeResizePane ? 'true' : undefined}
       >
-        {showWideSidebar ? <div className="lth-reader-sources-col">{sourcesElement}</div> : null}
+        {isWide ? (
+          <div
+            className="lth-reader-sources-slot"
+            data-open={sidebarOpen ? 'true' : 'false'}
+            inert={!sidebarOpen}
+            style={
+              {
+                '--panel-slot-width': sidebarOpen ? `${sourcesWidth}px` : '0px',
+                '--panel-inner-width': `${sourcesWidth}px`,
+              } as CSSProperties
+            }
+          >
+            <div className="lth-reader-panel-clip">{renderSourcesPane(false)}</div>
+            {sidebarOpen ? (
+              <PanelResizer
+                label={t('reader.workspace.resizeSourcesAria')}
+                value={sourcesWidth}
+                min={SOURCES_MIN_WIDTH}
+                max={sourcesMaxDrag}
+                dragging={activeResizePane === 'sources'}
+                onDraggingChange={(dragging) => setActiveResizePane(dragging ? 'sources' : null)}
+                onChange={setPreferredSourcesWidth}
+                onReset={() => setPreferredSourcesWidth(null)}
+              />
+            ) : null}
+          </div>
+        ) : null}
 
-        <div className="lth-reader-stream-col" data-hidden={!showStreamPane || undefined}>
+        <div
+          className="lth-reader-stream-col"
+          inert={isNarrow && narrowPane !== 'list'}
+          data-narrow-pushed={isNarrow && narrowPane === 'detail' ? 'true' : undefined}
+          style={
+            !isNarrow ? ({ '--stream-col-width': `${streamWidth}px` } as CSSProperties) : undefined
+          }
+        >
           <ArticleStreamPane
             layoutMode={layoutMode}
             locale={locale}
+            isSourcesActive={isSourcesActive}
             scopeTitle={scopeTitle}
             articles={data.articles}
             totalMatching={data.totalMatching}
@@ -376,9 +596,25 @@ function ReaderWorkspace({
               }
             }}
           />
+          {!isNarrow ? (
+            <PanelResizer
+              label={t('reader.workspace.resizeStreamAria')}
+              value={streamWidth}
+              min={STREAM_MIN_WIDTH}
+              max={streamMaxDrag}
+              dragging={activeResizePane === 'stream'}
+              onDraggingChange={(dragging) => setActiveResizePane(dragging ? 'stream' : null)}
+              onChange={setPreferredStreamWidth}
+              onReset={() => setPreferredStreamWidth(null)}
+            />
+          ) : null}
         </div>
 
-        <div className="lth-reader-detail-col" data-hidden={!showDetailPane || undefined}>
+        <div
+          className="lth-reader-detail-col"
+          inert={isNarrow && narrowPane !== 'detail'}
+          data-narrow-active={isNarrow ? (narrowPane === 'detail' ? 'true' : 'false') : undefined}
+        >
           <ArticleDetailPane
             layoutMode={layoutMode}
             locale={locale}
@@ -395,15 +631,21 @@ function ReaderWorkspace({
           />
         </div>
 
-        {showDrawer ? (
+        {sourcesOverlay.present ? (
           <div className="lth-reader-drawer-layer" role="presentation">
             <button
               type="button"
-              className="lth-reader-drawer-backdrop"
+              className={`lth-reader-drawer-backdrop${sourcesOverlay.closing ? ' is-closing' : ''}`}
               aria-label={t('reader.sources.closeAria')}
+              disabled={sourcesOverlay.closing}
               onClick={() => setSourcesDrawerOpen(false)}
             />
-            <div className="lth-reader-drawer-panel">{sourcesElement}</div>
+            <div
+              className={`lth-reader-drawer-panel${sourcesOverlay.closing ? ' is-closing' : ''}`}
+              inert={sourcesOverlay.closing || undefined}
+            >
+              {renderSourcesPane(true)}
+            </div>
           </div>
         ) : null}
       </div>

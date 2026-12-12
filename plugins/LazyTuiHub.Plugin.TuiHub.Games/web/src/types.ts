@@ -1,7 +1,8 @@
 export type ShelfScope = 'All' | 'Installed' | 'Online' | 'Needs match';
 export type ShelfSort = 'Title' | 'Recently played' | 'Most played';
-export type ViewMode = 'grid' | 'table';
+export type ViewMode = 'grid' | 'compact' | 'table';
 export type MainSection = 'library' | 'sources';
+export type GamesLayoutMode = 'wide' | 'medium' | 'mobile';
 
 export interface GamesPermissions {
   readonly canAdd: boolean;
