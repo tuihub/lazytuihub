@@ -36,6 +36,9 @@
   "calendar.toolbar.inspector": "详情",
   "calendar.toolbar.toggleInspector": "切换详情面板",
 
+  "calendar.workspace.resizeSidebarAria": "调整日历侧边栏宽度（双击恢复默认）",
+  "calendar.workspace.resizeInspectorAria": "调整详情栏宽度（双击恢复默认）",
+
   "calendar.sidebar.ariaLabel": "日历列表与迷你月历",
   "calendar.sidebar.closeAria": "关闭日历侧边栏",
   "calendar.sidebar.miniPrevMonth": "上个月",

@@ -13,8 +13,101 @@ import type {
 const KEY_VIEW_MODE = 'viewMode';
 const KEY_SIDEBAR_OPEN = 'sidebarOpen';
 const KEY_INSPECTOR_OPEN = 'inspectorOpen';
+const KEY_SIDEBAR_WIDTH = 'sidebarWidth';
+const KEY_INSPECTOR_WIDTH = 'inspectorWidth';
+
+export const SIDEBAR_MIN_WIDTH = 204;
+export const SIDEBAR_MAX_WIDTH = 340;
+export const INSPECTOR_MIN_WIDTH = 276;
+export const INSPECTOR_MAX_WIDTH = 440;
+export const STAGE_MIN_WIDTH = 520;
 
 const VALID_VIEWS: ReadonlySet<string> = new Set(['day', 'week', 'month', 'year']);
+
+function clampWidth(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export interface WidePanelWidths {
+  readonly sidebarWidth: number;
+  readonly inspectorWidth: number;
+  readonly sidebarMaxDrag: number;
+  readonly inspectorMaxDrag: number;
+}
+
+export function resolveWidePanelWidths(
+  containerWidth: number,
+  preferredSidebarWidth: number | null,
+  preferredInspectorWidth: number | null,
+  sidebarOpen: boolean,
+  inspectorOpen: boolean,
+): WidePanelWidths {
+  const defaultSidebar = clampWidth(Math.round(containerWidth * 0.175), 220, 264);
+  const defaultInspector = clampWidth(Math.round(containerWidth * 0.225), 296, 356);
+  const wantLeft = clampWidth(
+    preferredSidebarWidth ?? defaultSidebar,
+    SIDEBAR_MIN_WIDTH,
+    SIDEBAR_MAX_WIDTH,
+  );
+  const wantRight = clampWidth(
+    preferredInspectorWidth ?? defaultInspector,
+    INSPECTOR_MIN_WIDTH,
+    INSPECTOR_MAX_WIDTH,
+  );
+  const budget = Math.max(
+    SIDEBAR_MIN_WIDTH + INSPECTOR_MIN_WIDTH,
+    Math.floor(containerWidth) - STAGE_MIN_WIDTH,
+  );
+
+  let sidebarWidth = wantLeft;
+  let inspectorWidth = wantRight;
+
+  if (sidebarOpen && inspectorOpen) {
+    if (wantLeft + wantRight > budget) {
+      const flexLeft = Math.max(0, wantLeft - SIDEBAR_MIN_WIDTH);
+      const flexRight = Math.max(0, wantRight - INSPECTOR_MIN_WIDTH);
+      const flexTotal = flexLeft + flexRight;
+      const overflow = wantLeft + wantRight - budget;
+      if (flexTotal <= 0 || overflow >= flexTotal) {
+        sidebarWidth = SIDEBAR_MIN_WIDTH;
+        inspectorWidth = INSPECTOR_MIN_WIDTH;
+      } else {
+        const ratio = overflow / flexTotal;
+        sidebarWidth = clampWidth(
+          Math.round(wantLeft - flexLeft * ratio),
+          SIDEBAR_MIN_WIDTH,
+          SIDEBAR_MAX_WIDTH,
+        );
+        inspectorWidth = clampWidth(
+          budget - sidebarWidth,
+          INSPECTOR_MIN_WIDTH,
+          INSPECTOR_MAX_WIDTH,
+        );
+      }
+    }
+  } else if (sidebarOpen) {
+    sidebarWidth = clampWidth(Math.min(wantLeft, budget), SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+  } else if (inspectorOpen) {
+    inspectorWidth = clampWidth(
+      Math.min(wantRight, budget),
+      INSPECTOR_MIN_WIDTH,
+      INSPECTOR_MAX_WIDTH,
+    );
+  }
+
+  const sidebarMaxDrag = clampWidth(
+    inspectorOpen ? budget - inspectorWidth : budget,
+    SIDEBAR_MIN_WIDTH,
+    SIDEBAR_MAX_WIDTH,
+  );
+  const inspectorMaxDrag = clampWidth(
+    sidebarOpen ? budget - sidebarWidth : budget,
+    INSPECTOR_MIN_WIDTH,
+    INSPECTOR_MAX_WIDTH,
+  );
+
+  return { sidebarWidth, inspectorWidth, sidebarMaxDrag, inspectorMaxDrag };
+}
 
 interface CalendarState {
   layoutMode: CalendarLayoutMode;
@@ -24,6 +117,8 @@ interface CalendarState {
   searchQuery: string;
   sidebarOpen: boolean;
   inspectorOpen: boolean;
+  preferredSidebarWidth: number | null;
+  preferredInspectorWidth: number | null;
   overlaySidebarOpen: boolean;
   overlayInspectorOpen: boolean;
   activeDialog: ActiveCalendarDialog | null;
@@ -42,6 +137,8 @@ interface CalendarState {
   toggleSidebar(): void;
   setInspectorOpen(open: boolean): void;
   toggleInspector(): void;
+  setPreferredSidebarWidth(width: number | null): void;
+  setPreferredInspectorWidth(width: number | null): void;
   closeOverlays(): void;
   openDialog(dialog: ActiveCalendarDialog): void;
   closeDialog(): void;
@@ -62,6 +159,18 @@ function readBool(storage: PluginScopedStorage, key: string, fallback: boolean):
   return typeof raw === 'boolean' ? raw : fallback;
 }
 
+function readOptionalWidth(
+  storage: PluginScopedStorage,
+  key: string,
+  min: number,
+  max: number,
+): number | null {
+  const raw = storage.get<number>(key);
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? clampWidth(Math.round(raw), min, max)
+    : null;
+}
+
 export function createCalendarStore(storage: PluginScopedStorage): StoreApi<CalendarState> {
   const initialToday = todayDateKey();
 
@@ -73,6 +182,18 @@ export function createCalendarStore(storage: PluginScopedStorage): StoreApi<Cale
     searchQuery: '',
     sidebarOpen: readBool(storage, KEY_SIDEBAR_OPEN, true),
     inspectorOpen: readBool(storage, KEY_INSPECTOR_OPEN, true),
+    preferredSidebarWidth: readOptionalWidth(
+      storage,
+      KEY_SIDEBAR_WIDTH,
+      SIDEBAR_MIN_WIDTH,
+      SIDEBAR_MAX_WIDTH,
+    ),
+    preferredInspectorWidth: readOptionalWidth(
+      storage,
+      KEY_INSPECTOR_WIDTH,
+      INSPECTOR_MIN_WIDTH,
+      INSPECTOR_MAX_WIDTH,
+    ),
     overlaySidebarOpen: false,
     overlayInspectorOpen: false,
     activeDialog: null,
@@ -190,6 +311,28 @@ export function createCalendarStore(storage: PluginScopedStorage): StoreApi<Cale
           overlaySidebarOpen: next ? false : state.overlaySidebarOpen,
         };
       });
+    },
+
+    setPreferredSidebarWidth(width) {
+      if (width === null) {
+        storage.remove(KEY_SIDEBAR_WIDTH);
+        set({ preferredSidebarWidth: null });
+        return;
+      }
+      const next = clampWidth(Math.round(width), SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+      storage.set(KEY_SIDEBAR_WIDTH, next);
+      set({ preferredSidebarWidth: next });
+    },
+
+    setPreferredInspectorWidth(width) {
+      if (width === null) {
+        storage.remove(KEY_INSPECTOR_WIDTH);
+        set({ preferredInspectorWidth: null });
+        return;
+      }
+      const next = clampWidth(Math.round(width), INSPECTOR_MIN_WIDTH, INSPECTOR_MAX_WIDTH);
+      storage.set(KEY_INSPECTOR_WIDTH, next);
+      set({ preferredInspectorWidth: next });
     },
 
     closeOverlays() {

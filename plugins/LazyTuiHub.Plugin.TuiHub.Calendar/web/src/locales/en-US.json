@@ -36,6 +36,9 @@
   "calendar.toolbar.inspector": "Inspector",
   "calendar.toolbar.toggleInspector": "Toggle inspector panel",
 
+  "calendar.workspace.resizeSidebarAria": "Resize calendars sidebar (double-click to reset)",
+  "calendar.workspace.resizeInspectorAria": "Resize inspector panel (double-click to reset)",
+
   "calendar.sidebar.ariaLabel": "Calendars and mini month",
   "calendar.sidebar.closeAria": "Close calendars drawer",
   "calendar.sidebar.miniPrevMonth": "Previous month",

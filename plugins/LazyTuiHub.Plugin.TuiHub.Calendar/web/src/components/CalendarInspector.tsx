@@ -48,6 +48,7 @@ interface CalendarInspectorProps {
   readonly calendarsByName: ReadonlyMap<string, CalendarInfo>;
   readonly occurrencesByDate: ReadonlyMap<string, readonly CalendarOccurrenceItem[]>;
   readonly layoutMode: CalendarLayoutMode;
+  readonly isClosing?: boolean;
   readonly canWrite: boolean;
   readonly onCreateForDay: (dateKey: string) => void;
 }
@@ -71,6 +72,7 @@ export function CalendarInspector({
   calendarsByName,
   occurrencesByDate,
   layoutMode,
+  isClosing = false,
   canWrite,
   onCreateForDay,
 }: CalendarInspectorProps) {
@@ -86,7 +88,7 @@ export function CalendarInspector({
 
   const isSheet = layoutMode === 'mobile';
   const isDrawer = layoutMode === 'medium';
-  const containerClass = `lth-cal-inspector${isSheet ? ' is-bottom-sheet' : isDrawer ? ' is-drawer' : ''}`;
+  const containerClass = `lth-cal-inspector${isSheet ? ' is-bottom-sheet' : isDrawer ? ' is-drawer' : ''}${isClosing ? ' is-closing' : ''}`;
 
   const eventQuery = useQuery({
     queryKey: ['calendar-event', selectedOccurrence?.calendarEvent ?? ''],
@@ -146,7 +148,11 @@ export function CalendarInspector({
 
   if (!selectedOccurrence) {
     return (
-      <aside className={containerClass} aria-label={t('calendar.inspector.titleDay')}>
+      <aside
+        className={containerClass}
+        inert={isClosing || undefined}
+        aria-label={t('calendar.inspector.titleDay')}
+      >
         {isSheet ? <div className="lth-cal-sheet-handle" aria-hidden="true" /> : null}
         <div className="lth-cal-inspector-top">
           <span className="lth-cal-inspector-kicker">{t('calendar.inspector.titleDay')}</span>
@@ -247,7 +253,11 @@ export function CalendarInspector({
     Boolean(recurrenceRule);
 
   return (
-    <aside className={containerClass} aria-label={t('calendar.inspector.titleEvent')}>
+    <aside
+      className={containerClass}
+      inert={isClosing || undefined}
+      aria-label={t('calendar.inspector.titleEvent')}
+    >
       {isSheet ? <div className="lth-cal-sheet-handle" aria-hidden="true" /> : null}
       <div className="lth-cal-inspector-top">
         {!isSheet ? (

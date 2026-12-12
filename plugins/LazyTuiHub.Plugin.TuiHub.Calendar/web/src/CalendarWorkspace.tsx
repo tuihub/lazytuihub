@@ -16,7 +16,12 @@ import {
   triggerFileDownload,
 } from './dateUtils';
 import { formatCalendarError, resolveCalendarDisplayName, useCalendarI18n } from './i18n';
-import { useCalendarStore } from './store';
+import {
+  INSPECTOR_MIN_WIDTH,
+  resolveWidePanelWidths,
+  SIDEBAR_MIN_WIDTH,
+  useCalendarStore,
+} from './store';
 import type { CalDavConnectionInfo, CalendarInfo, CalendarLayoutMode } from './types';
 
 interface CalendarWorkspaceProps {
@@ -26,6 +31,7 @@ interface CalendarWorkspaceProps {
 
 const WIDE_BREAKPOINT_PX = 1040;
 const MEDIUM_BREAKPOINT_PX = 680;
+const OVERLAY_EXIT_MS = 200;
 
 function layoutModeForWidth(width: number): CalendarLayoutMode {
   if (width >= WIDE_BREAKPOINT_PX) {
@@ -35,6 +41,133 @@ function layoutModeForWidth(width: number): CalendarLayoutMode {
     return 'medium';
   }
   return 'mobile';
+}
+
+function useOverlayPresence(open: boolean, instant: boolean, durationMs = OVERLAY_EXIT_MS) {
+  const [keptMounted, setKeptMounted] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setKeptMounted(true);
+      return;
+    }
+    if (instant) {
+      setKeptMounted(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setKeptMounted(false), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [open, instant, durationMs]);
+
+  const present = open || (!instant && keptMounted);
+  return { present, closing: !open && present };
+}
+
+interface PanelResizerProps {
+  readonly side: 'left' | 'right';
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly dragging: boolean;
+  readonly onDraggingChange: (dragging: boolean) => void;
+  readonly onChange: (next: number) => void;
+  readonly onReset: () => void;
+}
+
+function PanelResizer({
+  side,
+  label,
+  value,
+  min,
+  max,
+  dragging,
+  onDraggingChange,
+  onChange,
+  onReset,
+}: PanelResizerProps) {
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.();
+    };
+  }, []);
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    cleanupDragRef.current?.();
+
+    const startX = event.clientX;
+    const startWidth = value;
+    const maxAtStart = max;
+    const sign = (side === 'left' ? 1 : -1) * (document.dir === 'rtl' ? -1 : 1);
+    onDraggingChange(true);
+
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      cleanupDragRef.current = null;
+      onDraggingChange(false);
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.min(
+        maxAtStart,
+        Math.max(min, Math.round(startWidth + (moveEvent.clientX - startX) * sign)),
+      );
+      onChange(next);
+    };
+
+    cleanupDragRef.current = finish;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const sign = (side === 'left' ? 1 : -1) * (document.dir === 'rtl' ? -1 : 1);
+    const step = event.shiftKey ? 24 : 12;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = (event.key === 'ArrowRight' ? 1 : -1) * sign * step;
+      onChange(Math.min(max, Math.max(min, value + delta)));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(min);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(max);
+    } else if (event.key === 'Enter' || event.key === 'Backspace' || event.key === 'Delete') {
+      event.preventDefault();
+      event.stopPropagation();
+      onReset();
+    }
+  };
+
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      className={`lth-cal-resizer is-${side}`}
+      data-dragging={dragging ? 'true' : undefined}
+      onPointerDown={handlePointerDown}
+      onDoubleClick={onReset}
+      onKeyDown={handleKeyDown}
+    />
+  );
 }
 
 export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspaceProps) {
@@ -50,6 +183,8 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const searchQuery = useCalendarStore((s) => s.searchQuery);
   const sidebarOpen = useCalendarStore((s) => s.sidebarOpen);
   const inspectorOpen = useCalendarStore((s) => s.inspectorOpen);
+  const preferredSidebarWidth = useCalendarStore((s) => s.preferredSidebarWidth);
+  const preferredInspectorWidth = useCalendarStore((s) => s.preferredInspectorWidth);
   const overlaySidebarOpen = useCalendarStore((s) => s.overlaySidebarOpen);
   const overlayInspectorOpen = useCalendarStore((s) => s.overlayInspectorOpen);
   const activeDialog = useCalendarStore((s) => s.activeDialog);
@@ -58,13 +193,17 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const setViewMode = useCalendarStore((s) => s.setViewMode);
   const goToToday = useCalendarStore((s) => s.goToToday);
   const stepPeriod = useCalendarStore((s) => s.stepPeriod);
+  const setPreferredSidebarWidth = useCalendarStore((s) => s.setPreferredSidebarWidth);
+  const setPreferredInspectorWidth = useCalendarStore((s) => s.setPreferredInspectorWidth);
   const closeOverlays = useCalendarStore((s) => s.closeOverlays);
   const openDialog = useCalendarStore((s) => s.openDialog);
 
+  const [containerWidth, setContainerWidth] = useState(1280);
+  const [activeResizeSide, setActiveResizeSide] = useState<'left' | 'right' | null>(null);
   const [busyCalendarName, setBusyCalendarName] = useState<string | null>(null);
   const [busyConnectionName, setBusyConnectionName] = useState<string | null>(null);
 
-  // Measure container width with ResizeObserver for responsive breakpoints.
+  // Measure container width with ResizeObserver for responsive breakpoints and panel budgets.
   useEffect(() => {
     const el = rootRef.current;
     if (!el) {
@@ -72,7 +211,9 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     }
     const updateWidth = (width: number) => {
       if (width > 0) {
-        setLayoutMode(layoutModeForWidth(width));
+        const rounded = Math.round(width);
+        setContainerWidth(rounded);
+        setLayoutMode(layoutModeForWidth(rounded));
       }
     };
     updateWidth(el.getBoundingClientRect().width);
@@ -87,6 +228,12 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     observer.observe(el);
     return () => observer.disconnect();
   }, [setLayoutMode]);
+
+  useEffect(() => {
+    if (layoutMode !== 'wide') {
+      setActiveResizeSide(null);
+    }
+  }, [layoutMode]);
 
   const invalidateCalendarQueries = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] });
@@ -349,9 +496,56 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     calendarsQuery.isLoading || (occurrencesQuery.isLoading && !occurrencesQuery.data);
 
   const isWide = layoutMode === 'wide';
-  const showSidebar = isWide ? sidebarOpen : overlaySidebarOpen;
-  const showInspector = isWide ? inspectorOpen : overlayInspectorOpen;
-  const hasOverlayOpen = !isWide && (overlaySidebarOpen || overlayInspectorOpen);
+  const prefersReducedMotion =
+    context.reducedMotion ||
+    (typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const { sidebarWidth, inspectorWidth, sidebarMaxDrag, inspectorMaxDrag } = resolveWidePanelWidths(
+    containerWidth,
+    preferredSidebarWidth,
+    preferredInspectorWidth,
+    sidebarOpen,
+    inspectorOpen,
+  );
+
+  const instantOverlay = prefersReducedMotion || isWide;
+  const sidebarOverlay = useOverlayPresence(!isWide && overlaySidebarOpen, instantOverlay);
+  const inspectorOverlay = useOverlayPresence(!isWide && overlayInspectorOpen, instantOverlay);
+  const hasOverlayPresent = sidebarOverlay.present || inspectorOverlay.present;
+  const isBackdropClosing = !(!isWide && (overlaySidebarOpen || overlayInspectorOpen));
+
+  const sidebarElement = (isOverlay: boolean, isClosing = false) => (
+    <CalendarSidebar
+      calendars={calendars}
+      connections={connections}
+      canWrite={canWrite}
+      activeDateDots={activeDateDots}
+      busyCalendarName={busyCalendarName}
+      busyConnectionName={busyConnectionName}
+      isOverlay={isOverlay}
+      isClosing={isClosing}
+      onCloseOverlay={closeOverlays}
+      onToggleVisibility={(cal) => toggleVisibilityMutation.mutate(cal)}
+      onRefreshCalendar={(cal) => void handleRefreshCalendar(cal)}
+      onExportIcs={(cal) => void handleExportIcs(cal)}
+      onSyncConnection={(conn) => void handleSyncConnection(conn)}
+    />
+  );
+
+  const inspectorElement = (isClosing = false) => (
+    <CalendarInspector
+      api={api}
+      context={context}
+      calendarsByName={calendarsByName}
+      occurrencesByDate={occurrencesByDate}
+      layoutMode={layoutMode}
+      isClosing={isClosing}
+      canWrite={canWrite}
+      onCreateForDay={(dayKey) => openCreateEvent(dayKey)}
+    />
+  );
 
   return (
     <div
@@ -360,34 +554,50 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
       data-layout={layoutMode}
       data-color-scheme={colorScheme}
       data-reduced-motion={context.reducedMotion ? 'true' : 'false'}
+      data-resizing={activeResizeSide ? 'true' : undefined}
     >
       <CalendarToolbar canWrite={canWrite} onNewEvent={() => openCreateEvent()} />
 
       <div className="lth-cal-body">
-        {hasOverlayOpen ? (
+        {hasOverlayPresent ? (
           <button
             type="button"
-            className="lth-cal-overlay-backdrop"
+            className={`lth-cal-overlay-backdrop${isBackdropClosing ? ' is-closing' : ''}`}
             aria-label={t('calendar.common.close')}
+            disabled={isBackdropClosing}
             onClick={closeOverlays}
           />
         ) : null}
 
-        {showSidebar ? (
-          <CalendarSidebar
-            calendars={calendars}
-            connections={connections}
-            canWrite={canWrite}
-            activeDateDots={activeDateDots}
-            busyCalendarName={busyCalendarName}
-            busyConnectionName={busyConnectionName}
-            isOverlay={!isWide}
-            onCloseOverlay={closeOverlays}
-            onToggleVisibility={(cal) => toggleVisibilityMutation.mutate(cal)}
-            onRefreshCalendar={(cal) => void handleRefreshCalendar(cal)}
-            onExportIcs={(cal) => void handleExportIcs(cal)}
-            onSyncConnection={(conn) => void handleSyncConnection(conn)}
-          />
+        {isWide ? (
+          <div
+            className="lth-cal-panel-slot is-left"
+            data-open={sidebarOpen ? 'true' : 'false'}
+            inert={!sidebarOpen}
+            style={
+              {
+                '--panel-slot-width': sidebarOpen ? `${sidebarWidth}px` : '0px',
+                '--panel-inner-width': `${sidebarWidth}px`,
+              } as React.CSSProperties
+            }
+          >
+            <div className="lth-cal-panel-clip">{sidebarElement(false)}</div>
+            {sidebarOpen ? (
+              <PanelResizer
+                side="left"
+                label={t('calendar.workspace.resizeSidebarAria')}
+                value={sidebarWidth}
+                min={SIDEBAR_MIN_WIDTH}
+                max={sidebarMaxDrag}
+                dragging={activeResizeSide === 'left'}
+                onDraggingChange={(dragging) => setActiveResizeSide(dragging ? 'left' : null)}
+                onChange={setPreferredSidebarWidth}
+                onReset={() => setPreferredSidebarWidth(null)}
+              />
+            ) : null}
+          </div>
+        ) : sidebarOverlay.present ? (
+          sidebarElement(true, sidebarOverlay.closing)
         ) : null}
 
         <main className="lth-cal-stage">
@@ -428,16 +638,35 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
           )}
         </main>
 
-        {showInspector ? (
-          <CalendarInspector
-            api={api}
-            context={context}
-            calendarsByName={calendarsByName}
-            occurrencesByDate={occurrencesByDate}
-            layoutMode={layoutMode}
-            canWrite={canWrite}
-            onCreateForDay={(dayKey) => openCreateEvent(dayKey)}
-          />
+        {isWide ? (
+          <div
+            className="lth-cal-panel-slot is-right"
+            data-open={inspectorOpen ? 'true' : 'false'}
+            inert={!inspectorOpen}
+            style={
+              {
+                '--panel-slot-width': inspectorOpen ? `${inspectorWidth}px` : '0px',
+                '--panel-inner-width': `${inspectorWidth}px`,
+              } as React.CSSProperties
+            }
+          >
+            {inspectorOpen ? (
+              <PanelResizer
+                side="right"
+                label={t('calendar.workspace.resizeInspectorAria')}
+                value={inspectorWidth}
+                min={INSPECTOR_MIN_WIDTH}
+                max={inspectorMaxDrag}
+                dragging={activeResizeSide === 'right'}
+                onDraggingChange={(dragging) => setActiveResizeSide(dragging ? 'right' : null)}
+                onChange={setPreferredInspectorWidth}
+                onReset={() => setPreferredInspectorWidth(null)}
+              />
+            ) : null}
+            <div className="lth-cal-panel-clip">{inspectorElement()}</div>
+          </div>
+        ) : inspectorOverlay.present ? (
+          inspectorElement(inspectorOverlay.closing)
         ) : null}
       </div>
 

@@ -35,6 +35,7 @@ interface CalendarSidebarProps {
   readonly busyCalendarName: string | null;
   readonly busyConnectionName: string | null;
   readonly isOverlay: boolean;
+  readonly isClosing?: boolean;
   readonly onCloseOverlay: () => void;
   readonly onToggleVisibility: (calendar: CalendarInfo) => void;
   readonly onRefreshCalendar: (calendar: CalendarInfo) => void;
@@ -63,6 +64,7 @@ export function CalendarSidebar({
   busyCalendarName,
   busyConnectionName,
   isOverlay,
+  isClosing = false,
   onCloseOverlay,
   onToggleVisibility,
   onRefreshCalendar,
@@ -241,7 +243,8 @@ export function CalendarSidebar({
 
   return (
     <aside
-      className={`lth-cal-sidebar${isOverlay ? ' is-overlay' : ''}`}
+      className={`lth-cal-sidebar${isOverlay ? ' is-overlay' : ''}${isClosing ? ' is-closing' : ''}`}
+      inert={isClosing || undefined}
       aria-label={t('calendar.sidebar.ariaLabel')}
     >
       {isOverlay ? (
