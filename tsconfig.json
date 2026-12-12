@@ -1,0 +1,12 @@
+{
+  "extends": "./.agents/web/tsconfig.base.json",
+  "include": [
+    ".agents/web/plugin-contract.d.ts",
+    ".agents/web/types/**/*.d.ts",
+    "src/LazyTuiHub.Web/web/src/**/*.ts",
+    "src/LazyTuiHub.Web/web/src/**/*.tsx",
+    "plugins/*/web/src/**/*.ts",
+    "plugins/*/web/src/**/*.tsx"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

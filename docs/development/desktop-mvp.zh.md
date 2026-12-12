@@ -1,80 +1,79 @@
-# Avalonia 桌面 MVP
+# Web 工作区前端（`LazyTuiHub.Web`）
 
 [English](desktop-mvp.en.md) | 中文
 
-桌面采用 Avalonia 与 [Universal UI](universal-ui.zh.md)。AppShell 维护工作区连接、认证和统一设置，已激活插件提供业务导航。[UI 决策](../../.agents/notes/2026-12-08-mvp-avalonia-universal-ui.zh.md)记录当前架构，[UI 自查](desktop-ui-review.zh.md)区分交付要求与实际验证。
+LazyTuiHub 由 .NET 宿主（[LazyTuiHub.Web](../../src/LazyTuiHub.Web/)）直接提供内嵌纯 Web 前端。宿主 Web 外壳负责认证、节点／工作流控制面、操作检索、统一设置及原生 DOM 插件加载器；已激活且有权限的插件以嵌入 `.dll` 的独立自包含 ESM 包提供业务模块。架构决策见 [MVP Web 前端 Note](../../.agents/notes/2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链 Note](../../.agents/notes/2026-12-11-web-ui-tooling.zh.md)，验收范围见 [UI 验证指南](desktop-ui-review.zh.md)。
 
-## 启动与连接
+## 启动、构建与开发
 
 ```sh
-mise run run:desktop
-mise run run:desktop -- --database /path/to/workspace.db
-mise run run:desktop -- --endpoint https://SERVER
+mise run build:web
+mise run build
+mise run run
 ```
 
-默认开发任务不注入数据库路径，直接打开连接页。本地构建和本地 Release 包只在显式 `--database`、`database` 环境设置或文件选择后打开工作区，不暗自在用户应用数据目录创建数据库。只有 CI 发行包可使用平台用户目录默认值。CLI／服务器仍要求明确路径。[交付政策](../../.agents/notes/2026-11-24-dotnet-delivery.zh.md)
+`mise run run` 使用 `.local/workspace/workspace.db` 启动 Kestrel 宿主，默认将 `ASPNETCORE_URLS` 设为 `http://127.0.0.1:5170`，在任意现代浏览器中打开即可访问。可在 `--` 后传入 `--database /path/to/workspace.db` 或 `--urls http://127.0.0.1:5080` 覆盖默认值。本地构建与本地 Release 包必须通过 `--database` 或 `database` 环境变量显式指定数据库，绝不暗自打开系统用户应用数据目录；只有 CI 发行包可使用平台每用户默认路径。[交付政策](../../.agents/notes/2026-11-24-dotnet-delivery.zh.md)
 
-在连接页打开或新建本地数据库，或输入 HTTPS 服务器并登录。先启动窗口，再创建工作区宿主；切换工作区或退出登录时释放工作区会话、页面缓存和对应服务。本地单账户模式直接进入，启用访问控制的本地工作区与远程服务器使用正式认证流程。失败时保留目标地址和有用输入。网络中断保留已加载内容并提供重连，会话过期则要求重新认证。
+`mise run build:web` 构建宿主外壳（`src/LazyTuiHub.Web/web`）与全部插件 Web 产物（`plugins/*/web`）；`mise run check:web` 运行 Biome 检查与 `tsc --noEmit`；`mise run format:web`（或 `mise run format:code`）格式化前端代码。普通 `dotnet build` 在尚未构建 `web/dist/` 时仍可通过，便于纯 C# 快速迭代；`mise run build`、`check:analyzers` 与 `mise -E production run release` 会先执行 `build:web` 并启用 `-p:RequireWebAssets=true`。
 
-CLI、服务器和本地桌面可以共用显式选择的数据库。相邻 `keys/` 保护分页令牌与提供方凭据，实验使用单独数据库。发行目录提供 `plugins/plugins.json`，`--plugin-directory` 可选择另一部署。本地桌面直接调用进程内服务，不启动回环 HTTP 监听；远程模式使用 HTTPS 客户端。
+开发宿主外壳时，可启动 Vite 开发服务器代理到已运行的宿主（`LAZYTUIHUB_API_TARGET=http://127.0.0.1:5170` 代理 `/api`、`/v1` 与 `/plugins`），或在宿主进程设置 `LAZYTUIHUB_WEB_DEV_ROOT` 直接从磁盘加载前端构建输出而无需重编 C#。
 
-## 导航与设置
+```sh
+mise exec -- pnpm --filter @lazytuihub/web-shell exec vite --config ../../../.agents/web/vite.host.mjs
+```
 
-顶层业务导航来自已激活且有权限的插件模块声明。Reader 支持本地和远程工作区，当前 Games 模块仅本地。插件可用性、权限和远程支持通过同一描述符模型决定入口是否显示。没有可用业务模块时仍可进入设置，检查或启用插件。
+工作节点模式（`--worker=true`）直接运行完全相同的宿主和插件 `.dll`，且绝不映射 Web 外壳或 `/api/web/*`。
 
-固定入口为设置与命令面板。macOS 用 Cmd+K、其他宿主用 Ctrl+K 打开操作；Cmd/Ctrl+, 打开设置。macOS 菜单及侧栏快捷键遵循真实宿主，不随设计选择变化。
+## 认证与统一本地／远程访问
 
-设置分为工作区／账户、外观、插件、存储／保留、工作流／操作以及可选插件分区。插件可以注册设置分区，但不必把高频业务动作迁出自身模块。Games 目录／密钥诊断放在设置，账户连接和目录扫描留在 Games。
+本地与远程交互共用同一套 HTTP/JSON 与 SSE 协议，没有任何私有 WebView JS 桥接。本地单账户模式直接进入工作区；启用 `Access:Enabled=true` 后，[AccessHosting](../../src/LazyTuiHub/Access/AccessHosting.cs) 对所有 `/v1/*`、`/lazytuihub.*` 与 `/api/*` 端点强制 HTTPS（明文 HTTP 返回 `403`）和 `Authorization: Bearer <token>`（支持可选 `X-LazyTuiHub-Account` 头，响应带 `Cache-Control: no-store`）。
 
-插件设置分别展示保存的启用偏好、本次激活态和文件缺失状态。开关重启后生效，必需插件不能关闭。缺失或停用插件按插件／存储契约保留元数据与数据。存储清理展示操作的数据损失说明并明确确认。工作流展示定义、执行计划和不可执行原因；操作终端使用类型化参数模型和数据模板，支持取消／输出，写操作后通知相关模块刷新。它是开发工具，不承担登录页职责。
+未登录的 `GET`/`HEAD` 仅放行 `/api/web/status`、宿主静态资产（`/`、`/assets/*`、SPA 路由回退）及已激活插件静态包（`/plugins/{pluginId}/ui/*`，停用或缺失插件返回 `404`），配合 `POST /v1/sessions:authenticateUser` 完成登录。宿主外壳探测 `/api/web/status`，按需展示 Spectrum 2 登录页，通过 `X-LazyTuiHub-Account` 切换账户，并通过 `POST /v1/sessions:revokeSession` 退出登录。静态包附带强 SHA-256 `ETag` 与 `304 Not Modified` 缓存协商。
 
-## 外观与布局
+## 宿主外壳与控制面
 
-在设置中选择 Automatic、Fluent、MacOS 或 Material。Automatic 仅借宿主决定默认。修改设计后保存并显示“重启后生效”，当前进程保留已安装主题和窗口；System／Light／Dark 与 Reduce Motion 即时生效。外观读写错误保持可见，不静默丢弃偏好。
+- **工作区侧栏**：从 `GET /api/web/bootstrap` 动态加载 **Modules**（按 `order` 排序的 `DeclaredPage`，受插件激活态与 `RequiredReadResource` 过滤），展示经 `context.setPageBadge(count)` 更新的实时角标；同时提供 **System** 入口、集群 ID、实时 SSE 连接状态（`/api/web/events`）与明暗主题快捷切换。
+- **节点与集群（`/nodes`）**：调用 `GET /api/web/nodes`，展示主协调节点的资源与操作，以及各工作节点的在线／离线状态、广告资源、导出操作与故障诊断。
+- **工作流（`/workflows`）**：按需加载基于 `@xyflow/react` 的交互式画布，对接 `GET/PUT /api/web/workflows` 与 `POST /api/web/workflows/{name}/execute`。支持从已注册描述符添加节点、连接／删除类型化端口、编辑节点 JSON 参数（`nodrag nowheel`）、DAG 自动布局、查看缺失插件或不可达节点诊断、保存定义及查看执行结果。
+- **操作面板（`Cmd/Ctrl+K` 与 `/operations`）**：检索 `GET /api/web/capabilities`（源自与 CLI 共享的 `[Capability]` 方法），生成类型化参数表单（`text`、`number`、`boolean`、`enum`、`secret`）与 `dataLossNotice` 提示，并执行 `POST /api/web/capabilities/{group}/{action}`。
+- **设置（`/settings`）**：分为 **Appearance**（即时明暗与减弱动效）、**Account & Grants**（会话信息、URI 授权表、账户切换与退出）、**Plugins**（`GET /api/web/plugins`，无损启停与重启提示、不透明 JSON 配置编辑、带确认的显式 Cleanup／Uninstall hook）与 **Storage & DAO**（`GET /api/web/dao`，提供方、需求／能力及受托保留策略的暂停／恢复／立即清理）。
 
-`--desktop-settings` 显式指定偏好文件。工作区相对配置和显式覆盖不等于打开数据库的权限；启动与连接流程负责定位，视图不自行引入开发路径或数据库默认值。
+## 内置插件模块
 
-UniversalUi 维护 600／840／1200 DIP 窗口分类及四大骨架。宽工作区可并排显示来源导航、集合和检查器；窄工作区通过较少分栏、覆盖层和返回动作呈现。抽屉维护遮罩、键盘约束、忙碌时防误关及有用的焦点回归。插件绑定插槽与选择状态，不在代码后置中搬运控件。[组件指南](universal-ui.zh.md)说明视觉资源和编写约束。
+### Reader（`lazytuihub.plugin.tuihub.articles`）
 
-## Reader
+Reader 位于 `plugins/LazyTuiHub.Plugin.TuiHub.Articles/web`，调用 Articles Proto JSON 路由（`/v1/articles`、`/v1/articles:summarize`、`:markRead`、`:markUnread`），并在 `context.activePluginIds` 包含 `lazytuihub.plugin.tuihub.rss` 时调用 RSS 路由（`/v1/feeds`、`:refresh`、`:checkFeedAccess`）。停用 RSS 后干净隐藏订阅管理入口，已存文章仍可正常阅读。
 
-Reader 属于 Articles。RSS 经 `IArticleSources` 可选提供订阅管理；移除 RSS 后隐藏管理动作，已保存文章继续可读。
+模块提供随容器宽度自适应的三栏阅读台（宽／中／窄）、向宿主侧栏同步未读计数的智能分组（Unread、Today、All articles）、服务端检索与游标续载，以及显式非自动标读语义（在未读视图标读后保持当前文章继续可读）。正文 HTML 经浏览器原生 `DOMParser` 白名单清洗后直接挂载安全 DOM 节点（零 `dangerouslySetInnerHTML`，移除脚本、内联样式、iframe、表单与危险协议）。
 
-通过来源侧栏和 Unread、Today、All articles 分组导航，结合来源计数、已读范围和全文检索。文章行显示来源／时间、标题、清洗后的摘要和未读状态。游标续载追加结果，下一页失败可原地重试，不丢已加载内容。已读状态通过动作或快捷键明确改变，方向键浏览不会消耗未读；在未读视图更新状态时保留当前正文，直到用户切换或刷新。
+### Games（`lazytuihub.plugin.tuihub.games`）
 
-新建和重命名订阅使用独立抽屉状态。新建后首次抓取；抓取失败保留已保存订阅，供后续重试。退订说明已收集文章仍保留。阅读区将 AngleSharp 解析的 HTML 投影为原生标题、段落、行内文本、引用、代码、列表、链接和图片，不执行 JavaScript、外部 CSS、表单或嵌入式主动文档。HTTP／HTTPS 外链经过平台服务，图片复用 `RemoteImage` 和占位。
+Games 位于 `plugins/LazyTuiHub.Plugin.TuiHub.Games/web`，调用 `/api/plugins/lazytuihub.plugin.tuihub.games/*`。构建前运行 `mise run setup:datasets` 准备官方离线识别规则与跨站 ID 数据集。[游戏库 Note](../../.agents/notes/2026-11-23-mvp-games.zh.md)
 
-查找、已读／未读、打开原文及详情返回快捷键需尊重编辑器焦点和输入法组合态。Reader ViewModel 维护查询、选择及操作，框架骨架维护响应式展示。
+模块提供范围／来源导航（向宿主侧栏同步 `needsMatch` 角标）、**Sources & Folders** 主画布视图（账户同步、RSS 激活时关注游戏新闻、保留快照断开账户、目录重扫／移除及离线 SQLite 目录状态）、响应式 2:3 海报网格（含同行对齐与缺图占位）与 Spectrum 2 `TableView` 切换，以及防过期异步覆写的可折叠右侧检查器（展示本地安装、在线持有与逐字段来源／恢复上游值）。六个独立弹窗覆盖新增游戏、连接账户（掩码令牌及 `202 pending` Steam OpenID 轮询）、扫描本地目录（通过 `context.browseDirectory()` 调用宿主 `/api/web/fs` 选择器）、识别匹配目录、编辑元数据与观察记录迁移／拆分。
 
-## Games
-
-Games 汇总在线收藏、本地安装、来源资料和个人覆盖。通过 `mise run setup:datasets` 准备官方数据集，编译嵌入已选离线快照，不在构建时下载。[游戏库](../../.agents/notes/2026-11-23-mvp-games.zh.md) · [数据集准备](streaming-mvp.zh.md)
-
-左栏提供 All games、Installed、Online、Needs match 和具体来源；Sources & folders 切换主画布，保留导航上下文。书架提供搜索、分类／提供方筛选、排序和海报／列表视图。海报保持 2:3 封面、固定两行标题槽及一行辅助信息，缺图和长标题也同行对齐。共享交互卡片维护选中、悬停与键盘焦点，网格支持方向键导航。
-
-检查器展示安装、在线持有／游玩时长和字段来源。新增、账户连接、目录扫描、匹配、资料编辑、记录归属迁移分别使用独立抽屉 ViewModel。提交失败保留草稿；字段覆盖可恢复来源值，迁移锁定具体安装或收藏记录。订阅新闻后可跳转到可用的 Reader 模块。
-
-使用配置好的提供方凭据与官方目录来源。Steam 可能需要宿主共享 Web API Key 或个人 Key；目录／密钥诊断说明缺失前提，不显示秘密。启动游戏可执行文件和实时进程计时不在本轮 UI 范围。
-
-## 插件编写与生命周期
+## 编写插件 Web 模块
 
 | 范围 | 维护方 |
 | --- | --- |
-| 主题资源、语义控件、响应式骨架、共享图像加载 | `LazyTuiHub.UniversalUi` |
-| 模块／设置声明、ViewModel 支持及宿主服务契约 | `LazyTuiHub.Sdk.Avalonia` |
-| 连接／会话生命周期、统一设置、平台服务和命令面板 | `LazyTuiHub.Desktop` |
-| 业务子导航、数据投影、ViewModel 和类型化操作 | 对应插件的 `Gui/` 与前端层 |
+| 集中式 Vite、Biome、TypeScript 配置与 `PluginMountContext` 类型 | `.agents/web/`、根目录 `biome.json`、`tsconfig.json`、`pnpm-workspace.yaml` |
+| 静态资源托管、ETag／304、认证边界、SSE 与 `/api/web/*` | `src/LazyTuiHub.Web/` 与 `src/LazyTuiHub/Access/AccessHosting.cs` |
+| 插件清单 `webEntry`、`LazyTuiHub.WebUi/*` 嵌入与 `RequireWebAssets` 门禁 | `src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets` |
+| 独立自包含插件 ESM 产物与插件 HTTP 路由 | `plugins/<PluginProject>/web/` 与 `PluginRegistration.MapEndpoints` |
 
-通过 `AddDesktopPage` 注册模块，通过可选的 `AddDesktopSettingsSection` 注册设置分区。声明提供图标／顺序、远程支持和可选读资源要求。宿主在当前工作区会话内创建、缓存模块，结束会话时释放。服务端和 CLI 代码继续独立于 Avalonia。
+为插件增加 Web UI 的步骤：
 
-View 使用无参构造、编译式绑定和多态数据模板。业务服务及 `RunDesktopOperation` 注入 ViewModel；导航、Toast、外链、剪贴板和文件选择使用宿主服务，不访问窗口或视觉树。关窗时取消并排空已跟踪工作，不阻塞 UI 线程；取消不回滚已提交变化。
+1. 在插件的 `Server` 入口通过 `registration.Pages.Add(new DeclaredPage(id, title, icon, requiredReadResource, order))` 声明页面，并通过 `registration.MapEndpoints` 在 `/api/plugins/<pluginId>/*` 映射自有端点。插件私有文件存放在 `registration.PluginDataDirectory` 下；注册 `HttpClient` 或 `HttpMessageHandler` 时必须使用带键服务（`PluginRuntime` 会拒绝未带键的 BCL 传输服务注册）。
+2. 新建精简的 `web/package.json` 与 `web/src/index.tsx`（不放置单插件 `vite.config` 或 `tsconfig`），导出符合 [@lazytuihub/plugin-contract](../../.agents/web/plugin-contract.d.ts) 的 `mount(container: HTMLElement, context: PluginMountContext)`。官方内置插件采用 React 19 + `@react-spectrum/s2` + `@tanstack/react-query` + `zustand`，第三方插件可自由使用任意 Web 框架或原生 DOM。
+3. 遵守结构化防冲突约束：每次 `mount()` 创建独立的 `QueryClient` 与状态 store 并在 `unmount()` 释放；偏好仅通过 `context.storage` 持久化（不使用原始 `localStorage`）；路由经 `context.navigation`；请求经绑定 `context.signal` 的 `context.api`；快捷键仅经 `context.shortcuts.register` 注册；事件经 `context.events` 订阅；在容器内挂载同步自 `context.theme` 的 Spectrum `<Provider elementType="div">`。
+4. 不得打包专有的 `Adobe Clean` 字体或引入外链字体 CDN；`.agents/web/vite.shared.mjs` 中的 `stripAdobeFontsPlugin()` 强制使用系统与开源字体栈。
 
 ## 验证交付
 
 ```sh
-mise -E development run test:desktop
-mise -E development run gallery:ui -- --design fluent
+mise run check:web
+mise run test
 mise run check
 ```
 
-按 [UI 自查指南](desktop-ui-review.zh.md)验证组件状态及连接／Reader／Games 流程，记录实际 OS、后端和设计。既往原型、图册 smoke 或成功构建不证明这些流程完成，也不证明原生一致性、Android 或旧版 Windows GUI 已支持。独立[框架对照](ui-comparison.zh.md)保留历史参考用途，不是另一套产品前端。
+按 [UI 验证指南](desktop-ui-review.zh.md)核对真实浏览器流程、中文输入法、明暗主题与无障碍体验。独立的 [UI 框架对照](ui-comparison.zh.md)保留在产品解决方案与默认 CI 之外，仅作历史参考。

@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-11-web-ui-tooling.en.md
 category: repository
 ---
 # Retire the product-native UI toolchain

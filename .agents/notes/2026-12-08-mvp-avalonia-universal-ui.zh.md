@@ -1,10 +1,14 @@
 ---
-status: proposed
+status: rejected
 category: architecture
 ---
 # Avalonia UI 组合、冷启动设计与交付边界
 
 [English](2026-12-08-mvp-avalonia-universal-ui.en.md) | 中文
+
+## 否决原因
+
+本方案已撤回，并由 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)取代。面向五年低维护周期，持续维护 `LazyTuiHub.UniversalUi`、三套第三方 Avalonia 主题适配层、自研响应式骨架以及跨设计人工视觉自查会带来不必要的长期维护成本，不如直接采用成熟浏览器引擎与 Adobe Spectrum 2 交付内嵌纯 Web 前端。被撤回的 Avalonia 实现（`LazyTuiHub.Desktop`、`LazyTuiHub.UniversalUi`、`LazyTuiHub.Sdk.Avalonia` 与组件图册）保留在 [Git 修订 `622bc9f`](https://github.com/tuihub/lazytuihub/tree/622bc9f)。下文保留被否决方案的原记录。
 
 ## 采纳方向
 
@@ -49,7 +53,7 @@ Games 提供范围／来源导航、海报／列表、检查器及六个独立�
 
 使用 CommunityToolkit.Mvvm 属性／命令生成器及明确的派生通知。服务注入 ViewModel，View 无参构造并通过编译式类型化数据模板组合。替换全属性广播、事件重入布尔锁、命令式参数表单和对应 AVLN3001 抑制。Humanizer 与 Avalonia 转换器处理常规展示投影，共享图片加载替代各插件 HTTP／位图缓存。
 
-[Universal UI 指南](../../docs/development/universal-ui.zh.md)维护 Token 词汇、骨架职责和约定的视图／模型体积边界。业务视图使用语义文字／颜色／图标资源及封闭间距栅格。焦点不可达、禁用态或文本可读性缺陷在负责的主题／组件层修复，不为仿另一渲染器增加光学偏移、页面私有皮肤或像素噪声门禁。
+[修订 `622bc9f` 的 Universal UI 指南](https://github.com/tuihub/lazytuihub/blob/622bc9f/docs/development/universal-ui.zh.md)维护 Token 词汇、骨架职责和约定的视图／模型体积边界。业务视图使用语义文字／颜色／图标资源及封闭间距栅格。焦点不可达、禁用态或文本可读性缺陷在负责的主题／组件层修复，不为仿另一渲染器增加光学偏移、页面私有皮肤或像素噪声门禁。
 
 ## 退役实现与证据
 
@@ -65,4 +69,4 @@ waiter 提供组件／骨架分工参考，不提供全局主动作顺序。其�
 
 [桌面指南](../../docs/development/desktop-mvp.zh.md)说明采纳的流程，[自查指南](../../docs/development/desktop-ui-review.zh.md)定义组件和完整产品验收。分别冷启动各设计，审阅明暗、减弱动效和 390／720／1024／1280 DIP 布局，再验证连接／设置、Reader 和 Games 流程，保留现有仓库检查。此前原型计数、成功构建或呈现 smoke 都不构成本 PRD 完成声明；运行新实现时记录实际结果及剩余缺口。
 
-独立的[组件图册](../prototypes/universal-ui-gallery/README.zh.md)通过 `mise -E development run gallery:ui` 提供交互示例，涵盖 `NavigationList`、`Badge`、`PageScaffold.BodyLayout`、自适应 `CommandBar` 及 `UniversalTheme`／`DesignContent` 兜底容器。原图册的无头验证驱动和静态正则门禁已退役。`mise run test` 在三套设计下验证输入辅助说明、`UniversalTheme`、惰性 `DesignContent`、Material `Badge` 胶囊样式、`CommandBar` 自适应溢出、跨宽度一／二级导航协同（含融合侧栏 `DataContext` 继承、常规与减弱动效下的内联折叠及兜底开关按钮）、`NavigationList` 跨分组单选与 `CollectionSync.Reconcile`、`PageScaffold.BodyLayout` 以及 Material 指针确认后宿主继续绘制。`mise -E development run test:desktop` 运行连接、设置、Reader 和 Games 操作流程，截图写入 `.local/desktop/`。各流程按实际运行的设计、明暗和窗口宽度记录覆盖范围。原生输入法组合输入、读屏播报和桌面合成仍需实机验证。
+独立的[修订 `622bc9f` 组件图册](https://github.com/tuihub/lazytuihub/blob/622bc9f/.agents/prototypes/universal-ui-gallery/README.zh.md)通过 `mise -E development run gallery:ui` 提供交互示例，涵盖 `NavigationList`、`Badge`、`PageScaffold.BodyLayout`、自适应 `CommandBar` 及 `UniversalTheme`／`DesignContent` 兜底容器。原图册的无头验证驱动和静态正则门禁已退役。`mise run test` 在三套设计下验证输入辅助说明、`UniversalTheme`、惰性 `DesignContent`、Material `Badge` 胶囊样式、`CommandBar` 自适应溢出、跨宽度一／二级导航协同（含融合侧栏 `DataContext` 继承、常规与减弱动效下的内联折叠及兜底开关按钮）、`NavigationList` 跨分组单选与 `CollectionSync.Reconcile`、`PageScaffold.BodyLayout` 以及 Material 指针确认后宿主继续绘制。`mise -E development run test:desktop` 运行连接、设置、Reader 和 Games 操作流程，截图写入 `.local/desktop/`。各流程按实际运行的设计、明暗和窗口宽度记录覆盖范围。原生输入法组合输入、读屏播报和桌面合成仍需实机验证。

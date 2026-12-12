@@ -29,6 +29,9 @@ internal sealed class ArticlePlugin : IApplicationPlugin
         registration.Services.AddTransient<ArticleOperations>(services =>
             services.GetRequiredService<LocalArticleOperations>()
         );
+        registration.Pages.Add(
+            new("reader", "Reader", "book", new(PluginProject.Id, "articles", AccessMode.Read), Order: 10)
+        );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<ArticleServiceEndpoint>();
     }
 }

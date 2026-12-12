@@ -6,9 +6,9 @@ English | [中文](streaming-mvp.zh.md)
 
 The RSS reader uses SQLite and exercises typed streaming and synchronized ports, local execution and remote dispatch of eligible operations. This guide describes the runnable prototype. [Framework design](../../.agents/notes/2026-11-17-mvp-framework.en.md) · [Node execution](../../.agents/notes/2026-11-17-mvp-node-execution.en.md)
 
-Interaction uses the Avalonia desktop reader, CLI, in-process APIs, and generated HTTP clients. Plugins define workflows for operations such as feed refresh. During plugin development you can inspect or edit a graph as JSON. Use a fresh workspace when switching between incompatible prototype schemas or graph definitions, including those predating the separate Articles plugin.
+Interaction uses the embedded Web workspace UI, CLI, in-process APIs, and generated HTTP clients. Plugins define workflows for operations such as feed refresh. During plugin development you can inspect or edit a graph visually in `/workflows` or as JSON. Use a fresh workspace when switching between incompatible prototype schemas or graph definitions, including those predating the separate Articles plugin.
 
-The [desktop MVP guide](desktop-mvp.en.md) covers the runnable Avalonia UI, real RSS/SQLite operations, workflow inspection, and plugin availability. The [UI comparison guide](ui-comparison.en.md) retains the earlier independent experiments.
+The [Web workspace guide](desktop-mvp.en.md) covers the embedded pure Web UI, real RSS/SQLite operations, workflow canvas, and plugin availability. The [UI comparison guide](ui-comparison.en.md) retains the earlier independent experiments.
 
 ## Framework and business
 
@@ -16,8 +16,8 @@ The [desktop MVP guide](desktop-mvp.en.md) covers the runnable Avalonia UI, real
 | - | - |
 | [Framework](../../src/LazyTuiHub.Framework/) | Generic data relationships, node/port registration, planning, asynchronous delivery, synchronized-input alignment, fan-out, backpressure, and cancellation. |
 | [Node library](../../src/LazyTuiHub.Nodes/) | Common port types and helpers for source, transform and sink nodes. |
-| [Plugin SDK](../../src/LazyTuiHub.Sdk/) | Registration, workflow calls, optional capability lookup and lifecycle hooks. |
-| [LazyTuiHub.Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/) | Page registration, workspace refresh, adaptive panes, motion and host-tracked GUI operations. |
+| [Plugin SDK](../../src/LazyTuiHub.Sdk/) | Registration, workflow calls, `PluginDataDirectory`, embedded Web UI targets (`LazyTuiHub.WebUi/*`), optional capability lookup, and lifecycle hooks. |
+| [Web frontend host](../../src/LazyTuiHub.Web/) | Embedded Host Web Shell (`LazyTuiHub.WebShell/*`), active-only plugin asset hosting, SSE broadcaster, and `/api/web/*` control-plane endpoints. |
 | [Plugins](../../src/LazyTuiHub.Plugins/) | Trusted DLL composition, retained declarations/intent, workflow management, and task/hook invocation. |
 | [DAO toolkit](../../src/LazyTuiHub.Dao/) | Backend-neutral contracts, access requirements/capabilities, and namespaced table targets. |
 | [SQLite provider](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) | Required storage plugin supplying common JSON records/TTL, SQLite FTS5, native connections, and delegated cleanup. |
@@ -25,9 +25,9 @@ The [desktop MVP guide](desktop-mvp.en.md) covers the runnable Avalonia UI, real
 | [RSS plugin](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/) | Subscriptions, scheduled fetching, fetch observations, and RSS/Atom parsing. |
 | [Articles](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/) | Article ingestion from any source, storage, FTS5 search, read state and reading API. |
 | [Game library and providers](../../.agents/notes/2026-11-23-mvp-games.en.md) | Personal games, categories and sessions, with Steam, Bangumi and VNDB lookup and import workflows. |
-| [Host](../../src/LazyTuiHub/) | Startup, plugin/workflow/DAO CLI, desktop/web composition, shared DI infrastructure, and lifecycle. |
+| [Host](../../src/LazyTuiHub/) | Startup, plugin/workflow/DAO CLI, Web/worker hosting, shared DI infrastructure, and lifecycle. |
 | [CLI](../../src/LazyTuiHub.Cli/) | The host CLI lists local plugin operations with `mise run run:cli`. Pass `--endpoint https://SERVER` for remote sessions, feeds and articles. The standalone CLI connects to a remote server. [CLI and Windows 7](../../.agents/notes/2026-11-23-mvp-win7-cli.en.md) |
-| [Desktop](../../src/LazyTuiHub.Desktop/) / [Article UI](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Gui/) | Avalonia shell and diagnostics / reader using IArticleApi and optional RSS subscription controls. |
+| [Web Shell](../../src/LazyTuiHub.Web/web/) / [Article Web UI](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/web/) | Embedded Spectrum 2 Web shell and standalone Reader module using Proto JSON routes with optional RSS subscription controls. |
 
 `PipelineDefinition` describes processing. `DataReference` identifies a business object, and `DataRelation` links objects. A business plugin that needs catalog registration uses `BusinessStorage` with the workspace connection source. Its changes, index updates and framework relationships commit in one transaction. Plugins own their business tables. The framework owns catalog writes. The boundary relies on trusted code in the shared process. Synchronized-input keys have a separate role.
 
@@ -35,9 +35,9 @@ The [desktop MVP guide](desktop-mvp.en.md) covers the runnable Avalonia UI, real
 
 To connect another source, emit [ArticleDraft](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Api/ArticleDraft.cs) and connect the output to articles.store. The source resource name and its entry ID identify the article together. For example, notebooks/a and notebooks/b can both use entry ID 1. Repeating an entry updates its content and preserves its article name and read state. A packet carrying a registered origin reference also records the relationship in the same transaction.
 
-Reference `LazyTuiHub.Sdk` directly when building a plugin with NuGet. The package supplies the registration contracts and imports the build targets that generate the embedded manifest from the project. Add `LazyTuiHub.Sdk.Avalonia` for a ClientGui entry that registers a page. Keep Avalonia types in that entry and its views so the same DLL can supply its other entries in a CLI or server process.
+Reference `LazyTuiHub.Sdk` directly when building a plugin with NuGet. The package supplies the registration contracts and imports the build targets that generate the embedded manifest and embed optional `web/dist/**/*` bundles (`LazyTuiHub.WebUi/*`) into the plugin DLL.
 
-Name the project at each plugin root using the full dotted PascalCase ID, including the publisher. The .NET SDK uses the project name for AssemblyName and RootNamespace by default. Place plugin-owned types under that namespace. For example, the Games plugin exposes LazyTuiHub.Plugin.TuiHub.Games.GameEntry. Reference entry types through `$(RootNamespace)` in the project. Declare PluginId, Title, optional PluginVersion and each PluginEntryPoint in the [project file](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj). Server registers backend services, Client registers shared client operations, and ClientGui and ClientCli register interface-specific interactions. The host selects distribution members with BundledPlugin. The build generates the embedded manifest and distribution index. Code obtains its identity from the registration context or generated PluginProject.Id. PackageId independently sets the NuGet name. [Plugin Note](../../.agents/notes/2026-11-17-mvp-plugins.en.md)
+Name the project at each plugin root using the full dotted PascalCase ID, including the publisher. The .NET SDK uses the project name for AssemblyName and RootNamespace by default. Place plugin-owned types under that namespace. For example, the Games plugin exposes LazyTuiHub.Plugin.TuiHub.Games.GameEntry. Reference entry types through `$(RootNamespace)` in the project. Declare PluginId, Title, optional PluginVersion and each PluginEntryPoint (`Server`, `Client`, `ClientCli`) in the [project file](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj). Server registers backend services, pages, and HTTP endpoints; Client registers shared client operations; and ClientCli registers CLI-specific interactions. The host selects distribution members with BundledPlugin. The build generates the embedded manifest and distribution index. Code obtains its identity from the registration context or generated PluginProject.Id. PackageId independently sets the NuGet name. [Plugin Note](../../.agents/notes/2026-11-17-mvp-plugins.en.md)
 
 A report can reference article operations and offer game statistics when Games is available. Rebuilding resolves the article project's current PluginId. A PackageReference with PluginRelation reads the plugin identity shipped in its NuGet package. Use PluginReference for a runtime relationship by ID when there is no compiler reference.
 
@@ -109,7 +109,7 @@ mise run run -- --database .local/rss/workspace.db --command articles --action r
 
 Replace the example feed URL with a real one. `rss add` returns the subscription name. `articles list` returns article names and a token for the next page. Pass it with `--page-token`. `articles read` marks the article as read and prints its Protobuf JSON without executing any embedded HTML.
 
-The local mise tasks supply `.local/workspace/workspace.db`. Pass `--database` to select another workspace. In single-account mode, the HTTP or local desktop host starts eligible plugin tasks. The default RSS timer ticks every 15 minutes. Set `--refresh-interval 00:05:00` when creating a workspace, or edit the timer in an existing graph. `PeriodicTimer` coalesces missed ticks. A failed run logs its error and waits one refresh interval before retrying.
+The local mise tasks supply `.local/workspace/workspace.db`. Pass `--database` to select another workspace. In single-account mode, the Web/HTTP host starts eligible plugin tasks. The default RSS timer ticks every 15 minutes. Set `--refresh-interval 00:05:00` when creating a workspace, or edit the timer in an existing graph. `PeriodicTimer` coalesces missed ticks. A failed run logs its error and waits one refresh interval before retrying.
 
 ```sh
 mise run run -- --database .local/rss/workspace.db --urls http://127.0.0.1:5080
@@ -126,7 +126,7 @@ mise run run -- --database .local/account/workspace.db --command access --action
 mise run run -- --database .local/account/workspace.db --command access --action grant --username reader --uri lazytuihub://core/devices/fetcher/jobs --mode write
 ```
 
-The terminal hides the password prompt input. Supply the session token from the response through `Access__Session` for administration on the primary, local CLI, or the desktop app. Remote requests use the Bearer token in the `Authorization` header and select the user's own account by default. To access a shared resource, select its account with `X-LazyTuiHub-Account`. To share a subscription, set `--uri` to `lazytuihub://lazytuihub.plugin.tuihub.rss/accounts/ACCOUNT_ID/feeds/FEED_ID` and grant `read`. Revoke a grant using `--action revoke` with the same URI and username. Revoke a remote session with `--action logout` and the same HTTPS endpoint.
+The terminal hides the password prompt input. Supply the session token from the response through `Access__Session` for administration on the primary or local CLI, or sign in directly in the Web UI. Remote requests use the Bearer token in the `Authorization` header and select the user's own account by default. To access a shared resource, select its account with `X-LazyTuiHub-Account`. To share a subscription, set `--uri` to `lazytuihub://lazytuihub.plugin.tuihub.rss/accounts/ACCOUNT_ID/feeds/FEED_ID` and grant `read`. Revoke a grant using `--action revoke` with the same URI and username. Revoke a remote session with `--action logout` and the same HTTPS endpoint.
 
 In account mode, the coordinator selects a fetcher using both its advertised resources and the user's write access to its job endpoint. Use the configured instance ID for `--device`. A standalone instance uses `local`. Article writes follow the workspace binding and require write access to the article collection. Workers in this workflow also use `Access__Enabled=true`. [Account and URI authorization Note](../../.agents/notes/2026-11-19-mvp-account-identity.en.md) · [Session API](../api/operations/SessionService_AuthenticateUser.md)
 

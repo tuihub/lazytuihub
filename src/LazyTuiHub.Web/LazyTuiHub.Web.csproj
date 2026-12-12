@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefaultItemExcludes>$(DefaultItemExcludes);web/node_modules/**;web/dist/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../LazyTuiHub.Dao/LazyTuiHub.Dao.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Framework/LazyTuiHub.Framework.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Plugins/LazyTuiHub.Plugins.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
+    <InternalsVisibleTo Include="LazyTuiHub.Tests" />
+  </ItemGroup>
+  <Target Name="ValidateHostWebAssets" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and ('$(_IsPublishing)' == 'true' or '$(RequireWebAssets)' == 'true')">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/web/dist/index.html')"
+           Text="Host Web Shell is missing src/LazyTuiHub.Web/web/dist/index.html. Run 'mise run build:web' before building with RequireWebAssets=true or publishing." />
+  </Target>
+  <Target Name="EmbedHostWebAssets" BeforeTargets="PrepareResourceNames;CoreCompile" Condition="Exists('$(MSBuildProjectDirectory)/web/dist')">
+    <ItemGroup>
+      <_HostWebFiles Include="$(MSBuildProjectDirectory)/web/dist/**/*" />
+      <EmbeddedResource Include="@(_HostWebFiles)"
+                        LogicalName="LazyTuiHub.WebShell/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))"
+                        Type="Non-Resx"
+                        WithCulture="false" />
+    </ItemGroup>
+  </Target>
+</Project>

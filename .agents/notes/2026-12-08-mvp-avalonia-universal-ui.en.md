@@ -1,10 +1,14 @@
 ---
-status: proposed
+status: rejected
 category: architecture
 ---
 # Avalonia UI composition, cold-start designs and delivery boundaries
 
 English | [中文](2026-12-08-mvp-avalonia-universal-ui.zh.md)
+
+## Rejection rationale
+
+This proposal is withdrawn and replaced by the [MVP embedded pure Web frontend](2026-12-11-mvp-web-frontend.en.md) and [Web UI tooling](2026-12-11-web-ui-tooling.en.md). Maintaining `LazyTuiHub.UniversalUi`, three third-party Avalonia theme adapters, custom responsive scaffolds, and ongoing manual cross-design UI review imposes unnecessary maintenance exposure over a five-year lifecycle compared with delivering an embedded pure Web frontend using standard browser engines and Adobe Spectrum 2. The withdrawn Avalonia implementation (`LazyTuiHub.Desktop`, `LazyTuiHub.UniversalUi`, `LazyTuiHub.Sdk.Avalonia`, and the component gallery) remains preserved at [Git revision `622bc9f`](https://github.com/tuihub/lazytuihub/tree/622bc9f). The sections below preserve the rejected proposal's original context.
 
 ## Adopted direction
 
@@ -49,7 +53,7 @@ Library refresh updates global data and source counts, then reads the shelf and 
 
 Use CommunityToolkit.Mvvm generated properties/commands and named dependent notifications. Inject services into view models; views use parameterless construction and compiled, typed data templates. Replace all-property broadcasts, event reentrancy flags, imperative parameter-form construction and the associated AVLN3001 suppression. Humanizer and Avalonia converters handle routine display projections. Shared image loading replaces per-plugin HTTP/bitmap caches.
 
-The [Universal UI guide](../../docs/development/universal-ui.en.md) owns the token vocabulary, scaffold roles and agreed view/model size bounds. Business views use semantic text/color/icon resources and the closed spacing grid. Fix inaccessible focus, disabled states or unreadable text in the theme/component owner. Do not add optical-center offsets, page-local skins or pixel-noise gates to imitate a different renderer.
+The [Universal UI guide at revision `622bc9f`](https://github.com/tuihub/lazytuihub/blob/622bc9f/docs/development/universal-ui.en.md) owned the token vocabulary, scaffold roles and agreed view/model size bounds. Business views use semantic text/color/icon resources and the closed spacing grid. Fix inaccessible focus, disabled states or unreadable text in the theme/component owner. Do not add optical-center offsets, page-local skins or pixel-noise gates to imitate a different renderer.
 
 ## Retired implementation and evidence
 
@@ -65,4 +69,4 @@ Waiter supplies useful component/scaffold separation, not a universal primary-ac
 
 The [desktop guide](../../docs/development/desktop-mvp.en.md) describes the adopted workflow; the [review guide](../../docs/development/desktop-ui-review.en.md) defines component and complete-product acceptance. Review fresh-process designs, light/dark, reduced motion and 390/720/1024/1280-DIP layouts, then connection/settings, Reader and Games journeys. Keep the existing repository checks. No prior prototype count, successful build or rendering smoke is a completion declaration for this PRD. Record actual results and remaining gaps when running the new implementation.
 
-The independent [component gallery](../prototypes/universal-ui-gallery/README.en.md) provides interactive examples via `mise -E development run gallery:ui`, including `NavigationList`, `Badge`, `PageScaffold.BodyLayout`, adaptive `CommandBar` and the `UniversalTheme`/`DesignContent` escape hatch. The gallery’s duplicate headless harness and static regex gate are retired. `mise run test` verifies accessible input descriptions, `UniversalTheme`, lazy `DesignContent`, Material `Badge` pill styling, `CommandBar` adaptive overflow, cross-design primary/secondary navigation coordination across widths (including merged DataContext inheritance, inline collapse under normal and reduced motion, and fallback toggle visibility), `NavigationList` cross-section selection with `CollectionSync.Reconcile`, `PageScaffold.BodyLayout`, and owner rendering after pointer confirmation in Material. `mise -E development run test:desktop` exercises connection, settings, Reader and Games journeys and saves screenshots under `.local/desktop/`. Report the design, color mode and window sizes actually exercised by each journey. Native IME composition, screen-reader announcements and desktop compositing still require live verification.
+The independent [component gallery at revision `622bc9f`](https://github.com/tuihub/lazytuihub/blob/622bc9f/.agents/prototypes/universal-ui-gallery/README.en.md) provided interactive examples via `mise -E development run gallery:ui`, including `NavigationList`, `Badge`, `PageScaffold.BodyLayout`, adaptive `CommandBar` and the `UniversalTheme`/`DesignContent` escape hatch. The gallery’s duplicate headless harness and static regex gate are retired. `mise run test` verifies accessible input descriptions, `UniversalTheme`, lazy `DesignContent`, Material `Badge` pill styling, `CommandBar` adaptive overflow, cross-design primary/secondary navigation coordination across widths (including merged DataContext inheritance, inline collapse under normal and reduced motion, and fallback toggle visibility), `NavigationList` cross-section selection with `CollectionSync.Reconcile`, `PageScaffold.BodyLayout`, and owner rendering after pointer confirmation in Material. `mise -E development run test:desktop` exercises connection, settings, Reader and Games journeys and saves screenshots under `.local/desktop/`. Report the design, color mode and window sizes actually exercised by each journey. Native IME composition, screen-reader announcements and desktop compositing still require live verification.

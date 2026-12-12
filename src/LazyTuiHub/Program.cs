@@ -1,6 +1,5 @@
 using LazyTuiHub.Cli;
 using LazyTuiHub.Commands;
-using LazyTuiHub.Desktop;
 using LazyTuiHub.Examples;
 using Microsoft.Extensions.Options;
 
@@ -8,52 +7,18 @@ namespace LazyTuiHub;
 
 public static class Program
 {
-    [STAThread]
     public static int Main(string[] args)
     {
         try
         {
-            return Run(args);
+            RunAsync(args).GetAwaiter().GetResult();
+            return Environment.ExitCode;
         }
         catch (OptionsValidationException error)
         {
             Console.Error.WriteLine(error.Message);
             return 1;
         }
-    }
-
-    private static int Run(string[] args)
-    {
-        if (args.Contains("--desktop", StringComparer.Ordinal) || args.Length == 0)
-        {
-            var options = args.Where(value => !string.Equals(value, "--desktop", StringComparison.Ordinal)).ToArray();
-            options = DesktopArguments(options);
-            return DesktopLauncher.Run(options, (workspaceArgs, configure) =>
-                ApplicationHost.CreateDesktop(workspaceArgs, configure)
-            );
-        }
-        RunAsync(args).GetAwaiter().GetResult();
-        return Environment.ExitCode;
-    }
-
-    private static string[] DesktopArguments(string[] args)
-    {
-#if CI_DISTRIBUTION
-        using var config = new ConfigurationManager();
-        config.AddEnvironmentVariables().AddCommandLine(args);
-        if (config["database"] is null && config["endpoint"] is null)
-            return
-            [
-                .. args,
-                "--database",
-                Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "LazyTuiHub",
-                    "workspace.db"
-                ),
-            ];
-#endif
-        return args;
     }
 
     private static async Task RunAsync(string[] args)

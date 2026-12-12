@@ -22,10 +22,15 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.Services.AddSingleton(GameIdIndex.Bundled);
         registration.Services.AddSingleton<GameConnections>();
         registration.Services.AddSingleton<GameCuration>();
+        registration.Services.AddSingleton<PendingConnections>();
         registration.Services.AddSingleton<IInstallationScanner>(_ => new DiscoveryScanner(DetectionRules.Bundled));
         registration.Services.AddSingleton<IInstallationScanner, FolderScanner>();
         registration.DataTypes.Add("games.game");
         registration.AddCapabilities<GameOperations>(Group);
+        registration.Pages.Add(
+            new("games", "Games", "gamepad", new(PluginProject.Id, Group, AccessMode.Read), Order: 20)
+        );
+        registration.MapEndpoints = GamesEndpoints.Map;
         registration.RegisterNodes = (nodes, services) =>
         {
             var library = services.GetRequiredService<GameLibrary>();

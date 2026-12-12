@@ -8,15 +8,15 @@ English | [中文](2026-11-18-mvp-design-systems.zh.md)
 
 ## Current design contract
 
-The [Avalonia UI decision](2026-12-08-mvp-avalonia-universal-ui.en.md) selects FluentAvalonia, Devolutions macOS and CCSWE Material behind UniversalUi. Designs load once at cold start; color mode and reduced motion remain live. The library owns fonts, CJK fallback, colors, icons, control-state compensation and responsive scaffolds. Business content uses the shared resources and slots. It does not define local control skins or use its own design-dependent breakpoints.
+The [MVP Web frontend decision](2026-12-11-mvp-web-frontend.en.md) replaces the rejected [Avalonia Universal UI proposal](2026-12-08-mvp-avalonia-universal-ui.en.md) and selects **Adobe Spectrum 2 (`@react-spectrum/s2`)** for the Host Web Shell and official bundled Web plugins (Reader and Games). Instead of emulating three separate native desktop themes behind a project-owned Avalonia wrapper, the official Web UI adopts one cohesive, Apache-2.0 desktop-grade design system built on React Aria primitives, compile-time atomic style macros (`unplugin-parcel-macros` + `lightningcss`), and live Light/Dark and reduced-motion preferences.
 
-Fluent targets WinUI 3/Windows desktop composition; macOS targets the classic macOS 15 desktop guidance; Material targets M3. Selecting a design does not change the host OS or promise native widgets. Actual modifiers, menus, clipboard, IME and assistive technology remain platform concerns. [Universal UI guide](../../docs/development/universal-ui.en.md)
+Build tooling strips Spectrum's built-in `Adobe Clean` loader and `@font-face` rules so zero proprietary fonts are bundled and zero runtime requests reach `use.typekit.net`; stylesheets apply system and open-source UI/monospace font stacks across macOS, Windows, and Linux. Third-party plugins are not forced onto Spectrum 2—they mount into a native DOM container through the framework-agnostic `mount(container, context)` contract. [Web UI tooling](2026-12-11-web-ui-tooling.en.md)
 
 ## Compensation boundary
 
-Adapt missing focus/disabled states, unreadable colors and incorrect font fallback in the base-theme layer. Keep action slots, navigation presentation, input affordances, drawer behavior and common spacing in the semantic component/scaffold layer. Plugin and host business views bind state and compose slots without private themes, raw typography/color overrides or resize-driven reparenting.
+Because mature browsers own text shaping, CJK input methods, scrolling, clipboard, and accessibility trees—and Spectrum 2 owns component interaction states and focus rings—LazyTuiHub no longer maintains a multi-theme control-compensation layer (`LazyTuiHub.UniversalUi`). Official Web modules root their own Spectrum `<Provider elementType="div">` synced from `context.theme` and keep layout styling scoped within their own bundle without cross-plugin CSS leakage.
 
-Native and Skia engines can produce different text widths, optical centers, antialiasing and material effects. Do not add 0.5-DIP offsets or pixel-noise assertions to make one resemble the other. Review readable hierarchy, coherent surfaces, visible interaction states, meaningful alignment and usable behavior. The [review guide](../../docs/development/desktop-ui-review.en.md) replaces the old `review:desktop` business-name-coupled report.
+Review readable hierarchy, coherent Light/Dark surfaces, visible keyboard focus and interaction states, aligned grids, and usable end-to-end business operations rather than pixel-offset or glyph-center assertions. The [UI verification guide](../../docs/development/desktop-ui-review.en.md) records the Web review workflow.
 
 ## Retained experimental evidence
 

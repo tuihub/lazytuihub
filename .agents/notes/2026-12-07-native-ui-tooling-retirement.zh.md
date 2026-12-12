@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-11-web-ui-tooling.zh.md
 category: repository
 ---
 # 退役产品原生 UI 工具链

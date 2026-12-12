@@ -8,7 +8,8 @@ public sealed record PluginSpec(
     bool Required = false,
     PluginDependency[]? Requires = null,
     string? Version = null,
-    PluginDependency[]? CompatibleWith = null
+    PluginDependency[]? CompatibleWith = null,
+    string? WebEntry = null
 )
 {
     internal IEnumerable<string> RequiredIds => (Requires ?? []).Select(dependency => dependency.Id);

@@ -15,6 +15,7 @@ public sealed class GeneratePluginDeclaration : Task
     public string Id { get; set; }
     public string DisplayName { get; set; }
     public string PluginVersion { get; set; }
+    public string WebEntry { get; set; }
 
     [Required]
     public string RootNamespace { get; set; }
@@ -40,6 +41,9 @@ public sealed class GeneratePluginDeclaration : Task
         [DataMember(Name = "version", EmitDefaultValue = false)]
         public string Version;
 
+        [DataMember(Name = "webEntry", EmitDefaultValue = false)]
+        public string WebEntry;
+
         [DataMember(Name = "entryPoints")]
         public Dictionary<string, string> Entries = new Dictionary<string, string>();
 
@@ -57,6 +61,7 @@ public sealed class GeneratePluginDeclaration : Task
             Id = Id,
             Name = string.IsNullOrEmpty(DisplayName) ? Id : DisplayName,
             Version = PluginVersion,
+            WebEntry = string.IsNullOrEmpty(WebEntry) ? null : WebEntry,
         };
         var members = new StringBuilder();
         if (Entries?.Length > 0)
@@ -66,10 +71,7 @@ public sealed class GeneratePluginDeclaration : Task
         {
             var kind = entry.ItemSpec;
             var type = entry.GetMetadata("Type");
-            if (
-                !(kind == "Server" || kind == "Client" || kind == "ClientGui" || kind == "ClientCli")
-                || manifest.Entries.ContainsKey(kind)
-            )
+            if (!(kind == "Server" || kind == "Client" || kind == "ClientCli") || manifest.Entries.ContainsKey(kind))
             {
                 Log.LogError("Unknown or duplicate PluginEntryPoint '{0}'.", kind);
                 continue;

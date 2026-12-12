@@ -34,19 +34,20 @@ run = "node --use-env-proxy plugins/LazyTuiHub.Plugin.TuiHub.Games/tools/prepare
 description = "Enable this repository's Git commit-message hook"
 run = "node .agents/scripts/commits.mjs setup"
 
+[tasks."build:web"]
+description = "Build the Web UI host shell and plugin bundles"
+run = "node .agents/web/build-web.mjs"
+
 [tasks.build]
-description = "Build the application"
-run = "dotnet build LazyTuiHub.slnx"
+description = "Build the web assets and .NET application"
+depends = ["build:web"]
+run = "dotnet build LazyTuiHub.slnx -p:RequireWebAssets=true"
 
 [tasks.run]
-description = "Run the application"
+description = "Run the application server and Web UI"
 env.database = "{{env.database | default(value=vars.workspace_database)}}"
+env.ASPNETCORE_URLS = "{{env.ASPNETCORE_URLS | default(value='http://127.0.0.1:5170')}}"
 run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
-
-[tasks."run:desktop"]
-description = "Open the desktop workspace chooser, a database, or an HTTPS endpoint"
-env.RunWorkingDirectory = "{{config_root}}"
-run = "dotnet run --project src/LazyTuiHub -- --desktop"
 
 [tasks."run:cli"]
 description = "Run the user CLI with local services or an HTTPS endpoint"
@@ -63,11 +64,16 @@ description = "Run all checks"
 depends = ["check:code", "check:api", "check:markdown", "check:notes", "check:commit", "test"]
 
 [tasks."check:code"]
-description = "Check C# analyzers, formatting, and duplication"
-depends = ["check:analyzers", "check:format", "check:duplicates"]
+description = "Check C# and web linting, typechecking, formatting, and duplication"
+depends = ["check:analyzers", "check:format", "check:duplicates", "check:web"]
+
+[tasks."format:web"]
+description = "Format web frontend and tooling files"
+run = "pnpm exec biome check --write .agents/web src/LazyTuiHub.Web/web/src plugins"
 
 [tasks."format:code"]
-description = "Format C# code"
+description = "Format C# and web code"
+depends = ["format:web"]
 run = "dotnet csharpier format {{vars.csharp_roots}}"
 
 [tasks.notes]

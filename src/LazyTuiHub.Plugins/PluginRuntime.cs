@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
@@ -20,6 +22,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private readonly IReadOnlyCollection<string> hostGroups;
     public IEnumerable<CapabilityGroup> Capabilities => capabilities.Values;
     private readonly PluginAssemblies assemblies;
+    private readonly Dictionary<string, Assembly> pluginAssemblies = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string PluginId, string Resource), string> webAssetEtags = new();
     private readonly Dictionary<string, PluginView> observations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginRegistration> configured = new(StringComparer.Ordinal);
     private readonly HashSet<string> active = new(StringComparer.Ordinal);
@@ -136,6 +140,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 workspace.DirectoryPath,
                 Daos
             );
+            var assembly = assemblies.LoadAssembly(path);
             if (spec.EntryPoints.Server is { } server)
                 assemblies.Load<IApplicationPlugin>(path, server).Configure(registration);
             var entries = FrontendEntryPoints.Load(assemblies, directory, spec, frontend, false).ToArray();
@@ -144,11 +149,13 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 foreach (var service in entry.Services)
                     registration.Services.Add(service);
             }
+            ValidateServiceRegistrations(spec.Id, registration.Services);
             frontends.Add(spec.Id, entries);
             _ = registration.Daos.Requirements.ToDictionary(requirement => requirement.Name, StringComparer.Ordinal);
             catalog.Contributions(registration);
             foreach (var service in registration.Services)
                 services.Add(service);
+            pluginAssemblies[spec.Id] = assembly;
             configured.Add(spec.Id, registration);
             Observe(spec.Id, Present, "configured", null);
             return true;
@@ -333,6 +340,62 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             );
 
     public bool IsActive(string id) => active.Contains(id);
+
+    public bool HasWebAsset(string pluginId, string relativePath) =>
+        IsActive(pluginId)
+        && pluginAssemblies.TryGetValue(pluginId, out var assembly)
+        && NormalizeWebAssetResource(relativePath) is { } resource
+        && assembly.GetManifestResourceInfo(resource) is not null;
+
+    public bool TryOpenWebAsset(string pluginId, string relativePath, out Stream? stream, out string etag)
+    {
+        stream = null;
+        etag = string.Empty;
+        if (
+            !IsActive(pluginId)
+            || !pluginAssemblies.TryGetValue(pluginId, out var assembly)
+            || NormalizeWebAssetResource(relativePath) is not { } resource
+            || assembly.GetManifestResourceInfo(resource) is null
+        )
+            return false;
+        etag = webAssetEtags.GetOrAdd((pluginId, resource), key => ComputeResourceEtag(assembly, key.Resource));
+        stream = assembly.GetManifestResourceStream(resource);
+        return stream is not null;
+    }
+
+    private static void ValidateServiceRegistrations(string pluginId, IServiceCollection registrations)
+    {
+        foreach (var service in registrations)
+        {
+            if (
+                !service.IsKeyedService
+                && (service.ServiceType == typeof(HttpClient) || service.ServiceType == typeof(HttpMessageHandler))
+            )
+                throw new InvalidOperationException(
+                    $"Plugin '{pluginId}' must register {service.ServiceType.Name} as a keyed service (for example keyed by PluginProject.Id)."
+                );
+        }
+    }
+
+    private static string ComputeResourceEtag(Assembly assembly, string resource)
+    {
+        using var stream = assembly.GetManifestResourceStream(resource)
+            ?? throw new FileNotFoundException("Embedded plugin web asset not found.", resource);
+        return $"\"{Convert.ToHexString(SHA256.HashData(stream))}\"";
+    }
+
+    private static string? NormalizeWebAssetResource(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return null;
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        if (normalized.Length == 0)
+            return null;
+        var segments = normalized.Split('/');
+        if (segments.Any(segment => segment is "" or "." or ".." || segment.Any(char.IsControl)))
+            return null;
+        return "LazyTuiHub.WebUi/" + string.Join('/', segments);
+    }
 
     public void SetEnabled(string id, bool enabled)
     {

@@ -24,6 +24,7 @@ public sealed class PluginRegistration : PluginServices
         Storage = storage;
         Workspace = workspace;
         WorkspaceDirectory = workspaceDirectory;
+        PluginDataDirectory = Path.Combine(workspaceDirectory, "plugins", id);
         Daos = new(id, daos);
     }
 
@@ -32,6 +33,7 @@ public sealed class PluginRegistration : PluginServices
     public BusinessStorage Storage { get; }
     public IConnectionSource Workspace { get; }
     public string WorkspaceDirectory { get; }
+    public string PluginDataDirectory { get; }
     public DaoScope Daos { get; }
     public ICollection<DaoService> DaoServices { get; } = new List<DaoService>();
     public ICollection<RetentionDelegation> Retentions { get; } = new List<RetentionDelegation>();

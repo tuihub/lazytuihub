@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Web.Hosting;
 
 namespace LazyTuiHub.Access;
 
@@ -19,14 +20,33 @@ internal static class AccessHosting
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
-                context.Response.Headers.CacheControl = "no-store";
-                var path = context.Request.Path.Value;
-                if (path is "/v1/sessions:authenticateUser" or "/lazytuihub.access.v1.SessionService/AuthenticateUser")
+                var path = context.Request.Path;
+                if (
+                    path.Value
+                    is "/v1/sessions:authenticateUser"
+                        or "/lazytuihub.access.v1.SessionService/AuthenticateUser"
+                )
                 {
+                    context.Response.Headers.CacheControl = "no-store";
                     await next(context);
                     return;
                 }
+                if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+                {
+                    if (string.Equals(path.Value, "/api/web/status", StringComparison.Ordinal))
+                    {
+                        context.Response.Headers.CacheControl = "no-store";
+                        await next(context);
+                        return;
+                    }
+                    if (WebRouteGuard.IsPublicStaticOrSpaPath(path))
+                    {
+                        await next(context);
+                        return;
+                    }
+                }
 
+                context.Response.Headers.CacheControl = "no-store";
                 var token = Token(context.Request);
                 AccessPrincipal principal;
                 try

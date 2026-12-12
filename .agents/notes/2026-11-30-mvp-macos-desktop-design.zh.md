@@ -6,7 +6,7 @@ category: architecture
 
 [English](2026-11-30-mvp-macos-desktop-design.en.md) | 中文
 
-本文保留从 `b8006f2` 开始探索的 macOS 体验设计、六张设计图和原生参照验收场景。SwiftUI/AppKit 产品和 Universal 契约已按[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md) 撤回。下文的 macOS 15 部署目标、原生控件、菜单命令、断点和窗口生命周期描述这份原生设计，不代表恢复后的 Avalonia 桌面已经实现或承诺全部要求。清楚的层次、有用的操作、稳定的选择与焦点、可理解的失败和插件可用性仍是产品关切。[现行桌面指南](../../docs/development/desktop-mvp.zh.md) 说明实际交付行为及边界。[Apple HIG：为 macOS 设计](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
+本文保留从 `b8006f2` 开始探索的 macOS 体验设计、六张设计图和原生参照验收场景。SwiftUI/AppKit 产品（[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)）与随后的 [Avalonia Universal UI 方案](2026-12-08-mvp-avalonia-universal-ui.zh.md)均已撤回，产品 UI 现已转向内嵌纯 Web 前端（[MVP Web 前端](2026-12-11-mvp-web-frontend.zh.md)）。下文的 macOS 15 部署目标、原生控件、菜单命令、断点和窗口生命周期描述这份历史原生设计，不代表 Web 前端的强制要求，而六张设计图继续作为产品交互与视觉参考，保留清晰层次、有用操作、稳定选择与焦点、可理解失败与插件可用性等关切。[现行 Web 工作区指南](../../docs/development/desktop-mvp.zh.md)说明实际交付行为及边界。[Apple HIG：为 macOS 设计](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
 
 ## 工作区、窗口与命令
 
@@ -81,7 +81,7 @@ category: architecture
 
 ## 评估后的页面组合
 
-按来源导航、搜索集合、阅读文章、查看来源、编辑覆盖值、比对候选和迁移记录仍是有价值的任务，业务插件维护其含义与状态。[当前 UI 决策](2026-12-08-mvp-avalonia-universal-ui.zh.md)将通用页面／工作区骨架、断点和设计补偿归入 UniversalUi；插件通过 Avalonia 绑定和数据模板明确组合插槽，框架不按页面标识推断业务模板。这些历史原生稿面不覆盖当前组合契约。
+按来源导航、搜索集合、阅读文章、查看来源、编辑覆盖值、比对候选和迁移记录仍是有价值的任务，业务插件维护其含义与状态。现行 [MVP Web 前端决策](2026-12-11-mvp-web-frontend.zh.md)将 Reader 与 Games 交付为通过原生 DOM `mount(container, context)` 契约挂载的独立自包含 Web 插件，基于 React 19 与 Adobe Spectrum 2 实现图中的三栏阅读台与 2:3 游戏资料库流程，不再把插件绑定到自研桌面控件框架。这些历史原生稿面继续作为交互参照，不覆盖现行契约。
 
 原 Universal 控件词汇、共享工作区会话和原生视图扩展属于历史实现。[组件 Note](2026-12-01-mvp-ui-components.zh.md) 记录撤回决定，以及组件手册仍有价值的需求。下列场景继续作为原生体验参照；现行桌面审阅应明确实际支持的行为，不能据此宣布这些参照已经完成。
 
@@ -98,4 +98,4 @@ category: architecture
 
 原生分支实现过 Reader/Games 会话、按来源计数与操作、正文块、元数据来源、设置和诊断。SwiftUI 承接工作区、检查器和编辑面板，AppKit 集合处理封面导航。审阅夹具使用临时工作区、环回 RSS、本地目录、离线 Steam 目录和模拟的平台响应。这些实现与夹具记录不代表图中每项交互都已通过；真实输入法组合、VoiceOver、辅助显示设置和平台账户登录需要单独检查。
 
-[已提交的原生实现](https://github.com/tuihub/lazytuihub/tree/a08a4e4c22221c6198e9d0edef30feed140850e9/src/LazyTuiHub.Desktop.Mac) 保留在 Git，评估 Note 保留之后的证据和撤回原因。产品现使用 [Avalonia 审阅流程](../../docs/development/desktop-ui-review.zh.md)，以当前无窗口场景与实际平台观察界定已验证范围。独立原生样板仍可服务之后的视觉和交互改进，无需恢复被移除的产品工具链。
+[已提交的原生实现](https://github.com/tuihub/lazytuihub/tree/a08a4e4c22221c6198e9d0edef30feed140850e9/src/LazyTuiHub.Desktop.Mac)保留在 Git，评估 Note 保留之后的证据和撤回原因。产品现使用 [Web UI 验证流程](../../docs/development/desktop-ui-review.zh.md)，以当前自动化检查与实机浏览器观察界定已验证范围。独立原生样板仍可服务之后的视觉和交互改进，无需恢复已移除的产品工具链。

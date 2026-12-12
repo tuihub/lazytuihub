@@ -12,6 +12,7 @@ public sealed class CapabilityParameter
     public bool IsInput =>
         parameter.ParameterType != typeof(InteractionOutput) && parameter.ParameterType != typeof(CancellationToken);
     public bool Optional => parameter.HasDefaultValue;
+    public object? DefaultValue => parameter.HasDefaultValue ? parameter.DefaultValue : null;
     public Type ValueType => parameter.ParameterType;
 
     internal CapabilityParameter(ParameterInfo parameter)
@@ -43,6 +44,8 @@ public sealed class CapabilityParameter
             return TimeSpan.Parse(text, CultureInfo.InvariantCulture);
         if (ValueType == typeof(DateTimeOffset))
             return DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
+        if (ValueType.IsEnum && Enum.TryParse(ValueType, text, ignoreCase: true, out var parsed))
+            return parsed;
         return JsonSerializer.Deserialize(text, ValueType)
             ?? throw new FormatException($"Provide a JSON value for {Name}.");
     }

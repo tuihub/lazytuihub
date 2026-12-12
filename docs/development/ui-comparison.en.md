@@ -2,7 +2,7 @@
 
 English | [中文](ui-comparison.zh.md)
 
-These opt-in Avalonia and Uno applications reproduce the comparison that informed the choice of Avalonia. Both use the same reader fixture. See the [selection Note](../../.agents/notes/2026-11-17-mvp-ui-comparison.en.md) for the decision and the [desktop guide](desktop-mvp.en.md) to run the product.
+These opt-in Avalonia and Uno applications reproduce the historical comparison that informed the earlier Avalonia period. Both use the same reader fixture. See the [selection Note](../../.agents/notes/2026-11-17-mvp-ui-comparison.en.md) for the historical context and the [Web workspace guide](desktop-mvp.en.md) to run the current product.
 
 ## Run
 
@@ -29,7 +29,7 @@ Both prototypes use the same in-memory session and 600 deterministic bilingual a
 - A workflow canvas with five nodes, four Bézier connections, pointer-captured node dragging, scrollbars, and zoom/reset buttons. The graph illustrates the RSS pipeline; it does not execute or edit the product's stored workflow definitions.
 - A plugin page containing its own text box, button, and counter, instantiated from a separately built managed DLL at cold startup.
 
-The fixture does not fetch feeds, use SQLite, or change the product's plugin contracts. Read state, notes, node positions, and plugin counters last only for the current process. The product now has separate Avalonia integration described in the [desktop MVP guide](desktop-mvp.en.md).
+The fixture does not fetch feeds, use SQLite, or change the product's plugin contracts. Read state, notes, node positions, and plugin counters last only for the current process. The current product uses the embedded pure Web frontend described in the [Web workspace guide](desktop-mvp.en.md).
 
 ## Source boundaries
 
@@ -78,7 +78,7 @@ The keyboard and accessibility observations describe this prototype, runtime, an
 
 Cupertino now explicitly sets `WithImplicitStyles = true` to invoke its [implicit-style export](https://github.com/unoplatform/Uno.Themes/blob/b43eec86d060a991fb24fe5f0c5f24eba2533631/src/library/Uno.Cupertino/CupertinoResources.cs); merely creating its resource dictionaries had left controls using Fluent. The check now verifies the effective implicit button-style lookup as well as resource loading. Native captures confirmed different buttons, input boxes and typography while lists retained the other styling. This is partial theme coverage, not a complete macOS shell. The Cupertino run also showed a black edge region in captures and no observed counter change after a coordinate Clip click; layout, input injection, hit testing and capture effects have not been isolated, so its full native interaction pass remains open.
 
-Both Chinese display and pasted text were exercised, but real input-method composition/candidate placement, GPU frame pacing, Android, Windows, legacy Windows and Linux remain unverified. Desktop-tool timeouts and early coordinate errors are not framework failures or application startup measurements. These results informed the decision to use Avalonia. The Note remains proposed under the MVP lifecycle agreement; framework selection is settled, the first product integration is implemented, and broader platform validation remains open.
+Both Chinese display and pasted text were exercised, but real input-method composition/candidate placement, GPU frame pacing, Android, Windows, legacy Windows and Linux remain unverified. Desktop-tool timeouts and early coordinate errors are not framework failures or application startup measurements. These results informed the earlier Avalonia period; the product has since moved to the embedded pure Web frontend recorded in the [MVP Web frontend Note](../../.agents/notes/2026-12-11-mvp-web-frontend.en.md), while these prototypes remain retained as historical comparison evidence.
 
 ## Interactive comparison
 

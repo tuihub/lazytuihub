@@ -5,6 +5,9 @@ public sealed class ExecutionSnapshot
     private readonly string instance;
     private readonly IReadOnlySet<string> resources;
     private readonly (IExecutionPeer Peer, WorkerInventory Inventory)[] workers;
+    public string Instance => instance;
+    public IReadOnlySet<string> Resources => resources;
+    public IReadOnlyList<(IExecutionPeer Peer, WorkerInventory Inventory)> Workers => workers;
     public IReadOnlyDictionary<string, string> Unavailable { get; }
 
     internal ExecutionSnapshot(

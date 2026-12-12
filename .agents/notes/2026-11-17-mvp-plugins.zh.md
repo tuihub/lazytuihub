@@ -27,23 +27,23 @@ category: architecture
 
 ## 源码归属与插件协作
 
-每个插件 ID 对应 [plugins](../../plugins/) 下的一个源码根目录和根目录中的一个 C# 项目。后端、共用前端逻辑、GUI、CLI、公开类型和资源随同一 DLL 交付。小插件可以平铺文件；业务增多时按职责分目录。包和源码目录建议使用 ID 的 PascalCase 写法。迁出到独立仓库时可调整项目引用、构建配置、脚本和 CI，业务源码保持原样。
+每个插件 ID 对应 [plugins](../../plugins/) 下的一个源码根目录和根目录中的一个 C# 项目。后端、共用前端逻辑、内嵌 Web UI 产物、CLI、公开类型和资源随同一 DLL 交付。小插件可以平铺文件；业务增多时按职责分目录。包和源码目录建议使用 ID 的 PascalCase 写法。迁出到独立仓库时可调整项目引用、构建配置、脚本和 CI，业务源码保持原样。
 
-插件根项目声明 PluginId、显示名 Title、可选的 PluginVersion 和各 PluginEntryPoint 的角色与类型。基础 SDK 的构建规则生成插件清单并嵌入 DLL。发行索引从所选项目取得 ID 和 DLL 文件名，由宿主指定核心成员。入口共享插件身份和启停状态。编译器核对入口类型和接口，冷启动时宿主先读程序集元数据，再实例化当前模式所需的入口。入口可使用 internal，提供公开无参构造函数。
+插件根项目声明 PluginId、显示名 Title、可选的 PluginVersion 和各 PluginEntryPoint 的角色（`Server`、`Client`、`ClientCli`）与类型。基础 SDK 的构建规则生成插件清单（`LazyTuiHub.plugin.json`）并嵌入 DLL，存在 `web/` 资产时同时写入 `webEntry`。发行索引从所选项目取得 ID 和 DLL 文件名，由宿主指定核心成员。入口共享插件身份和启停状态。编译器核对入口类型和接口，冷启动时宿主先读程序集元数据，再实例化当前模式所需的入口。入口可使用 internal，提供公开无参构造函数。
 
 | 运行方式 | 宿主调用已声明的入口 |
 | - | - |
-| 仅服务端 | Server |
-| 本地 GUI 或 CLI | Server 和 Client，再加上与界面对应的 ClientGui 或 ClientCli |
-| 连接远端的 GUI 或 CLI | Client，再加上与界面对应的 ClientGui 或 ClientCli |
+| 服务端／Web 宿主或工作节点 | Server（Web 宿主同时为已激活插件提供嵌入的 `LazyTuiHub.WebUi/*` 资产；工作节点模式不映射 Web UI） |
+| 本地 CLI | Server、Client 和 ClientCli |
+| 连接远端的 CLI | Client 和 ClientCli |
 
-Server 注册业务服务、节点和后台任务。Client 注册两种界面共用的操作，按连接方式绑定本地服务或 HTTP 适配器。ClientGui 和 ClientCli 各自注册界面交互。无界面宿主可以使用同一 DLL，前提是服务端和共用客户端的类型及初始化可在该宿主解析。宿主提供所需依赖时，每个操作系统只需分发一个插件 DLL。私有依赖和外部资源随 DLL 交付。
+Server 注册业务服务、节点、页面、HTTP 端点和后台任务。Client 注册跨界面共用的操作，按连接方式绑定本地服务或 HTTP 适配器。ClientCli 注册 CLI 专属交互。`ClientGui` 已随 Avalonia 桌面端退役。无头工作节点直接运行完全相同的 DLL，无需图形界面依赖。宿主提供所需依赖时，每个操作系统只需分发一个插件 DLL。私有依赖和外部资源随 DLL 交付。
 
 插件项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)，取得入口契约、构建声明和工作流执行接口。包名、程序集名和根命名空间一致。工作流、DAO 和交互类型保留各自的命名空间，通过包依赖提供。插件通过 NodeRegistration 注册节点，通过 `PluginRegistration.Workflows` 提供工作流定义，通过 IWorkflowExecutor 请求执行。宿主管理节点注册表、计划执行和插件目录。提供 Proto 端点的插件还可引用共享的 API 传输工具。
 
 基础 SDK 的 `StreamWorkflow.Chain` 按声明顺序连接标准流端口，生成普通节点和边，保留节点归属、设置和资源要求。手工连线与顺序连线共用框架的规划器和执行器。API 构建工具生成插件自有的传输适配。业务插件定义 provider 操作及其预期结果。
 
-ClientGui 入口引用 `LazyTuiHub.Sdk.Avalonia`，通过 `AddDesktopPage` 注册模块，可通过 `AddDesktopSettingsSection` 注册设置分区。本地与远程导航使用同一描述符模型，声明顺序、远程支持和权限要求。插件在 `Gui/` 维护业务内容及小型 ViewModel，通过无参 Avalonia View 和编译式数据模板组合 UniversalUi 骨架插槽。宿主在工作区会话内缓存模块，结束会话时释放。业务视图不维护设计补偿或响应式控件搬运；服务端／CLI 仍独立于图形组件库。[当前 UI 契约](2026-12-08-mvp-avalonia-universal-ui.zh.md)
+提供 Web UI 的插件在 `web/` 下维护前端包，并在 `Server` 入口通过 `PluginRegistration.Pages` 注册页面（`DeclaredPage`，含 `Id`、`Title`、可选 `Icon`、可选 `RequiredReadResource` 与 `Order`），通过 `PluginRegistration.MapEndpoints` 映射 `/api/plugins/<pluginId>/*` 下的 HTTP 端点。`LazyTuiHub.Sdk.targets` 将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*` 并在 `plugin.json` 中写入 `webEntry`；`LazyTuiHub.Web` 仅在 `PluginRuntime.IsActive(pluginId)` 为真时提供 `/plugins/<pluginId>/ui/*`，通过原生 DOM `mount(container, context)` 契约加载独立自包含的 ESM 包。为避免同进程受信任插件之间发生意外冲突，`PluginRegistration.PluginDataDirectory` 将插件私有文件隔离到 `<workspace>/plugins/<pluginId>`，`PluginRuntime.ConfigurePlugin` 拒绝未带键的 `HttpClient` 与 `HttpMessageHandler` 注册（要求使用服务键，同时保留多实现插件接口）。[当前 Web 前端契约](2026-12-11-mvp-web-frontend.zh.md)
 
 插件优先通过工作流节点提供可复用能力，允许其他插件直接引用其有意公开的 public 类型。直接引用由双方维护语义与兼容性，框架仅核对显式声明的插件依赖。插件自己决定如何组织公开类型。例如，[游戏插件的 provider 类型](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)供 Steam、Bangumi 和 VNDB 直接引用。文章插件公开文章草稿和订阅来源接口，RSS 实现该接口，阅读器按服务可用性显示订阅功能。
 
@@ -134,7 +134,7 @@ Factorio 明确说明[原型移除会使存储引用失效](https://lua-api.fact
 
 ## 当前原型与验证
 
-后续[桌面实现](2026-11-17-mvp-ui-comparison.zh.md) 将普通页面身份／标题声明纳入框架拥有的插件元数据。桌面按插件及页面标识解析 Avalonia 控件工厂。桌面阅读器依赖文章库，RSS 插件激活时提供订阅操作。导航使用本次已激活插件入口的页面。目录按入口保存已观察到的页面和命令，在切换宿主模式、停用或缺失时仍可读取。桌面与 Web 宿主共用服务装配，桌面激活接收服务提供者，不映射 HTTP 端点；既有任务和冷启动保留语义对两种宿主均生效。
+后续[内嵌 Web 前端迭代](2026-12-11-mvp-web-frontend.zh.md)将 `DeclaredPage` 元数据（`Id`、`Title`、`Icon`、`RequiredReadResource`、`Order`）与 `webEntry` 纳入框架拥有的插件元数据。`LazyTuiHub.Web` 通过 `/api/web/bootstrap` 暴露已激活且有权限的页面，并仅对已激活插件提供带强 SHA-256 ETag 校验的 `/plugins/<pluginId>/ui/*`。Reader 模块依赖文章库，在 `lazytuihub.plugin.tuihub.rss` 激活时显示订阅操作。目录在插件停用或缺失时仍保留此前观察到的页面与命令声明。既有任务和冷启动保留语义对 Web 宿主与 CLI 一致生效。
 
 宿主选择发行插件并标记核心项。构建与发布将已内嵌清单的程序集及所需私有文件放入各自的 `plugins/<id>/` 目录。发行索引 plugins/plugins.json 记录插件 ID、DLL 文件名和核心标记。替换已选插件后，下一次冷启动会读取新清单中的版本与关系。元数据目录独立于部署目录，保留启停意图、设置及能力声明。
 

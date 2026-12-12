@@ -6,7 +6,6 @@ using System.Text.Json;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
-using LazyTuiHub.Plugin.TuiHub.Articles.Desktop.Reading;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
@@ -105,7 +104,7 @@ internal sealed class ArticleStore
             search.Index(
                 searchTable,
                 saved.Id,
-                article.Title + "\n" + HtmlArticleSanitizer.PlainText(article.Content),
+                article.Title + "\n" + ArticleHtml.PlainText(article.Content),
                 transaction,
                 account
             );

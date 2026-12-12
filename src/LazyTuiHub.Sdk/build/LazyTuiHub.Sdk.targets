@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);web/node_modules/**;web/dist/**</DefaultItemExcludes>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(PluginVersion)' != ''">
     <Version>$(PluginVersion)</Version>
     <PackageVersion>$(PluginVersion)</PackageVersion>
@@ -29,9 +32,25 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="ValidatePluginWebAssets" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and ('$(_IsPublishing)' == 'true' or '$(RequireWebAssets)' == 'true')">
+    <Error Condition="Exists('$(MSBuildProjectDirectory)/web/package.json') and !Exists('$(MSBuildProjectDirectory)/web/dist/index.js')"
+           Text="Plugin '$(PluginId)' has web/package.json but is missing web/dist/index.js. Run 'mise run build:web' before building with RequireWebAssets=true or publishing." />
+  </Target>
+
+  <Target Name="EmbedPluginWebAssets" BeforeTargets="PrepareResourceNames;CoreCompile" Condition="Exists('$(MSBuildProjectDirectory)/web/dist')">
+    <ItemGroup>
+      <_PluginWebFiles Include="$(MSBuildProjectDirectory)/web/dist/**/*" />
+      <EmbeddedResource Include="@(_PluginWebFiles)"
+                        LogicalName="LazyTuiHub.WebUi/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))"
+                        Type="Non-Resx"
+                        WithCulture="false" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="PreparePluginDeclaration" BeforeTargets="PrepareResourceNames;CoreCompile" Condition="'$(PluginId)@(PluginEntryPoint)' != ''">
     <PropertyGroup>
       <_PluginOutput>$(IntermediateOutputPath)plugin/</_PluginOutput>
+      <_PluginWebEntry Condition="Exists('$(MSBuildProjectDirectory)/web/dist/index.js') or Exists('$(MSBuildProjectDirectory)/web/package.json')">index.js</_PluginWebEntry>
     </PropertyGroup>
     <ItemGroup>
       <_DeclaredProject Include="@(ProjectReference)" Condition="'%(ProjectReference.PluginRelation)%(ProjectReference.PluginAlias)' != ''" />
@@ -42,9 +61,10 @@
       <Output TaskParameter="TargetOutputs" ItemName="_RelatedIdentity" />
     </MSBuild>
     <GeneratePluginDeclaration Id="$(PluginId)" DisplayName="$(Title)" PluginVersion="$(PluginVersion)"
-                               RootNamespace="$(RootNamespace)" Entries="@(PluginEntryPoint)" Projects="@(_DeclaredProject)"
-                               Identities="@(_RelatedIdentity)" Packages="@(_DeclaredPackage)" PackageIdentities="@(LazyTuiHubPackageIdentity)"
-                               References="@(PluginReference)" OutputDirectory="$(_PluginOutput)" />
+                               WebEntry="$(_PluginWebEntry)" RootNamespace="$(RootNamespace)" Entries="@(PluginEntryPoint)"
+                               Projects="@(_DeclaredProject)" Identities="@(_RelatedIdentity)" Packages="@(_DeclaredPackage)"
+                               PackageIdentities="@(LazyTuiHubPackageIdentity)" References="@(PluginReference)"
+                               OutputDirectory="$(_PluginOutput)" />
     <ItemGroup>
       <EmbeddedResource Include="$(_PluginOutput)plugin.json" LogicalName="LazyTuiHub.plugin.json" Type="Non-Resx" WithCulture="false" />
       <Compile Include="$(_PluginOutput)PluginProject.g.cs" />

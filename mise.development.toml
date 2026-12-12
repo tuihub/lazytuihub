@@ -30,15 +30,6 @@ run = "dotnet run --project src/LazyTuiHub -- --demo true"
 description = "Publish the host and exercise cross-instance execution on isolated Docker networks"
 run = "node .agents/scripts/time-test.mjs node tests/multinode/run.mjs --task-args"
 
-[tasks."test:desktop"]
-description = "Verify desktop user journeys with real services and headless input"
-env.LAZYTUIHUB_UI_ARTIFACTS = "{{config_root}}/.local/desktop"
-run = "node .agents/scripts/time-test.mjs dotnet run --project tests/LazyTuiHub.Tests -- -class LazyTuiHub.Tests.DesktopTests --task-args"
-
-[tasks."gallery:ui"]
-description = "Browse the Universal UI components"
-run = "dotnet run --project .agents/prototypes/universal-ui-gallery/UniversalUiGallery.csproj --"
-
 [tasks."test:win7"]
 description = "Install a Windows 7 x64 QEMU baseline or test a payload in a disposable overlay"
 run = "node .agents/scripts/time-test.mjs node tests/win7/lab.mjs --task-args"

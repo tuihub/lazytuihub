@@ -91,5 +91,7 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         await Runner.RunAsync(description.ExecutablePlan(), context, cancellationToken);
     }
 
+    public string? OwnerOf(string type) => Owner(type);
+
     private string? Owner(string type) => owners.GetValueOrDefault(type) ?? retainedOwner(type);
 }

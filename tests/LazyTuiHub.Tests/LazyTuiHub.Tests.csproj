@@ -7,17 +7,18 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/LazyTuiHub.UniversalUi/LazyTuiHub.UniversalUi.csproj" />
+    <ProjectReference Include="../../src/LazyTuiHub.Web/LazyTuiHub.Web.csproj" />
     <ProjectReference Include="../RssDemo/RssDemo.csproj" />
     <Compile Include="../../plugins/*/tests/**/*.cs" />
     <PluginEntryPoint Include="Client" Type="LazyTuiHub.Tests.PluginDependencyTests+Frontend" />
     <EmbeddedResource Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/tests/game_detection_cases.json" LogicalName="game_detection_cases.json" />
+    <EmbeddedResource Include="Fixtures/probe-web-index.js" LogicalName="LazyTuiHub.WebUi/index.js" Type="Non-Resx" WithCulture="false" />
+    <EmbeddedResource Include="Fixtures/probe-web-style.css" LogicalName="LazyTuiHub.WebUi/style.css" Type="Non-Resx" WithCulture="false" />
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"
                       PluginRelation="CompatibleWith" PluginVersionRange="[2.0.0,3.0.0)" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
-    <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
   <Import Project="../../src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets" />

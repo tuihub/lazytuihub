@@ -10,6 +10,10 @@ public sealed class ExecutionTopology(
     public static ExecutionTopology Standalone { get; } =
         new("local", new HashSet<string>(StringComparer.Ordinal) { PrimaryWorkspace }, []);
 
+    public string Instance => instance;
+    public IReadOnlySet<string> Resources => resources;
+    public IReadOnlyList<IExecutionPeer> Peers => peers;
+
     public ExecutionSnapshot LocalInventory { get; } =
         new(instance, resources, [], new Dictionary<string, string>(StringComparer.Ordinal));
 

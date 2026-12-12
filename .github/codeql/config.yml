@@ -2,4 +2,12 @@ name: Repository security
 
 paths:
   - .agents/scripts
+  - .agents/web
   - .github/workflows
+  - src/LazyTuiHub.Web/web/src
+  - plugins
+
+paths-ignore:
+  - "**/dist/**"
+  - "**/node_modules/**"
+  - "**/Generated/**"

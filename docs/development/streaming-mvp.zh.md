@@ -6,9 +6,9 @@
 
 RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和向其他设备派发操作。本文介绍可运行的原型。[框架设计](../../.agents/notes/2026-11-17-mvp-framework.zh.md) · [节点执行](../../.agents/notes/2026-11-17-mvp-node-execution.zh.md)
 
-用户通过 Avalonia 桌面阅读器、CLI、进程内 API 或生成的 HTTP 客户端执行订阅刷新等业务操作。插件定义所需工作流，开发和调试插件时可以用 JSON 查看或编辑图。若旧原型的表结构或图定义不兼容，请使用新工作区。文章插件拆分前的工作区属于这种情况。
+用户通过内嵌 Web 工作区界面、CLI、进程内 API 或生成的 HTTP 客户端执行订阅刷新等业务操作。插件定义所需工作流，开发和调试插件时可在 `/workflows` 画布或通过 JSON 查看和编辑图。若旧原型的表结构或图定义不兼容，请使用新工作区。文章插件拆分前的工作区属于这种情况。
 
-[桌面 MVP 指南](desktop-mvp.zh.md) 介绍可运行的 Avalonia 界面、真实 RSS／SQLite 操作、工作流查看和插件可用性。[UI 比较指南](ui-comparison.zh.md) 保留此前的独立实验。
+[Web 工作区指南](desktop-mvp.zh.md)介绍内嵌纯 Web 界面、真实 RSS／SQLite 操作、工作流画布和插件可用性。[UI 比较指南](ui-comparison.zh.md)保留此前的独立实验。
 
 ## 框架与业务
 
@@ -16,8 +16,8 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 | - | - |
 | [Framework](../../src/LazyTuiHub.Framework/) | 通用数据关联、节点／端口注册、计划、异步交付、同步输入对齐、扇出、反压与取消。 |
 | [节点库](../../src/LazyTuiHub.Nodes/) | 公共端口类型及源节点、转换节点和消费节点的编写工具。 |
-| [插件 SDK](../../src/LazyTuiHub.Sdk/) | 注册、工作流调用、可选插件状态查询及生命周期 hook。 |
-| [LazyTuiHub.Sdk.Avalonia](../../src/LazyTuiHub.Sdk.Avalonia/) | 注册页面、刷新工作区、使用自适应面板与动效，并将界面操作交给宿主跟踪。 |
+| [插件 SDK](../../src/LazyTuiHub.Sdk/) | 注册、工作流调用、`PluginDataDirectory`、内嵌 Web UI 构建目标（`LazyTuiHub.WebUi/*`）、可选插件状态查询及生命周期 hook。 |
+| [Web 前端宿主](../../src/LazyTuiHub.Web/) | 内嵌宿主 Web 外壳（`LazyTuiHub.WebShell/*`）、仅限已激活插件的资产托管、SSE 广播与 `/api/web/*` 控制面端点。 |
 | [插件装配](../../src/LazyTuiHub.Plugins/) | 可信 DLL 装配、声明及意图保留、工作流管理、任务与 hook 调用。 |
 | [DAO 工具包](../../src/LazyTuiHub.Dao/) | 不依赖数据库驱动的契约、访问需求／能力及命名空间表目标。 |
 | [SQLite 提供者](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) | 必要存储插件，提供通用 JSON 记录／TTL、SQLite FTS5、原生连接及委托清理。 |
@@ -25,9 +25,9 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 | [RSS 插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/) | 订阅、定时抓取、抓取明细和 RSS／Atom 解析。 |
 | [文章插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/) | 各类来源的文章入库、全文索引、已读状态和阅读接口。 |
 | [游戏库与资料来源](../../.agents/notes/2026-11-23-mvp-games.zh.md) | 管理个人游戏、分类和游玩时段，通过 Steam、Bangumi、VNDB 工作流检索和导入资料。 |
-| [Host](../../src/LazyTuiHub/) | 启动、插件／工作流／DAO CLI、桌面／Web 装配、共享 DI 基础设施及生命周期。 |
+| [Host](../../src/LazyTuiHub/) | 启动、插件／工作流／DAO CLI、Web／工作节点托管、共享 DI 基础设施及生命周期。 |
 | [CLI](../../src/LazyTuiHub.Cli/) | `mise run run:cli` 列出本地插件操作。传入 `--endpoint https://SERVER` 可远程登录、管理订阅和阅读文章。独立 CLI 连接远程服务。[CLI 与 Windows 7](../../.agents/notes/2026-11-23-mvp-win7-cli.zh.md) |
-| [桌面层](../../src/LazyTuiHub.Desktop/)／[文章阅读界面](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Gui/) | Avalonia 外壳与诊断／文章阅读器及可选的 RSS 订阅操作。 |
+| [Web 外壳](../../src/LazyTuiHub.Web/web/)／[文章 Web UI](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/web/) | 内嵌 Spectrum 2 Web 外壳与独立 Reader 模块，调用 Proto JSON 路由及可选 RSS 订阅操作。 |
 
 `PipelineDefinition` 描述处理流程，`DataReference` 标识业务对象，`DataRelation` 关联对象。业务插件需要登记数据关联时，将工作区连接源传给 `BusinessStorage`，在同一事务内提交业务写入、索引更新和框架关联。插件维护业务表，框架写入目录。进程内受信任的代码共同遵守这项约定。同步输入的关联键另有用途。
 
@@ -35,9 +35,9 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 
 接入新的文章来源时，让节点输出 [ArticleDraft](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Api/ArticleDraft.cs)，并连接 articles.store。来源资源名与来源内的条目 ID 共同标识文章。例如 notebooks/a 和 notebooks/b 可以各自使用条目 ID 1。同一来源再次提交该条目时会更新内容、保留文章名称和已读状态。若数据包附有已登记的来源引用，入库会同时登记来源与文章的关联。
 
-在独立仓库中使用 NuGet 开发插件时，直接引用 `LazyTuiHub.Sdk`。该包提供注册契约，并自动导入从项目声明生成嵌入清单的构建目标。需要在 ClientGui 入口注册页面时，再引用 `LazyTuiHub.Sdk.Avalonia`。将 Avalonia 类型放在 GUI 入口和视图中，同一 DLL 的其他入口即可在 CLI 和服务端使用。
+在独立仓库中使用 NuGet 开发插件时，直接引用 `LazyTuiHub.Sdk`。该包提供注册契约，并自动导入构建目标，从项目声明生成嵌入清单并将可选的 `web/dist/**/*` 产物（`LazyTuiHub.WebUi/*`）嵌入插件 DLL。
 
-每个插件根目录只有一个项目，默认按包含发布者的完整插件 ID 取点分 PascalCase 项目名。.NET SDK 默认将项目名用于 AssemblyName 和 RootNamespace。插件自有类型使用该根命名空间，例如游戏插件公开 LazyTuiHub.Plugin.TuiHub.Games.GameEntry。项目通过 `$(RootNamespace)` 引用入口类型。插件作者在[项目文件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj)中声明 PluginId、Title、可选的 PluginVersion 及 PluginEntryPoint。Server 注册服务端业务，Client 注册客户端共用操作，ClientGui 和 ClientCli 各自注册界面交互。宿主通过 BundledPlugin 选择发行成员，构建生成 DLL 内的清单和发行索引。代码通过注册上下文的 Id 或生成的 PluginProject.Id 获取身份。NuGet 包名可通过 PackageId 单独修改。[插件 Note](../../.agents/notes/2026-11-17-mvp-plugins.zh.md)
+每个插件根目录只有一个项目，默认按包含发布者的完整插件 ID 取点分 PascalCase 项目名。.NET SDK 默认将项目名用于 AssemblyName 和 RootNamespace。插件自有类型使用该根命名空间，例如游戏插件公开 LazyTuiHub.Plugin.TuiHub.Games.GameEntry。项目通过 `$(RootNamespace)` 引用入口类型。插件作者在[项目文件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj)中声明 PluginId、Title、可选的 PluginVersion 及 PluginEntryPoint（`Server`、`Client`、`ClientCli`）。Server 注册服务端业务、页面与 HTTP 端点，Client 注册客户端共用操作，ClientCli 注册 CLI 专属交互。宿主通过 BundledPlugin 选择发行成员，构建生成 DLL 内的清单和发行索引。代码通过注册上下文的 Id 或生成的 PluginProject.Id 获取身份。NuGet 包名可通过 PackageId 单独修改。[插件 Note](../../.agents/notes/2026-11-17-mvp-plugins.zh.md)
 
 报表插件可以引用文章库，并在游戏库可用时显示统计。文章项目改名或迁出后，可调整引用路径；修改其 PluginId 后重新构建，报表会取得新 ID。改用 NuGet 包时，把 PluginRelation 放在 PackageReference 上，构建从包中读取目标身份。只在运行时使用对方时，可用 PluginReference 直接引用其稳定 ID。
 
@@ -109,7 +109,7 @@ mise run run -- --database .local/rss/workspace.db --command articles --action r
 
 将示例订阅地址替换为实际地址。`rss add` 返回订阅名称。`articles list` 返回文章名称和下一页的令牌，将令牌传给 `--page-token` 即可继续查询。`articles read` 将文章标为已读，并以 Protobuf JSON 输出内容，不执行其中的 HTML。
 
-本地 mise 任务传入 `.local/workspace/workspace.db`。可用 `--database` 选择其他工作区。单账户模式下，HTTP 或本地桌面宿主启动满足条件的插件任务。默认 RSS 定时器每 15 分钟触发一次。新建工作区时可设置 `--refresh-interval 00:05:00`，已有工作区则修改图中的定时器。`PeriodicTimer` 合并错过的触发。运行失败后记录错误，等一个刷新间隔再试。
+本地 mise 任务传入 `.local/workspace/workspace.db`。可用 `--database` 选择其他工作区。单账户模式下，Web／HTTP 宿主启动满足条件的插件任务。默认 RSS 定时器每 15 分钟触发一次。新建工作区时可设置 `--refresh-interval 00:05:00`，已有工作区则修改图中的定时器。`PeriodicTimer` 合并错过的触发。运行失败后记录错误，等一个刷新间隔再试。
 
 ```sh
 mise run run -- --database .local/rss/workspace.db --urls http://127.0.0.1:5080
@@ -126,7 +126,7 @@ mise run run -- --database .local/account/workspace.db --command access --action
 mise run run -- --database .local/account/workspace.db --command access --action grant --username reader --uri lazytuihub://core/devices/fetcher/jobs --mode write
 ```
 
-登录时终端隐藏密码。将结果中的会话令牌通过 `Access__Session` 传给主节点上运行的管理命令、本地 CLI 或桌面。远程请求在 `Authorization` 头中携带 Bearer 令牌，默认访问自己的账户。需要访问获分享的资源时，用 `X-LazyTuiHub-Account` 选择目标账户。分享订阅可将 `--uri` 设为 `lazytuihub://lazytuihub.plugin.tuihub.rss/accounts/ACCOUNT_ID/feeds/FEED_ID` 并授予 `read`。撤权将同一命令的 `--action` 改为 `revoke`，省略 `--mode`。远程会话用同一 HTTPS 地址执行 `--action logout` 撤销。
+登录时终端隐藏密码。将结果中的会话令牌通过 `Access__Session` 传给主节点上运行的管理命令或本地 CLI，也可直接在 Web 界面登录。远程请求在 `Authorization` 头中携带 Bearer 令牌，默认访问自己的账户。需要访问获分享的资源时，用 `X-LazyTuiHub-Account` 选择目标账户。分享订阅可将 `--uri` 设为 `lazytuihub://lazytuihub.plugin.tuihub.rss/accounts/ACCOUNT_ID/feeds/FEED_ID` 并授予 `read`。撤权将同一命令的 `--action` 改为 `revoke`，省略 `--mode`。远程会话用同一 HTTPS 地址执行 `--action logout` 撤销。
 
 账户模式下，协调器根据资源清单和用户的设备任务入口写权限选择抓取端。`--device` 使用实例配置中的 ID，独立运行的实例使用 `local`。文章写入按工作区绑定路由，并检查文章集合的写权限。参与该工作流的工作节点也要设置 `Access__Enabled=true`。[账户与 URI 授权 Note](../../.agents/notes/2026-11-19-mvp-account-identity.zh.md) · [会话 API](../api/operations/SessionService_AuthenticateUser.md)
 

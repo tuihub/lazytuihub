@@ -8,9 +8,9 @@ category: architecture
 
 ## 决定
 
-采用 Avalonia 作为产品 UI 基座。插件维护业务 C#/AXAML 内容与 ViewModel，UniversalUi 维护通用控件、响应式骨架和设计补偿。SDK 注册模块及可选设置，AppShell 维护连接／认证、统一设置及工作区内页面生命周期。[当前 UI 决策](2026-12-08-mvp-avalonia-universal-ui.zh.md)细化这些分工，不恢复已撤回运行时。业务服务、CLI、HTTP 继续独立。[桌面指南](../../docs/development/desktop-mvp.zh.md)
+*（后续更新：本文记录的 Avalonia 恢复方案及被否决的 [Avalonia Universal UI 提案](2026-12-08-mvp-avalonia-universal-ui.zh.md)已由 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)取代。下文对原生 UI 撤回的实证记录与框架可用性结论依然有效。）*
 
-撤回产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层，以及对应 Gallery。通过[工具链后继 Note](2026-12-07-native-ui-tooling-retirement.zh.md) 移除专属产品工具链和检查。保留仍有用途的独立官方视觉样板和早期框架比较，它们是开发参照，不是第二套产品前端。
+在本次评估当时，项目决定恢复 Avalonia 作为产品 UI 基座，同时撤回产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层以及对应 Gallery。相关专属产品工具链与检查先经[退役产品原生 UI 工具链](2026-12-07-native-ui-tooling-retirement.zh.md)移除（现已由 [Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)接续）。保留仍有用途的独立官方视觉样板和早期框架比较，它们是开发参照，不是第二套产品前端。[Web 工作区指南](../../docs/development/desktop-mvp.zh.md)
 
 MVP 不承诺兼容被撤回的 UI 契约。本次决定针对 LazyTuiHub 是否应将这层抽象作为公共底座长期维护，不声称 C# 无法与 SwiftUI 互操作，也不声称原生控件无法运行。
 
@@ -44,4 +44,4 @@ Avalonia 主题绘制控件，不承诺与 AppKit/SwiftUI 等价。原生材质�
 
 订阅重命名、退订而保留已存文章、按来源统计未读、标记未读，以及按权限查询账户，都有独立于渲染器的业务价值，继续保留业务／API 入口；这不代表每项操作都有专用的 Avalonia 控件。数据集准备、工作区路径和测试计时也保留各自用途。只服务原生 Games 徽章的投影和无业务调用的展示包装随唯一消费者退役。
 
-跨平台组件手册仍有价值。旧 Gallery 展示已撤回契约，独立 `gallery:ui` 则展示受支持的 Avalonia 组件与骨架；其证据仍与完整产品流程验收分开。[组件决定](2026-12-01-mvp-ui-components.zh.md)
+在 Avalonia 阶段曾通过独立 `gallery:ui`（保留在 `622bc9f`）提供跨平台组件手册；随后转向 Adobe Spectrum 2 与原生 DOM 插件挂载契约，不再需要项目自维组件图册。[组件决定](2026-12-01-mvp-ui-components.zh.md)

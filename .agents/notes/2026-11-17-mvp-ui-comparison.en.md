@@ -6,13 +6,13 @@ category: architecture
 
 English | [中文](2026-11-17-mvp-ui-comparison.zh.md)
 
-## Product desktop
+## Product frontend direction
 
-Avalonia is the product UI foundation. Official plugins register modules through `Sdk.Avalonia`, own business content/state and compose shared UniversalUi scaffold slots with compiled bindings and parameterless views. AppShell owns connection/authentication, unified settings and workspace-scoped module lifetime. Local/remote modules share one descriptor model; business services, DAO, HTTP and CLI remain independent. Local desktop calls services in-process without an HTTP listener. [Current UI decision](2026-12-08-mvp-avalonia-universal-ui.en.md) · [Desktop guide](../../docs/development/desktop-mvp.en.md)
+LazyTuiHub has moved from Avalonia to an embedded pure Web frontend delivered inside the existing host and plugin `.dll` binaries. `LazyTuiHub.Web` serves the Host Shell and active plugin ESM modules over standard HTTP/JSON and SSE, unifying local and remote operation behind Kestrel without proprietary WebView bridges. Business services, DAO, HTTP and CLI remain independent. [Current Web frontend decision](2026-12-11-mvp-web-frontend.en.md) · [Web workspace guide](../../docs/development/desktop-mvp.en.md)
 
-The SwiftUI/AppKit product, its macOS binding layer and renderer-neutral Universal/Gallery contract were withdrawn after the [native UI evaluation](2026-12-07-mvp-native-ui-evaluation.en.md). Corrected native text binding and the Gallery did work; the decision concerns future public-framework maintenance and consumer usability, not technical impossibility or sunk effort. Product Swift tooling retires under its own [repository successor](2026-12-07-native-ui-tooling-retirement.en.md).
+Both earlier desktop UI experiments have been withdrawn: the SwiftUI/AppKit product and renderer-neutral Universal/Gallery layer were withdrawn after the [native UI evaluation](2026-12-07-mvp-native-ui-evaluation.en.md), and the subsequent [Avalonia Universal UI proposal](2026-12-08-mvp-avalonia-universal-ui.en.md) was rejected to avoid maintaining a custom cross-platform control library over a five-year lifecycle. Product Swift and Avalonia toolchains are retired under the [Web UI tooling successor](2026-12-11-web-ui-tooling.en.md).
 
-The current contract installs one design at cold start and uses shared responsive scaffolds. Color/motion changes remain live; design hot switching and its window-replacement state machinery are removed. It does not promise native AppKit/SwiftUI controls. The comparison evidence below remains historical, not acceptance of the current desktop. [Design-system evaluation](2026-11-18-mvp-design-systems.en.md) · [UI review](../../docs/development/desktop-ui-review.en.md)
+Official bundled Web interfaces standardize on React 19 and Adobe Spectrum 2 (compile-time style macros and system/open-source font stacks, without proprietary `Adobe Clean`). The Avalonia/Uno comparison evidence below remains historical, not acceptance of the Web frontend. [Design-system evaluation](2026-11-18-mvp-design-systems.en.md) · [UI verification guide](../../docs/development/desktop-ui-review.en.md)
 
 ## Earlier framework comparison
 

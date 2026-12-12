@@ -2,7 +2,7 @@
 
 [English](ui-comparison.en.md) | 中文
 
-这两个可选原型共用阅读器测试数据，可复现选用 Avalonia 时的对照实验。选型依据见[比较 Note](../../.agents/notes/2026-11-17-mvp-ui-comparison.zh.md)，运行产品桌面请见[桌面指南](desktop-mvp.zh.md)。
+这两个可选原型共用阅读器测试数据，用于复现早期选用 Avalonia 时的历史对照实验。历史选型记录见[比较 Note](../../.agents/notes/2026-11-17-mvp-ui-comparison.zh.md)，运行现行产品请见 [Web 工作区指南](desktop-mvp.zh.md)。
 
 ## 运行
 
@@ -29,7 +29,7 @@ mise -E development run demo:ui:uno -- --without-plugin
 - 工作流画布，包括五个节点、四条贝塞尔连线、捕获指针的节点拖动、滚动条和缩放／重置按钮。图展示 RSS 管线，不执行或编辑产品中持久化的工作流定义。
 - 插件页面，包含自己的文本框、按钮和计数器，由冷启动时加载的独立托管 DLL 创建。
 
-示例不抓取订阅、不接入 SQLite，也不修改产品插件契约。已读状态、笔记、节点位置和插件计数只在当前进程中保留。产品已单独接入 Avalonia，见[桌面 MVP 指南](desktop-mvp.zh.md)。
+示例不抓取订阅、不接入 SQLite，也不修改产品插件契约。已读状态、笔记、节点位置和插件计数只在当前进程中保留。现行产品采用内嵌纯 Web 前端，见 [Web 工作区指南](desktop-mvp.zh.md)。
 
 ## 源码边界
 
@@ -78,7 +78,7 @@ mise -E development run check:ui
 
 Cupertino 现在显式设置 `WithImplicitStyles = true`，调用其[隐式样式导出逻辑](https://github.com/unoplatform/Uno.Themes/blob/b43eec86d060a991fb24fe5f0c5f24eba2533631/src/library/Uno.Cupertino/CupertinoResources.cs)；先前仅创建资源字典，控件仍沿用 Fluent。检查已补充有效隐式按钮样式查找，不再只验证资源加载。原生截图确认按钮、输入框与字体发生变化，列表仍保留另一套样式。这说明主题覆盖部分控件，不代表完整 macOS 桌面界面。该运行的截图还出现边缘黑区，坐标点击 Clip 后未观察到计数变化；布局、输入注入、命中位置与截图影响尚未区分，完整原生交互检查仍未通过。
 
-两边均检查了中文显示和粘贴；实际输入法组合输入与候选框位置、GPU 帧表现，以及 Android、Windows、旧 Windows 和 Linux 仍未验证。桌面工具超时和早期坐标错误不计作框架失败或应用启动耗时。这些结果支持了采用 Avalonia 的决策。Note 按 MVP 生命周期约定保持 proposed；框架选择已确定，首轮产品接入已实现，更多平台验证仍待完成。
+两边均检查了中文显示和粘贴；实际输入法组合输入与候选框位置、GPU 帧表现，以及 Android、Windows、旧 Windows 和 Linux 仍未验证。桌面工具超时和早期坐标错误不计作框架失败或应用启动耗时。这些结果曾支持早期选用 Avalonia；产品现已转向 [MVP Web 前端 Note](../../.agents/notes/2026-12-11-mvp-web-frontend.zh.md)记录的内嵌纯 Web 前端，这两个原型保留为历史对照证据。
 
 ## 交互比较
 

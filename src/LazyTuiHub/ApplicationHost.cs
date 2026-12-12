@@ -4,17 +4,16 @@ using Google.Protobuf.Reflection;
 using Google.Rpc;
 using LazyTuiHub.Access;
 using LazyTuiHub.Api;
-using LazyTuiHub.Desktop;
 using LazyTuiHub.Execution;
-using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
-using LazyTuiHub.Sdk.Avalonia;
+using LazyTuiHub.Web;
 
 namespace LazyTuiHub;
 
 public static class ApplicationHost
 {
     private const string AccessEnabled = "Access:Enabled";
+    private const int DefaultHttpPort = 5170;
 
     [SuppressMessage(
         "Reliability",
@@ -32,22 +31,11 @@ public static class ApplicationHost
         try
         {
             var worker = builder.Configuration.GetValue<bool>("worker");
-            if (worker)
-                builder.Services.AddSingleton<IWorkerApi, WorkerApplication>();
-            if (builder.Configuration.GetValue<bool>("demo"))
-                builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
-            else if (
-                !worker
-                && !builder.Configuration.GetValue<bool>(AccessEnabled)
-                && builder.Configuration["command"] is null
-            )
-                builder.Services.AddHostedService<PluginTaskService>();
+            var accessEnabled = builder.Configuration.GetValue<bool>(AccessEnabled);
+            ConfigureServerHost(builder, worker, accessEnabled);
             app = builder.Build();
             app.Services.GetRequiredService<PluginRuntime>().Activate(app.Services, worker ? null : app);
-            if (worker)
-                WorkerEndpoint.Map(app);
-            else if (builder.Configuration.GetValue<bool>(AccessEnabled))
-                AccessHosting.Map(app);
+            MapServerEndpoints(app, worker, accessEnabled);
             return app;
         }
         catch
@@ -60,33 +48,55 @@ public static class ApplicationHost
         }
     }
 
-    public static IHost CreateDesktop(
-        string[] args,
-        Action<IServiceCollection>? configure = null,
-        Func<HttpMessageHandler>? remoteTransport = null
-    ) => CreateInteractive(args, true, configure, remoteTransport);
+    private static void ConfigureServerHost(WebApplicationBuilder builder, bool worker, bool accessEnabled)
+    {
+        var demo = builder.Configuration.GetValue<bool>("demo");
+        if (worker)
+            builder.Services.AddSingleton<IWorkerApi, WorkerApplication>();
+        else
+        {
+            if (accessEnabled)
+                builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
+            builder.Services.AddLazyTuiHubWeb();
+        }
+        if (demo)
+        {
+            builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            return;
+        }
+        if (worker || accessEnabled)
+            return;
+        if (builder.Configuration["command"] is null)
+            builder.Services.AddHostedService<PluginTaskService>();
+        if (!HasExplicitBinding(builder.Configuration))
+            builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, DefaultHttpPort));
+    }
 
-    public static IHost CreateCli(string[] args) => CreateInteractive(args, false);
+    private static void MapServerEndpoints(WebApplication app, bool worker, bool accessEnabled)
+    {
+        if (worker)
+        {
+            WorkerEndpoint.Map(app);
+            return;
+        }
+        if (accessEnabled)
+            AccessHosting.Map(app);
+        app.MapLazyTuiHubWeb();
+    }
 
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
         Justification = "The returned host owns the runtime; failed startup disposes it here."
     )]
-    private static IHost CreateInteractive(
-        string[] args,
-        bool desktop,
-        Action<IServiceCollection>? configure = null,
-        Func<HttpMessageHandler>? remoteTransport = null
-    )
+    public static IHost CreateCli(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args);
         var remote = builder.Configuration["endpoint"];
         if (string.IsNullOrWhiteSpace(remote))
             remote = null;
-        var frontend = desktop ? FrontendKind.Gui : FrontendKind.Cli;
         var plugins = remote is null
-            ? HostComposition.Configure(builder.Services, builder.Configuration, frontend)
+            ? HostComposition.Configure(builder.Services, builder.Configuration, FrontendKind.Cli)
             : null;
         LazyTuiHub.Client.RemoteWorkspace? connection = null;
         IHost? host = null;
@@ -97,20 +107,16 @@ public static class ApplicationHost
                 connection = new(
                     remote,
                     builder.Configuration["Access:Session"],
-                    builder.Configuration["Access:Account"],
-                    remoteTransport?.Invoke()
+                    builder.Configuration["Access:Account"]
                 );
                 builder.Services.AddSingleton(_ => connection);
                 connection.Configure(
                     builder.Services,
                     HostComposition.PluginDirectory(builder.Configuration),
-                    frontend,
+                    FrontendKind.Cli,
                     Console.Error.WriteLine
                 );
             }
-            if (desktop)
-                ConfigureDesktop(builder, remote is null);
-            configure?.Invoke(builder.Services);
             host = builder.Build();
             if (connection is not null)
                 _ = host.Services.GetRequiredService<LazyTuiHub.Client.RemoteWorkspace>();
@@ -130,19 +136,8 @@ public static class ApplicationHost
         }
     }
 
-    private static void ConfigureDesktop(HostApplicationBuilder builder, bool local)
-    {
-        if (local && builder.Configuration.GetValue<bool>(AccessEnabled))
-            builder.Services.AddSingleton<IWorkspaceAuthentication, Operations.DesktopAuthentication>();
-        builder.Services.AddSingleton<DesktopSession>();
-        builder.Services.AddSingleton<RunDesktopOperation>(provider =>
-            provider.GetRequiredService<DesktopSession>().RunAsync
-        );
-        if (
-            local
-            && !builder.Configuration.GetValue<bool>("demo")
-            && !builder.Configuration.GetValue<bool>(AccessEnabled)
-        )
-            builder.Services.AddHostedService<PluginTaskService>();
-    }
+    private static bool HasExplicitBinding(ConfigurationManager configuration) =>
+        !string.IsNullOrWhiteSpace(configuration["urls"])
+        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))
+        || configuration.GetSection("Kestrel:Endpoints").GetChildren().Any();
 }

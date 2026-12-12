@@ -23,15 +23,20 @@ public sealed class PluginAssemblies : IDisposable
 
     public T Load<T>(string path, string entryType)
     {
+        var assembly = LoadAssembly(path);
+        return (T)Activator.CreateInstance(assembly.GetType(entryType, throwOnError: true)!)!;
+    }
+
+    internal Assembly LoadAssembly(string path)
+    {
         if (!File.Exists(path))
             throw new FileNotFoundException("Plugin assembly is missing.", path);
         if (!resolvers.ContainsKey(path))
             resolvers.Add(path, new(path));
         var name = AssemblyName.GetAssemblyName(path);
-        var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(candidate =>
+        return AssemblyLoadContext.Default.Assemblies.FirstOrDefault(candidate =>
             AssemblyName.ReferenceMatchesDefinition(candidate.GetName(), name)
         ) ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
-        return (T)Activator.CreateInstance(assembly.GetType(entryType, throwOnError: true)!)!;
     }
 
     private Assembly? Resolve(AssemblyLoadContext context, AssemblyName name)

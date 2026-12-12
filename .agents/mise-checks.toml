@@ -1,8 +1,8 @@
 ["check:analyzers"]
 hide = true
 description = "Build with analyzer warnings enforced"
-depends = ["check:files"]
-run = "dotnet build LazyTuiHub.slnx --no-incremental -warnaserror"
+depends = ["check:files", "build:web"]
+run = "dotnet build LazyTuiHub.slnx --no-incremental -warnaserror -p:RequireWebAssets=true"
 
 ["check:format"]
 hide = true
@@ -15,6 +15,12 @@ hide = true
 description = "Check duplicate product C#"
 depends = ["check:files"]
 run = "pnpm exec jscpd"
+
+["check:web"]
+hide = true
+description = "Check web linting, formatting, types, and production bundles"
+depends = ["check:files", "build:web"]
+run = ["pnpm exec biome check .agents/web src/LazyTuiHub.Web/web/src plugins", "pnpm exec tsc --noEmit"]
 
 ["check:files"]
 hide = true

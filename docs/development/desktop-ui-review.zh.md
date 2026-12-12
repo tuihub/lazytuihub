@@ -1,37 +1,41 @@
-# 桌面 UI 自查
+# Web UI 验证指南
 
-中文 | [English](desktop-ui-review.en.md)
+[English](desktop-ui-review.en.md) | 中文
 
-在消费者使用的抽象层验收能力。通用控件需要可用的契约和默认交互，交付的业务页面需要让用户完成任务。组件本身完成，不要求迁移无关插件页。[框架可用性](../../.agents/notes/2026-12-07-framework-usability.zh.md)
+在消费者使用的抽象层验证各项 Web 能力：插件产物必须干净遵守原生 DOM `mount(container, context)` 契约，交付的工作区流程必须让用户在真实浏览器与输入法环境中完成业务任务。[框架可用性](../../.agents/notes/2026-12-07-framework-usability.zh.md) · [MVP Web 前端](../../.agents/notes/2026-12-11-mvp-web-frontend.zh.md)
 
-## 核对负责该行为的层级
-
-用 [Universal UI 图册](universal-ui.zh.md)审阅组件／骨架状态，用[桌面](desktop-mvp.zh.md)审阅连接、设置、Reader 和 Games 流程。缺陷归主题适配、通用组件／骨架或业务状态／操作对应层处理。业务页面不通过私有皮肤或布局事件补丁修复共享控件。
-
-每种设计用新进程启动。响应式变化覆盖明暗、减弱动效和 390／720／1024／1280 DIP 档位，检查层次、中英文可读性、键盘焦点、悬停、选中、禁用／忙碌／错误状态、动作可达性、抽屉退出与焦点回归。确认期间即使背景选择变化，执行目标也须与用户看到的目标一致。
-
-参考对应官方资料：macOS 看 Apple HIG，Fluent 看 WinUI 3／Windows 桌面规范，Material 看 M3。Fluent Web 是独立参考，不能替代 WinUI。所选设计不等于宿主 OS；记录实际后端、OS、设计、缩放和覆盖状态。Headless 绘图不证明 IME、辅助技术播报、系统合成效果或原生窗口行为；声明这些能力时，应在对应宿主验证。
-
-## 操作产品流程
+## 自动化验证
 
 ```sh
-mise -E development run gallery:ui -- --design fluent
-mise -E development run test:desktop
+mise run check:web
+mise run build
+mise run test
 mise run check
 ```
 
-使用隔离工作区和可控数据，操作真实控件，通过公开绑定和操作观察状态。断言围绕实际行为：命令可用性、锁定目标、失败草稿、选中条目、分栏显隐、溢出动作可达性和有用的焦点恢复。截图只说明该帧绘制结果；computer use 图片未捕获弹层，本身不能证明应用缺陷。
+自动化检查覆盖：
 
-交付审阅覆盖：
+- **静态检查、格式化、类型与打包（`check:web`）**：Biome 校验 `.agents/web`、`src/LazyTuiHub.Web/web/src` 与 `plugins/*/web/src`；`tsc --noEmit` 对照 `.agents/web/plugin-contract.d.ts` 校验全部 TypeScript 源码；`build:web` 生成 `src/LazyTuiHub.Web/web/dist/` 及各插件的 `web/dist/{index.js,style.css}`。
+- **产物洁净度**：确认宿主与插件输出均不含 `@font-face` 或 `use.typekit.net` 引用，各插件 `dist/index.js` 不含未解析的裸模块导入且可作为独立 ESM 干净导出 `{ mount }`。
+- **宿主嵌入与 HTTP 契约（`test`）**：`tests/LazyTuiHub.Tests/Web/` 验证内嵌宿主外壳托管、仅限已激活插件的 `/plugins/{pluginId}/ui/*` 访问（停用返回 `404`）、强 ETag／304 协商、工作节点模式排除 Web UI、`Access:Enabled=true` 下的 HTTPS 与 Bearer 鉴权、`/api/web/*` 控制面接口以及 `/api/plugins/lazytuihub.plugin.tuihub.games/*` 业务流程。
 
-- 未提供开发数据库时选择连接、本地打开、远程认证、会话过期、重连反馈和设置保存。设计／插件变更重启后生效，明暗与动效即时生效。
-- Reader 来源计数、订阅及首次抓取、全文检索、安全原生阅读块与外链、已读／未读、续页及窄窗列表／正文返回。
-- Games 范围／来源导航、含缺图和长标题的 2:3 海报同行对齐、键盘／列表操作，以及各独立抽屉的操作和失败草稿。
+自动化通过只证明构建、类型与 API 契约一致，不代表真实浏览器布局、中文输入法组合或读屏体验已经验收。
 
-这些是验收要求，不代表当前工作区已经通过。报告实际执行命令、失败、修正和定向复跑范围，不把部分复跑写成完整套件一次通过。
+## 真实浏览器产品流程
 
-## 退役的像素报告流程
+通过 `mise run run`（或启用 `Access:Enabled=true` 的 HTTPS 宿主）启动工作区，在真实浏览器打开开发者工具并逐项核对：
 
-旧 `review:desktop`、`DesktopVisualScene` 登记、依赖业务控件名称的报告及像素噪声／字形中心断言随旧展示层退役，不为复现旧分数恢复它们。正常字体光栅化、光学中心或原生与 Skia 的差异，不构成页面增加 0.5 DIP 补丁的理由。
+- **认证、主题与外壳**：核对本地单账户直连与 `Access:Enabled=true` HTTPS 登录（`/api/web/status` -> `POST /v1/sessions:authenticateUser`）、账户头切换、会话过期恢复、退出登录（`POST /v1/sessions:revokeSession`）、实时 SSE 状态指示、侧栏折叠、明暗与减弱动效即时切换，并确认 Network 面板中对 `use.typekit.net` 请求为零。
+- **节点与集群（`/nodes`）**：核对主协调节点的身份、资源与操作，以及各工作节点卡片／表格中的在线／离线状态灯、广告资源、导出操作、不可达诊断与手动刷新。
+- **工作流画布（`/workflows`）**：核对 `@xyflow/react` 按需加载、从已注册描述符添加节点、拖拽节点、连接与删除类型化端口、编辑 JSON 参数（`nodrag nowheel`）时不触发节点拖动、缺失插件与不可达节点诊断、保存定义及执行并查看输出。
+- **操作面板（`Cmd/Ctrl+K` 与 `/operations`）**：核对全局 `Cmd/Ctrl+K` 打开可搜索弹窗、打开时抑制插件快捷键、按类型渲染参数（`text`、`number`、`boolean`、`enum`、`secret`）与 `dataLossNotice` 提示、遮盖密钥并展示 `{ ok, result, outputs, notifications }`。
+- **设置（`/settings`）**：核对 Appearance 持久化、Account & Grants URI 授权表、Plugins 无损启停与重启提示、JSON 配置编辑、Cleanup／Uninstall 确认弹窗，以及 Storage & DAO 保留策略的暂停／恢复／立即清理。
+- **Reader（`Articles` + 可选 `RSS`）**：核对宽／中／窄三栏响应、Unread／Today／All 计数同步到宿主侧栏角标、新建／重命名／刷新／退订流程（含首次抓取失败保留订阅并可重试、退订保留已收集文章）、RSS 停用时的降级提示、未读视图标读后保持当前文章继续可读的显式已读语义、安全 HTML 渲染（不执行脚本／样式）与安全外链，以及在输入／IME 组合期间正确避让的快捷键（`M`、`j`/`k`、`Mod+F`、`Escape`）。
+- **Games**：核对范围／来源导航与 `needsMatch` 侧栏角标、Sources & Folders 操作、混排长标题与缺图时的 2:3 海报同行对齐、Spectrum `TableView` 右对齐 `tabular-nums` 时长、防过期异步覆写的右侧检查器与逐字段来源／一键恢复，以及全部六个弹窗（新增游戏、连接账户含掩码令牌及 `202 pending` Steam OpenID 轮询、经宿主 `/api/web/fs` 扫描本地目录、识别匹配目录、失败保留草稿的元数据编辑、观察记录迁移／拆分）。
+- **明暗主题、输入法与无障碍**：同时检查明暗两种配色、键盘焦点流转与弹窗焦点约束、真实中／日文输入法组合（候选回车不得误触发搜索或快捷键）以及读屏导航。
 
-产品测试保留有意义的行为／布局回归，图片用于视觉审阅。独立[设计参照](../../.agents/prototypes/design-baselines/README.zh.md)与[框架对照](ui-comparison.zh.md)仍是带各自前提的可选证据，不引入另一套产品工具链，也不认证新的桌面实现。
+汇报验收时明确记录实际使用的浏览器、操作系统、配色模式和覆盖流程，以及任何失败或局部复跑范围；不将构建通过或局部检查充作完整实机验收。
+
+## 退役的审阅流程
+
+原有的 Avalonia `test:desktop`、`gallery:ui`、`review:desktop` 像素报告及字形中心／像素噪声断言已随 Avalonia 桌面端退役（[Web UI 工具链](../../.agents/notes/2026-12-11-web-ui-tooling.zh.md)），不再重新引入与渲染器耦合的像素评分。独立的[设计基线](../../.agents/prototypes/design-baselines/README.zh.md)与[框架对照](ui-comparison.zh.md)仍作为历史参考保留在产品解决方案与默认 CI 之外。

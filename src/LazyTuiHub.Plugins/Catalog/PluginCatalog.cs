@@ -99,10 +99,9 @@ internal sealed class PluginCatalog
         command.Parameters.AddWithValue(IdParameter, spec.Id);
         command.CommandText = """
             DELETE FROM plugin_frontends WHERE id = $id AND
-                ((role = 'Client' AND $client IS NULL) OR (role = 'ClientGui' AND $gui IS NULL) OR (role = 'ClientCli' AND $cli IS NULL))
+                ((role = 'Client' AND $client IS NULL) OR (role = 'ClientCli' AND $cli IS NULL) OR role = 'ClientGui')
             """;
         command.Parameters.AddWithValue("$client", (object?)spec.EntryPoints.Client ?? DBNull.Value);
-        command.Parameters.AddWithValue("$gui", (object?)spec.EntryPoints.ClientGui ?? DBNull.Value);
         command.Parameters.AddWithValue("$cli", (object?)spec.EntryPoints.ClientCli ?? DBNull.Value);
         command.ExecuteNonQuery();
         command.Parameters.Clear();

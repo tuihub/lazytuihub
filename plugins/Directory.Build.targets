@@ -7,6 +7,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LazyTuiHub.Tests" />
     <Compile Remove="**/bin/**;**/obj/**;tests/**" />
-    <AvaloniaXaml Remove="**/bin/**;**/obj/**;tests/**" />
   </ItemGroup>
 </Project>

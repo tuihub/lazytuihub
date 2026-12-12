@@ -8,15 +8,15 @@ category: architecture
 
 ## 当前设计契约
 
-[Avalonia UI 决策](2026-12-08-mvp-avalonia-universal-ui.zh.md)将 FluentAvalonia、Devolutions macOS、CCSWE Material 封装在 UniversalUi 内。设计只在冷启动加载，明暗和减弱动效即时生效。库维护字体、CJK 回退、颜色、图标、控件状态补偿和响应式骨架；业务内容使用共享资源及插槽，不定义局部皮肤或自己的设计断点。
+[MVP Web 前端决策](2026-12-11-mvp-web-frontend.zh.md)取代被否决的 [Avalonia Universal UI 方案](2026-12-08-mvp-avalonia-universal-ui.zh.md)，为宿主 Web 外壳与官方内置 Web 插件（Reader、Games）选定 **Adobe Spectrum 2（`@react-spectrum/s2`）**。官方 Web 界面不再于自研 Avalonia 封装下同时模拟三套原生桌面主题，而是采用单一、完整、Apache-2.0 许可的桌面级设计系统，基于 React Aria 无障碍原语、编译期原子样式宏（`unplugin-parcel-macros` + `lightningcss`），并即时支持明暗模式与减弱动效。
 
-Fluent 面向 WinUI 3／Windows 桌面组合，macOS 面向经典 macOS 15 桌面规范，Material 面向 M3。设计选择不改变宿主 OS，也不承诺原生控件。真实修饰键、菜单、剪贴板、IME 和辅助技术仍属于平台集成。[Universal UI 指南](../../docs/development/universal-ui.zh.md)
+构建工具链剥离 Spectrum 内置的 `Adobe Clean` 加载器与 `@font-face` 规则，确保不打包专有字体、运行期不向 `use.typekit.net` 发起请求，在 macOS、Windows 和 Linux 统一使用系统与开源界面／等宽字体栈。第三方插件不被强制绑定 Spectrum 2，可通过框架无关的原生 DOM `mount(container, context)` 契约自由挂载。[Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)
 
 ## 补偿边界
 
-缺失的焦点／禁用态、不可读颜色和错误字体回退在主题适配层处理。动作槽位、导航形态、输入入口、抽屉行为和公共间距在语义组件／骨架层处理。插件和宿主业务视图只绑定状态、组合插槽，不增加私有主题、裸字号／颜色或缩放事件搬运代码。
+由于成熟浏览器承担文字排版、中日韩输入法、滚动、剪贴板与无障碍树，Spectrum 2 承担控件交互态与焦点环，LazyTuiHub 不再维护多主题控件补偿层（`LazyTuiHub.UniversalUi`）。官方 Web 模块在各自容器内挂载从 `context.theme` 同步的 Spectrum `<Provider elementType="div">`，并将布局样式限定在自身产物内，避免跨插件样式串扰。
 
-原生与 Skia 引擎可能产生不同的字宽、光学中心、抗锯齿和材质效果，不为两者相似增加 0.5 DIP 偏移或像素噪声断言。审阅可读层次、一致表面、可见交互状态、有意义的对齐与可用行为。[自查指南](../../docs/development/desktop-ui-review.zh.md)取代旧的、与业务控件名称耦合的 `review:desktop` 报告。
+审阅聚焦于清晰的信息层次、一致的明暗表面、可见键盘焦点与交互态、整齐的网格对齐以及完整可用的业务操作，不采用像素偏移或字形中心断言。[UI 验证指南](../../docs/development/desktop-ui-review.zh.md)记录现行 Web 审阅流程。
 
 ## 保留的实验依据
 

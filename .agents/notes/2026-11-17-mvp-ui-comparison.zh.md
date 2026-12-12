@@ -6,13 +6,13 @@ category: architecture
 
 [English](2026-11-17-mvp-ui-comparison.en.md) | 中文
 
-## 产品桌面
+## 产品前端方向
 
-Avalonia 是产品 UI 基座。官方插件通过 `Sdk.Avalonia` 注册模块，维护业务内容／状态，用编译式绑定和无参 View 组合 UniversalUi 骨架插槽。AppShell 维护连接／认证、统一设置和工作区内的模块生命周期。本地／远程共用描述符模型，业务服务、DAO、HTTP 和 CLI 保持独立；本地桌面直接调用进程内服务，不启动 HTTP 监听。[当前 UI 决策](2026-12-08-mvp-avalonia-universal-ui.zh.md) · [桌面指南](../../docs/development/desktop-mvp.zh.md)
+LazyTuiHub 已从 Avalonia 转向内嵌于现有宿主和插件 `.dll` 中的纯 Web 前端。`LazyTuiHub.Web` 通过标准 HTTP/JSON 与 SSE 提供宿主外壳与已激活插件的 ESM 模块，在同一 Kestrel 宿主下统一本地与远程运行，不引入私有 WebView 桥接；业务服务、DAO、HTTP 和 CLI 保持独立。[当前 Web 前端决策](2026-12-11-mvp-web-frontend.zh.md) · [Web 工作区指南](../../docs/development/desktop-mvp.zh.md)
 
-[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md) 后，撤回 SwiftUI/AppKit 产品、macOS 绑定层及不依赖渲染器的 Universal/Gallery 契约。修正后的原生文本绑定与 Gallery 确实工作；本次取舍针对公共框架未来的维护和使用者可用性，不是技术不可能或已有投入。产品 Swift 工具通过独立的[仓库后继 Note](2026-12-07-native-ui-tooling-retirement.zh.md) 退役。
+此前的两轮桌面 UI 探索均已撤回：SwiftUI/AppKit 产品与跨渲染器 Universal/Gallery 层在[原生 UI 评估](2026-12-07-mvp-native-ui-evaluation.zh.md)后撤回，随后的 [Avalonia Universal UI 方案](2026-12-08-mvp-avalonia-universal-ui.zh.md)也因避免五年周期内持续维护自研跨平台控件库而否决。产品 Swift 与 Avalonia 工具链均在 [Web UI 工具链后继 Note](2026-12-11-web-ui-tooling.zh.md) 中退役。
 
-当前契约在冷启动安装一套设计，并使用共享响应式骨架。明暗／动效即时生效，设计热切换及其窗口替换状态机制被移除；不承诺原生 AppKit／SwiftUI 控件。下列比较证据保留历史用途，不是当前桌面验收。[设计系统评估](2026-11-18-mvp-design-systems.zh.md) · [UI 自查](../../docs/development/desktop-ui-review.zh.md)
+官方内置 Web 界面统一采用 React 19 与 Adobe Spectrum 2（编译期样式宏及系统／开源字体栈，不含专有 `Adobe Clean`）。下列 Avalonia／Uno 比较证据保留为历史参考，不是 Web 前端的验收依据。[设计系统评估](2026-11-18-mvp-design-systems.zh.md) · [UI 验证指南](../../docs/development/desktop-ui-review.zh.md)
 
 ## 早期框架比较
 

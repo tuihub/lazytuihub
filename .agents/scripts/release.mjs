@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
-import {mkdir, mkdtempDisposable, rename, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtempDisposable, rename} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
+import {buildAllWeb} from '../web/build-web.mjs';
 
 const host = 'src/LazyTuiHub/LazyTuiHub.csproj';
 const client = 'src/LazyTuiHub.Cli/LazyTuiHub.Cli.csproj';
@@ -10,9 +11,10 @@ function dotnet(...args) {
 }
 
 export function publishHost(rid, directory) {
+    buildAllWeb();
     // The host ships managed plugins from their portable Release builds.
-    dotnet('build', host, '-c', 'Release');
-    dotnet('publish', host, '-c', 'Release', '-r', rid, '--self-contained', '-o', directory);
+    dotnet('build', host, '-c', 'Release', '-p:RequireWebAssets=true');
+    dotnet('publish', host, '-c', 'Release', '-r', rid, '--self-contained', '-p:RequireWebAssets=true', '-o', directory);
 }
 
 async function release() {
@@ -24,27 +26,9 @@ async function release() {
     await mkdir(root, {recursive: true});
     await using stage = await mkdtempDisposable(join(root, '.publish-'));
     const output = join(stage.path, 'release');
-    const mac = rid.startsWith('osx-');
-    const contents = join(output, 'LazyTuiHub.app', 'Contents');
-    const hostOutput = mac ? join(contents, 'MacOS') : join(output, 'host');
 
-    publishHost(rid, hostOutput);
+    publishHost(rid, join(output, 'host'));
     dotnet('publish', client, '-c', 'Release', '-r', rid, '--self-contained', '-o', join(output, 'cli'));
-    if (mac) {
-        const version = execFileSync('dotnet', ['msbuild', host, '-p:Configuration=Release', '-target:GetAssemblyVersion', '-getProperty:AssemblyVersion'], {encoding: 'utf8'}).trim().split('.').slice(0, 3).join('.');
-        await writeFile(join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>dev.tuihub.lazytuihub</string>
-  <key>CFBundleName</key><string>LazyTuiHub</string>
-  <key>CFBundleExecutable</key><string>LazyTuiHub</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>${version}</string>
-  <key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-`);
-    }
 
     const destination = join(root, rid);
     const previous = join(stage.path, 'previous');

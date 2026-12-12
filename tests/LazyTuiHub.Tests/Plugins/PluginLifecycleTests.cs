@@ -47,19 +47,13 @@ public sealed class PluginLifecycleTests
             "lazytuihub.plugin.tests.entries",
             "Entries",
             typeof(ProbePlugin).Assembly.Location,
-            new(
-                typeof(ProbePlugin).FullName,
-                typeof(SharedEntry).FullName,
-                typeof(GuiEntry).FullName,
-                typeof(CliEntry).FullName
-            )
+            new(typeof(ProbePlugin).FullName, typeof(SharedEntry).FullName, typeof(CliEntry).FullName)
         );
         foreach (
             var (kind, selected, retained) in new[]
             {
-                (FrontendKind.Gui, new[] { "shared", "gui" }, new[] { "shared", "gui" }),
-                (FrontendKind.Cli, new[] { "shared", "cli" }, new[] { "shared", "gui", "cli" }),
-                (FrontendKind.None, Array.Empty<string>(), new[] { "shared", "gui", "cli" }),
+                (FrontendKind.Cli, new[] { "shared", "cli" }, new[] { "shared", "cli" }),
+                (FrontendKind.None, Array.Empty<string>(), new[] { "shared", "cli" }),
             }
         )
         {
@@ -88,8 +82,6 @@ public sealed class PluginLifecycleTests
     }
 
     private sealed class SharedEntry() : Entry("shared");
-
-    private sealed class GuiEntry() : Entry("gui");
 
     private sealed class CliEntry() : Entry("cli");
 
@@ -283,5 +275,109 @@ public sealed class PluginLifecycleTests
         using var query = check.CreateCommand();
         query.CommandText = "SELECT (SELECT count(*) FROM example_business) + (SELECT count(*) FROM data_objects)";
         Assert.Equal(0L, query.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task PluginDataDirectoryAndTransportServiceGuardsAndWebAssetsBehaveAsContracted()
+    {
+        using var workspace = new PluginWorkspace();
+        using var http = new HttpClient();
+        var probeLocation = typeof(ProbePlugin).Assembly.Location;
+        PluginSpec[] specs =
+        [
+            new(
+                "lazytuihub.plugin.tests.data-dir",
+                "DataDir",
+                probeLocation,
+                new(typeof(DataDirAndKeyedHandlerPlugin).FullName),
+                WebEntry: "index.js"
+            ),
+            new(
+                "lazytuihub.plugin.tests.bad-client",
+                "BadClient",
+                probeLocation,
+                new(typeof(UnkeyedHttpClientPlugin).FullName)
+            ),
+            new(
+                "lazytuihub.plugin.tests.bad-handler",
+                "BadHandler",
+                probeLocation,
+                new(typeof(UnkeyedHttpHandlerPlugin).FullName)
+            ),
+        ];
+
+        await using (var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: specs))
+        {
+            var runtime = app.Services.GetRequiredService<PluginRuntime>();
+            var views = runtime.List().ToDictionary(view => view.Saved.Spec.Id, StringComparer.Ordinal);
+            Assert.Equal("active", views["lazytuihub.plugin.tests.data-dir"].Activation);
+            Assert.Equal("failed", views["lazytuihub.plugin.tests.bad-client"].Activation);
+            Assert.Contains(
+                "keyed",
+                views["lazytuihub.plugin.tests.bad-client"].Reason,
+                StringComparison.OrdinalIgnoreCase
+            );
+            Assert.Equal("failed", views["lazytuihub.plugin.tests.bad-handler"].Activation);
+            Assert.Contains(
+                "keyed",
+                views["lazytuihub.plugin.tests.bad-handler"].Reason,
+                StringComparison.OrdinalIgnoreCase
+            );
+
+            var recorder = app.Services.GetRequiredService<RecordedDataDirectory>();
+            Assert.Equal(
+                Path.Combine(Path.GetDirectoryName(workspace.Database)!, "plugins", "lazytuihub.plugin.tests.data-dir"),
+                recorder.Path
+            );
+
+            Assert.True(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "index.js"));
+            Assert.True(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "style.css"));
+            Assert.False(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "../index.js"));
+            Assert.True(
+                runtime.TryOpenWebAsset("lazytuihub.plugin.tests.data-dir", "index.js", out var stream, out var etag)
+            );
+            Assert.NotNull(stream);
+            Assert.StartsWith("\"", etag, StringComparison.Ordinal);
+            await using (stream)
+            {
+                using var reader = new StreamReader(stream);
+                Assert.Contains("mount", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+            }
+            runtime.SetEnabled("lazytuihub.plugin.tests.data-dir", false);
+        }
+
+        await using var disabled = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: specs);
+        var disabledRuntime = disabled.Services.GetRequiredService<PluginRuntime>();
+        Assert.False(disabledRuntime.IsActive("lazytuihub.plugin.tests.data-dir"));
+        Assert.False(disabledRuntime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "index.js"));
+        Assert.False(
+            disabledRuntime.TryOpenWebAsset("lazytuihub.plugin.tests.data-dir", "index.js", out var closed, out _)
+        );
+        Assert.Null(closed);
+    }
+
+    private sealed record RecordedDataDirectory(string Path);
+
+    private sealed class DataDirAndKeyedHandlerPlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration)
+        {
+            registration.Services.AddSingleton(new RecordedDataDirectory(registration.PluginDataDirectory));
+            registration.Services.AddKeyedSingleton<HttpMessageHandler>(registration.Id, (_, _) =>
+                new HttpClientHandler()
+            );
+        }
+    }
+
+    private sealed class UnkeyedHttpClientPlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration) =>
+            registration.Services.AddSingleton(_ => new HttpClient());
+    }
+
+    private sealed class UnkeyedHttpHandlerPlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration) =>
+            registration.Services.AddSingleton<HttpMessageHandler>(_ => new HttpClientHandler());
     }
 }
