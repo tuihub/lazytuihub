@@ -67,14 +67,15 @@ public static class ApplicationHost
 
     private static void MapServerEndpoints(WebApplication app, bool worker, bool accessEnabled)
     {
+        var api = app.MapGroup("/api");
         if (worker)
         {
-            WorkerEndpoint.Map(app);
+            WorkerEndpoint.Map(app, api);
             return;
         }
         if (accessEnabled)
-            AccessHosting.Map(app);
-        app.MapLazyTuiHubWeb();
+            AccessHosting.Map(app, api);
+        app.MapLazyTuiHubWeb(api);
     }
 
     [SuppressMessage(

@@ -80,8 +80,8 @@ namespace LazyTuiHub.Client
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1:describeWorker"
-                    urlBuilder_.Append("v1:describeWorker");
+                    // Operation Path: "api/v1:describeWorker"
+                    urlBuilder_.Append("api/v1:describeWorker");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -166,8 +166,8 @@ namespace LazyTuiHub.Client
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1:executePacket"
-                    urlBuilder_.Append("v1:executePacket");
+                    // Operation Path: "api/v1:executePacket"
+                    urlBuilder_.Append("api/v1:executePacket");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 

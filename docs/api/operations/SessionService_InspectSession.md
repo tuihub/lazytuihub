@@ -1,7 +1,7 @@
-# GET /v1/sessions:inspectSession
+# GET /api/v1/sessions:inspectSession
 
 - **Method:** `GET`
-- **Path:** `/v1/sessions:inspectSession`
+- **Path:** `/api/v1/sessions:inspectSession`
 - **Operation ID:** `SessionService_InspectSession`
 - **Tags:** SessionService
 

@@ -99,15 +99,15 @@ export function OperationsView() {
   const selected: SelectedAction | null = useMemo(() => {
     for (const group of filtered) {
       for (const action of group.actions) {
-        const key = `${group.name}:${action.name}`;
+        const key = `${group.group}:${action.action}`;
         if (key === selectedKey) {
-          return { group: group.name, action };
+          return { group: group.group, action };
         }
       }
     }
     const firstGroup = filtered[0];
     if (firstGroup && firstGroup.actions.length > 0) {
-      return { group: firstGroup.name, action: firstGroup.actions[0] };
+      return { group: firstGroup.group, action: firstGroup.actions[0] };
     }
     return null;
   }, [filtered, selectedKey]);
@@ -161,12 +161,13 @@ export function OperationsView() {
                   <Text styles={mutedText}>No matching capabilities.</Text>
                 ) : (
                   filtered.map((group) => (
-                    <div key={group.name} className="lth-cap-group">
-                      <div className="lth-cap-group-title">{group.name}</div>
+                    <div key={group.group} className="lth-cap-group">
+                      <div className="lth-cap-group-title">{group.group}</div>
                       {group.actions.map((action) => {
-                        const key = `${group.name}:${action.name}`;
+                        const key = `${group.group}:${action.action}`;
                         const active =
-                          selected?.group === group.name && selected.action.name === action.name;
+                          selected?.group === group.group &&
+                          selected.action.action === action.action;
                         return (
                           <button
                             key={key}
@@ -175,7 +176,7 @@ export function OperationsView() {
                             onClick={() => setSelectedKey(key)}
                           >
                             <div className="lth-cap-item-main">
-                              <span className="lth-cap-item-name">{action.name}</span>
+                              <span className="lth-cap-item-name">{action.action}</span>
                               {action.description ? (
                                 <span className="lth-cap-item-desc">{action.description}</span>
                               ) : null}
@@ -192,7 +193,7 @@ export function OperationsView() {
             <section className={panelCard} aria-label="Operation parameters and output">
               {selected ? (
                 <ActionExecutionForm
-                  key={`${selected.group}:${selected.action.name}`}
+                  key={`${selected.group}:${selected.action.action}`}
                   selected={selected}
                 />
               ) : (

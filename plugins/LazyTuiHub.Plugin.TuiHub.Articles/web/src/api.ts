@@ -11,6 +11,7 @@ import type {
 } from './types';
 
 export const RSS_PLUGIN_ID = 'lazytuihub.plugin.tuihub.rss';
+const RSS_API_BASE = `/api/plugins/${RSS_PLUGIN_ID}`;
 export const ARTICLES_PAGE_SIZE = 30;
 
 function normalizeArticle(raw: Partial<Article>): Article {
@@ -35,10 +36,14 @@ function normalizeFeed(raw: Partial<Feed>): Feed {
   };
 }
 
-function encodeResourcePath(prefix: 'articles' | 'feeds', name: string): string {
-  const expected = `${prefix}/`;
-  const id = name.startsWith(expected) ? name.slice(expected.length) : name;
-  return `/v1/${prefix}/${encodeURIComponent(id)}`;
+function encodeArticlePath(name: string): string {
+  const id = name.startsWith('articles/') ? name.slice('articles/'.length) : name;
+  return `v1/articles/${encodeURIComponent(id)}`;
+}
+
+function encodeFeedPath(name: string): string {
+  const id = name.startsWith('feeds/') ? name.slice('feeds/'.length) : name;
+  return `${RSS_API_BASE}/v1/feeds/${encodeURIComponent(id)}`;
 }
 
 export function createUuidV4(): string {
@@ -105,9 +110,9 @@ export function formatApiError(error: unknown, fallback = 'Request failed.'): st
 
 export async function summarizeArticles(api: PluginApiClient): Promise<SummarizeArticlesResponse> {
   const raw = await api.fetchJson<{ sourceCounts?: Partial<ArticleSourceCount>[] }>(
-    '/v1/articles:summarize',
+    'v1/articles:summarize',
   );
-  const sourceCounts: ArticleSourceCount[] = (raw.sourceCounts ?? []).map((entry) => ({
+  const sourceCounts: ArticleSourceCount[] = (raw?.sourceCounts ?? []).map((entry) => ({
     source: entry.source ?? '',
     articleCount: Number(entry.articleCount ?? 0),
     unreadCount: Number(entry.unreadCount ?? 0),
@@ -130,22 +135,22 @@ export async function listArticles(
     params.set('filter', options.filter);
   }
   const query = params.toString();
-  const url = query.length > 0 ? `/v1/articles?${query}` : '/v1/articles';
+  const url = query.length > 0 ? `v1/articles?${query}` : 'v1/articles';
   const raw = await api.fetchJson<{
     articles?: Partial<Article>[];
     totalSize?: number;
     nextPageToken?: string;
   }>(url);
   return {
-    articles: (raw.articles ?? []).map(normalizeArticle),
-    totalSize: Number(raw.totalSize ?? 0),
-    nextPageToken: raw.nextPageToken ?? '',
+    articles: (raw?.articles ?? []).map(normalizeArticle),
+    totalSize: Number(raw?.totalSize ?? 0),
+    nextPageToken: raw?.nextPageToken ?? '',
   };
 }
 
 export async function getArticle(api: PluginApiClient, name: string): Promise<Article> {
-  const raw = await api.fetchJson<Partial<Article>>(encodeResourcePath('articles', name));
-  return normalizeArticle(raw);
+  const raw = await api.fetchJson<Partial<Article>>(encodeArticlePath(name));
+  return normalizeArticle(raw ?? {});
 }
 
 export async function setArticleReadState(
@@ -154,25 +159,25 @@ export async function setArticleReadState(
   read: boolean,
 ): Promise<Article> {
   const action = read ? ':markRead' : ':markUnread';
-  const raw = await api.fetchJson<Partial<Article>>(
-    `${encodeResourcePath('articles', name)}${action}`,
-    {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: '{}',
-    },
-  );
-  return normalizeArticle(raw);
+  const raw = await api.fetchJson<Partial<Article>>(`${encodeArticlePath(name)}${action}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: '{}',
+  });
+  return normalizeArticle(raw ?? {});
 }
 
 export async function checkFeedAccess(
   api: PluginApiClient,
 ): Promise<CheckFeedAccessResponse & { available: boolean }> {
   try {
-    const raw = await api.fetchJson<Partial<CheckFeedAccessResponse>>('/v1/feeds:checkFeedAccess', {
-      headers: { Accept: 'application/json' },
-    });
-    return { available: true, canSubscribe: Boolean(raw.canSubscribe) };
+    const raw = await api.fetchJson<Partial<CheckFeedAccessResponse>>(
+      `${RSS_API_BASE}/v1/feeds:checkFeedAccess`,
+      {
+        headers: { Accept: 'application/json' },
+      },
+    );
+    return { available: true, canSubscribe: Boolean(raw?.canSubscribe) };
   } catch (error) {
     const status =
       typeof error === 'object' && error !== null && 'status' in error
@@ -194,12 +199,12 @@ export async function listAllFeeds(api: PluginApiClient): Promise<Feed[]> {
       params.set('pageToken', pageToken);
     }
     const raw = await api.fetchJson<{ feeds?: Partial<Feed>[]; nextPageToken?: string }>(
-      `/v1/feeds?${params.toString()}`,
+      `${RSS_API_BASE}/v1/feeds?${params.toString()}`,
     );
-    for (const item of raw.feeds ?? []) {
+    for (const item of raw?.feeds ?? []) {
       feeds.push(normalizeFeed(item));
     }
-    pageToken = raw.nextPageToken ?? '';
+    pageToken = raw?.nextPageToken ?? '';
     if (!pageToken) {
       break;
     }
@@ -218,28 +223,25 @@ export async function createFeed(
   if (trimmedName.length > 0) {
     body.displayName = trimmedName;
   }
-  const raw = await api.fetchJson<Partial<Feed>>(`/v1/feeds?${params.toString()}`, {
+  const raw = await api.fetchJson<Partial<Feed>>(`${RSS_API_BASE}/v1/feeds?${params.toString()}`, {
     method: 'POST',
     headers: { Accept: 'application/json' },
     body: JSON.stringify(body),
   });
-  return normalizeFeed(raw);
+  return normalizeFeed(raw ?? {});
 }
 
 export async function refreshFeed(
   api: PluginApiClient,
   name: string,
 ): Promise<RefreshFeedResponse> {
-  const raw = await api.fetchJson<Partial<RefreshFeedResponse>>(
-    `${encodeResourcePath('feeds', name)}:refresh`,
-    {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: '{}',
-    },
-  );
+  const raw = await api.fetchJson<Partial<RefreshFeedResponse>>(`${encodeFeedPath(name)}:refresh`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: '{}',
+  });
   return {
-    processedArticleCount: Number(raw.processedArticleCount ?? 0),
+    processedArticleCount: Number(raw?.processedArticleCount ?? 0),
   };
 }
 
@@ -249,18 +251,18 @@ export async function renameFeed(
   displayName: string,
 ): Promise<Feed> {
   const raw = await api.fetchJson<Partial<Feed>>(
-    `${encodeResourcePath('feeds', name)}?updateMask=display_name`,
+    `${encodeFeedPath(name)}?updateMask=display_name`,
     {
       method: 'PATCH',
       headers: { Accept: 'application/json' },
       body: JSON.stringify({ displayName: displayName.trim() }),
     },
   );
-  return normalizeFeed(raw);
+  return normalizeFeed(raw ?? {});
 }
 
 export async function deleteFeed(api: PluginApiClient, name: string): Promise<void> {
-  await api.fetchJson<void>(encodeResourcePath('feeds', name), {
+  await api.fetchJson<void>(encodeFeedPath(name), {
     method: 'DELETE',
     headers: { Accept: 'application/json' },
   });

@@ -37,7 +37,12 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
   const setSection = useGamesStore((state) => state.setSection);
   const openDialog = useGamesStore((state) => state.openDialog);
 
-  const counts = overview?.scopeCounts ?? { all: 0, installed: 0, online: 0, needsMatch: 0 };
+  const counts = overview?.scopeCounts ?? {
+    allCount: 0,
+    installedCount: 0,
+    onlineCount: 0,
+    needsMatchCount: 0,
+  };
   const origins = overview?.origins ?? [];
   const accountOrigins = origins.filter((origin) => !origin.local);
   const folderOrigins = origins.filter((origin) => origin.local);
@@ -48,27 +53,27 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
     {
       id: 'All',
       label: 'All games',
-      count: counts.all,
+      count: counts.allCount,
       icon: <AppsAllIcon />,
     },
     {
       id: 'Installed',
       label: 'Installed',
-      count: counts.installed,
+      count: counts.installedCount,
       icon: <DeviceDesktopIcon />,
     },
     {
       id: 'Online',
       label: 'Online',
-      count: counts.online,
+      count: counts.onlineCount,
       icon: <CloudIcon />,
     },
     {
       id: 'Needs match',
       label: 'Needs match',
-      count: counts.needsMatch,
+      count: counts.needsMatchCount,
       icon: <AlertTriangleIcon />,
-      highlight: counts.needsMatch > 0,
+      highlight: counts.needsMatchCount > 0,
     },
   ];
 
@@ -156,7 +161,7 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
                             />
                             <span className="games-nav-item-label">{origin.label}</span>
                           </span>
-                          <span className="games-nav-count">{origin.count}</span>
+                          <span className="games-nav-count">{origin.gameCount}</span>
                         </button>
                       );
                     })}
@@ -183,7 +188,7 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
                             <FolderIcon />
                             <span className="games-nav-item-label">{origin.label}</span>
                           </span>
-                          <span className="games-nav-count">{origin.count}</span>
+                          <span className="games-nav-count">{origin.gameCount}</span>
                         </button>
                       );
                     })}

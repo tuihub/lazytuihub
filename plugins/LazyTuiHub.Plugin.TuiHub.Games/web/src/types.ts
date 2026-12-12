@@ -3,7 +3,7 @@ export type ShelfSort = 'Title' | 'Recently played' | 'Most played';
 export type ViewMode = 'grid' | 'table';
 export type MainSection = 'library' | 'sources';
 
-interface GamesPermissions {
+export interface GamesPermissions {
   readonly canAdd: boolean;
   readonly canViewSources: boolean;
   readonly canManageSources: boolean;
@@ -12,43 +12,44 @@ interface GamesPermissions {
 export interface ProviderInfo {
   readonly id: string;
   readonly usesToken: boolean;
-  readonly syncOnConnect: boolean;
+  readonly autoSync: boolean;
   readonly credentialLabel: string;
-  readonly signInPage: string;
+  readonly loginUri: string;
 }
 
-interface OfflineCatalogInfo {
+export interface OfflineCatalogInfo {
   readonly providerId: string;
   readonly databasePath: string;
   readonly available: boolean;
 }
 
-interface ScannerInfo {
+export interface ScannerInfo {
   readonly id: string;
-  readonly name: string;
+  readonly displayName: string;
   readonly description: string;
 }
 
-interface GameOriginBasic {
+export interface GameOriginBasic {
   readonly id: string;
   readonly provider: string;
   readonly externalId: string;
   readonly label: string;
   readonly local: boolean;
   readonly connected: boolean;
-  readonly lastSync: string | null;
+  readonly lastSyncTime: string | null;
+  readonly revision: number;
 }
 
 export interface GameOriginView extends GameOriginBasic {
-  readonly count: number;
+  readonly gameCount: number;
   readonly hasNews: boolean;
 }
 
-interface ScopeCounts {
-  readonly all: number;
-  readonly installed: number;
-  readonly online: number;
-  readonly needsMatch: number;
+export interface ScopeCounts {
+  readonly allCount: number;
+  readonly installedCount: number;
+  readonly onlineCount: number;
+  readonly needsMatchCount: number;
 }
 
 export interface GamesOverview {
@@ -67,13 +68,17 @@ export interface GamesOverview {
 export interface GameShelfItem {
   readonly id: string;
   readonly title: string;
-  readonly accounts: number;
-  readonly installations: number;
-  readonly cover: string | null;
+  readonly accountCount: number;
+  readonly installationCount: number;
+  readonly coverUri: string | null;
+  readonly iconUri: string | null;
   readonly totalMinutes: number | null;
-  readonly lastPlayed: string | null;
+  readonly lastPlayTime: string | null;
   readonly aliases: readonly string[];
+  readonly categories: readonly string[];
   readonly providers: readonly string[];
+  readonly released: string;
+  readonly developers: string;
   readonly needsMatch: boolean;
   readonly summary: string;
 }
@@ -84,8 +89,8 @@ export interface GameEntry {
   readonly categories: readonly string[];
 }
 
-interface GameFieldView {
-  readonly name: string;
+export interface GameFieldView {
+  readonly field: string;
   readonly value: string;
   readonly source: string;
 }
@@ -94,35 +99,39 @@ export interface GameMetadata {
   readonly provider: string;
   readonly externalId: string;
   readonly title: string;
-  readonly url: string;
-  readonly description?: string | null;
-  readonly imageUrl?: string | null;
-  readonly releaseDate?: string | null;
-  readonly alternativeTitle?: string | null;
-  readonly developers?: readonly string[] | null;
-  readonly publishers?: readonly string[] | null;
-  readonly otherTitles?: readonly string[] | null;
+  readonly uri: string;
+  readonly description: string | null;
+  readonly imageUri: string | null;
+  readonly released: string | null;
+  readonly alternativeTitle: string | null;
+  readonly developers: readonly string[];
+  readonly publishers: readonly string[];
+  readonly sourceKind: string | null;
+  readonly otherTitles: readonly string[];
 }
 
-interface GameSession {
+export interface GameSession {
   readonly device: string;
-  readonly start: string;
+  readonly startTime: string;
   readonly duration: string;
 }
 
-interface GameActivity {
+export interface GameActivity {
   readonly totalMinutes: number | null;
   readonly recentMinutes: number | null;
-  readonly lastPlayed: string | null;
+  readonly lastPlayTime: string | null;
   readonly platformMinutes: Readonly<Record<string, number>>;
+  readonly iconUri: string | null;
 }
 
-interface InstallationEvidence {
+export interface InstallationEvidence {
   readonly store: string | null;
   readonly engine: string | null;
   readonly signals: readonly string[];
+  readonly entries: readonly string[];
   readonly titleFile: string | null;
   readonly rule: string | null;
+  readonly hints: Readonly<Record<string, string>>;
 }
 
 export interface GameAvailability {
@@ -156,7 +165,7 @@ export interface ConnectionAttemptResponse {
   readonly status: 'connected' | 'pending';
   readonly origin: GameOriginBasic | null;
   readonly pendingId: string | null;
-  readonly authorizationUrl: string | null;
+  readonly authorizationUri: string | null;
 }
 
 export interface PendingConnectionStatus {
@@ -166,7 +175,7 @@ export interface PendingConnectionStatus {
 }
 
 export interface ScanSummary {
-  readonly found: number;
+  readonly foundCount: number;
   readonly unreadable: readonly string[];
 }
 

@@ -1,7 +1,7 @@
-# PATCH /v1/feeds/{feed}
+# PATCH /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}
 
 - **Method:** `PATCH`
-- **Path:** `/v1/feeds/{feed}`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}`
 - **Operation ID:** `RssService_UpdateFeed`
 - **Tags:** RssService
 

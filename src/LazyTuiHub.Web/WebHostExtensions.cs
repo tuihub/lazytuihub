@@ -2,6 +2,7 @@ using LazyTuiHub.Web.Endpoints;
 using LazyTuiHub.Web.Events;
 using LazyTuiHub.Web.Hosting;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,16 +19,10 @@ public static class WebHostExtensions
         return services;
     }
 
-    public static WebApplication MapLazyTuiHubWeb(this WebApplication app)
+    public static WebApplication MapLazyTuiHubWeb(this WebApplication app, IEndpointRouteBuilder api)
     {
-        BootstrapEndpoints.Map(app);
-        NodesEndpoints.Map(app);
-        WorkflowEndpoints.Map(app);
-        PluginEndpoints.Map(app);
-        DaoEndpoints.Map(app);
-        CapabilityEndpoints.Map(app);
-        FilesystemEndpoints.Map(app);
-        WebEventBroadcaster.Map(app);
+        api.MapGrpcService<ControlServiceEndpoint>();
+        WebEventBroadcaster.Map(api);
         WebShellHosting.Map(app);
         return app;
     }

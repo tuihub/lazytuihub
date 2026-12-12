@@ -1,8 +1,9 @@
 ---
-status: superseded
+status: archived
 category: architecture
 superseded_by:
     - 2026-11-24-dotnet-lts.en.md
+    - 2026-12-12-api-transport-and-routing.en.md
 ---
 # Proto contracts and HTTP communication
 

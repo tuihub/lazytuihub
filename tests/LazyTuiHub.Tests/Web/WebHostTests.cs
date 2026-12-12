@@ -5,7 +5,11 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using LazyTuiHub.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -16,7 +20,15 @@ public sealed class WebHostTests
     private const string Admin = "admin";
     private const string Reader = "reader";
     private const string AccountHeader = "X-LazyTuiHub-Account";
+    private const string CustomPluginId = "lazytuihub.plugin.tests.compatibility";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    internal sealed class CustomRoutePlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration) =>
+            registration.MapEndpoints = endpoints =>
+                endpoints.MapGet("/custom-ping", () => Results.Ok(new { message = "pong" }));
+    }
 
     [Fact]
     public async Task WebHostServesDevShellAssetsWithEtagAndSpaFallbackWhileKeepingApiNotFound()
@@ -65,28 +77,62 @@ public sealed class WebHostTests
             Assert.Equal(HttpStatusCode.OK, spaRoute.StatusCode);
             Assert.Contains("id='app'", await spaRoute.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
 
-            using var missingApi = await http.GetAsync("/api/web/nonexistent", Token);
+            using var pluginSpaRoute = await http.GetAsync("/plugins/lazytuihub.plugin.tuihub.articles/reader", Token);
+            Assert.Equal(HttpStatusCode.OK, pluginSpaRoute.StatusCode);
+            Assert.Contains(
+                "id='app'",
+                await pluginSpaRoute.Content.ReadAsStringAsync(Token),
+                StringComparison.Ordinal
+            );
+
+            using var pluginDeepSpaRoute = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.games/games/123",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, pluginDeepSpaRoute.StatusCode);
+            Assert.Contains(
+                "id='app'",
+                await pluginDeepSpaRoute.Content.ReadAsStringAsync(Token),
+                StringComparison.Ordinal
+            );
+
+            using var missingApi = await http.GetAsync("/api/v1/nonexistent", Token);
             Assert.Equal(HttpStatusCode.NotFound, missingApi.StatusCode);
 
-            using var missingV1 = await http.GetAsync("/v1/nonexistent", Token);
-            Assert.Equal(HttpStatusCode.NotFound, missingV1.StatusCode);
+            using var missingPluginApi = await http.GetAsync(
+                "/api/plugins/lazytuihub.plugin.tuihub.games/v1/nonexistent",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.NotFound, missingPluginApi.StatusCode);
 
             using var postFallback = await http.PostAsync("/settings/plugins", null, Token);
             Assert.Equal(HttpStatusCode.NotFound, postFallback.StatusCode);
 
-            using var activePluginUi = await http.GetAsync(
-                "/plugins/lazytuihub.plugin.tuihub.articles/ui/index.js",
+            using var activePluginAsset = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.articles/assets/index.js",
                 Token
             );
-            Assert.Equal(HttpStatusCode.OK, activePluginUi.StatusCode);
-            Assert.Equal("text/javascript", activePluginUi.Content.Headers.ContentType?.MediaType);
-            Assert.NotNull(activePluginUi.Headers.ETag);
+            Assert.Equal(HttpStatusCode.OK, activePluginAsset.StatusCode);
+            Assert.Equal("text/javascript", activePluginAsset.Content.Headers.ContentType?.MediaType);
+            Assert.NotNull(activePluginAsset.Headers.ETag);
 
-            using var missingPluginUi = await http.GetAsync(
-                "/plugins/lazytuihub.plugin.tuihub.core/ui/index.js",
+            using var missingPluginAsset = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.core/assets/index.js",
                 Token
             );
-            Assert.Equal(HttpStatusCode.NotFound, missingPluginUi.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, missingPluginAsset.StatusCode);
+
+            using var missingArticlesAsset = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.articles/assets/missing.js",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.NotFound, missingArticlesAsset.StatusCode);
+
+            using var bareAssetsSegment = await http.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.articles/assets",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.NotFound, bareAssetsSegment.StatusCode);
         }
         finally
         {
@@ -112,11 +158,25 @@ public sealed class WebHostTests
         try
         {
             using var http = new HttpClient { BaseAddress = new(worker.Urls.Single()) };
-            Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/web/status", Token)).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.Unauthorized,
+                (await http.GetAsync("/api/v1/workspace:inspectWorkspaceStatus", Token)).StatusCode
+            );
+            Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/", Token)).StatusCode);
+
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", peerSecret);
             Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/", Token)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/web/status", Token)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/api/web/bootstrap", Token)).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.NotFound,
+                (await http.GetAsync("/api/v1/workspace:inspectWorkspaceStatus", Token)).StatusCode
+            );
+            Assert.Equal(
+                HttpStatusCode.NotFound,
+                (await http.GetAsync("/api/v1/workspace:bootstrap", Token)).StatusCode
+            );
+
+            var workerReport = await new WorkerHttpClient(http).DescribeWorkerAsync(Token);
+            Assert.Equal("worker-1", workerReport.Instance);
         }
         finally
         {
@@ -142,14 +202,20 @@ public sealed class WebHostTests
         {
             using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
 
-            var status = await http.GetFromJsonAsync<JsonElement>("/api/web/status", Token);
-            Assert.False(status.GetProperty("accessEnabled").GetBoolean());
+            var status = await http.GetFromJsonAsync<JsonElement>("/api/v1/workspace:inspectWorkspaceStatus", Token);
+            Assert.False(status.TryGetProperty("accessEnabled", out var accessEnabled) && accessEnabled.GetBoolean());
             Assert.Equal("local", status.GetProperty("clusterId").GetString());
 
-            var bootstrap = await http.GetFromJsonAsync<JsonElement>("/api/web/bootstrap", Token);
+            var bootstrap = await http.GetFromJsonAsync<JsonElement>("/api/v1/workspace:bootstrap", Token);
             Assert.False(bootstrap.TryGetProperty("plugins", out _));
             var pages = bootstrap.GetProperty("pages").EnumerateArray().ToArray();
             Assert.Equal(["reader", "games"], pages.Select(page => page.GetProperty("id").GetString()).ToArray());
+            Assert.All(pages, page =>
+                Assert.StartsWith("/plugins/", page.GetProperty("entryUri").GetString(), StringComparison.Ordinal)
+            );
+            Assert.All(pages, page =>
+                Assert.Contains("/assets/", page.GetProperty("entryUri").GetString(), StringComparison.Ordinal)
+            );
             var activeIds = bootstrap
                 .GetProperty("activePluginIds")
                 .EnumerateArray()
@@ -159,59 +225,80 @@ public sealed class WebHostTests
             Assert.Contains("lazytuihub.plugin.tuihub.rss", activeIds);
             Assert.Contains("lazytuihub.plugin.tuihub.games", activeIds);
 
-            var nodes = await http.GetFromJsonAsync<JsonElement>("/api/web/nodes", Token);
+            var nodes = await http.GetFromJsonAsync<JsonElement>("/api/v1/cluster:inspect", Token);
             Assert.Equal("local", nodes.GetProperty("primary").GetProperty("id").GetString());
-            Assert.Empty(nodes.GetProperty("peers").EnumerateArray());
+            Assert.False(nodes.TryGetProperty("peers", out var peers) && peers.GetArrayLength() > 0);
 
-            var workflows = await http.GetFromJsonAsync<JsonElement>("/api/web/workflows", Token);
+            var workflows = await http.GetFromJsonAsync<JsonElement>("/api/v1/workflows:inspectWorkflowCatalog", Token);
             Assert.NotEmpty(workflows.GetProperty("nodes").EnumerateArray());
             Assert.NotEmpty(workflows.GetProperty("workflows").EnumerateArray());
 
-            var customWorkflow = new PipelineDefinition("web.custom", [], []);
-            using var saveResp = await http.PutAsJsonAsync("/api/web/workflows/web.custom", customWorkflow, Token);
+            using var saveResp = await http.PostAsJsonAsync(
+                "/api/v1/workflows:saveWorkflow",
+                new { definition = new { workflow = "web.custom" } },
+                Token
+            );
             Assert.Equal(HttpStatusCode.OK, saveResp.StatusCode);
-            var savedWf = await http.GetFromJsonAsync<JsonElement>("/api/web/workflows/web.custom", Token);
-            Assert.Equal("web.custom", savedWf.GetProperty("name").GetString());
+            var savedWf = await http.GetFromJsonAsync<JsonElement>(
+                "/api/v1/workflows/web.custom:inspectWorkflow",
+                Token
+            );
+            Assert.Equal("web.custom", savedWf.GetProperty("workflow").GetProperty("workflow").GetString());
 
-            var plugins = await http.GetFromJsonAsync<JsonElement>("/api/web/plugins", Token);
+            var plugins = await http.GetFromJsonAsync<JsonElement>("/api/v1/plugins:inspectPluginCatalog", Token);
             Assert.NotEmpty(plugins.GetProperty("plugins").EnumerateArray());
 
-            using var settingsResp = await http.PutAsJsonAsync(
-                "/api/web/plugins/lazytuihub.plugin.tuihub.rss/settings",
-                new { custom = true },
+            using var invalidSettingsResp = await http.PostAsJsonAsync(
+                "/api/v1/plugins/lazytuihub.plugin.tuihub.rss:configurePluginSettings",
+                new { settingsJson = "[1,2]" },
+                Token
+            );
+            Assert.Equal(HttpStatusCode.BadRequest, invalidSettingsResp.StatusCode);
+
+            using var settingsResp = await http.PostAsJsonAsync(
+                "/api/v1/plugins/lazytuihub.plugin.tuihub.rss:configurePluginSettings",
+                new { settingsJson = "{\"custom\":true}" },
                 Token
             );
             Assert.Equal(HttpStatusCode.OK, settingsResp.StatusCode);
             var settingsJson = await settingsResp.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.True(settingsJson.GetProperty("restartRequired").GetBoolean());
 
-            using var toggleResp = await http.PostAsJsonAsync(
-                "/api/web/plugins/lazytuihub.plugin.tuihub.rss/enabled",
-                new { enabled = true },
+            using var enableResp = await http.PostAsJsonAsync(
+                "/api/v1/plugins/lazytuihub.plugin.tuihub.rss:enablePlugin",
+                new { },
                 Token
             );
-            Assert.Equal(HttpStatusCode.OK, toggleResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+            var enableJson = await enableResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.True(enableJson.GetProperty("enabled").GetBoolean());
+            Assert.True(enableJson.GetProperty("restartRequired").GetBoolean());
 
-            var dao = await http.GetFromJsonAsync<JsonElement>("/api/web/dao", Token);
+            var dao = await http.GetFromJsonAsync<JsonElement>("/api/v1/dao:inspect", Token);
             Assert.NotEmpty(dao.GetProperty("providers").EnumerateArray());
-            using var cleanResp = await http.PostAsJsonAsync("/api/web/dao/retention", new { action = "clean" }, Token);
+            using var cleanResp = await http.PostAsJsonAsync("/api/v1/dao:cleanDaoRetention", new { }, Token);
             Assert.Equal(HttpStatusCode.OK, cleanResp.StatusCode);
 
-            var caps = await http.GetFromJsonAsync<JsonElement>("/api/web/capabilities", Token);
+            var caps = await http.GetFromJsonAsync<JsonElement>("/api/v1/capabilities:inspect", Token);
             Assert.Contains(caps.GetProperty("groups").EnumerateArray(), group =>
-                group.GetProperty("name").GetString() == "dao"
+                group.GetProperty("group").GetString() == "dao"
             );
-            using var capExec = await http.PostAsJsonAsync("/api/web/capabilities/dao/list", new { }, Token);
+            using var capExec = await http.PostAsJsonAsync(
+                "/api/v1/capabilities:invokeCapability",
+                new { group = "dao", action = "list" },
+                Token
+            );
             Assert.Equal(HttpStatusCode.OK, capExec.StatusCode);
             var capResult = await capExec.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.True(capResult.GetProperty("ok").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(capResult.GetProperty("resultJson").GetString()));
 
             var fs = await http.GetFromJsonAsync<JsonElement>(
-                $"/api/web/fs?path={Uri.EscapeDataString(browseDir)}",
+                $"/api/v1/filesystem:browse?path={Uri.EscapeDataString(browseDir)}",
                 Token
             );
             var entry = Assert.Single(fs.GetProperty("entries").EnumerateArray());
-            Assert.Equal("Alpha", entry.GetProperty("name").GetString());
+            Assert.Equal("Alpha", entry.GetProperty("displayName").GetString());
 
             await VerifySseAsync(http, app.Services.GetRequiredService<IWebEventBroadcaster>());
         }
@@ -251,7 +338,7 @@ public sealed class WebHostTests
             var endpoint = new Uri(app.Urls.Single());
             using var anon = TestTls.CreateClient(endpoint, certificate);
 
-            using var statusResp = await anon.GetAsync("/api/web/status", Token);
+            using var statusResp = await anon.GetAsync("/api/v1/workspace:inspectWorkspaceStatus", Token);
             Assert.Equal(HttpStatusCode.OK, statusResp.StatusCode);
             Assert.Contains(
                 "no-store",
@@ -262,7 +349,16 @@ public sealed class WebHostTests
             using var shellResp = await anon.GetAsync("/", Token);
             Assert.Equal(HttpStatusCode.OK, shellResp.StatusCode);
 
-            using var unauthBootstrap = await anon.GetAsync("/api/web/bootstrap", Token);
+            using var pluginPageResp = await anon.GetAsync("/plugins/lazytuihub.plugin.tuihub.articles/reader", Token);
+            Assert.Equal(HttpStatusCode.OK, pluginPageResp.StatusCode);
+
+            using var pluginAssetResp = await anon.GetAsync(
+                "/plugins/lazytuihub.plugin.tuihub.articles/assets/index.js",
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, pluginAssetResp.StatusCode);
+
+            using var unauthBootstrap = await anon.GetAsync("/api/v1/workspace:bootstrap", Token);
             Assert.Equal(HttpStatusCode.Unauthorized, unauthBootstrap.StatusCode);
             Assert.Contains(
                 "no-store",
@@ -270,7 +366,10 @@ public sealed class WebHostTests
                 StringComparison.Ordinal
             );
 
-            using var unauthGames = await anon.GetAsync("/api/plugins/lazytuihub.plugin.tuihub.games/overview", Token);
+            using var unauthGames = await anon.GetAsync(
+                "/api/plugins/lazytuihub.plugin.tuihub.games/v1/library:inspect",
+                Token
+            );
             Assert.Equal(HttpStatusCode.Unauthorized, unauthGames.StatusCode);
 
             using var adminClient = TestTls.CreateClient(endpoint, certificate);
@@ -280,7 +379,7 @@ public sealed class WebHostTests
             );
             adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminAuth.Token);
 
-            var adminBootstrap = await adminClient.GetFromJsonAsync<JsonElement>("/api/web/bootstrap", Token);
+            var adminBootstrap = await adminClient.GetFromJsonAsync<JsonElement>("/api/v1/workspace:bootstrap", Token);
             Assert.Equal(Admin, adminBootstrap.GetProperty("session").GetProperty("username").GetString());
             Assert.True(adminBootstrap.GetProperty("session").GetProperty("canManageOperations").GetBoolean());
 
@@ -303,18 +402,35 @@ public sealed class WebHostTests
                 readerAuth.Token
             );
 
-            Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.GetAsync("/api/web/plugins", Token)).StatusCode);
             Assert.Equal(
                 HttpStatusCode.Forbidden,
-                (await readerClient.GetAsync("/api/web/workflows", Token)).StatusCode
+                (await readerClient.GetAsync("/api/v1/plugins:inspectPluginCatalog", Token)).StatusCode
             );
-            Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.GetAsync("/api/web/nodes", Token)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await readerClient.GetAsync("/api/web/fs", Token)).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await readerClient.GetAsync("/api/v1/workflows:inspectWorkflowCatalog", Token)).StatusCode
+            );
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await readerClient.GetAsync("/api/v1/cluster:inspect", Token)).StatusCode
+            );
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await readerClient.GetAsync("/api/v1/filesystem:browse", Token)).StatusCode
+            );
 
             readerClient.DefaultRequestHeaders.Add(AccountHeader, adminAuth.Account);
-            var foreignBootstrap = await readerClient.GetFromJsonAsync<JsonElement>("/api/web/bootstrap", Token);
-            Assert.Empty(foreignBootstrap.GetProperty("pages").EnumerateArray());
-            Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.GetAsync("/api/web/fs", Token)).StatusCode);
+            var foreignBootstrap = await readerClient.GetFromJsonAsync<JsonElement>(
+                "/api/v1/workspace:bootstrap",
+                Token
+            );
+            Assert.False(
+                foreignBootstrap.TryGetProperty("pages", out var foreignPages) && foreignPages.GetArrayLength() > 0
+            );
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await readerClient.GetAsync("/api/v1/filesystem:browse", Token)).StatusCode
+            );
         }
         finally
         {
@@ -322,15 +438,111 @@ public sealed class WebHostTests
         }
     }
 
+    [Fact]
+    public async Task CustomNonAipPluginRouteRespectsPluginPrefixAccessControlAndDisablement()
+    {
+        using var workspace = new PluginWorkspace();
+        using var certificate = TestTls.CreateLocalCertificate();
+        var certFile = Path.Combine(workspace.DirectoryPath, "loopback.pfx");
+        var password = Guid.NewGuid().ToString("N");
+        await File.WriteAllBytesAsync(certFile, certificate.Export(X509ContentType.Pkcs12, password), Token);
+
+        var testAssembly = typeof(CustomRoutePlugin).Assembly.Location;
+        var testAssemblyFile = Path.GetFileName(testAssembly);
+        var pluginFolder = Path.Combine(workspace.Plugins, CustomPluginId);
+        Directory.CreateDirectory(pluginFolder);
+        File.Copy(testAssembly, Path.Combine(pluginFolder, testAssemblyFile));
+        var selected = workspace
+            .ReadPlugins()
+            .Where(spec => spec.Id != "lazytuihub.plugin.tuihub.games")
+            .Select(spec => new PluginSelection(spec.Id, Path.GetFileName(spec.Assembly), spec.Required))
+            .Append(new PluginSelection(CustomPluginId, testAssemblyFile))
+            .ToArray();
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace.Plugins, "plugins.json"),
+            JsonSerializer.Serialize(selected, PipelineStore.JsonOptions),
+            Token
+        );
+
+        string[] hostArgs =
+        [
+            "--Access:Enabled=true",
+            $"--Access:AdminUser={Admin}",
+            $"--Access:AdminPassword={password}",
+            $"--database={workspace.Database}",
+            $"--plugin-directory={workspace.Plugins}",
+            "--Kestrel:Endpoints:Plain:Url=http://127.0.0.1:0",
+            "--Kestrel:Endpoints:Secure:Url=https://127.0.0.1:0",
+            $"--Kestrel:Endpoints:Secure:Certificate:Path={certFile}",
+            $"--Kestrel:Endpoints:Secure:Certificate:Password={password}",
+        ];
+        const string route = $"/api/plugins/{CustomPluginId}/custom-ping";
+
+        await using (var app = ApplicationHost.Create(hostArgs))
+        {
+            await app.StartAsync(Token);
+            try
+            {
+                var httpUrl = new Uri(app.Urls.Single(url => url.StartsWith("http://", StringComparison.Ordinal)));
+                var httpsUrl = new Uri(app.Urls.Single(url => url.StartsWith("https://", StringComparison.Ordinal)));
+
+                using var plainHttp = new HttpClient { BaseAddress = httpUrl };
+                using var insecure = await plainHttp.GetAsync(route, Token);
+                Assert.Equal(HttpStatusCode.Forbidden, insecure.StatusCode);
+
+                using var anonHttps = TestTls.CreateClient(httpsUrl, certificate);
+                using var unauth = await anonHttps.GetAsync(route, Token);
+                Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+                using var adminClient = TestTls.CreateClient(httpsUrl, certificate);
+                var session = await new SessionHttpClient(adminClient).AuthenticateUserAsync(
+                    new() { Username = Admin, Password = password },
+                    Token
+                );
+                adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                    "Bearer",
+                    session.Token
+                );
+
+                var payload = await adminClient.GetFromJsonAsync<JsonElement>(route, Token);
+                Assert.Equal("pong", payload.GetProperty("message").GetString());
+
+                app.Services.GetRequiredService<PluginRuntime>().SetEnabled(CustomPluginId, false);
+            }
+            finally
+            {
+                await app.StopAsync(CancellationToken.None);
+            }
+        }
+
+        await using var disabledApp = ApplicationHost.Create(hostArgs);
+        await disabledApp.StartAsync(Token);
+        try
+        {
+            var httpsUrl = new Uri(
+                disabledApp.Urls.Single(url => url.StartsWith("https://", StringComparison.Ordinal))
+            );
+            using var adminClient = TestTls.CreateClient(httpsUrl, certificate);
+            var session = await new SessionHttpClient(adminClient).AuthenticateUserAsync(
+                new() { Username = Admin, Password = password },
+                Token
+            );
+            adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var disabledResponse = await adminClient.GetAsync(route, Token);
+            Assert.Equal(HttpStatusCode.NotFound, disabledResponse.StatusCode);
+        }
+        finally
+        {
+            await disabledApp.StopAsync(CancellationToken.None);
+        }
+    }
+
     private static async Task VerifySseAsync(HttpClient http, IWebEventBroadcaster broadcaster)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
-        using var response = await http.GetAsync(
-            "/api/web/events",
-            HttpCompletionOption.ResponseHeadersRead,
-            cts.Token
-        );
+        using var response = await http.GetAsync("/api/v1/events", HttpCompletionOption.ResponseHeadersRead, cts.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);

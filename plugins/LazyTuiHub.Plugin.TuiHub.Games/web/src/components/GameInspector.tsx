@@ -81,7 +81,7 @@ function collectAliases(detail: GameDetail): string[] {
     aliases.push(trimmed);
   };
 
-  const otherTitleField = detail.fields.find((f) => f.name === 'Other title');
+  const otherTitleField = detail.fields.find((f) => f.field === 'Other title');
   if (otherTitleField) {
     for (const part of otherTitleField.value.split(',')) {
       push(part);
@@ -90,7 +90,7 @@ function collectAliases(detail: GameDetail): string[] {
   for (const source of detail.sources) {
     push(source.title);
     push(source.alternativeTitle);
-    for (const extra of source.otherTitles ?? []) {
+    for (const extra of source.otherTitles) {
       push(extra);
     }
   }
@@ -335,7 +335,7 @@ function InspectorBody({
   onUnlinkSource,
   onReassign,
 }: InspectorBodyProps) {
-  const coverField = detail.fields.find((field) => field.name === 'Cover');
+  const coverField = detail.fields.find((field) => field.field === 'Cover');
   const aliases = collectAliases(detail);
   const playtime = getDetailPlaytimeSummary(detail);
   const installations = detail.availability.filter((item) => item.location !== null);
@@ -344,10 +344,10 @@ function InspectorBody({
   const canManageSources = overview?.permissions.canManageSources ?? false;
 
   const fieldOrder = overview?.editableFields ?? DEFAULT_EDITABLE_FIELDS;
-  const fieldByName = new Map(detail.fields.map((field) => [field.name, field]));
+  const fieldByName = new Map(detail.fields.map((field) => [field.field, field]));
   const orderedFieldNames = [
     ...fieldOrder,
-    ...detail.fields.map((field) => field.name).filter((name) => !fieldOrder.includes(name)),
+    ...detail.fields.map((field) => field.field).filter((name) => !fieldOrder.includes(name)),
   ];
 
   return (
@@ -377,7 +377,7 @@ function InspectorBody({
             <div className="games-stat-pill">
               <span className="games-stat-label">Last played</span>
               <span className="games-stat-value games-tabular">
-                {formatDateTime(playtime.lastPlayed, locale)}
+                {formatDateTime(playtime.lastPlayTime, locale)}
               </span>
             </div>
           </div>
@@ -545,9 +545,9 @@ function InspectorBody({
                           Recent: {formatPlaytime(item.activity.recentMinutes)}
                         </span>
                       ) : null}
-                      {item.activity.lastPlayed ? (
+                      {item.activity.lastPlayTime ? (
                         <span className="games-tabular">
-                          Last: {formatDateTime(item.activity.lastPlayed, locale)}
+                          Last: {formatDateTime(item.activity.lastPlayTime, locale)}
                         </span>
                       ) : null}
                       {platformEntries.map(([plat, mins]) => (
@@ -585,7 +585,7 @@ function InspectorBody({
           <div className="games-inspector-list">
             {detail.sources.map((source) => {
               const sourceKey = `${source.provider}:${source.externalId}`;
-              const safeUrl = getSafeExternalUrl(source.url);
+              const safeUrl = getSafeExternalUrl(source.uri);
               const isUnlinking = unlinkingKey === sourceKey;
               return (
                 <div key={sourceKey} className="games-linked-source-row">
@@ -722,12 +722,12 @@ function InspectorBody({
                 .reverse()
                 .map((session) => (
                   <div
-                    key={`${session.device}-${session.start}-${session.duration}`}
+                    key={`${session.device}-${session.startTime}-${session.duration}`}
                     className="games-session-row"
                   >
                     <span>{session.device}</span>
                     <span className="games-tabular">
-                      {formatDateTime(session.start, locale)} ·{' '}
+                      {formatDateTime(session.startTime, locale)} ·{' '}
                       {formatSessionDuration(session.duration)}
                     </span>
                   </div>

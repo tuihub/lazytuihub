@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
+    <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Core/LazyTuiHub.Plugin.TuiHub.Core.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
   </ItemGroup>
 </Project>

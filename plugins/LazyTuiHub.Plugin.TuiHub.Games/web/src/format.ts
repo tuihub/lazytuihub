@@ -70,7 +70,16 @@ export function formatSyncTime(iso: string | null | undefined, locale?: string):
 }
 
 export function formatSessionDuration(duration: string): string {
-  const match = /^(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})/.exec(duration);
+  const trimmed = duration.trim();
+  if (!trimmed) return '—';
+  const protoMatch = /^(-?\d+(?:\.\d+)?)s$/.exec(trimmed);
+  if (protoMatch) {
+    const seconds = Number(protoMatch[1]);
+    if (!Number.isFinite(seconds) || seconds <= 0) return '<1m';
+    const totalMinutes = Math.round(seconds / 60);
+    return totalMinutes > 0 ? formatPlaytime(totalMinutes) : '<1m';
+  }
+  const match = /^(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})/.exec(trimmed);
   if (!match) return duration;
   const days = Number(match[1] ?? 0);
   const hours = Number(match[2] ?? 0) + days * 24;
@@ -115,12 +124,12 @@ export function getShelfSubtitle(item: GameShelfItem): string {
 
 export function getDetailPlaytimeSummary(detail: GameDetail): {
   totalMinutes: number | null;
-  lastPlayed: string | null;
+  lastPlayTime: string | null;
 } {
   let totalMinutes = 0;
   let hasMinutes = false;
   let latestMs = -1;
-  let lastPlayed: string | null = null;
+  let lastPlayTime: string | null = null;
 
   for (const item of detail.availability) {
     const activity = item.activity;
@@ -129,18 +138,18 @@ export function getDetailPlaytimeSummary(detail: GameDetail): {
       totalMinutes += activity.totalMinutes;
       hasMinutes = true;
     }
-    if (activity.lastPlayed) {
-      const ms = Date.parse(activity.lastPlayed);
+    if (activity.lastPlayTime) {
+      const ms = Date.parse(activity.lastPlayTime);
       if (!Number.isNaN(ms) && ms > latestMs) {
         latestMs = ms;
-        lastPlayed = activity.lastPlayed;
+        lastPlayTime = activity.lastPlayTime;
       }
     }
   }
 
   return {
     totalMinutes: hasMinutes ? totalMinutes : null,
-    lastPlayed,
+    lastPlayTime,
   };
 }
 
@@ -155,25 +164,21 @@ export function getUpstreamField(
         candidate = source.description;
         break;
       case 'Cover':
-        candidate = source.imageUrl;
+        candidate = source.imageUri;
         break;
       case 'Released':
-        candidate = source.releaseDate;
+        candidate = source.released;
         break;
       case 'Other title':
         candidate =
           source.alternativeTitle ??
-          (source.otherTitles && source.otherTitles.length > 0
-            ? source.otherTitles.join(', ')
-            : null);
+          (source.otherTitles.length > 0 ? source.otherTitles.join(', ') : null);
         break;
       case 'Developers':
-        candidate =
-          source.developers && source.developers.length > 0 ? source.developers.join(', ') : null;
+        candidate = source.developers.length > 0 ? source.developers.join(', ') : null;
         break;
       case 'Publishers':
-        candidate =
-          source.publishers && source.publishers.length > 0 ? source.publishers.join(', ') : null;
+        candidate = source.publishers.length > 0 ? source.publishers.join(', ') : null;
         break;
       default:
         candidate = null;

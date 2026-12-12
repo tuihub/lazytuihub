@@ -1,7 +1,7 @@
-# GET /v1/articles:summarize
+# GET /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:summarize
 
 - **Method:** `GET`
-- **Path:** `/v1/articles:summarize`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:summarize`
 - **Operation ID:** `ArticleService_SummarizeArticles`
 - **Tags:** ArticleService
 

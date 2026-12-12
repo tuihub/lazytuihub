@@ -8,7 +8,7 @@ internal static class AccessHosting
 {
     internal const string AccountHeader = "X-LazyTuiHub-Account";
 
-    public static void Map(WebApplication app)
+    public static void Map(WebApplication app, IEndpointRouteBuilder api)
     {
         var authority = app.Services.GetRequiredService<AccountAuthority>();
         var access = app.Services.GetRequiredService<ResourceAccess>();
@@ -22,9 +22,10 @@ internal static class AccessHosting
                 }
                 var path = context.Request.Path;
                 if (
-                    path.Value
-                    is "/v1/sessions:authenticateUser"
-                        or "/lazytuihub.access.v1.SessionService/AuthenticateUser"
+                    HttpMethods.IsPost(context.Request.Method)
+                    && path.Value
+                        is "/api/v1/sessions:authenticateUser"
+                            or "/api/lazytuihub.access.v1.SessionService/AuthenticateUser"
                 )
                 {
                     context.Response.Headers.CacheControl = "no-store";
@@ -33,7 +34,7 @@ internal static class AccessHosting
                 }
                 if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
                 {
-                    if (string.Equals(path.Value, "/api/web/status", StringComparison.Ordinal))
+                    if (string.Equals(path.Value, "/api/v1/workspace:inspectWorkspaceStatus", StringComparison.Ordinal))
                     {
                         context.Response.Headers.CacheControl = "no-store";
                         await next(context);
@@ -70,7 +71,7 @@ internal static class AccessHosting
                     await next(context);
             }
         );
-        app.MapGrpcService<SessionEndpoint>();
+        api.MapGrpcService<SessionEndpoint>();
     }
 
     internal static string? Token(HttpRequest request) =>

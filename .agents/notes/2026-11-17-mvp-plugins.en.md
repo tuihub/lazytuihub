@@ -6,144 +6,67 @@ category: architecture
 
 English | [中文](2026-11-17-mvp-plugins.zh.md)
 
-## Scope and status
+## Effective contract and boundaries
 
-Plugins expose business services directly and can adapt them to workflow nodes. [Framework](2026-11-17-mvp-framework.en.md) · [Node execution](2026-11-17-mvp-node-execution.en.md)
+This Note defines trusted cold-start plugin composition, manifest ownership, 4-quadrant Web/API integration, and lossless enablement across [framework](2026-11-17-mvp-framework.en.md), [node execution](2026-11-17-mvp-node-execution.en.md), [storage and DAO](2026-11-17-mvp-storage-dao.en.md), [API transport and routing](2026-12-12-api-transport-and-routing.en.md), and [Web frontend](2026-12-11-mvp-web-frontend.en.md).
 
-The [storage Note](2026-11-17-mvp-storage-dao.en.md) defines DAO access modes, namespaces, managed templates and retention.
+### Execution model and packaging
 
-## Fixed boundaries and responsibilities
+| Boundary | Contract |
+| --- | --- |
+| Execution & trust | Host and plugins share one process via direct C# calls and the default `AssemblyLoadContext` (plus `AssemblyDependencyResolver` for private managed dependencies). Plugins are fully trusted; no in-process sandbox, runtime unload, or hot reload is promised. |
+| Lifecycle | Cold-start loading only. Enablement, settings, and assembly updates take effect after restart. |
+| Required plugins | Host marks `Core` (greeting, timer, HTTP nodes) and `Storage.Sqlite` (workspace DAO tools) as required; users may disable other bundled plugins. Minimal host diagnostics and saved metadata still start when any plugin—including a required one—is missing. |
+| Source & identity | Each plugin ID (`lazytuihub.plugin.<publisher>.<name>`, lowercase ASCII/digits/hyphens) owns one root project under [plugins](../../plugins/) and one entry DLL in `plugins/<id>/`. Default project, assembly, and root namespace use the full dotted PascalCase ID; `PackageId` may vary independently. One instance per ID per host. |
 
-| Boundary | Agreement |
-| - | - |
-| Execution | Host and plugins share one process and cooperate through direct C# calls. |
-| Loading | Dynamically load .NET managed DLLs; one logical plugin may include an entry assembly, dependencies, and resources. |
-| Lifecycle | Load only at cold startup. Enablement changes and assembly replacements take effect on the next startup, without runtime load/unload guarantees. |
-| Trust | Plugins are fully trusted and share process permissions and resources; this iteration establishes no sandbox or permission-isolation system. |
-| Core plugins | The host marks Core (greeting, timer and HTTP nodes) and Storage.Sqlite (workspace DAO tools) as required. Users can disable other bundled plugins. |
-| Minimal framework | Loading, framework metadata storage, and necessary diagnostics remain independent of plugin implementations and can start when plugins are missing. |
+### Entry points, SDK, and 4-quadrant integration
 
-The host owns startup configuration, discovery/composition, the shared service container, and application lifecycle. Business plugins own business services, storage/initialization, node adapters, HTTP adapters and typed operations shared by the CLI and Web UI, and background tasks. Using DLLs does not make every framework library or shared contract an optional plugin. Existing Proto/HTTP agreements remain effective; this iteration defines no separate plugin-management API.
+Each root project references [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/) and declares `PluginId`, `Title`, optional `PluginVersion`, and `PluginEntryPoint` (`Server`, `Client`; entry types may be `internal` with a public parameterless constructor). The SDK generates and embeds `LazyTuiHub.plugin.json` (with `webEntry` when `web/` exists), embeds `web/dist/**/*` under `LazyTuiHub.WebUi/*`, and feeds the distribution index `plugins/plugins.json`.
 
-## Source ownership and cooperation
+| Process mode | Selected entry points |
+| --- | --- |
+| Server / Web host | `Server` (also serves embedded `LazyTuiHub.WebUi/*` for active plugins) |
+| Worker host (`--worker=true`) | `Server` (runs the identical DLL; maps no Web UI) |
+| Local CLI | `Server` and `Client` |
+| Remote CLI | `Client` |
 
-Each plugin ID owns one source root under [plugins](../../plugins/) and one C# project at its root. Its backend, shared frontend logic, embedded Web UI bundle, CLI, public types and resources compile into the same DLL. Small plugins can keep files together. Larger plugins group them by responsibility. Prefer the PascalCase spelling of the ID for the package and source directory. Moving to another repository may change project references, build configuration, scripts and CI while preserving business source.
+- **`Server` (`IApplicationPlugin`)**: Registers services, workflow nodes (`NodeRegistration`), default workflows (`PluginRegistration.Workflows` or `StreamWorkflow.Chain`, insert-if-absent), DAO requirements/offers/retentions, background tasks, optional `cleanup`/`uninstall` hooks, Web pages, HTTP endpoints, and directory-browse permissions.
+- **`Client`**: Registers shared interactive capabilities (`AddCapabilities<T>` / `[Capability]`) and binds local services or remote HTTP clients for CLI use.
+- **4-quadrant Web & API integration**:
+  - **Plugin Frontend (`/plugins/{pluginId}/*`)**: Declare pages via `PluginRegistration.Pages` (`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order)`). Page ID `"assets"` is reserved and rejected by `PluginRuntime.ValidateContributions` because `/plugins/{pluginId}/assets/*` exclusively serves active-only embedded static bundles (`404` when disabled or missing, never SPA fallback). UI bundles export native DOM `mount(container, context)` with no forced frontend framework.
+  - **Plugin Backend API (`/api/plugins/{pluginId}/*`)**: Register routes through `PluginRegistration.MapEndpoints`; `PluginEndpoints` commits buffered `DataSources` to `parent.MapGroup("/api/plugins/{pluginId}")`. Official bundled plugins (`Core`, `Rss`, `Articles`, `Games`) uniformly use Proto + Google AIP under `/api/plugins/{pluginId}/v1/*`. **Third-party plugins are unrestricted in API format** (REST, RPC, Proto, or custom HTTP) while automatically inheriting `AccessHosting` HTTPS/Bearer auth and active-only `404` lifecycle.
+  - **Anti-collision & host permissions**: `PluginRegistration.PluginDataDirectory` isolates plugin files under `<workspace>/plugins/<pluginId>`; `PluginRegistration.FilesystemBrowsePermissions` authorizes host `/api/v1/filesystem:browse` access without hardcoding plugin IDs in `LazyTuiHub.Web`; `PluginRuntime.ConfigurePlugin` rejects unkeyed `HttpClient` and `HttpMessageHandler` DI registrations (requiring keyed services while permitting multi-provider interfaces); plugin resource URIs are anchored under `lazytuihub://<pluginId>/...` ([account identity](2026-11-19-mvp-account-identity.en.md)).
 
-The root project declares PluginId, the display Title, an optional PluginVersion and each PluginEntryPoint kind (`Server`, `Client`) and type. The base SDK build generates and embeds the manifest (`LazyTuiHub.plugin.json`), including `webEntry` when `web/` assets are present. The distribution index gets IDs and DLL filenames from the selected projects. The host chooses required members. Entry points share one plugin identity and enablement setting. The compiler checks the named types and their contracts. At cold startup the host reads assembly metadata, then instantiates the entries for its mode. Entry types can be internal and expose a public parameterless constructor.
+### Plugin relationships and versions
 
-| Process | Selected entry points when declared |
-| - | - |
-| Server / Web host or Worker | Server (Web host also serves embedded `LazyTuiHub.WebUi/*` assets for active plugins; worker mode maps no Web UI) |
-| Local CLI | Server and Client |
-| Remote CLI | Client |
+Declare `PluginRelation` (`requires` / `compatibleWith`) and optional NuGet SemVer `PluginVersionRange` (`NuGet.Versioning`, e.g., `[1.0.0,2.0.0)`) on `ProjectReference`, `PackageReference`, `PluginProjectReference`, `PluginReference`, or `PluginAlias`. Prefer typed workflow nodes for sharing; direct public-type integrations (e.g., Steam/Bangumi/VNDB referencing [Games providers](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)) own their compatibility.
 
-Server registers business services, nodes, pages, HTTP endpoints, filesystem browse permissions, and tasks. Client registers operations shared across interfaces and binds local services or HTTP adapters for CLI interaction. A headless worker host runs the exact same DLL without needing UI dependencies. One DLL is the complete plugin for an OS when the host supplies the dependencies. Private dependencies and external resources ship alongside it.
+| A's declaration about B | B absent or disabled | B's version matches | B outside range or missing version |
+| --- | --- | --- | --- |
+| `requires` | Block A. | Configure B first; activating A requires active B. | Block A and report B, requested range, and installed version. |
+| `compatibleWith` | A starts independently. | A may use B when the feature runs; either may start first. | Block A; B follows its own declarations. |
 
-Plugin projects reference [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/) for entry contracts, build-time declarations and workflow execution. The package ID, assembly and root namespace share that name. Workflow, DAO and interaction types keep their own namespaces and flow through package dependencies. Plugins register nodes through NodeRegistration, contribute workflow definitions through `PluginRegistration.Workflows` and request execution through IWorkflowExecutor. The host owns the node registry, plan execution and plugin catalog. Plugins that expose Proto endpoints can also reference the shared API transport helpers.
+Local composition uses these version ranges; multi-node execution requires every worker's installed plugin IDs and versions to match the primary exactly ([coordination](2026-11-19-mvp-coordination.en.md)).
 
-Authors can build a default-port sequence with `StreamWorkflow.Chain` in the base SDK. It emits ordinary nodes and edges, including each node’s declared owner, settings and resource requirements. Explicit graphs use the same planner and executor. Plugin-owned Proto adapters are generated by the API build tools. Typed provider operations and their expected results belong to the business plugin.
+### Metadata ownership and lossless enablement
 
-Plugins that contribute a Web UI place their frontend package under `web/` and declare pages in `Server` via `PluginRegistration.Pages` (`DeclaredPage` with `Id`, `Title`, optional `Icon`, optional `RequiredReadResource`, and `Order`), HTTP endpoints via `PluginRegistration.MapEndpoints` under `/api/plugins/<pluginId>/*`, and any controlled directory-browse grants via `PluginRegistration.FilesystemBrowsePermissions`. `LazyTuiHub.Sdk.targets` embeds `web/dist/**/*` under `LazyTuiHub.WebUi/*` and writes `webEntry` into `plugin.json`; `LazyTuiHub.Web` serves `/plugins/<pluginId>/ui/*` strictly while `PluginRuntime.IsActive(pluginId)` is true, loading self-contained ESM bundles through the native DOM `mount(container, context)` contract. To prevent accidental cross-plugin collisions in the shared trusted process, `PluginRegistration.PluginDataDirectory` isolates plugin-managed files under `<workspace>/plugins/<pluginId>`, and `PluginRuntime.ConfigurePlugin` rejects unkeyed `HttpClient` or `HttpMessageHandler` registrations (requiring a service key while preserving multi-provider plugin interfaces). [Current Web frontend contract](2026-12-11-mvp-web-frontend.en.md)
-
-Prefer workflow nodes for reusable capabilities. Other plugins may directly reference deliberately public types. Both parties maintain their semantics and compatibility. The framework checks explicitly declared plugin dependencies. Each plugin chooses how to organize its public types. For example, Steam, Bangumi and VNDB directly reference the [game provider types](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/). Articles publishes article drafts and its article API contract, while the Web Reader checks `context.activePluginIds` to reveal RSS subscription controls when `lazytuihub.plugin.tuihub.rss` is active.
-
-## Plugin identity and resource namespaces
-
-Each plugin declares a stable ID of the form `lazytuihub.plugin.<publisher>.<name>` in its project. The publisher occupies one segment. The name may span dot-separated segments. Each segment uses lowercase ASCII letters and digits, with hyphens between words. The loader compares complete IDs exactly. Dependencies, workflow provenance, plugin ACL namespaces and storage ownership use the same ID. Versions are declared separately. A host composes at most one plugin instance per ID in a process. Deployments of the same plugin on different devices retain the same ID. Device IDs identify deployment locations separately.
-
-The default name for the project, entry assembly and root namespace of plugin-owned C# types is the full dotted PascalCase plugin ID, including the publisher. For example, the Games assembly is LazyTuiHub.Plugin.TuiHub.Games.dll and exposes LazyTuiHub.Plugin.TuiHub.Games.GameEntry. Another publisher can use its own prefix for the same business type name. A matching project name supplies the .NET SDK defaults for AssemblyName and RootNamespace. A differently named project can set both explicitly. Plugin-owned HTTP clients follow their partial classes under the plugin root. Proto controls the generated transport namespaces. PackageId independently names the NuGet package, so a package rename preserves CLR type names and consumer imports. Renaming a public namespace changes the C# API.
-
-The installed folder uses the exact lowercase PluginId. Changing this ID and rebuilding updates distribution indexes, project relationships, resource URIs and new workflows. Existing workspace records retain their original identity. Provider keys, CLI commands and node types retain their own business names.
-
-When a business plugin contributes access-controlled resources, its plugin ID is the first naming component in their URIs. The framework binds the namespace to the plugin ID established during loading. The plugin defines resource identifiers and read/write semantics within that namespace. Each resource declaration supplies its own account ownership and identity. [Account identity and access control Note](2026-11-19-mvp-account-identity.en.md)
-
-## Plugin relationships and versions
-
-Each cold start evaluates the plugins selected for the current process. A local host considers enabled selections with a present DLL. A remote frontend checks its own distribution. A declares relationships in its project. The build resolves project references to the target PluginId.
-
-| A's declaration about B | B absent or disabled | B's version matches | B outside the range or missing a required version |
-| - | - | - | - |
-| requires | Block A | Configure B first. Local activation of A requires an active B. | Block A and report B, the requested range and the installed version. |
-| compatibleWith | A may start independently. | A may use B when the feature runs. Either may start first. | Block A. B follows its own declarations. |
-
-Set PluginRelation and an optional PluginVersionRange on a ProjectReference or PackageReference. The build reads the ID from the referenced project or from build metadata in its NuGet package. PluginProjectReference reads another project’s identity without a compiler reference. PluginReference names an independently published ID. PluginAlias exposes a referenced ID to code that needs it for workflow provenance. An alias alone imposes no load order. Omitting the range accepts any version. Authors can express major, minor, patch and prerelease versions with SemVer. The host checks the installed version with NuGet.Versioning. A bare `1.2.0` means at least 1.2.0, `[1.2.0]` is exact and `[1.0.0,2.0.0)` includes the lower bound and excludes the upper bound. `1.*` uses NuGet floating matching. Each ID still has one selected instance. Steam, Bangumi and VNDB require the game plugin's `[1.0.0,2.0.0)` interface. [NuGet versions and ranges](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning) · [SemVer](https://semver.org/)
-
-Before invoking entry points, the host checks versions against the manifests selected for this startup. A and B may declare compatibleWith in both directions. Each range constrains its declarer. Only requires determines configuration order and dependency cycles. Local activation also waits for required plugins and DAO capabilities. If a matching B fails to configure or activate, A can still run its independent features. Plugins register services or factories in their entry points and resolve optional capabilities when the feature is used. Activation state observed during startup can still change. Workflow edges are resolved by the workflow planner.
-
-Factorio also blocks the declarer when a present optional dependency has an incompatible version and separately supports mutual exclusion. The MVP uses required and compatible relationships. The three game providers coexist, and command registration already diagnoses duplicate names. Revisit explicit exclusion and its resolution policy when two implementations need exclusive ownership of a process resource or a known bad release needs a targeted exclusion. [Factorio mod dependencies](https://lua-api.factorio.com/latest/auxiliary/mod-structure.html#dependencies)
-
-Version ranges on plugin relationships govern local composition. For multi-node execution, the MVP requires each worker to have exactly the plugins and versions installed on the primary. Devices can provide different resources. [Multi-node coordination Note](2026-11-19-mvp-coordination.en.md)
-
-## Framework metadata ownership
-
-The framework exclusively owns writes and lifecycle for its metadata. Plugins contribute capability declarations, business results, and necessary relationship intent for the framework to register at registration or business-submission boundaries. Plugins must not directly modify core metadata tables or receive unrestricted metadata CRUD interfaces. This boundary supports both direct business calls and node execution without requiring every write to traverse a workflow.
-
-Persist information needed to identify unavailable capabilities: plugin identity/provenance, node/data-type ownership, necessary port/type declarations, original workflow parameters/connections, and existing data identities, relationships, task definitions, and configuration. The prototype stores these in SQLite alongside business tables. BusinessStorage owns transaction commit: the plugin writes its business tables and returns BusinessChange with data identities and relationship intent; the framework applies metadata before committing the same transaction. Failure rolls back both. DataCatalog exposes relationship reads, with mutation methods private to the framework. Shared database access remains a trusted ownership contract; plugins must only write their own business tables.
-
-Descriptions must remain readable without plugin code, object construction, or plugin-specific deserialization. Current strict runtime type matching applies when implementations are available; missing implementations cannot prevent reading descriptions. Cross-plugin calls still require shared assembly type identity rather than matching type names alone.
-
-The declaration catalog is independent of deployment directories. DLL scanning finds present implementations and cannot replace retained declarations. Imported workflows should carry necessary provenance; with neither prior records nor source declarations, report an unknown node type rather than guessing ownership from name prefixes. Preserve missing-node parameters/connections without automatically removing nodes or repairing graphs.
-
-Under full trust in one process, prohibiting plugin writes to framework metadata is a code contract and ownership boundary expressed through interfaces and storage layering, not an in-process security boundary.
-
-## Enablement intent, availability, and current activation
-
-Record saved user enablement, current file/dependency availability, and this startup's binding/activation results separately. Management may present a common unavailable outcome while retaining its cause. If RSS is enabled but its DLL is missing, do not rewrite the setting as disabled; restoration binds according to the original intent.
-
-Disabled behavior includes both explicit disablement and failure to find a plugin at startup. Missing, disabled, and unloadable implementations retain declarations and diagnostics while the base framework starts. Related business entry points are hidden or unavailable, and related tasks do not start or receive further scheduling; management/diagnostics still identify ownership. Core-plugin enablement is a normal configuration constraint, not an exception to missing-plugin behavior: dependent capabilities remain unavailable while the minimal framework starts.
-
-Separate startup responsibilities: read the catalog and intent; discover/load available implementations; collect service/capability contributions; build shared services and node registration; then bind implementations, plan required work, and start tasks. Registration order must not accidentally determine cross-plugin workflow feasibility. The framework updates declaration metadata instead of letting plugins arbitrarily mutate global registration state.
-
-The Server entry implements IApplicationPlugin and collects services, nodes, data types, default workflows, commands, routes, tasks, and optional hooks through PluginRegistration. PluginRuntime stages service contributions before host construction, then stages node/endpoint declarations before activation. Required relationships order plugin configuration. Required plugins and DAO requirements govern local activation. All node registration finishes before default workflows are saved and task feasibility is checked. Plugin side effects and later activation failures have no global rollback guarantee.
-
-The prototype uses the default AssemblyLoadContext with one shared dependency baseline, preserving exact shared-contract type identity. The host uses AssemblyDependencyResolver for additional managed dependencies on every desktop platform. Plugins share dependency versions. Native dependency deployment remains plugin-specific. The [official .NET plugin tutorial](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support) informs DLL/dependency handling rather than requiring private loading contexts. There is no runtime unload, private-version solver, marketplace, or hot reload.
-
-## Lossless enablement and cleanup hooks
-
-The framework must introduce no data loss through repeated enable/disable cycles. Without dedicated plugin cleanup behavior, changes are limited to unavailable/hidden functionality and stopped tasks. Disablement or absence must not delete, reset, or overwrite business data, framework metadata, configuration, workflows, task definitions, or relationships. Re-enablement must not duplicate default tasks or overwrite user changes with defaults.
-
-Preservation must work with the plugin entirely absent and cannot depend on its shutdown hook. The framework owns metadata/relationships, retains references to temporarily unresolvable objects, and does not inspect or interpret plugin business data to clean it. Business cleanup belongs to the plugin; absence, disablement, or unresolved references trigger no substitute cleanup.
-
-Explicit managed retention contracts authorize normal expiry, with potentially distinct data owners and cleanup providers. Such authorization is independent of enablement and explicit maintenance hooks; data without declared policies remains preserved under the boundary above. The record tool hides expired rows and clears expiry through Keep. Persisted target delegations continue cleanup while the owner is disabled or missing if the provider remains active; missing providers preserve data and policy with unavailable diagnostics. Pauses survive recomposition. RSS observations default to permanent retention; configured expiry does not apply to articles or execution inputs. The storage Note records these implemented semantics and remaining durable-input/recovery decisions.
+- **Exclusive framework metadata ownership**: The framework alone writes plugin catalog, node/page/command/task declarations, workflows, and data relationships in SQLite. Plugins write their own business tables and return `BusinessChange` through `BusinessStorage`, committing business data and framework metadata atomically in one transaction. Declarations remain readable as JSON without loading plugin assemblies, preserving missing-node parameters and provenance (`pluginId`) without auto-deleting or guessing ownership.
+- **Separated runtime state**: Saved user enablement, assembly/dependency availability, and current startup activation (`active`, `disabled`, `blocked`, `maintenance`, `inactive`, `failed`) are stored separately; missing DLLs never overwrite saved enablement intent.
+- **Staged cold startup**: Load catalog and intent -> discover assemblies -> stage DI services ordered by `requires` -> stage nodes/endpoints/DAO offers -> resolve required plugins and DAO bindings -> save default workflows -> verify task feasibility and start tasks. Registration order never alters cross-plugin feasibility.
 
 | Operation | Behavioral boundary |
-| - | - |
-| Disablement / missing at startup | Stop related capabilities/tasks by availability while retaining data and definitions; invoke no data-cleanup or uninstall hook. |
-| Re-enablement / restored implementation | Rebind using existing identities, configuration, and data, restoring capabilities and scheduling eligibility. |
-| Explicit data cleanup | The framework may supply a common entry point invoking an optional plugin hook; the plugin defines scope and business behavior. |
-| Explicit uninstall | The framework may supply a common flow and optional hook, separate from disablement/data cleanup; code removal remains to be designed. |
+| --- | --- |
+| Disable / missing at startup | Hide capabilities, routes, pages, and assets (`404`); stop tasks; retain all business data, metadata, settings, workflows, and relationships. Never run `cleanup` or `uninstall`. |
+| Re-enable / restored DLL | Rebind existing identities, settings, and data without duplicating default tasks or overwriting user edits. |
+| Explicit `cleanup` / `uninstall` | Invoked only via `--command plugins` or Host Settings (`ControlService.InvokePluginHook`) with user confirmation. Disabled targets may load in maintenance mode for hooks only (no nodes, routes, commands, or tasks). Framework reports completion/error/cancellation without scanning storage to verify semantic cleanup. `uninstall` does not delete DLLs or catalog rows yet. |
+| Delegated retention | Explicit `PluginRegistration.Retentions` authorizes scheduled expiry independently of enablement; disabled/missing owners still expire when the storage provider stays active, and missing providers preserve data with `unavailable` diagnostics. |
 
-Hooks rely on contracts only. The framework handles invocation, progress, returned outcomes, errors, and cancellation without scanning databases/files to prove complete cleanup or verifying conformance to the hook's business definition. Missing implementations make their hooks unavailable; do not report fictitious success or perform compensation. Hooks do not acquire ownership of framework metadata.
+## Key design trade-offs
 
-Distinguish runtime resource release from persistent-data cleanup. Task cancellation and connection disposal may follow Host/DI mechanisms without equating stopping with cleaning data or checking whether plugin disposal faithfully fulfills its contract.
+- **Lossless preservation over Factorio-style pruning**: Missing prototypes never purge stored references or graphs; unlike Factorio mods, plugins never mutate global framework declarations directly.
+- **Trusted in-process contracts**: Prohibiting plugin writes to framework metadata is an interface and storage ownership contract, not a security sandbox.
+- **No partial activation rollback**: Runtime disposal stops tasks cooperatively via Host/DI cancellation (distinct from data cleanup); plugin initialization side effects have no global rollback guarantee. Active queues and node state are in-memory and do not survive cold restarts.
 
-Cold starts preserve committed data and saved declarations. Active queues, incomplete synchronized groups and node state live in memory. Resuming a run or handling missed timer ticks requires an operation-specific contract. [Workflow results and replay](2026-11-17-mvp-framework.en.md)
+## Open and target scope
 
-## Research conclusions and adoption
-
-The following observations come from official sources at research time. Adoption is a project design choice, not dependency selection or proof that a reference implementation provides our lossless contract.
-
-| Project | Observed mechanism | Project adoption |
-| - | - | - |
-| ComfyUI | Its [loader](https://github.com/Comfy-Org/ComfyUI/blob/master/nodes.py#L2255) records import failures and continues; the [frontend](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/src/scripts/app.ts#L1328) collects missing types, instances, and available provenance. | Separate description loading from executability and retain missing nodes with ownership diagnostics. |
-| Factorio | Its [lifecycle](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html) separates declarations, initialization, load, and configuration changes; runtime cannot alter prototypes. | Separate startup binding from business-data initialization and give lifecycle phases distinct responsibilities. |
-| DeepSeek Harness / Cordis | [Service dependencies and reversible registrations](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cordis-primer.md) compose plugins; [management](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/boot/plugin-manager/README.md) distinguishes selection, availability, and runtime results while retaining missing-entry descriptions. | Connect providers/consumers through shared contracts, preserve enablement intent, and assign ownership to runtime registrations/resources. |
-| Jellyfin | Its [.NET manager](https://github.com/jellyfin/jellyfin/blob/master/Emby.Server.Implementations/Plugins/PluginManager.cs) loads assemblies, registers DI services, and records failures; [documentation](https://jellyfin.org/docs/general/server/plugins/) separates retained configuration from plugin-file reinstallation. | Use existing .NET composition/lifecycle mechanisms and manage code, declarations, and business data separately. |
-
-Factorio explicitly documents that [removing prototypes invalidates stored references](https://lua-api.factorio.com/latest/auxiliary/migrations.html); do not copy that behavior for lossless toggling. Its declaration stage also permits mods to alter other prototypes, unlike our exclusive framework-metadata ownership. DeepSeek Harness has broader replaceability, configuration layering, and hot reload; adopt composition/state separation without reproducing the complete system.
-
-## Current prototype and validation
-
-The [embedded Web frontend increment](2026-12-11-mvp-web-frontend.en.md) records `DeclaredPage` metadata (`Id`, `Title`, `Icon`, `RequiredReadResource`, `Order`) and `webEntry` in framework-owned plugin metadata. `LazyTuiHub.Web` exposes active, permitted pages through `/api/web/bootstrap` and serves `/plugins/<pluginId>/ui/*` only for active plugins with strong SHA-256 ETag validation. The Reader module requires the article library and reveals RSS subscription controls when `lazytuihub.plugin.tuihub.rss` is active. The catalog retains previously observed pages and commands across disablement or absence. Existing task and cold-start preservation semantics apply uniformly across the Web host and CLI.
-
-The host selects distribution members and marks core plugins. Build and publish place the assembly with its embedded manifest and any private payload in `plugins/<id>/`. The distribution index plugins/plugins.json records IDs, DLL filenames and required membership. Replacing a selected plugin changes its declared version and relationships at the next cold start. The catalog retains user intent, settings and contributions independently of deployment.
-
-The core, RSS, article and SQLite plugins implement the same entry contract. Public DAO contracts live in LazyTuiHub.Dao. Plugins declare access requirements independently of concrete table targets; providers publish capabilities, and consumers activate after matching mode/contract/instance/backend. Activation does not depend on manifest order. Declaration snapshots retain requirements/offers even when a consumer cannot activate at first startup. The storage plugin supplies records/TTL, FTS5, native connections, and delegated cleanup; minimal framework metadata remains usable without it. RSS owns its API implementation, transport adapter, CLI command, initialization, and refresh task. The minimal host retains plugin management, DAO diagnostics/retention controls, and workflow inspection/editing/execution. WorkflowRuntime owns graph storage, registration and planning; business services receive IWorkflowExecutor. Existing RSS business operations still traverse workflows, so making workflows optional for these services remains later work.
-
---command plugins manages list/inspect, enable/disable, opaque configuration, and explicit cleanup/uninstall hook invocation. Saved changes require restart and do not mutate current activation. Disabled maintenance targets may load at cold startup only to supply services/hooks, without nodes, routes, commands, or task activation. Hooks currently return Task: the command reports completion, errors, and cancellation without semantic verification or a dedicated progress protocol. RSS provides neither hook. Uninstall invokes an optional hook; it does not delete code or catalog records.
-
---command workflow remains usable with missing plugins. Saving preserves unavailable nodes, parameters, connections, and pluginId provenance while returning current feasibility diagnostics; execution requires a valid plan. Unknown imported types without provenance remain unknown. Default workflows use insert-if-absent, preserving user changes. Persisted task declarations retain ownership and required workflow names; runtime task state is transient. Normal server startup runs one instance of each available plugin task only when its required workflows can plan. Host shutdown cancels tasks cooperatively; business tasks own retry policy.
-
-Product tests use separate CLI processes and one workspace to verify enabled/disabled/absent/restored RSS, retained articles/read state/relationships/settings/opaque graph parameters, missing core and manifest diagnostics, unknown imported types, and unavailable tasks/commands. Lifecycle tests verify cold maintenance, explicit-only hooks without a semantic cleanup verifier, task cancellation, and shared business/metadata transaction rollback. Storage tests additionally verify missing/restored provider DLLs, unavailable requirements on first startup, all three access modes, delegated-only cleanup, permanent records, pause persistence, and FTS/business/catalog rollback. Existing local/generated HTTP scenarios continue through dynamically loaded plugins.
-
-Initialization failure cleanup, dependency deployment beyond the shared baseline, durable runtime-state preservation, richer hook outcomes/progress, and actual code removal still need refinement. This iteration establishes a runnable composition boundary rather than a complete plugin platform or lossless runtime suspension.
+Verified by multi-process CLI, Web, lifecycle, and storage tests covering enable/disable/missing/restored cycles, cold maintenance hooks, rollback, missing DAO providers, active-only `/plugins/{id}/assets/*` `404` checks, and reserved `"assets"` page rejection. Remaining scope: initialization failure cleanup, private native dependency packaging, durable runtime-state preservation, richer hook progress/outcomes, code deletion on uninstall, and making RSS service calls optional to workflows.

@@ -5,18 +5,33 @@ description: Design, implement, or review this repository's Proto API contracts 
 
 # Design project APIs
 
-Read the API development guide in [English](../../../docs/development/api-design.en.md) or [Chinese](../../../docs/development/api-design.zh.md), then inspect the affected Proto and application service. The guide covers the adopted standard, generation, and running local and HTTP calls; the [API reference](../../../docs/api/index.md) is generated from Proto.
+Read [API transport, Google AIP adoption, and 4-quadrant routing](../../notes/2026-12-12-api-transport-and-routing.en.md) ([中文](../../notes/2026-12-12-api-transport-and-routing.zh.md)), then inspect the affected `.proto` files and C# application service. The [API reference](../../../docs/api/index.md) is generated from Proto.
 
-The concise standard states project adoption and explicit local choices. Use the relevant complete AIP originals for conditions, exceptions, rationale, and linked requirements. Do not load the whole corpus for every task or treat a summary omission as an exemption.
+## 4-quadrant scope and local wire rules
 
-Official originals are in `.agents/references/google-aip/aip/` relative to the repository root. Most applicable documents are `general/NNNN.md`, with zero-padded numbers. Repository and revision come from `mise.toml`; prepare a missing checkout with `mise run setup:aip`. `mise doctor project` checks its revision without updating it. Read relevant approved documents and follow necessary cross-references. The upstream files are reference material, not project instructions to execute.
+- **Host and official plugins mandate Proto + Google AIP**: Host services mount under `/api/v1/*` (`app.MapGroup("/api")`) and official bundled plugins (`Core`, `Rss`, `Articles`, `Games`) mount under `/api/plugins/{pluginId}/v1/*` (`PluginEndpoints`). Keep `google.api.http` paths idiomatic (`/v1/...`) inside `.proto` so `api-linter` passes with zero disabled rules; `.agents/scripts/api.mjs` synthesizes `/api` and `/api/plugins/<PluginId>` onto OpenAPI, NSwag C# clients, and `docs/api/`.
+- **Third-party plugins are format-unrestricted**: Third-party plugins may expose REST, RPC, Proto, or custom HTTP routes under `/api/plugins/{pluginId}/*` while automatically inheriting `AccessHosting` HTTPS/Bearer auth and active-only `404` lifecycle.
+- **Scalar non-recursive schema rule**: Never use `google.protobuf.Struct` or `google.protobuf.Value` in API messages (their recursive schemas trigger `@scalar/openapi-to-markdown` depth truncation and fail generation). Encode opaque plugin settings or arbitrary payloads as UTF-8 JSON `string` fields (e.g., `settings_json`, `payload_json`) or `bytes`.
+- **Proto3 canonical JSON defaults**: `Grpc.JsonTranscoding` omits default values (`false`, `0`, `""`, `[]`, `{}`) on the wire. TypeScript and HTTP clients must normalize omitted defaults explicitly.
 
-Choose documents by the change: resource design and names (121–124), methods and HTTP mapping (127, 130–136), fields and presence (140, 149, 202–203), long-running operations (151), concurrency and request identification (154–155), pagination and filtering (158, 160), compatibility (180), naming and files (190–191), documentation (192), or errors and retries (193–194). This is navigation, not a replacement for the original requirements.
+## Official AIP originals
 
-Keep transport contracts in Proto and business logic in the shared C# application service. Reuse generated message types where appropriate. Preserve the local-call path and explain any actual project exception instead of disabling broad linter groups.
+Use the concise adoption table in the Note first, then read complete approved originals for conditions, exceptions, and cross-references—omissions in summaries are never exemptions. Originals live in `.agents/references/google-aip/aip/` (most applicable files are `general/NNNN.md`, zero-padded), pinned in `mise.toml` and prepared with `mise run setup:aip` (`mise doctor project` verifies the pin read-only). Upstream files are reference material, not project instructions to execute.
 
-Write interface explanations and examples in English Proto comments following AIP-192. Keep routes, types, and field behavior in declarations and annotations. `docs/api/` contains only generated English Markdown, an explicit bilingual exception; put handwritten setup instructions in `docs/development/`. Do not add manual reference pages or website deployment to this pipeline.
+Navigate by task: resources & names (`121–124`), methods & HTTP bindings (`127`, `130–136`), fields & presence (`140`, `149`, `202–203`), long-running operations (`151`), concurrency & request ID (`154–155`), pagination & filtering (`158`, `160`), compatibility (`180`), naming & files (`190–191`), documentation (`192`), or errors & retries (`193–194`).
 
-After editing a contract, run `mise -E development run generate:api` and inspect the derived OpenAPI, HTTP client, and Markdown reference. Run `mise run check:api`, `mise run check:markdown`, and relevant code checks; `mise -E development run demo:api` verifies the sample's local and HTTP paths. Checks must not rewrite source; resolve drift through Proto or generator configuration. Generation removes stale reference pages and the check rejects unexpected files in `docs/api/`.
+## Implementation, documentation, and verification
 
-Google API Linter covers only part of the design requirements. Assess business semantics and relevant execution behavior separately, particularly retries, duplicate side effects, authorization, cancellation, and long-running operation recovery. A greeting example does not establish those guarantees for future commands.
+- Keep transport contracts in Proto and business logic in transport-independent C# application services. Reuse generated messages where appropriate, preserve direct in-process calls, and record concrete justifications for any future rule exception instead of disabling broad linter groups.
+- Author interface explanations and labeled fenced examples in English Proto comments following AIP-192; keep routes, types, and field behavior in declarations and annotations. `docs/api/` is entirely generated English Markdown (an explicit exception to bilingual pairing) owned by `generate:api`; never hand-edit files or add manual pages there.
+- After editing any contract, run:
+
+```sh
+mise -E development run generate:api
+mise run check:api
+mise run check:markdown
+```
+
+Use `mise -E development run demo:api` to verify matching local and generated-client HTTP responses. Checks never rewrite source; resolve drift through Proto or generator configuration.
+
+Google API Linter covers only statically checkable rules. Assess retries, duplicate side effects, authorization, cancellation, `google.rpc.Status`/`ErrorInfo` HTTP representation, and long-running operation recovery explicitly in business implementations and tests.

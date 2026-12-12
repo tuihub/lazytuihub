@@ -1,7 +1,7 @@
-# GET /v1:describeWorker
+# GET /api/v1:describeWorker
 
 - **Method:** `GET`
-- **Path:** `/v1:describeWorker`
+- **Path:** `/api/v1:describeWorker`
 - **Operation ID:** `WorkerService_DescribeWorker`
 - **Tags:** WorkerService
 

@@ -1,7 +1,7 @@
-# POST /v1/articles/{article}:markRead
+# POST /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markRead
 
 - **Method:** `POST`
-- **Path:** `/v1/articles/{article}:markRead`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markRead`
 - **Operation ID:** `ArticleService_MarkArticleRead`
 - **Tags:** ArticleService
 

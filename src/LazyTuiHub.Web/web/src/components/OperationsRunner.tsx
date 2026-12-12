@@ -22,12 +22,13 @@ import Play from '@react-spectrum/s2/icons/Play';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useMemo, useState } from 'react';
-import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage } from '../services/apiClient';
+import { inspectCapabilities, invokeCapability } from '../services/controlApi';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
   CapabilitiesResponse,
   CapabilityAction,
-  CapabilityExecuteResponse,
+  CapabilityInvokeResponse,
   CapabilityParameter,
 } from '../types/api';
 
@@ -118,18 +119,13 @@ function buildInitialValues(
   const initial: Record<string, string | boolean> = {};
   for (const param of parameters) {
     if (param.kind === 'boolean') {
-      initial[param.name] = Boolean(param.defaultValue);
+      initial[param.parameter] = Boolean(param.defaultValue);
     } else if (param.defaultValue !== null && param.defaultValue !== undefined) {
-      initial[param.name] = String(param.defaultValue);
-    } else if (
-      param.kind === 'enum' &&
-      !param.optional &&
-      param.choices &&
-      param.choices.length > 0
-    ) {
-      initial[param.name] = param.choices[0];
+      initial[param.parameter] = String(param.defaultValue);
+    } else if (param.kind === 'enum' && !param.optional && param.choices.length > 0) {
+      initial[param.parameter] = param.choices[0];
     } else {
-      initial[param.name] = '';
+      initial[param.parameter] = '';
     }
   }
   return initial;
@@ -146,61 +142,60 @@ export function ActionExecutionForm({
     buildInitialValues(selected.action.parameters),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [lastResult, setLastResult] = useState<CapabilityExecuteResponse | null>(null);
+  const [lastResult, setLastResult] = useState<CapabilityInvokeResponse | null>(null);
 
   const executeMutation = useMutation({
     mutationFn: async () => {
-      const args: Record<string, unknown> = {};
+      const argumentsJson: Record<string, string> = {};
       const secrets: Record<string, string> = {};
 
       for (const param of selected.action.parameters) {
-        const raw = values[param.name];
+        const raw = values[param.parameter];
         if (param.kind === 'secret') {
           const text = typeof raw === 'string' ? raw : '';
           if (!param.optional && text.length === 0) {
-            throw new Error(`Secret parameter '${param.name}' is required.`);
+            throw new Error(`Secret parameter '${param.parameter}' is required.`);
           }
           if (text.length > 0) {
-            secrets[param.name] = text;
+            secrets[param.parameter] = text;
           }
           continue;
         }
         if (param.kind === 'boolean') {
-          args[param.name] = Boolean(raw);
+          argumentsJson[param.parameter] = JSON.stringify(Boolean(raw));
           continue;
         }
         const text = typeof raw === 'string' ? raw.trim() : '';
         if (text.length === 0) {
           if (!param.optional) {
-            throw new Error(`Parameter '${param.name}' is required.`);
+            throw new Error(`Parameter '${param.parameter}' is required.`);
           }
           continue;
         }
         if (param.kind === 'number') {
           const numeric = Number(text);
           if (!Number.isFinite(numeric)) {
-            throw new Error(`Parameter '${param.name}' must be a valid number.`);
+            throw new Error(`Parameter '${param.parameter}' must be a valid number.`);
           }
-          args[param.name] = numeric;
+          argumentsJson[param.parameter] = JSON.stringify(numeric);
         } else {
-          args[param.name] = text;
+          argumentsJson[param.parameter] = JSON.stringify(text);
         }
       }
 
-      return hostFetchJson<CapabilityExecuteResponse>(
-        `/api/web/capabilities/${encodeURIComponent(selected.group)}/${encodeURIComponent(selected.action.name)}`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ arguments: args, secrets }),
-        },
-      );
+      return invokeCapability({
+        group: selected.group,
+        action: selected.action.action,
+        argumentsJson,
+        secrets,
+      });
     },
     onSuccess: (response) => {
       setValidationError(null);
       setLastResult(response);
       notifyHost({
         tone: response.ok ? 'positive' : 'negative',
-        title: `${selected.group}.${selected.action.name}`,
+        title: `${selected.group}.${selected.action.action}`,
         description: response.ok
           ? 'Operation completed.'
           : 'Operation reported an unsuccessful result.',
@@ -231,7 +226,7 @@ export function ActionExecutionForm({
               <Badge variant="neutral" fillStyle="subtle">
                 {selected.group}
               </Badge>
-              <h3 className={actionNameHeading}>{selected.action.name}</h3>
+              <h3 className={actionNameHeading}>{selected.action.action}</h3>
             </div>
             {selected.action.description ? (
               <Text styles={mutedText}>{selected.action.description}</Text>
@@ -260,34 +255,34 @@ export function ActionExecutionForm({
             <Text styles={mutedText}>This operation takes no input parameters.</Text>
           ) : (
             selected.action.parameters.map((param) => {
-              const val = values[param.name];
+              const val = values[param.parameter];
               if (param.kind === 'boolean') {
                 return (
                   <Switch
-                    key={param.name}
+                    key={param.parameter}
                     isSelected={Boolean(val)}
                     onChange={(checked) =>
-                      setValues((prev) => ({ ...prev, [param.name]: checked }))
+                      setValues((prev) => ({ ...prev, [param.parameter]: checked }))
                     }
                   >
-                    {param.name}
+                    {param.parameter}
                     {param.optional ? ' (optional)' : ''}
                   </Switch>
                 );
               }
               if (param.kind === 'enum') {
-                const choices = param.choices ?? [];
+                const choices = param.choices;
                 return (
                   <Picker
-                    key={param.name}
-                    label={param.name}
+                    key={param.parameter}
+                    label={param.parameter}
                     isRequired={!param.optional}
                     placeholder={param.optional ? 'Optional (default)' : 'Select value'}
                     selectedKey={typeof val === 'string' && val.length > 0 ? val : null}
                     onSelectionChange={(key) =>
                       setValues((prev) => ({
                         ...prev,
-                        [param.name]: typeof key === 'string' ? key : '',
+                        [param.parameter]: typeof key === 'string' ? key : '',
                       }))
                     }
                     styles={style({ width: 'full' })}
@@ -303,12 +298,12 @@ export function ActionExecutionForm({
               if (param.kind === 'secret') {
                 return (
                   <TextField
-                    key={param.name}
-                    label={param.name}
+                    key={param.parameter}
+                    label={param.parameter}
                     type="password"
                     isRequired={!param.optional}
                     value={typeof val === 'string' ? val : ''}
-                    onChange={(next) => setValues((prev) => ({ ...prev, [param.name]: next }))}
+                    onChange={(next) => setValues((prev) => ({ ...prev, [param.parameter]: next }))}
                     description="Sent securely as a secret value."
                     styles={style({ width: 'full' })}
                   />
@@ -316,12 +311,12 @@ export function ActionExecutionForm({
               }
               return (
                 <TextField
-                  key={param.name}
-                  label={param.name}
+                  key={param.parameter}
+                  label={param.parameter}
                   inputMode={param.kind === 'number' ? 'decimal' : undefined}
                   isRequired={!param.optional}
                   value={typeof val === 'string' ? val : ''}
-                  onChange={(next) => setValues((prev) => ({ ...prev, [param.name]: next }))}
+                  onChange={(next) => setValues((prev) => ({ ...prev, [param.parameter]: next }))}
                   placeholder={
                     param.defaultValue !== null && param.defaultValue !== undefined
                       ? `Default: ${String(param.defaultValue)}`
@@ -400,7 +395,7 @@ export function ActionExecutionForm({
 export function useCapabilitiesQuery(enabled = true) {
   return useQuery({
     queryKey: ['host-capabilities'],
-    queryFn: () => hostFetchJson<CapabilitiesResponse>('/api/web/capabilities'),
+    queryFn: inspectCapabilities,
     enabled,
     retry: false,
   });
@@ -417,8 +412,8 @@ export function filterGroups(data: CapabilitiesResponse | undefined, search: str
       ...group,
       actions: group.actions.filter(
         (action) =>
-          group.name.toLowerCase().includes(q) ||
-          action.name.toLowerCase().includes(q) ||
+          group.group.toLowerCase().includes(q) ||
+          action.action.toLowerCase().includes(q) ||
           action.description.toLowerCase().includes(q),
       ),
     }))
@@ -438,7 +433,7 @@ function PaletteDialogContent() {
         <div className={paletteBody}>
           {selected ? (
             <ActionExecutionForm
-              key={`${selected.group}:${selected.action.name}`}
+              key={`${selected.group}:${selected.action.action}`}
               selected={selected}
               onBack={() => setSelected(null)}
             />
@@ -470,17 +465,17 @@ function PaletteDialogContent() {
               ) : (
                 <div className={listScroll}>
                   {filtered.map((group) => (
-                    <div key={group.name} className="lth-cap-group">
-                      <div className="lth-cap-group-title">{group.name}</div>
+                    <div key={group.group} className="lth-cap-group">
+                      <div className="lth-cap-group-title">{group.group}</div>
                       {group.actions.map((action) => (
                         <button
-                          key={`${group.name}:${action.name}`}
+                          key={`${group.group}:${action.action}`}
                           type="button"
                           className="lth-cap-item"
-                          onClick={() => setSelected({ group: group.name, action })}
+                          onClick={() => setSelected({ group: group.group, action })}
                         >
                           <div className="lth-cap-item-main">
-                            <span className="lth-cap-item-name">{action.name}</span>
+                            <span className="lth-cap-item-name">{action.action}</span>
                             {action.description ? (
                               <span className="lth-cap-item-desc">{action.description}</span>
                             ) : null}

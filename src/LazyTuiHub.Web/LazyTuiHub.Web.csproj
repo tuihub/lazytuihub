@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../LazyTuiHub.Api/LazyTuiHub.Api.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
     <ProjectReference Include="../LazyTuiHub.Dao/LazyTuiHub.Dao.csproj" />
     <ProjectReference Include="../LazyTuiHub.Framework/LazyTuiHub.Framework.csproj" />
     <ProjectReference Include="../LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />

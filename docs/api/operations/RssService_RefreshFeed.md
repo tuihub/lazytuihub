@@ -1,7 +1,7 @@
-# POST /v1/feeds/{feed}:refresh
+# POST /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}:refresh
 
 - **Method:** `POST`
-- **Path:** `/v1/feeds/{feed}:refresh`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}:refresh`
 - **Operation ID:** `RssService_RefreshFeed`
 - **Tags:** RssService
 

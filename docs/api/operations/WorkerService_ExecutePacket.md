@@ -1,7 +1,7 @@
-# POST /v1:executePacket
+# POST /api/v1:executePacket
 
 - **Method:** `POST`
-- **Path:** `/v1:executePacket`
+- **Path:** `/api/v1:executePacket`
 - **Operation ID:** `WorkerService_ExecutePacket`
 - **Tags:** WorkerService
 

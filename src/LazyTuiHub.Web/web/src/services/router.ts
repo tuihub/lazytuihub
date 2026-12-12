@@ -98,23 +98,30 @@ export function parseRoute(pathname: string): AppRoute {
     const tab = decodeURIComponent(normalized.slice('/settings/'.length));
     return { kind: 'settings', tab };
   }
-  if (normalized.startsWith('/p/')) {
-    const remainder = normalized.slice(3);
+  if (normalized.startsWith('/plugins/')) {
+    const remainder = normalized.slice('/plugins/'.length);
     const parts = remainder.split('/');
     if (parts.length >= 2 && parts[0] && parts[1]) {
-      const pluginId = decodeURIComponent(parts[0]);
-      const pageId = decodeURIComponent(parts[1]);
-      const basePath = `/p/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
-      const rest = parts.slice(2).join('/');
-      const subPath = rest.length > 0 ? `/${rest}` : '';
-      return { kind: 'plugin', pluginId, pageId, basePath, subPath };
+      try {
+        const pluginId = decodeURIComponent(parts[0]);
+        const pageId = decodeURIComponent(parts[1]);
+        if (pageId.toLowerCase() === 'assets') {
+          return { kind: 'home' };
+        }
+        const basePath = pluginPageHref(pluginId, pageId);
+        const rest = parts.slice(2).join('/');
+        const subPath = rest.length > 0 ? `/${rest}` : '';
+        return { kind: 'plugin', pluginId, pageId, basePath, subPath };
+      } catch {
+        return { kind: 'home' };
+      }
     }
   }
   return { kind: 'home' };
 }
 
 export function pluginPageHref(pluginId: string, pageId: string): string {
-  return `/p/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
+  return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
 }
 
 export function resolvePluginSubPath(basePath: string, subPath: string): string {

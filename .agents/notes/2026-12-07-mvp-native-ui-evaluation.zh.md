@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: rejected
 category: architecture
 ---
 # 原生 UI 评估与框架可用性结论
@@ -8,7 +8,7 @@ category: architecture
 
 ## 决定
 
-本次评估在确认普通插件工作无法在所提供的抽象层完成推理与排障后，撤回了产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层以及对应 Gallery。其专属 Swift 工具链与检查已在[退役产品原生 UI 工具链](2026-12-07-native-ui-tooling-retirement.zh.md)中移除。评估当时曾短暂恢复 Avalonia 桌面端（并在被否决的 [Avalonia Universal UI 提案](2026-12-08-mvp-avalonia-universal-ui.zh.md)中进一步展开），随后已被 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链](2026-12-12-web-ui-tooling.zh.md)取代。现行产品前端见 [Web 工作区指南](../../docs/development/web-workspace.zh.md)。
+本次评估在确认普通插件工作无法在所提供的抽象层完成推理与排障后，撤回了产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层以及对应 Gallery。其专属 Swift 工具链与检查已在[退役产品原生 UI 工具链](2026-12-07-native-ui-tooling-retirement.zh.md)中移除。评估当时曾短暂恢复 Avalonia 桌面端（并在被否决的 [Avalonia Universal UI 提案](2026-12-08-mvp-avalonia-universal-ui.zh.md)中进一步展开），随后已被 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web 工具链与静态检查](2026-12-12-web-toolchain-and-lint.zh.md)取代。
 
 MVP 不承诺兼容被撤回的 UI 契约。本次评估针对的是 LazyTuiHub 是否应将这层跨渲染器原生抽象作为公共底座长期维护，不声称 C# 无法与 SwiftUI 互操作，也不声称原生控件无法运行。
 

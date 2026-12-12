@@ -278,8 +278,8 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                     </div>
                     <Text styles={mutedText}>
                       {bootstrap.accessEnabled
-                        ? session.expiresAt
-                          ? `Session expires ${new Date(session.expiresAt).toLocaleString()}`
+                        ? session.expireTime
+                          ? `Session expires ${new Date(session.expireTime).toLocaleString()}`
                           : 'Authenticated bearer session'
                         : 'Access control is disabled on this workspace (local mode).'}
                     </Text>

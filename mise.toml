@@ -55,7 +55,7 @@ env.database = "{{env.database | default(value=vars.workspace_database)}}"
 run = "dotnet run --project src/LazyTuiHub -- --cli"
 
 [tasks.test]
-description = "Test pipeline execution, RSS, SQLite, and local/HTTP behavior"
+description = "Build web assets and run the product test suite"
 depends = ["build:web"]
 wait_for = ["check:analyzers"]
 run = "dotnet run --project tests/LazyTuiHub.Tests --"

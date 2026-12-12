@@ -20,9 +20,15 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { formatErrorMessage, hostFetchJson } from '../../services/apiClient';
+import { formatErrorMessage } from '../../services/apiClient';
+import {
+  configurePluginSettings,
+  inspectPluginCatalog,
+  invokePluginHook,
+  setPluginEnabled,
+} from '../../services/controlApi';
 import { notifyHost, useShellStore } from '../../state/shellStore';
-import type { PluginsResponse, PluginTaskView, PluginView } from '../../types/api';
+import type { PluginTaskView, PluginView } from '../../types/api';
 
 const stack = style({
   display: 'flex',
@@ -90,6 +96,18 @@ function activationVariant(activation: string): 'positive' | 'notice' | 'negativ
   return 'negative';
 }
 
+function formatSettingsJson(settingsJson: string): string {
+  const trimmed = settingsJson.trim();
+  if (!trimmed) {
+    return '{}';
+  }
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return trimmed;
+  }
+}
+
 function PluginRowCard({
   plugin,
   tasks,
@@ -101,13 +119,13 @@ function PluginRowCard({
   plugin: PluginView;
   tasks: PluginTaskView[];
   onToggleEnabled: (id: string, enabled: boolean) => void;
-  onSaveSettings: (id: string, parsedSettings: Record<string, unknown>) => Promise<void>;
+  onSaveSettings: (id: string, settingsJson: string) => Promise<void>;
   onRequestHook: (id: string, name: string, hook: 'cleanup' | 'uninstall') => void;
   busy: boolean;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsText, setSettingsText] = useState(() =>
-    JSON.stringify(plugin.saved.settings ?? {}, null, 2),
+    formatSettingsJson(plugin.saved.settingsJson),
   );
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -127,7 +145,7 @@ function PluginRowCard({
       }
       setSettingsError(null);
       setSavingSettings(true);
-      await onSaveSettings(spec.id, parsed as Record<string, unknown>);
+      await onSaveSettings(spec.id, JSON.stringify(parsed));
     } catch (error) {
       setSettingsError(formatErrorMessage(error, 'Invalid JSON.'));
     } finally {
@@ -141,7 +159,7 @@ function PluginRowCard({
         <div>
           <div className={inlineCluster}>
             <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
-              {spec.name}
+              {spec.displayName}
             </Heading>
             {spec.version ? (
               <Badge variant="neutral" fillStyle="subtle" size="S">
@@ -199,8 +217,8 @@ function PluginRowCard({
       {tasks.length > 0 ? (
         <div className="lth-task-list">
           {tasks.map((task) => (
-            <div key={`${task.pluginId}:${task.declaration.id}`} className="lth-task-row">
-              <code>{task.declaration.id}</code>
+            <div key={`${task.pluginId}:${task.taskId}`} className="lth-task-row">
+              <code>{task.taskId}</code>
               <StatusLight
                 size="S"
                 variant={
@@ -211,7 +229,7 @@ function PluginRowCard({
               >
                 {task.state}
               </StatusLight>
-              {task.reason ? <span className="lth-muted-inline">{task.reason}</span> : null}
+              {task.detail ? <span className="lth-muted-inline">{task.detail}</span> : null}
             </div>
           ))}
         </div>
@@ -231,7 +249,7 @@ function PluginRowCard({
               size="S"
               variant="secondary"
               isDisabled={!canInvokeHooks || busy}
-              onPress={() => onRequestHook(spec.id, spec.name, 'cleanup')}
+              onPress={() => onRequestHook(spec.id, spec.displayName, 'cleanup')}
             >
               Run Cleanup Hook
             </Button>
@@ -242,7 +260,7 @@ function PluginRowCard({
               variant="negative"
               fillStyle="outline"
               isDisabled={!canInvokeHooks || busy}
-              onPress={() => onRequestHook(spec.id, spec.name, 'uninstall')}
+              onPress={() => onRequestHook(spec.id, spec.displayName, 'uninstall')}
             >
               Run Uninstall Hook
             </Button>
@@ -253,7 +271,7 @@ function PluginRowCard({
       {settingsOpen ? (
         <div className={stack}>
           <TextArea
-            label={`JSON settings for ${spec.name}`}
+            label={`JSON settings for ${spec.displayName}`}
             value={settingsText}
             onChange={(next) => {
               setSettingsText(next);
@@ -277,7 +295,7 @@ function PluginRowCard({
               size="S"
               variant="secondary"
               onPress={() => {
-                setSettingsText(JSON.stringify(plugin.saved.settings ?? {}, null, 2));
+                setSettingsText(formatSettingsJson(plugin.saved.settingsJson));
                 setSettingsError(null);
               }}
             >
@@ -303,19 +321,13 @@ export function PluginsSettingsTab() {
 
   const pluginsQuery = useQuery({
     queryKey: ['host-plugins'],
-    queryFn: () => hostFetchJson<PluginsResponse>('/api/web/plugins'),
+    queryFn: inspectPluginCatalog,
     retry: false,
   });
 
   const toggleMutation = useMutation({
-    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) =>
-      hostFetchJson<{ pluginId: string; enabled: boolean; restartRequired: boolean }>(
-        `/api/web/plugins/${encodeURIComponent(id)}/enabled`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ enabled }),
-        },
-      ),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      setPluginEnabled(id, enabled),
     onSuccess: (res) => {
       if (res.restartRequired) {
         markRestartRequired();
@@ -337,11 +349,8 @@ export function PluginsSettingsTab() {
   });
 
   const hookMutation = useMutation({
-    mutationFn: async ({ id, hook }: { id: string; hook: 'cleanup' | 'uninstall' }) =>
-      hostFetchJson<{ pluginId: string; hook: string; completed: boolean }>(
-        `/api/web/plugins/${encodeURIComponent(id)}/hooks/${encodeURIComponent(hook)}`,
-        { method: 'POST' },
-      ),
+    mutationFn: ({ id, hook }: { id: string; hook: 'cleanup' | 'uninstall' }) =>
+      invokePluginHook(id, hook),
     onSuccess: (res) => {
       setPendingHook(null);
       void queryClient.invalidateQueries({ queryKey: ['host-plugins'] });
@@ -361,14 +370,8 @@ export function PluginsSettingsTab() {
     },
   });
 
-  const handleSaveSettings = async (id: string, parsedSettings: Record<string, unknown>) => {
-    const res = await hostFetchJson<{ pluginId: string; restartRequired: boolean }>(
-      `/api/web/plugins/${encodeURIComponent(id)}/settings`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(parsedSettings),
-      },
-    );
+  const handleSaveSettings = async (id: string, settingsJson: string) => {
+    const res = await configurePluginSettings(id, settingsJson);
     if (res.restartRequired) {
       markRestartRequired();
     }

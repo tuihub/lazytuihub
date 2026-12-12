@@ -1,7 +1,7 @@
-# DELETE /v1/feeds/{feed}
+# DELETE /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}
 
 - **Method:** `DELETE`
-- **Path:** `/v1/feeds/{feed}`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}`
 - **Operation ID:** `RssService_DeleteFeed`
 - **Tags:** RssService
 

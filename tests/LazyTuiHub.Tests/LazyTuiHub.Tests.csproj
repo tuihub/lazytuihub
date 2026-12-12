@@ -10,8 +10,10 @@
     <ProjectReference Include="../../src/LazyTuiHub.Web/LazyTuiHub.Web.csproj" />
     <ProjectReference Include="../RssDemo/RssDemo.csproj" />
     <PluginEntryPoint Include="Client" Type="LazyTuiHub.Tests.PluginDependencyTests+Frontend" />
+    <PluginEntryPoint Include="Server" Type="LazyTuiHub.Tests.WebHostTests+CustomRoutePlugin" />
     <EmbeddedResource Include="Games/game_detection_cases.json" LogicalName="game_detection_cases.json" />
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
+    <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Core/LazyTuiHub.Plugin.TuiHub.Core.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"
                       PluginRelation="CompatibleWith" PluginVersionRange="[2.0.0,3.0.0)" />

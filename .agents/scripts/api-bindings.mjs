@@ -78,7 +78,7 @@ function pathArguments(registry, method, template, openPath, parsers, namesClass
   return argumentsByName;
 }
 
-export function requestBindings(registry, service, config, paths) {
+export function requestBindings(registry, service, config, paths, prefix = '') {
   const descriptor = [...registry].find(
     (d) =>
       d.kind === 'service' &&
@@ -100,7 +100,14 @@ export function requestBindings(registry, service, config, paths) {
       throw new Error(`Missing OpenAPI HTTP binding for ${descriptor.typeName}.${method.name}.`);
     const [path, operations] = route;
     const operation = operations[rule.pattern.case];
-    const args = pathArguments(registry, method, rule.pattern.value, path, parsers, namesClass);
+    const args = pathArguments(
+      registry,
+      method,
+      `${prefix}${rule.pattern.value}`,
+      path,
+      parsers,
+      namesClass,
+    );
     for (const parameter of operation.parameters ?? []) {
       if (parameter.in !== 'query') continue;
       const value = property(method.input, parameter.name);

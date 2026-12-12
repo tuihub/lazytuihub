@@ -1,7 +1,7 @@
-# GET /v1/feeds
+# GET /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds
 
 - **Method:** `GET`
-- **Path:** `/v1/feeds`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds`
 - **Operation ID:** `RssService_ListFeeds`
 - **Tags:** RssService
 

@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using LazyTuiHub.Web.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace LazyTuiHub.Web.Events;
 
@@ -12,6 +12,7 @@ internal sealed class WebEventBroadcaster : IWebEventBroadcaster
 {
     private const int ChannelCapacity = 256;
     private const int KeepaliveSeconds = 25;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly ReadOnlyMemory<byte> ConnectedFrame = Encoding.UTF8.GetBytes(": connected\n\n");
     private static readonly ReadOnlyMemory<byte> KeepaliveFrame = Encoding.UTF8.GetBytes(": keepalive\n\n");
     private readonly ConcurrentDictionary<Guid, Channel<WebEvent>> subscribers = new();
@@ -23,7 +24,7 @@ internal sealed class WebEventBroadcaster : IWebEventBroadcaster
             channel.Writer.TryWrite(envelope);
     }
 
-    public static void Map(WebApplication app) => app.MapGet("/api/web/events", StreamEventsAsync);
+    public static void Map(IEndpointRouteBuilder api) => api.MapGet("/v1/events", StreamEventsAsync);
 
     private static async Task StreamEventsAsync(HttpContext context, WebEventBroadcaster broadcaster)
     {
@@ -79,8 +80,7 @@ internal sealed class WebEventBroadcaster : IWebEventBroadcaster
                 break;
             while (reader.TryRead(out var item))
             {
-                var line =
-                    "event: message\ndata: " + JsonSerializer.Serialize(item, WebApiHelpers.JsonOptions) + "\n\n";
+                var line = "event: message\ndata: " + JsonSerializer.Serialize(item, JsonOptions) + "\n\n";
                 await context.Response.Body.WriteAsync(Encoding.UTF8.GetBytes(line), token);
             }
             await context.Response.Body.FlushAsync(token);

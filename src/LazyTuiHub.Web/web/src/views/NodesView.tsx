@@ -22,8 +22,9 @@ import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
-import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
-import type { NodesResponse, PeerNodeStatus } from '../types/api';
+import { formatErrorMessage } from '../services/apiClient';
+import { inspectCluster } from '../services/controlApi';
+import type { PeerNodeStatus } from '../types/api';
 
 const pageContainer = style({
   display: 'flex',
@@ -220,7 +221,7 @@ function PeerDetailCard({ peer }: { peer: PeerNodeStatus }) {
 export function NodesView() {
   const nodesQuery = useQuery({
     queryKey: ['host-nodes'],
-    queryFn: () => hostFetchJson<NodesResponse>('/api/web/nodes'),
+    queryFn: inspectCluster,
     refetchInterval: 30_000,
     retry: false,
   });

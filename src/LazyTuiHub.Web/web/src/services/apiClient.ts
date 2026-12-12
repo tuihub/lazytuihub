@@ -120,15 +120,23 @@ export async function hostFetchJson<T>(input: string, init?: HostFetchOptions): 
   return JSON.parse(text) as T;
 }
 
-export function authenticateUser(
+export async function authenticateUser(
   username: string,
   password: string,
 ): Promise<AuthenticateUserResponse> {
-  return hostFetchJson<AuthenticateUserResponse>('/v1/sessions:authenticateUser', {
-    method: 'POST',
-    body: JSON.stringify({ username, password }),
-    skipAuthRedirect: true,
-  });
+  const raw = await hostFetchJson<Partial<AuthenticateUserResponse>>(
+    '/api/v1/sessions:authenticateUser',
+    {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+      skipAuthRedirect: true,
+    },
+  );
+  return {
+    token: raw?.token ?? '',
+    account: raw?.account ?? '',
+    expireTime: raw?.expireTime || null,
+  };
 }
 
 export async function revokeSession(): Promise<void> {
@@ -136,7 +144,7 @@ export async function revokeSession(): Promise<void> {
   if (!authToken) {
     return;
   }
-  const response = await hostFetch('/v1/sessions:revokeSession', {
+  const response = await hostFetch('/api/v1/sessions:revokeSession', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),

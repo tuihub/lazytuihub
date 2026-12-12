@@ -1,7 +1,7 @@
-# POST /v1/sessions:revokeSession
+# POST /api/v1/sessions:revokeSession
 
 - **Method:** `POST`
-- **Path:** `/v1/sessions:revokeSession`
+- **Path:** `/api/v1/sessions:revokeSession`
 - **Operation ID:** `SessionService_RevokeSession`
 - **Tags:** SessionService
 

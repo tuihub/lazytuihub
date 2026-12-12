@@ -26,12 +26,13 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
-import { ApiError, formatErrorMessage, hostFetchJson } from '../services/apiClient';
+import { ApiError, formatErrorMessage } from '../services/apiClient';
+import { bootstrapWorkspace, inspectWorkspaceStatus } from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
 import { formatShortcutLabel, shortcutDispatcher } from '../services/shortcuts';
 import { pageBadgeKey, useShellStore } from '../state/shellStore';
-import type { BootstrapResponse, WebPageSummary, WebStatusResponse } from '../types/api';
+import type { BootstrapResponse, WebPageSummary } from '../types/api';
 import { DirectoryBrowserDialog } from './DirectoryBrowserDialog';
 import { OperationsPalette } from './OperationsRunner';
 import { PluginHostView } from './PluginHostView';
@@ -139,24 +140,18 @@ export function AppShell() {
 
   const statusQuery = useQuery({
     queryKey: ['host-status'],
-    queryFn: async () => {
-      const response = await fetch('/api/web/status', { cache: 'no-store' });
-      if (!response.ok) {
-        throw new ApiError(response.status, `Unable to reach host status (${response.status}).`);
-      }
-      return (await response.json()) as WebStatusResponse;
-    },
+    queryFn: inspectWorkspaceStatus,
     retry: 1,
     staleTime: 60_000,
   });
 
   const accessEnabled = statusQuery.data?.accessEnabled ?? false;
-  const clusterId = statusQuery.data?.clusterId ?? 'local';
+  const clusterId = statusQuery.data?.clusterId || 'local';
   const requiresSignIn = statusQuery.isSuccess && accessEnabled && !authToken;
 
   const bootstrapQuery = useQuery({
     queryKey: ['host-bootstrap', authToken ?? 'local', selectedAccount ?? 'default'],
-    queryFn: () => hostFetchJson<BootstrapResponse>('/api/web/bootstrap'),
+    queryFn: bootstrapWorkspace,
     enabled: statusQuery.isSuccess && !requiresSignIn,
     retry: false,
   });

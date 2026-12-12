@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: rejected
 category: architecture
 ---
 # Native UI evaluation and framework usability
@@ -8,7 +8,7 @@ English | [中文](2026-12-07-mvp-native-ui-evaluation.zh.md)
 
 ## Decision
 
-This evaluation withdrew the product SwiftUI/AppKit host, macOS binding project, renderer-neutral Universal component/session layer, and its Gallery after observing that ordinary plugin work could not be reasoned about or diagnosed at the offered abstraction. Their product-only Swift toolchain and checks retired under [native UI tooling retirement](2026-12-07-native-ui-tooling-retirement.en.md). The interim Avalonia desktop restoration documented at the time—and later elaborated in the rejected [Avalonia Universal UI proposal](2026-12-08-mvp-avalonia-universal-ui.en.md)—was subsequently replaced by the [MVP embedded pure Web frontend](2026-12-11-mvp-web-frontend.en.md) and [Web UI tooling](2026-12-12-web-ui-tooling.en.md). See the [Web workspace guide](../../docs/development/web-workspace.en.md) for the current product frontend.
+This evaluation withdrew the product SwiftUI/AppKit host, macOS binding project, renderer-neutral Universal component/session layer, and its Gallery after observing that ordinary plugin work could not be reasoned about or diagnosed at the offered abstraction. Their product-only Swift toolchain and checks retired under [native UI tooling retirement](2026-12-07-native-ui-tooling-retirement.en.md). The interim Avalonia desktop restoration documented at the time—and later elaborated in the rejected [Avalonia Universal UI proposal](2026-12-08-mvp-avalonia-universal-ui.en.md)—was subsequently replaced by the [MVP embedded pure Web frontend](2026-12-11-mvp-web-frontend.en.md) and [Web toolchain and linting](2026-12-12-web-toolchain-and-lint.en.md).
 
 The MVP makes no compatibility promise for the discarded UI contracts. This evaluation concerns whether LazyTuiHub should maintain that cross-layer native abstraction as a public foundation; it does not claim that C# cannot interoperate with SwiftUI or that native controls cannot work.
 

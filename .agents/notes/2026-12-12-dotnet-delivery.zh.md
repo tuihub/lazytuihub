@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: repository
+superseded_by:
+    - 2026-12-12-dotnet-toolchain-delivery.zh.md
 ---
 # .NET 工具链与产品交付
 

@@ -7,7 +7,7 @@ namespace LazyTuiHub.Tests;
 
 public sealed class GamesWebApiTests
 {
-    private const string Prefix = "/api/plugins/lazytuihub.plugin.tuihub.games";
+    private const string Prefix = "/api/plugins/lazytuihub.plugin.tuihub.games/v1";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -29,36 +29,41 @@ public sealed class GamesWebApiTests
         {
             using var http = new HttpClient { BaseAddress = new(app.Urls.Single()) };
 
-            var overview = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/overview", Token);
-            Assert.True(overview.GetProperty("permissions").GetProperty("canAdd").GetBoolean());
-            var scanners = overview.GetProperty("scanners").EnumerateArray().ToArray();
+            var library = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/library:inspect", Token);
+            Assert.True(library.GetProperty("permissions").GetProperty("canAdd").GetBoolean());
+            var scanners = library.GetProperty("scanners").EnumerateArray().ToArray();
             Assert.NotEmpty(scanners);
             Assert.All(scanners, scanner =>
             {
                 Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("id").GetString()));
-                Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("name").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("displayName").GetString()));
                 Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("description").GetString()));
             });
 
-            using var addResp = await http.PostAsJsonAsync($"{Prefix}/games", new { title = "Hollow Knight" }, Token);
-            Assert.Equal(HttpStatusCode.Created, addResp.StatusCode);
+            using var addResp = await http.PostAsJsonAsync(
+                $"{Prefix}/games:addGame",
+                new { title = "Hollow Knight" },
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, addResp.StatusCode);
             var added = await addResp.Content.ReadFromJsonAsync<JsonElement>(Token);
-            var gameId = added.GetProperty("id").GetString()!;
+            var gameId = added.GetProperty("entry").GetProperty("id").GetString()!;
 
             var shelf = await http.GetFromJsonAsync<JsonElement>(
-                $"{Prefix}/shelf?query=hollow&scope=Needs%20match&sort=Title",
+                $"{Prefix}/shelf:query?query=hollow&scope=Needs%20match&sort=Title",
                 Token
             );
             var shelfItem = Assert.Single(shelf.GetProperty("items").EnumerateArray());
             Assert.Equal(gameId, shelfItem.GetProperty("id").GetString());
 
-            using var patchResp = await http.PatchAsJsonAsync(
-                $"{Prefix}/games/{gameId}/fields",
+            using var editResp = await http.PostAsJsonAsync(
+                $"{Prefix}/games/{gameId}:editGameMetadata",
                 new
                 {
                     title = "Hollow Knight: Voidheart",
+                    replaceCategories = true,
                     categories = new[] { "Metroidvania" },
-                    fields = new Dictionary<string, string?>
+                    setFields = new Dictionary<string, string>
                     {
                         ["Description"] = "Explore Hallownest",
                         ["Developers"] = "Team Cherry",
@@ -66,40 +71,48 @@ public sealed class GamesWebApiTests
                 },
                 Token
             );
-            Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
-            var detail = await patchResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.Equal(HttpStatusCode.OK, editResp.StatusCode);
+            var detail = (await editResp.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("game");
             Assert.Equal("Hollow Knight: Voidheart", detail.GetProperty("entry").GetProperty("title").GetString());
             Assert.Equal("Explore Hallownest", detail.GetProperty("overrides").GetProperty("Description").GetString());
             Assert.True(detail.GetProperty("canEdit").GetBoolean());
 
-            using var restoreResp = await http.PatchAsJsonAsync(
-                $"{Prefix}/games/{gameId}/fields",
-                new { fields = new Dictionary<string, string?> { ["Description"] = null } },
+            using var restoreResp = await http.PostAsJsonAsync(
+                $"{Prefix}/games/{gameId}:editGameMetadata",
+                new { clearFields = new[] { "Description" } },
                 Token
             );
             Assert.Equal(HttpStatusCode.OK, restoreResp.StatusCode);
-            var restored = await restoreResp.Content.ReadFromJsonAsync<JsonElement>(Token);
-            Assert.False(restored.GetProperty("overrides").TryGetProperty("Description", out _));
+            var restored = (await restoreResp.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("game");
+            Assert.False(
+                restored.TryGetProperty("overrides", out var restoredOverrides)
+                    && restoredOverrides.TryGetProperty("Description", out _)
+            );
 
             using var scanResp = await http.PostAsJsonAsync(
-                $"{Prefix}/scan",
+                $"{Prefix}/installations:scan",
                 new { scanner = "folder", root = gamesRoot },
                 Token
             );
             Assert.Equal(HttpStatusCode.OK, scanResp.StatusCode);
             var summary = await scanResp.Content.ReadFromJsonAsync<JsonElement>(Token);
-            Assert.Equal(1, summary.GetProperty("found").GetInt32());
+            Assert.Equal(1, summary.GetProperty("foundCount").GetInt32());
 
-            var afterScan = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/overview", Token);
+            var afterScan = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/library:inspect", Token);
             var origin = Assert.Single(afterScan.GetProperty("origins").EnumerateArray());
             var originId = origin.GetProperty("id").GetString()!;
-            Assert.Equal(1, origin.GetProperty("count").GetInt32());
+            Assert.Equal(1, origin.GetProperty("gameCount").GetInt32());
 
-            var installedShelf = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/shelf?scope=Installed", Token);
+            var installedShelf = await http.GetFromJsonAsync<JsonElement>(
+                $"{Prefix}/shelf:query?scope=Installed",
+                Token
+            );
             var installed = Assert.Single(installedShelf.GetProperty("items").EnumerateArray());
             var installedId = installed.GetProperty("id").GetString()!;
 
-            var installedDetail = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/games/{installedId}", Token);
+            var installedDetail = (
+                await http.GetFromJsonAsync<JsonElement>($"{Prefix}/games/{installedId}:inspectGame", Token)
+            ).GetProperty("game");
             Assert.False(installedDetail.TryGetProperty("installations", out _));
             var installation = Assert.Single(installedDetail.GetProperty("availability").EnumerateArray(), item =>
                 item.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.String
@@ -107,7 +120,7 @@ public sealed class GamesWebApiTests
             var evidence = installation.GetProperty("location").GetString()!;
 
             using var assignResp = await http.PostAsJsonAsync(
-                $"{Prefix}/observations/assign",
+                $"{Prefix}/observations:assignObservation",
                 new
                 {
                     connection = originId,
@@ -119,7 +132,7 @@ public sealed class GamesWebApiTests
             Assert.Equal(HttpStatusCode.OK, assignResp.StatusCode);
 
             using var splitResp = await http.PostAsJsonAsync(
-                $"{Prefix}/observations/split",
+                $"{Prefix}/observations:splitObservation",
                 new
                 {
                     connection = originId,
@@ -128,10 +141,16 @@ public sealed class GamesWebApiTests
                 },
                 Token
             );
-            Assert.Equal(HttpStatusCode.Created, splitResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, splitResp.StatusCode);
 
-            using var disconnectResp = await http.DeleteAsync($"{Prefix}/connections/{originId}", Token);
+            using var disconnectResp = await http.PostAsJsonAsync(
+                $"{Prefix}/connections/{originId}:disconnectConnection",
+                new { },
+                Token
+            );
             Assert.Equal(HttpStatusCode.OK, disconnectResp.StatusCode);
+            var disconnected = await disconnectResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.True(disconnected.GetProperty("disconnected").GetBoolean());
         }
         finally
         {

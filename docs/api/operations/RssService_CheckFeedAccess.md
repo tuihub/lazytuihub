@@ -1,7 +1,7 @@
-# GET /v1/feeds:checkFeedAccess
+# GET /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:checkFeedAccess
 
 - **Method:** `GET`
-- **Path:** `/v1/feeds:checkFeedAccess`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:checkFeedAccess`
 - **Operation ID:** `RssService_CheckFeedAccess`
 - **Tags:** RssService
 

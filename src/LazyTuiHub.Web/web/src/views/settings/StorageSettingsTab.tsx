@@ -20,9 +20,14 @@ import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatErrorMessage, hostFetchJson } from '../../services/apiClient';
+import { formatErrorMessage } from '../../services/apiClient';
+import {
+  cleanDaoRetention,
+  inspectDao,
+  pauseDaoRetention,
+  resumeDaoRetention,
+} from '../../services/controlApi';
 import { notifyHost } from '../../state/shellStore';
-import type { DaoResponse, RetentionView } from '../../types/api';
 
 const stack = style({
   display: 'flex',
@@ -92,20 +97,25 @@ export function StorageSettingsTab() {
 
   const daoQuery = useQuery({
     queryKey: ['host-dao'],
-    queryFn: () => hostFetchJson<DaoResponse>('/api/web/dao'),
+    queryFn: inspectDao,
     retry: false,
   });
 
   const retentionMutation = useMutation({
-    mutationFn: async (body: {
-      action: 'clean' | 'pause' | 'resume';
-      owner?: string;
-      table?: string;
-    }) =>
-      hostFetchJson<{ action: string; retention: RetentionView[] }>('/api/web/dao/retention', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
+    mutationFn: async (
+      request: { action: 'clean' } | { action: 'pause' | 'resume'; owner: string; table: string },
+    ) => {
+      if (request.action === 'clean') {
+        const retention = await cleanDaoRetention();
+        return { action: request.action, retention };
+      }
+      if (request.action === 'pause') {
+        const retention = await pauseDaoRetention(request.owner, request.table);
+        return { action: request.action, retention };
+      }
+      const retention = await resumeDaoRetention(request.owner, request.table);
+      return { action: request.action, retention };
+    },
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['host-dao'] });
       notifyHost({
@@ -190,13 +200,13 @@ export function StorageSettingsTab() {
         ) : (
           <div className={stack}>
             {data.retention.map((item) => {
-              const targetKey = `${item.saved.owner}:${item.saved.table.namespace}:${item.saved.table.name}`;
+              const targetKey = `${item.saved.owner}:${item.saved.table.tableNamespace}:${item.saved.table.table}`;
               return (
                 <div key={targetKey} className="lth-retention-row">
                   <div className="lth-retention-info">
                     <div className={inlineCluster}>
                       <code className="lth-code-pill">
-                        {item.saved.table.namespace}.{item.saved.table.name}
+                        {item.saved.table.tableNamespace}.{item.saved.table.table}
                       </code>
                       <StatusLight
                         size="S"
@@ -215,8 +225,8 @@ export function StorageSettingsTab() {
                       </Badge>
                     </div>
                     <div className={mutedText}>
-                      Last cleaned: {formatTimestamp(item.saved.lastCleaned)} · Last deleted:{' '}
-                      {item.saved.lastDeleted}
+                      Last cleaned: {formatTimestamp(item.saved.lastCleanTime)} · Last deleted:{' '}
+                      {item.saved.lastDeletedCount}
                       {item.reason ? ` · ${item.reason}` : ''}
                     </div>
                     {item.saved.lastError ? (
@@ -231,7 +241,7 @@ export function StorageSettingsTab() {
                         retentionMutation.mutate({
                           action: item.saved.enabled ? 'pause' : 'resume',
                           owner: item.saved.owner,
-                          table: item.saved.table.name,
+                          table: item.saved.table.table,
                         })
                       }
                     >
@@ -329,7 +339,7 @@ export function StorageSettingsTab() {
                 <Cell>
                   {item.daoRequirements.length > 0
                     ? item.daoRequirements
-                        .map((req) => `${req.name} (${req.mode}:${req.contract})`)
+                        .map((req) => `${req.key} (${req.mode}:${req.contract})`)
                         .join(', ')
                     : 'None'}
                 </Cell>

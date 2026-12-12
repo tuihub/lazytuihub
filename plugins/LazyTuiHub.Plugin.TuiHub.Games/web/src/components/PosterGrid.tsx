@@ -25,9 +25,9 @@ export function PosterGrid({ items, overview, isFiltered }: PosterGridProps) {
         const subtitle = getShelfSubtitle(item);
         const pillLabel = item.needsMatch
           ? 'Needs match'
-          : item.installations > 0
+          : item.installationCount > 0
             ? 'Installed'
-            : item.accounts > 0
+            : item.accountCount > 0
               ? 'Online'
               : 'Library';
 
@@ -41,16 +41,16 @@ export function PosterGrid({ items, overview, isFiltered }: PosterGridProps) {
             >
               <div className="games-poster-art-wrap">
                 <CoverArt
-                  src={item.cover}
+                  src={item.coverUri}
                   title={item.title}
                   statusLabel={pillLabel}
                   needsMatch={item.needsMatch}
                 />
-                {item.cover && item.needsMatch ? (
+                {item.coverUri && item.needsMatch ? (
                   <span className="games-poster-corner-pill games-poster-corner-pill-notice">
                     Needs match
                   </span>
-                ) : item.cover && item.installations > 0 ? (
+                ) : item.coverUri && item.installationCount > 0 ? (
                   <span className="games-poster-corner-pill">Installed</span>
                 ) : null}
               </div>

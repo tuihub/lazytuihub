@@ -6,108 +6,44 @@ category: architecture
 
 English | [中文](2026-11-17-mvp-framework.zh.md)
 
-## Provisional choices
+## Effective contract and boundaries
 
-Until the MVP merges into main, choose frameworks, libraries, protocols, storage, schemas and component boundaries for the final product. Compare the supported uses of a dependency with alternatives. Sunk effort, the cost of replacing prototype code and compatibility with discarded experiments carry no weight. Report a package limitation at the scope the evidence supports. Frozen repository and API Notes follow their own revision lifecycle. [Repository conventions](../../AGENTS.md)
+MVP choices remain provisional until merge into `main`; optimize for the final product without preserving prototype code, graphs, or SQLite schemas, while honoring frozen repository/API Notes ([project conventions](../../AGENTS.md)). Related MVP contracts live in [node execution](2026-11-17-mvp-node-execution.en.md), [trusted plugins](2026-11-17-mvp-plugins.en.md), [storage and DAO](2026-11-17-mvp-storage-dao.en.md), [account identity](2026-11-19-mvp-account-identity.en.md), and [coordination](2026-11-19-mvp-coordination.en.md).
 
-Evaluate long-term maintenance, third-party stability and future switching costs for the delivered product, including the option to maintain components in-house.
+LazyTuiHub is a client/server monolith following [API transport and routing](2026-12-12-api-transport-and-routing.en.md): inexpensive in-process C# calls locally, conventional HTTP/JSON remotely, and separate SSE/WebSocket adaptation for push streams. Internal workflow ports do not automatically become public APIs.
 
-## Scope and maintenance
+| Layer / module | Responsibility |
+| --- | --- |
+| Business plugins | Own domain tables, constraints, business services, transport adapters, and reusable node registrations. RSS owns subscriptions, fetch observations, and RSS/Atom parsing (`ArticleDraft` output); Articles accepts `ArticleDraft` from any producer and owns durable article identity, FTS5 indexing, and read state. |
+| Framework core (`src/LazyTuiHub.Framework/`) | Owns generic data associations, node/connection declarations, resource inventories, plan generation/execution (`NodeRegistry`, `PipelinePlanner`, `PipelineRunner`), transport, synchronized delivery, fan-out, backpressure, and execution diagnostics. |
+| Shared node library (`src/LazyTuiHub.Nodes/`) & Core plugin | `LazyTuiHub.Nodes` provides shared payload types and `Source`/`Transform`/`Sink` registration helpers. `Core` implements `builtin.timer` and `builtin.http-fetch` through the standard plugin registration contract. |
+| Host & adapters (`src/LazyTuiHub/`, `src/LazyTuiHub.Plugins/`, `src/LazyTuiHub.Web/`) | Composes plugins, persists workflow graphs in SQLite (`WorkflowRuntime`), and exposes business operations via CLI, Web UI, and Proto HTTP without requiring end users to understand graphs. |
 
-The [node execution Note](2026-11-17-mvp-node-execution.en.md) defines ports, synchronization, backpressure and node state. The [plugin Note](2026-11-17-mvp-plugins.en.md) defines cold loading, metadata ownership and preservation when a plugin is missing.
+### Workflow composition, publication, and planning
 
-The [storage and DAO Note](2026-11-17-mvp-storage-dao.en.md) maintains three access modes for all DAO resources, namespaces, managed templates, retention, and requirement matching. Its declarations will inform plan resource binding; the detailed resource model remains open.
+- **Optional graph composition**: Plugins may call business services directly or compose operations as workflows (e.g., `rss.ingest` connecting RSS fetch/parse to Articles without a hard plugin dependency). End users invoke business actions (such as refreshing a feed) without graph knowledge; graph inspection/editing (`--command workflow` and Host `/workflows`) serves plugin development and diagnostics.
+- **Reader domain invariants**: Subscriptions are created before their first fetch (showing URI host until streaming parse discovers feed title; fetched titles are stored separately from user rename overrides so refreshes never overwrite renames; failed first fetches stay retryable). Articles deduplicate by `(source, stable entry ID)`, updating content while preserving article ID and read state; article search runs quoted text through FTS5 together with source, read-state, and time filters.
+- **Atomic business publication**: Plugins commit business changes and framework metadata/relationships together in one database transaction ([RSS workflow](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssModule.cs) · [Article storage](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs)). Downstream nodes may consume streamed in-memory items immediately (e.g., per-article commits so partial refreshes remain readable, or per-feed commits).
+- **Four-layer execution model**:
+  1. **Logical workflow**: Nodes, named ports, edges (`PipelineEdge`), settings, and extra `requires` resources—free of device IDs or transfer steps.
+  2. **Resource inventory**: Configured resources and exported packet operations advertised independently per execution instance.
+  3. **Execution plan (`PipelinePlan`)**: Validates ports, types, delivery modes, DAG acyclicity, resource bindings, and placement. Generated on save (preserving missing-plugin nodes with diagnostics) and refreshed at execution time rather than trusting stale availability.
+  4. **Run progress**: Transient runtime events reporting instance attempts, waiting ports, group readiness, completion, cancellation, and failure causes.
 
-MVP Notes remain `proposed` until merge. Changes to prototype code, graphs and SQLite schemas carry no compatibility commitment. [MVP maintenance agreement](../../AGENTS.md#notes)
+### Fixed-primary and remote execution rules
 
-The [running guide](../../docs/development/streaming-mvp.en.md) covers named ports, synchronized inputs, local execution and remote packet dispatch. Durable replay remains open.
+- One fixed primary owns planning, scheduling, and all supported business plugins; when the primary is offline, the system is unavailable. Workers must match the primary's plugin IDs and versions and advertise resources separately.
+- **Local-first fallback**: The primary executes steps locally whenever eligible. For repeatable single-input/single-output stream transforms, the executor tries the local instance first and then eligible workers ordered by instance ID, failing over per packet on availability failures (`UNAVAILABLE`) while stopping immediately on terminal rejection or cancellation.
+- **Owner-bound writes**: Operations bound to a resource owner (such as `articles.store` requiring `workspace.primary`) require exactly one eligible owner; missing or conflicting owners block planning. The coordinator sends one application-level attempt and reports `UnconfirmedExecutionException` / `OUTCOME_UNKNOWN` if confirmation is lost—timeouts never prove non-execution.
 
-## Goals and application boundaries
+## Key design trade-offs
 
-The application is a client/server monolith with inexpensive in-process calls and conventional HTTP communication across processes and devices. Future WebSocket support retains a separate adaptation boundary. Follow the [protocol baseline](2026-11-15-protobuf-api-contract.en.md): C# implements business logic while generation covers contracts and communication code. Internal workflow ports do not thereby all become public APIs.
+- **Two independent relationship graphs**: Keep persistent *data associations* (referencing objects across plugins without flattening tables into a universal document store) separate from *processing connections* between node ports. Persistent IDs, runtime `DataReference` payloads (not a distributed object-store pointer), and synchronized message keys serve distinct roles.
+- **Domain-owned semantics**: Framework core never infers idempotency, retries, or deduplication from node names, RSS types, or a boolean flag. Business nodes own side effects and retry safety.
+- **In-process zero-copy vs remote transfer**: Local dispatch shares object references under a read-only contract; remote dispatch transfers typed JSON payloads with their `DataReference` while the coordinator retains the graph, bounded queues, and synchronized groups.
+- **Explainability over opaque logs**: Plans explain placement, candidates, and unreachable peers; runtime progress identifies which node, key, and port is waiting or failed. Reproducing a run requires retained inputs, config, node implementation, and consumed synchronized input order—re-fetching an external URL is not replay, and recording a run does not establish exactly-once guarantees.
+- **Design influences**: Inspired selectively by ComfyUI (declared nodes/ports), Ray Data (logical/physical plan and reference separation without its object store), and Flink (continuous dataflow/backpressure without its checkpoint/event-time stack).
 
-RSS owns subscriptions, fetch observations, and RSS/Atom parsing. Its parser emits the shared ArticleDraft stream. The articles plugin accepts that stream from any producer and owns durable article identity, indexing and read state. The producer supplies a source resource name and an entry ID stable within that source. A repeated pair updates the content and preserves the article name and read state. The framework records source relationships and drives the graph. The rss.ingest graph connects the two plugins without a hard plugin dependency.
+## Open and target scope
 
-Reader creates a subscription before its first fetch. An unnamed subscription initially shows the URI host, then uses the RSS channel or Atom feed title discovered by the streaming parser. RSS persists that fetched title separately from the user's display-name override; refreshing cannot overwrite a concurrent rename. A failed first fetch keeps the subscription available for retry. Article list and count filters send their quoted text literal through the existing FTS5 index as a phrase, together with source, read-state and publication-time predicates; the Reader search field uses this same local/remote API path.
-
-Plugins can use workflows to compose their own operations and reuse nodes from other plugins. A plugin can call a business service directly or define, register and update a workflow whose connections the framework validates and whose plan it builds and runs. Both paths reuse the business implementation.
-
-Users work with subscriptions and articles through the CLI, GUI or API. For example, when a user chooses to refresh a subscription, the RSS plugin can invoke fetch, parse and article-storage nodes. The business entry point should explain the refresh result or why it failed. Users need no knowledge of nodes, execution plans or graph editing. Definition, editing and inspection interfaces serve plugin development and debugging. A general-purpose workflow editor falls outside the user-facing product requirements.
-
-## Core and node libraries
-
-| Part | Responsibility |
-| - | - |
-| Business modules | Own domain data and constraints, implement functionality, and register reusable nodes and ports. |
-| Framework core | Maintain generic data relationships, node/connection declarations and resource information; generate and drive plans; provide transport, synchronized dependencies, fan-out, backpressure, and execution explanations. |
-| Built-in node library | Supply timers, HTTP fetch, and other common components, with conversion or signal helpers when needed, using the same registration mechanism as business modules. |
-| Host and transport adapters | Compose modules and expose plugin business operations through CLI and protocol entry points. |
-
-Separate timers and HTTP fetch from core execution rules. The core does not infer business behavior from node names, RSS types, control values, or an idempotency flag. Business implementations and their inputs determine idempotency, deduplication, recomputation, and side effects; the core does not turn a boolean into a universal retry policy.
-
-## Data relationships and processing relationships
-
-Retain two independent generic relationship models: associations between data objects, and processing connections between node ports. Data associations help modules reference or discover other modules' data; processing connections describe movement through functionality. Modules retain business fields and invariants rather than flattening all business tables into a universal document model.
-
-Persistent object identity, runtime payload references, and synchronized-input message keys serve different purposes and are not implicitly interchangeable. In-process execution may share object references under a read-only agreement and produce new results when transforming data. Processes and devices need transferable representations or resolvable references rather than CLR pointers. The current DataReference identifies data; it is not an implemented distributed object-store reference.
-
-## Publishing workflow results
-
-A plugin chooses which business changes to publish together and writes them in one database transaction. The commit publishes the whole result to subsequent queries without a separate flag. The plugin and storage layer handle rollback and verify uncertain commits. The workflow advances according to the outcome the node reports.
-
-Downstream nodes can consume in-memory data as soon as it arrives during a run. For example, the RSS parser can stream article drafts to article storage and other plugins at the same time. The article plugin currently commits each article with its index update and source relationship. If a refresh stops, readers can still access the articles already committed. A plugin can also commit per feed so that the articles from one fetch become visible together. Both granularities satisfy the workflow publication contract. Resuming work on the same input after a restart also requires access to the original content and the context needed to process it. [RSS workflow](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssModule.cs) · [Article storage](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs)
-
-## Workflows, execution plans, and run records
-
-| Layer | Content and purpose |
-| - | - |
-| Logical workflow | Nodes, named ports, connections, and parameters declared by a plugin for a business operation, expressing intended processing relationships. |
-| Resource information | Configured resources and availability conditions on execution instances, used for planning and binding; the detailed model remains open. |
-| Execution plan | Combine the logical graph with current resources to determine placement, resource binding, transport paths, and synchronized dependencies, explaining how each step executes. |
-| Run record | Track actual execution and attempts, progress, waiting, failure, and results; plan feasibility is not execution success. |
-
-Generate a plan or diagnostics when creating a workflow. At execution, regenerate or confirm the plan against current resources rather than retaining stale availability assumptions. Plugins declare the resources their nodes need. The planner arranges the necessary transfers across devices.
-
-The planner checks connectivity, port types, dependencies, resource bindings and transport feasibility. Plugins define the business meaning of a connection.
-
-Validation reflects the resources available at planning time. During execution, the framework identifies the step waiting for input or blocked by a missing resource, unreachable device or node failure.
-
-## Execution across public-network devices
-
-In the MVP, one fixed primary builds and drives every execution plan and schedules all tasks. It installs all business plugins supported by the deployment and runs workflows locally. It delegates a step to a worker only when it cannot execute that step locally and the operation allows fallback. When the primary is offline, the system is unavailable. The account service independently manages identity and authorization. Devices register their resources separately. Each participating worker must have the same plugins and versions as the primary. The primary persists account-specific resource bindings across device outages. The target behavior and acceptance cases are described in [Account service and access control](2026-11-19-mvp-account-identity.en.md) · [Multi-node coordination](2026-11-19-mvp-coordination.en.md)
-
-Devices can have different resources and network reachability. Across public networks, the planner matches named resources and exported packet operations. Capacity allocation, data retention and stream resumption remain open.
-
-Hide necessary data movement from logical workflow authors while exposing waiting, transfer failure, and unknown write outcomes. A remote timeout does not establish that an operation never happened. Recovery or retry must follow node business semantics and existing protocol agreements. Synchronized ports provide logical dependencies and grouped delivery without requiring synchronized device clocks or physically simultaneous packet arrival.
-
-Logical workflow nodes may declare extra named requirements in `requires`. A plugin can require a resource in its node descriptor. In the current Docker prototype each instance independently registers its resources. The coordinator uses configured peer addresses and credentials to query the authenticated inventory API. For each plan it matches the combined requirements to the inventories and execution modes it can reach. Workflow definitions carry no device identities or transfer steps.
-
-Repeatable single-input, single-output stream transforms try the eligible local instance first and then workers ordered by instance ID. Reachability of an input can differ for every packet. The executor moves to the next candidate on an availability failure and stops on terminal rejection or cancellation. Remote dispatch transfers a typed value and its data reference. Local dispatch keeps the original object. The coordinator retains the graph, bounded queues, and synchronized groups.
-
-An owner-bound packet operation requires one eligible owner of its declared resource. Missing or conflicting owners prevent planning. For `articles.store` the resource is `workspace.primary`. A coordinator may send a write to this owner. It sends one application-level attempt and reports an unknown outcome if it loses confirmation. The owner commits the article, its source reference, and their relation together. The Docker prototype relies on operators assigning one authoritative primary across the deployment. A reachable inventory snapshot cannot establish cluster-wide exclusivity during a partition.
-
-## Explainability and limited replay
-
-The framework should explain placement, resource binding, data movement, and dependencies in a plan, as well as what each running node is doing, which dependency it awaits, and why it failed. Run identity, actual attempts, and synchronization associations must relate to the workflow and plan rather than leaving only a whole-graph failure log.
-
-Replay scope depends on retained inputs, configuration, node implementation, and state. Reproducing node processing also requires its consumed synchronized input groups and the input-consumption order that affected state. A global clock cannot reconstruct an ordering guarantee that does not exist between streams and synchronized inputs.
-
-Fetching an external website again, consulting the current time, or reading other mutable external state does not replay the original input. Business nodes still determine write/replay semantics; recording a run does not establish exactly-once effects or deterministic results. Refine record structure, storage, retention scope, and recovery entry points for concrete implementation needs.
-
-## Sources of inspiration
-
-- [ComfyUI](https://docs.comfy.org/custom-nodes/backend/server_overview): use node declarations and freely connected ports as an interaction reference, adding continuous flow and explicit synchronized-delivery contracts.
-- [Ray Data](https://docs.ray.io/en/latest/data/key-concepts.html#operators-and-plans): reference logical/physical plan and data-reference separation without adopting its cluster-oriented object store and scheduler.
-- [Flink](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/monitoring/back_pressure/): reference continuous dataflow and backpressure without introducing its complete event-time, state-backend, or checkpoint system for the current requirement.
-
-## Runnable implementation and next steps
-
-Plugin nodes declare any number of named streaming or synchronized ports and one execution function through NodeRegistration. The host retains NodeRegistry for planning and execution. PipelineEdge identifies source node/port and target node/port. PipelinePlanner checks endpoints, strictly matching types and delivery modes, input producers, and the DAG required by the current backend. It produces a PipelinePlan binding node implementations, connections, and buffering capacity; PipelineRunner executes that plan. The plan includes each step’s resource requirements, candidates, and unreachable peer diagnostics.
-
-Creating/saving a graph returns a plan or feasibility diagnostics. Saving retains definitions with missing implementations; execution requires a valid plan. Running a graph generates a fresh plan, and an already generated plan can also execute directly. The CLI plan command exposes placement, ports, and connections. --progress true reports running, synchronization waiting, group readiness, completion, and cancellation. Packet progress identifies the attempted instance, input reference, outcome, and cause. Run history is transient.
-
-The Core plugin implements `builtin.timer` and `builtin.http-fetch`. `LazyTuiHub.Nodes` supplies their payload types and the `Source`, `Transform` and `Sink` helpers. Each helper registers an ordinary framework node. Consumers declare the concrete payload type, and unused outputs can remain unconnected.
-
-`WorkflowRuntime` registers and stores graphs independently of RSS. The local and HTTP RSS operations use `rss.ingest` for refresh and SQLite for storage. Other plugins can consume parsing output or call their business services directly. The [storage Note](2026-11-17-mvp-storage-dao.en.md) covers TTL, FTS5, native connections and the limits of a workspace transaction.
-
-The demo:workflow example demonstrates streams alongside incomplete synchronized inputs, grouped configuration updates, and cancellation. The node execution Note records current key pairing, completion, and retention choices. The Docker scenarios exercise asymmetric networks, per-source failover, resource withdrawal and addition, and remote writes to the primary. Dynamic membership during an active plan, cycles, cross-device synchronized ports, run history, and replay remain open.
+Implemented and covered by `demo:workflow`, `demo:rss`, `test:multinode` (Docker asymmetric network, per-source failover, resource add/withdraw, remote primary writes), and `mise run test`. Open items for later increments: durable run history and replay, capacity scheduling and pending-input budgets, dynamic membership during active plans, feedback cycles, cross-device synchronized ports, and per-node DAO resource binding.

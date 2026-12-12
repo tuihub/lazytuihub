@@ -1,6 +1,6 @@
-using LazyTuiHub.Api;
 using LazyTuiHub.Api.Greeting.V1;
-using LazyTuiHub.Client;
+using LazyTuiHub.Plugin.TuiHub.Core.Api;
+using LazyTuiHub.Plugin.TuiHub.Core.Frontend;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Examples;

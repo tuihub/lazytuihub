@@ -5,13 +5,16 @@
     <PluginVersion>1.0.0</PluginVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
+    <PluginProtoRoot>Api/Protos</PluginProtoRoot>
   </PropertyGroup>
   <ItemGroup>
     <PluginEntryPoint Include="Server" Type="$(RootNamespace).GamesPlugin" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
   </ItemGroup>
+  <Import Project="../../src/LazyTuiHub.Api/ProtoContracts.props" />
   <Import Project=".local/datasets/current.props" Condition="'$(GameDatasetDirectory)' == '' and Exists('.local/datasets/current.props')" />
   <ItemGroup Condition="'$(GameDatasetDirectory)' != ''">
     <EmbeddedResource Include="$(GameDatasetDirectory)/game_detection_rules.json" LogicalName="game_detection_rules.json" />

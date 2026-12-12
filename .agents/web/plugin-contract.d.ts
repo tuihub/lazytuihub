@@ -36,12 +36,24 @@ export interface SubscribableValue<T> {
   subscribe(listener: () => void): () => void;
 }
 
+/**
+ * Cluster- and plugin-scoped browser storage isolated under a host-managed key
+ * prefix (`lth:{clusterId}:{pluginId}:`) so plugins never collide in `localStorage`.
+ */
 export interface PluginScopedStorage {
   get<T = unknown>(key: string): T | null;
   set<T = unknown>(key: string, value: T): void;
   remove(key: string): void;
 }
 
+/**
+ * Sub-routing scoped under `/plugins/{pluginId}/{pageId}`.
+ *
+ * - `path` is the sub-path relative to that page base (empty string at page root).
+ * - `searchParams` reflects the current URL query parameters.
+ * - `navigate` resolves sub-paths inside `/plugins/{pluginId}/{pageId}`.
+ * - `subscribe` fires only for navigations within this plugin page.
+ */
 export interface PluginScopedNavigation {
   readonly path: string;
   readonly searchParams: URLSearchParams;
@@ -49,10 +61,19 @@ export interface PluginScopedNavigation {
   subscribe(listener: () => void): () => void;
 }
 
+/**
+ * Foreground-scoped keyboard shortcut registry. Registered shortcuts fire only
+ * while this plugin page is the active foreground view and no host top-layer
+ * modal, editable input control, or IME composition session is active.
+ */
 export interface PluginShortcutRegistry {
   register(combo: string, handler: (event: KeyboardEvent) => void): () => void;
 }
 
+/**
+ * Live server-sent event subscription pre-filtered to events whose `pluginId`
+ * matches this plugin's identifier.
+ */
 export interface PluginEventStream {
   subscribe<TPayload = unknown>(
     type: string,
@@ -61,11 +82,30 @@ export interface PluginEventStream {
   subscribeAll(listener: (event: WebHostEvent) => void): () => void;
 }
 
+/**
+ * Authenticated HTTP client bound to the host session and mount lifecycle.
+ *
+ * - Relative URLs without a leading `/` resolve against `/api/plugins/{pluginId}/`
+ *   (the plugin's own endpoint namespace).
+ * - Root-relative URLs starting with `/` resolve against the host origin root
+ *   (for example `/api/plugins/<otherPluginId>/v1/...` or `/api/v1/...`).
+ * - Requests automatically include host auth/account headers and abort with
+ *   `context.signal` (combined with any caller-supplied `init.signal`).
+ */
 export interface PluginApiClient {
   fetch(input: string, init?: RequestInit): Promise<Response>;
   fetchJson<T>(input: string, init?: RequestInit): Promise<T>;
 }
 
+/**
+ * Runtime host context passed to a plugin's `mount(container, context)` entry
+ * point and subsequent `update(context)` callbacks.
+ *
+ * The host preserves a single stable `PluginMountContext` object identity across
+ * `mount()` and `update(context)` for the lifetime of a mount; dynamic properties
+ * (`reducedMotion`, `accessEnabled`, `session`, and `activePluginIds`) are live
+ * getters that always reflect the latest host state.
+ */
 export interface PluginMountContext {
   readonly pluginId: string;
   readonly pageId: string;

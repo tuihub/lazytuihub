@@ -66,7 +66,9 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
   const canManage = overview.permissions.canManageSources;
   const accountOrigins = overview.origins.filter((origin) => !origin.local);
   const folderOrigins = overview.origins.filter((origin) => origin.local);
-  const scannerNames = new Map(overview.scanners.map((scanner) => [scanner.id, scanner.name]));
+  const scannerNames = new Map(
+    overview.scanners.map((scanner) => [scanner.id, scanner.displayName]),
+  );
 
   const invalidateLibrary = async () => {
     await Promise.all([
@@ -123,8 +125,8 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
         title: `Re-scanned ${origin.label}`,
         description:
           unreadableCount > 0
-            ? `Found ${summary.found} games (${unreadableCount} unreadable paths skipped).`
-            : `Found ${summary.found} games.`,
+            ? `Found ${summary.foundCount} games (${unreadableCount} unreadable paths skipped).`
+            : `Found ${summary.foundCount} games.`,
       });
     },
     onError: (error) => {
@@ -244,9 +246,9 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                     <div className="games-source-card-meta">
                       <span className="games-mono">{origin.externalId}</span>
                       <span>·</span>
-                      <span className="games-tabular">{origin.count} games</span>
+                      <span className="games-tabular">{origin.gameCount} games</span>
                       <span>·</span>
-                      <span>Last sync: {formatSyncTime(origin.lastSync, context.locale)}</span>
+                      <span>Last sync: {formatSyncTime(origin.lastSyncTime, context.locale)}</span>
                     </div>
                   </div>
                   <div className={actionRowStyle}>
@@ -353,9 +355,9 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                     <div className="games-source-card-meta">
                       <span className="games-mono">{rootPath}</span>
                       <span>·</span>
-                      <span className="games-tabular">{origin.count} games</span>
+                      <span className="games-tabular">{origin.gameCount} games</span>
                       <span>·</span>
-                      <span>Last scan: {formatSyncTime(origin.lastSync, context.locale)}</span>
+                      <span>Last scan: {formatSyncTime(origin.lastSyncTime, context.locale)}</span>
                     </div>
                   </div>
                   <div className={actionRowStyle}>

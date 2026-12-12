@@ -40,17 +40,17 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage } from '../services/apiClient';
+import { executeWorkflow, inspectWorkflowCatalog, saveWorkflow } from '../services/controlApi';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
-  PipelineDefinition,
-  PipelineEdge,
-  PipelineNode,
-  WorkflowDescription,
+  WorkflowConnection,
+  WorkflowDefinition,
   WorkflowExecuteResponse,
+  WorkflowNode,
   WorkflowNodeDescriptor,
+  WorkflowOverview,
   WorkflowPortDescriptor,
-  WorkflowsListResponse,
 } from '../types/api';
 import { type WorkflowCanvasNode, WorkflowNodeCard } from './WorkflowNodeCard';
 
@@ -201,8 +201,8 @@ function writeStoredPositions(
 }
 
 function computeAutoLayout(
-  nodes: readonly PipelineNode[],
-  edges: readonly PipelineEdge[],
+  nodes: readonly WorkflowNode[],
+  connections: readonly WorkflowConnection[],
 ): StoredPositions {
   const incoming = new Map<string, Set<string>>();
   const outgoing = new Map<string, Set<string>>();
@@ -210,7 +210,7 @@ function computeAutoLayout(
     incoming.set(node.id, new Set());
     outgoing.set(node.id, new Set());
   }
-  for (const edge of edges) {
+  for (const edge of connections) {
     if (incoming.has(edge.target) && outgoing.has(edge.source) && edge.source !== edge.target) {
       incoming.get(edge.target)?.add(edge.source);
       outgoing.get(edge.source)?.add(edge.target);
@@ -246,7 +246,7 @@ function computeAutoLayout(
     }
   }
 
-  const columns = new Map<number, PipelineNode[]>();
+  const columns = new Map<number, WorkflowNode[]>();
   for (const node of nodes) {
     const col = level.get(node.id) ?? 0;
     const list = columns.get(col) ?? [];
@@ -274,11 +274,11 @@ function computeAutoLayout(
 
 function buildFallbackPorts(
   nodeId: string,
-  edges: readonly PipelineEdge[],
+  connections: readonly WorkflowConnection[],
 ): { inputs: WorkflowPortDescriptor[]; outputs: WorkflowPortDescriptor[] } {
   const inNames = new Set<string>();
   const outNames = new Set<string>();
-  for (const edge of edges) {
+  for (const edge of connections) {
     if (edge.target === nodeId) {
       inNames.add(edge.targetPort);
     }
@@ -287,9 +287,9 @@ function buildFallbackPorts(
     }
   }
   return {
-    inputs: Array.from(inNames).map((name) => ({ name, dataType: 'unknown', delivery: 'Stream' })),
-    outputs: Array.from(outNames).map((name) => ({
-      name,
+    inputs: Array.from(inNames).map((port) => ({ port, dataType: 'unknown', delivery: 'Stream' })),
+    outputs: Array.from(outNames).map((port) => ({
+      port,
       dataType: 'unknown',
       delivery: 'Stream',
     })),
@@ -305,8 +305,8 @@ function makeEdgeId(
   return `${source}:${sourcePort}->${target}:${targetPort}`;
 }
 
-function buildCanvasEdges(edges: readonly PipelineEdge[]): Edge[] {
-  return edges.map((edge) => ({
+function buildCanvasEdges(connections: readonly WorkflowConnection[]): Edge[] {
+  return connections.map((edge) => ({
     id: makeEdgeId(edge.source, edge.sourcePort, edge.target, edge.targetPort),
     source: edge.source,
     sourceHandle: edge.sourcePort,
@@ -318,11 +318,15 @@ function buildCanvasEdges(edges: readonly PipelineEdge[]): Edge[] {
   }));
 }
 
-function formatSettingsJson(settings: Record<string, unknown> | undefined): string {
-  try {
-    return JSON.stringify(settings ?? {}, null, 2);
-  } catch {
+function formatSettingsJson(settingsJson: string | undefined): string {
+  const raw = settingsJson?.trim();
+  if (!raw) {
     return '{}';
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
   }
 }
 
@@ -350,7 +354,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
   const workflowsQuery = useQuery({
     queryKey: ['host-workflows'],
-    queryFn: () => hostFetchJson<WorkflowsListResponse>('/api/web/workflows'),
+    queryFn: inspectWorkflowCatalog,
     retry: false,
   });
 
@@ -375,12 +379,12 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   }, [workflowsQuery.data?.nodes]);
 
   const workflows = workflowsQuery.data?.workflows ?? [];
-  const activeWorkflow: WorkflowDescription | null = useMemo(() => {
+  const activeWorkflow: WorkflowOverview | null = useMemo(() => {
     if (workflows.length === 0) {
       return null;
     }
     if (selectedName) {
-      const exact = workflows.find((wf) => wf.name === selectedName);
+      const exact = workflows.find((wf) => wf.workflow === selectedName);
       if (exact) {
         return exact;
       }
@@ -390,7 +394,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
   useEffect(() => {
     if (!selectedName && workflows.length > 0) {
-      setSelectedName(workflows[0].name);
+      setSelectedName(workflows[0].workflow);
     }
   }, [selectedName, workflows]);
 
@@ -428,17 +432,17 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const lastLoadedRef = useRef<{ name: string; signature: string } | null>(null);
 
   const hydrateFromWorkflow = useCallback(
-    (workflow: WorkflowDescription) => {
+    (workflow: WorkflowOverview) => {
       const def = workflow.definition;
-      const savedPositions = readStoredPositions(clusterId, workflow.name);
-      const autoPositions = computeAutoLayout(def.nodes, def.edges);
+      const savedPositions = readStoredPositions(clusterId, workflow.workflow);
+      const autoPositions = computeAutoLayout(def.nodes, def.connections);
       const plannedById = new Map(
         (workflow.plan?.nodes ?? []).map((plannedNode) => [plannedNode.id, plannedNode]),
       );
 
       const canvasNodes: WorkflowCanvasNode[] = def.nodes.map((pipelineNode) => {
         const descriptor = descriptorsByType.get(pipelineNode.type) ?? null;
-        const fallbackPorts = buildFallbackPorts(pipelineNode.id, def.edges);
+        const fallbackPorts = buildFallbackPorts(pipelineNode.id, def.connections);
         const nodeProblems = workflow.problems.filter(
           (problem) => problem.nodeId === pipelineNode.id,
         );
@@ -455,8 +459,8 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             nodeId: pipelineNode.id,
             nodeType: pipelineNode.type,
             pluginId: pipelineNode.pluginId ?? descriptor?.ownerPlugin ?? null,
-            requires: pipelineNode.requires ? [...pipelineNode.requires] : [],
-            settingsText: formatSettingsJson(pipelineNode.settings),
+            requiredResources: [...pipelineNode.requiredResources],
+            settingsText: formatSettingsJson(pipelineNode.settingsJson),
             settingsError: null,
             descriptor,
             planned: plannedById.get(pipelineNode.id) ?? null,
@@ -470,8 +474,8 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       });
 
       setNodes(canvasNodes);
-      setEdges(buildCanvasEdges(def.edges));
-      setBufferCapacity(def.bufferCapacity ?? 16);
+      setEdges(buildCanvasEdges(def.connections));
+      setBufferCapacity(def.bufferCapacity > 0 ? def.bufferCapacity : 16);
       setDirty(false);
     },
     [clusterId, descriptorsByType, handleDeleteNode, handleSettingsTextChange],
@@ -486,19 +490,19 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       return;
     }
     const signature = JSON.stringify({
-      name: activeWorkflow.name,
+      workflow: activeWorkflow.workflow,
       definition: activeWorkflow.definition,
       problems: activeWorkflow.problems,
       plan: activeWorkflow.plan,
     });
-    if (dirty && lastLoadedRef.current?.name === activeWorkflow.name) {
+    if (dirty && lastLoadedRef.current?.name === activeWorkflow.workflow) {
       return;
     }
     if (
-      lastLoadedRef.current?.name !== activeWorkflow.name ||
+      lastLoadedRef.current?.name !== activeWorkflow.workflow ||
       lastLoadedRef.current.signature !== signature
     ) {
-      lastLoadedRef.current = { name: activeWorkflow.name, signature };
+      lastLoadedRef.current = { name: activeWorkflow.workflow, signature };
       hydrateFromWorkflow(activeWorkflow);
     }
   }, [activeWorkflow, dirty, hydrateFromWorkflow]);
@@ -509,7 +513,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     setExecutionError(null);
     setDirty(false);
     lastLoadedRef.current = null;
-    const found = workflows.find((wf) => wf.name === name);
+    const found = workflows.find((wf) => wf.workflow === name);
     if (found) {
       hydrateFromWorkflow(found);
     }
@@ -522,7 +526,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       setNodes((prev) => {
         const updated = changes.applyTo(prev);
         if (activeWorkflow && positionChanges.some((change) => !change.dragging)) {
-          writeStoredPositions(clusterId, activeWorkflow.name, updated);
+          writeStoredPositions(clusterId, activeWorkflow.workflow, updated);
         }
         return updated;
       });
@@ -600,7 +604,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
         nodeId: candidateId,
         nodeType: addNodeType,
         pluginId: descriptor?.ownerPlugin ?? null,
-        requires: descriptor?.requiredResource ? [descriptor.requiredResource] : [],
+        requiredResources: descriptor?.requiredResource ? [descriptor.requiredResource] : [],
         settingsText: '{}',
         settingsError: null,
         descriptor,
@@ -615,7 +619,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
     setNodes((prev) => {
       const next = [...prev, nextNode];
-      writeStoredPositions(clusterId, activeWorkflow.name, next);
+      writeStoredPositions(clusterId, activeWorkflow.workflow, next);
       return next;
     });
     setDirty(true);
@@ -625,45 +629,47 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     if (!activeWorkflow) {
       return;
     }
-    const currentPipelineNodes: PipelineNode[] = nodes.map((node) => ({
+    const currentWorkflowNodes: WorkflowNode[] = nodes.map((node) => ({
       id: node.id,
       type: node.data.nodeType,
-      settings: {},
+      pluginId: node.data.pluginId,
+      requiredResources: node.data.requiredResources,
+      settingsJson: '{}',
     }));
-    const currentPipelineEdges: PipelineEdge[] = edges.map((edge) => ({
+    const currentConnections: WorkflowConnection[] = edges.map((edge) => ({
       source: edge.source,
       sourcePort: edge.sourceHandle ?? 'output',
       target: edge.target,
       targetPort: edge.targetHandle ?? 'input',
     }));
-    const positions = computeAutoLayout(currentPipelineNodes, currentPipelineEdges);
+    const positions = computeAutoLayout(currentWorkflowNodes, currentConnections);
     setNodes((prev) => {
       const next = prev.map((node) => ({
         ...node,
         position: positions[node.id] ?? node.position,
       }));
-      writeStoredPositions(clusterId, activeWorkflow.name, next);
+      writeStoredPositions(clusterId, activeWorkflow.workflow, next);
       return next;
     });
   };
 
-  const serializeDefinition = (workflowName: string): PipelineDefinition => {
-    const pipelineNodes: PipelineNode[] = [];
+  const serializeDefinition = (workflowName: string): WorkflowDefinition => {
+    const workflowNodes: WorkflowNode[] = [];
     for (const node of nodes) {
       const parsed = parseNodeSettings(node.data.settingsText);
       if (parsed.error || !parsed.value) {
         throw new Error(`Node '${node.id}' has invalid JSON settings: ${parsed.error}`);
       }
-      pipelineNodes.push({
+      workflowNodes.push({
         id: node.id,
         type: node.data.nodeType,
-        settings: parsed.value,
         pluginId: node.data.pluginId,
-        requires: node.data.requires.length > 0 ? node.data.requires : undefined,
+        requiredResources: [...node.data.requiredResources],
+        settingsJson: JSON.stringify(parsed.value),
       });
     }
 
-    const pipelineEdges: PipelineEdge[] = edges.map((edge) => ({
+    const workflowConnections: WorkflowConnection[] = edges.map((edge) => ({
       source: edge.source,
       sourcePort: edge.sourceHandle ?? 'output',
       target: edge.target,
@@ -671,9 +677,9 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     }));
 
     return {
-      name: workflowName,
-      nodes: pipelineNodes,
-      edges: pipelineEdges,
+      workflow: workflowName,
+      nodes: workflowNodes,
+      connections: workflowConnections,
       bufferCapacity,
     };
   };
@@ -681,23 +687,17 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const saveMutation = useMutation({
     mutationFn: async (workflowName: string) => {
       const definition = serializeDefinition(workflowName);
-      return hostFetchJson<WorkflowDescription>(
-        `/api/web/workflows/${encodeURIComponent(workflowName)}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify(definition),
-        },
-      );
+      return saveWorkflow(definition);
     },
     onSuccess: (updated) => {
-      writeStoredPositions(clusterId, updated.name, nodes);
+      writeStoredPositions(clusterId, updated.workflow, nodes);
       setDirty(false);
       lastLoadedRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
         title: 'Workflow saved',
-        description: `Saved '${updated.name}' (${updated.definition.nodes.length} nodes).`,
+        description: `Saved '${updated.workflow}' (${updated.definition.nodes.length} nodes).`,
       });
     },
     onError: (error) => {
@@ -715,30 +715,24 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       if (!trimmed) {
         throw new Error('Workflow name is required.');
       }
-      const emptyDef: PipelineDefinition = {
-        name: trimmed,
+      const emptyDef: WorkflowDefinition = {
+        workflow: trimmed,
         nodes: [],
-        edges: [],
+        connections: [],
         bufferCapacity: 16,
       };
-      return hostFetchJson<WorkflowDescription>(
-        `/api/web/workflows/${encodeURIComponent(trimmed)}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify(emptyDef),
-        },
-      );
+      return saveWorkflow(emptyDef);
     },
     onSuccess: (created) => {
       setCreateDialogOpen(false);
       setNewWorkflowName('');
-      setSelectedName(created.name);
+      setSelectedName(created.workflow);
       lastLoadedRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
         title: 'Workflow created',
-        description: `Created '${created.name}'.`,
+        description: `Created '${created.workflow}'.`,
       });
     },
     onError: (error) => {
@@ -751,11 +745,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   });
 
   const executeMutation = useMutation({
-    mutationFn: async (workflowName: string) =>
-      hostFetchJson<WorkflowExecuteResponse>(
-        `/api/web/workflows/${encodeURIComponent(workflowName)}/execute`,
-        { method: 'POST' },
-      ),
+    mutationFn: (workflowName: string) => executeWorkflow(workflowName),
     onSuccess: (result) => {
       setExecutionResult(result);
       setExecutionError(null);
@@ -763,7 +753,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       notifyHost({
         tone: 'positive',
         title: 'Workflow executed',
-        description: `'${result.name}' produced ${result.outputs.length} output packet(s).`,
+        description: `'${result.workflow}' produced ${result.outputs.length} output packet(s).`,
       });
     },
     onError: (error) => {
@@ -814,7 +804,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
           <Picker
             label="Workflow"
             placeholder="Select workflow"
-            selectedKey={activeWorkflow?.name ?? null}
+            selectedKey={activeWorkflow?.workflow ?? null}
             onSelectionChange={(key) => {
               if (typeof key === 'string') {
                 handleSelectWorkflow(key);
@@ -823,8 +813,8 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             styles={style({ minWidth: '[220px]' })}
           >
             {workflows.map((wf) => (
-              <PickerItem key={wf.name} id={wf.name} textValue={wf.name}>
-                {wf.name}
+              <PickerItem key={wf.workflow} id={wf.workflow} textValue={wf.workflow}>
+                {wf.workflow}
                 {wf.problems.length > 0
                   ? ` (${wf.problems.length} issue${wf.problems.length > 1 ? 's' : ''})`
                   : ''}
@@ -897,7 +887,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             isDisabled={!activeWorkflow || !dirty || hasInvalidSettings || saveMutation.isPending}
             onPress={() => {
               if (activeWorkflow) {
-                saveMutation.mutate(activeWorkflow.name);
+                saveMutation.mutate(activeWorkflow.workflow);
               }
             }}
           >
@@ -911,7 +901,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             isDisabled={!activeWorkflow?.executable || dirty || executeMutation.isPending}
             onPress={() => {
               if (activeWorkflow) {
-                executeMutation.mutate(activeWorkflow.name);
+                executeMutation.mutate(activeWorkflow.workflow);
               }
             }}
           >
@@ -976,7 +966,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             </div>
           ) : (
             <ReactFlow
-              key={activeWorkflow.name}
+              key={activeWorkflow.workflow}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
@@ -1082,7 +1072,14 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
                   <Text>Workflow finished with no terminal output packets.</Text>
                 ) : (
                   <pre className="lth-json-pre">
-                    {JSON.stringify(executionResult.outputs, null, 2)}
+                    {JSON.stringify(
+                      executionResult.outputs.map((item) => ({
+                        reference: item.reference,
+                        payload: item.payload,
+                      })),
+                      null,
+                      2,
+                    )}
                   </pre>
                 )}
               </div>

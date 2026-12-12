@@ -2,6 +2,7 @@ using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
@@ -33,7 +34,7 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.FilesystemBrowsePermissions.Add(
             new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
         );
-        registration.MapEndpoints = GamesEndpoints.Map;
+        registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GamesServiceEndpoint>();
         registration.RegisterNodes = (nodes, services) =>
         {
             var library = services.GetRequiredService<GameLibrary>();

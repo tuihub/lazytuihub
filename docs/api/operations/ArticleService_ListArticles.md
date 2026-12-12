@@ -1,7 +1,7 @@
-# GET /v1/articles
+# GET /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles
 
 - **Method:** `GET`
-- **Path:** `/v1/articles`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles`
 - **Operation ID:** `ArticleService_ListArticles`
 - **Tags:** ArticleService
 

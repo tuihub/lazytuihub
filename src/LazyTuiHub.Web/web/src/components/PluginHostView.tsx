@@ -95,25 +95,35 @@ function toPluginSessionSummary(session: SessionSummary): PluginSessionSummary {
   return {
     username: session.username,
     account: session.account,
-    expiresAt: session.expiresAt,
+    expiresAt: session.expireTime,
     grants,
   };
 }
 
-function ensurePluginStylesheet(pluginId: string, styleUrl: string): Promise<void> {
+function resolvePluginApiUrl(pluginId: string, input: string): string {
+  if (input.startsWith('/') || /^https?:\/\//i.test(input)) {
+    return input;
+  }
+  const base = `${window.location.origin}/api/plugins/${encodeURIComponent(pluginId)}/`;
+  const relative = input.startsWith('.') || input.startsWith('?') ? input : `./${input}`;
+  const url = new URL(relative, base);
+  return `${url.pathname}${url.search}`;
+}
+
+function ensurePluginStylesheet(pluginId: string, styleUri: string): Promise<void> {
   const selector = `link[data-plugin-style="${CSS.escape(pluginId)}"]`;
   const existing = document.head.querySelector<HTMLLinkElement>(selector);
   if (existing) {
-    if (existing.getAttribute('href') === styleUrl) {
+    if (existing.getAttribute('href') === styleUri) {
       return Promise.resolve();
     }
-    existing.setAttribute('href', styleUrl);
+    existing.setAttribute('href', styleUri);
   }
 
   return new Promise((resolve) => {
     const link = existing ?? document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = styleUrl;
+    link.href = styleUri;
     link.dataset.pluginStyle = pluginId;
 
     let settled = false;
@@ -206,7 +216,7 @@ export function PluginHostView({
       return;
     }
 
-    if (!page.entryUrl) {
+    if (!page.entryUri) {
       setMountState('missing');
       setErrorMessage(null);
       return;
@@ -245,13 +255,13 @@ export function PluginHostView({
     };
 
     const pluginFetch = (input: string, init?: RequestInit): Promise<Response> =>
-      hostFetch(input, {
+      hostFetch(resolvePluginApiUrl(page.pluginId, input), {
         ...init,
         signal: combineSignals(signal, init?.signal),
       });
 
     function pluginFetchJson<T>(input: string, init?: RequestInit): Promise<T> {
-      return hostFetchJson<T>(input, {
+      return hostFetchJson<T>(resolvePluginApiUrl(page.pluginId, input), {
         ...init,
         signal: combineSignals(signal, init?.signal),
       });
@@ -424,24 +434,24 @@ export function PluginHostView({
     setErrorMessage(null);
 
     let mountedHandle: PluginMountHandle | PluginCleanup | null = null;
-    const entryUrl = page.entryUrl;
-    const styleUrl = page.styleUrl;
+    const entryUri = page.entryUri;
+    const styleUri = page.styleUri;
 
     void (async () => {
       try {
-        if (styleUrl) {
-          await ensurePluginStylesheet(page.pluginId, styleUrl);
+        if (styleUri) {
+          await ensurePluginStylesheet(page.pluginId, styleUri);
         }
         if (signal.aborted) {
           return;
         }
 
-        const mod = (await import(/* @vite-ignore */ entryUrl)) as Partial<PluginWebModule>;
+        const mod = (await import(/* @vite-ignore */ entryUri)) as Partial<PluginWebModule>;
         if (signal.aborted) {
           return;
         }
         if (typeof mod?.mount !== 'function') {
-          throw new Error(`Plugin bundle '${entryUrl}' does not export mount(container, context).`);
+          throw new Error(`Plugin bundle '${entryUri}' does not export mount(container, context).`);
         }
 
         container.replaceChildren();
@@ -488,8 +498,8 @@ export function PluginHostView({
   }, [
     page.pluginId,
     page.id,
-    page.entryUrl,
-    page.styleUrl,
+    page.entryUri,
+    page.styleUri,
     basePath,
     clusterId,
     authToken,

@@ -1,0 +1,806 @@
+syntax = "proto3";
+
+package lazytuihub.games.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "LazyTuiHub.Api.Games.V1";
+option go_package = "github.com/tuihub/lazytuihub/api/games/apiv1;gamespb";
+option java_multiple_files = true;
+option java_outer_classname = "GamesServiceProto";
+option java_package = "io.github.tuihub.lazytuihub.games.v1";
+
+// Manages the personal game library, linked external catalog entries, account
+// connections, local installation scans, and game news subscriptions.
+service GamesService {
+  // Returns permissions, available providers and scanners, offline catalog
+  // status, connected origins, filter facets, scope counts, and editable field
+  // names for the current account's game library.
+  rpc InspectLibrary(InspectLibraryRequest) returns (InspectLibraryResponse) {
+    option (google.api.http) = {
+      get: "/v1/library:inspect"
+    };
+  }
+
+  // Queries the game shelf using optional text, category, provider, scope,
+  // sort order, and connection filters.
+  rpc QueryShelf(QueryShelfRequest) returns (QueryShelfResponse) {
+    option (google.api.http) = {
+      get: "/v1/shelf:query"
+    };
+  }
+
+  // Returns complete details for one game, including resolved fields, personal
+  // overrides, linked catalog sources, play sessions, and availability records.
+  rpc InspectGame(InspectGameRequest) returns (InspectGameResponse) {
+    option (google.api.http) = {
+      get: "/v1/{game=games/*}:inspectGame"
+    };
+  }
+
+  // Adds a personal game entry by title to the current account's library.
+  rpc AddGame(AddGameRequest) returns (AddGameResponse) {
+    option (google.api.http) = {
+      post: "/v1/games:addGame"
+      body: "*"
+    };
+  }
+
+  // Searches an external or offline game catalog provider by text query.
+  rpc SearchCatalog(SearchCatalogRequest) returns (SearchCatalogResponse) {
+    option (google.api.http) = {
+      get: "/v1/catalog:search"
+    };
+  }
+
+  // Imports a catalog entry as a new library game or links it to an existing
+  // game when `game_id` is supplied.
+  rpc ImportCatalogEntry(ImportCatalogEntryRequest) returns (ImportCatalogEntryResponse) {
+    option (google.api.http) = {
+      post: "/v1/catalog:importCatalogEntry"
+      body: "*"
+    };
+  }
+
+  // Starts connecting an external account provider using either a personal
+  // token or an interactive browser authorization flow.
+  rpc ConnectAccount(ConnectAccountRequest) returns (ConnectAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/connections:connectAccount"
+      body: "*"
+    };
+  }
+
+  // Polls the status of a pending interactive browser sign-in flow.
+  rpc InspectPendingConnection(InspectPendingConnectionRequest) returns (InspectPendingConnectionResponse) {
+    option (google.api.http) = {
+      get: "/v1/{pending_connection=pendingConnections/*}:inspectPendingConnection"
+    };
+  }
+
+  // Synchronizes owned games and activity from an active account connection.
+  rpc SyncConnection(SyncConnectionRequest) returns (SyncConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:syncConnection"
+      body: "*"
+    };
+  }
+
+  // Disconnects a bound account and clears its stored credential while
+  // retaining previously synced library entries.
+  rpc DisconnectConnection(DisconnectConnectionRequest) returns (DisconnectConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:disconnectConnection"
+      body: "*"
+    };
+  }
+
+  // Subscribes to news feeds for eligible games discovered through the given
+  // connection.
+  rpc FollowConnectionNews(FollowConnectionNewsRequest) returns (FollowConnectionNewsResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:followConnectionNews"
+      body: "*"
+    };
+  }
+
+  // Scans a local directory using the selected installation scanner and updates
+  // local availability records.
+  rpc ScanInstallations(ScanInstallationsRequest) returns (ScanInstallationsResponse) {
+    option (google.api.http) = {
+      post: "/v1/installations:scan"
+      body: "*"
+    };
+  }
+
+  // Suggests matching external catalog candidates for an existing library game.
+  rpc SuggestCandidates(SuggestCandidatesRequest) returns (SuggestCandidatesResponse) {
+    option (google.api.http) = {
+      get: "/v1/{game=games/*}:suggestCandidates"
+    };
+  }
+
+  // Links an external catalog record to a game and returns the updated game
+  // details.
+  rpc LinkCatalog(LinkCatalogRequest) returns (LinkCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{game=games/*}:linkCatalog"
+      body: "*"
+    };
+  }
+
+  // Unlinks an external catalog record from a game and returns the updated game
+  // details.
+  rpc UnlinkCatalog(UnlinkCatalogRequest) returns (UnlinkCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{game=games/*}:unlinkCatalog"
+      body: "*"
+    };
+  }
+
+  // Automatically links unambiguous offline catalog matches for a game and
+  // returns the number of newly linked providers along with updated details.
+  rpc FillGameMetadata(FillGameMetadataRequest) returns (FillGameMetadataResponse) {
+    option (google.api.http) = {
+      post: "/v1/{game=games/*}:fillGameMetadata"
+      body: "*"
+    };
+  }
+
+  // Updates personal title, category tags, and metadata field overrides for a
+  // game and returns the updated game details.
+  rpc EditGameMetadata(EditGameMetadataRequest) returns (EditGameMetadataResponse) {
+    option (google.api.http) = {
+      post: "/v1/{game=games/*}:editGameMetadata"
+      body: "*"
+    };
+  }
+
+  // Reassigns a synced or scanned availability observation to another library
+  // game.
+  rpc AssignObservation(AssignObservationRequest) returns (AssignObservationResponse) {
+    option (google.api.http) = {
+      post: "/v1/observations:assignObservation"
+      body: "*"
+    };
+  }
+
+  // Splits an availability observation out into a new personal library game.
+  rpc SplitObservation(SplitObservationRequest) returns (SplitObservationResponse) {
+    option (google.api.http) = {
+      post: "/v1/observations:splitObservation"
+      body: "*"
+    };
+  }
+
+  // Subscribes to active news feeds associated with a specific library game.
+  rpc FollowGameNews(FollowGameNewsRequest) returns (FollowGameNewsResponse) {
+    option (google.api.http) = {
+      post: "/v1/{game=games/*}:followGameNews"
+      body: "*"
+    };
+  }
+}
+
+// Request for InspectLibrary.
+message InspectLibraryRequest {}
+
+// Response for InspectLibrary.
+message InspectLibraryResponse {
+  // Output only. Caller permissions within the games plugin.
+  GamesPermissions permissions = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Account providers available for connection.
+  repeated GameProviderInfo providers = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sorted provider identifiers available for catalog search.
+  repeated string catalog_providers = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Status of configured offline SQLite game catalogs.
+  repeated OfflineCatalogInfo offline_catalogs = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Local installation scanners registered by the plugin.
+  repeated GameScannerInfo scanners = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Connected accounts and local scan origins visible to the
+  // caller.
+  repeated GameOriginView origins = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct category tags present across the shelf.
+  repeated string categories = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct provider identifiers present across the shelf.
+  repeated string provider_filters = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Item counts broken down by shelf scope filter.
+  LibraryScopeCounts scope_counts = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Metadata field names that accept personal overrides.
+  repeated string editable_fields = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Effective caller permissions within the game library.
+message GamesPermissions {
+  // Output only. Whether the caller may add games to the library.
+  bool can_add = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may inspect connections and scan origins.
+  bool can_view_sources = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may bind, sync, scan, or disconnect
+  // sources.
+  bool can_manage_sources = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for a supported game account provider.
+message GameProviderInfo {
+  // Output only. Unique provider identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether connecting accepts a user-supplied personal token.
+  bool uses_token = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether binding immediately runs an initial library sync.
+  bool auto_sync = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display label for the credential input field.
+  string credential_label = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External provider page URI for signing in or generating a
+  // token.
+  string login_uri = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Availability status for one offline SQLite catalog database.
+message OfflineCatalogInfo {
+  // Output only. Catalog provider identifier.
+  string provider_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Expected filesystem path of the SQLite catalog database.
+  string database_path = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the catalog database is currently present and usable.
+  bool available = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for a local game installation scanner.
+message GameScannerInfo {
+  // Output only. Unique scanner identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable scanner display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Summary of how this scanner detects local installations.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Core persisted fields of a connected account or local scan origin.
+message GameOriginInfo {
+  // Output only. Unique origin identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning provider or scanner identifier.
+  string provider = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped account identifier or scanned root path.
+  string external_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable display label for the origin.
+  string label = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this origin represents a local directory scan.
+  bool local = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether credentials are currently bound and active.
+  bool connected = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of the last completed sync or scan, if any.
+  google.protobuf.Timestamp last_sync_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Monotonic revision number incremented on connection changes.
+  int64 revision = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Origin summary enriched with library counts and news availability.
+message GameOriginView {
+  // Output only. Unique origin identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning provider or scanner identifier.
+  string provider = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped account identifier or scanned root path.
+  string external_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable display label for the origin.
+  string label = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this origin represents a local directory scan.
+  bool local = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether credentials are currently bound and active.
+  bool connected = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of the last completed sync or scan, if any.
+  google.protobuf.Timestamp last_sync_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Monotonic revision number incremented on connection changes.
+  int64 revision = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games currently linked to this origin.
+  int32 game_count = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether news feeds can be followed for this origin.
+  bool has_news = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Library game counts partitioned by shelf scope.
+message LibraryScopeCounts {
+  // Output only. Total number of games in the library.
+  int32 all_count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games with at least one local installation.
+  int32 installed_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games linked to at least one online account.
+  int32 online_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games that have no linked catalog provider yet.
+  int32 needs_match_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for QueryShelf.
+message QueryShelfRequest {
+  // Optional. Case-insensitive substring matching title, aliases, or metadata.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Category tag filter.
+  string category = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Catalog or account provider filter.
+  string provider = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Scope filter: `All`, `Installed`, `Online`, or `Needs match`.
+  // Defaults to `All`.
+  string scope = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Sort mode: `Title`, `Recently played`, or `Most played`. Defaults
+  // to `Title`.
+  string sort = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Origin identifier filter restricting results to one connection or
+  // local scan.
+  string connection = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryShelf.
+message QueryShelfResponse {
+  // Output only. Filtered and sorted game shelf entries.
+  repeated GameShelfItem items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary card or table row representing one game on the library shelf.
+message GameShelfItem {
+  // Output only. Unique library game identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display title of the game.
+  string title = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of online account holdings for this game.
+  int32 account_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of detected local installations for this game.
+  int32 installation_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cover artwork URI, if resolved.
+  string cover_uri = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Small icon URI reported by an account provider, if any.
+  string icon_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Total recorded playtime across accounts, in minutes.
+  optional int64 total_minutes = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Most recent recorded play timestamp, if available.
+  google.protobuf.Timestamp last_play_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Alternative titles associated with the game.
+  repeated string aliases = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. User-assigned categories for this game.
+  repeated string categories = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog providers linked to this game.
+  repeated string providers = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release date text resolved from metadata, if available.
+  string released = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Comma-separated developer credits resolved from metadata.
+  string developers = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the game has no linked catalog metadata yet.
+  bool needs_match = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Short human-readable ownership and installation summary.
+  string summary = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectGame.
+message InspectGameRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectGame.
+message InspectGameResponse {
+  // Output only. Inspected game details.
+  GameDetail game = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Complete detail view for a single game in the library.
+message GameDetail {
+  // Output only. Core library game record.
+  GameEntry entry = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller has permission to edit this game.
+  bool can_edit = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether active news providers can follow updates for this
+  // game.
+  bool has_news = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective metadata fields with provenance labels.
+  repeated GameFieldView fields = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Personal metadata overrides keyed by editable field name.
+  map<string, string> overrides = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked external or offline catalog metadata records.
+  repeated GameMetadata sources = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Recorded local or imported play sessions.
+  repeated GameSession sessions = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Account holdings and local installation observations.
+  repeated GameAvailability availability = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Core persisted identity, title, and category tags of a library game.
+message GameEntry {
+  // Output only. Unique library game identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display title of the game.
+  string title = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Category tags assigned to the game.
+  repeated string categories = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single resolved metadata field and the source that provided it.
+message GameFieldView {
+  // Output only. Metadata field identifier such as `Description` or
+  // `Developers`.
+  string field = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective field value.
+  string value = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provenance label such as `Personal` or `provider:externalId`.
+  string source = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Metadata record returned by a catalog search or linked to a library game.
+message GameMetadata {
+  // Output only. Catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped catalog entry identifier.
+  string external_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Primary title recorded by the catalog.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical web URI for the catalog entry.
+  string uri = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Synopsis or description text, if available.
+  string description = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cover or header artwork URI, if available.
+  string image_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release date text reported by the catalog, if available.
+  string released = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Primary alternative title, if available.
+  string alternative_title = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Developer names listed by the catalog.
+  repeated string developers = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Publisher names listed by the catalog.
+  repeated string publishers = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-specific record category or source kind, if any.
+  string source_kind = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Additional localized or alias titles.
+  repeated string other_titles = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single recorded play session for a game.
+message GameSession {
+  // Output only. Device name where the session occurred.
+  string device = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp when the play session started.
+  google.protobuf.Timestamp start_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Elapsed duration of the play session.
+  google.protobuf.Duration duration = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Playtime statistics reported by an account provider for one game.
+message GameActivity {
+  // Output only. Cumulative playtime in minutes, if reported.
+  optional int64 total_minutes = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Recent playtime in minutes, if reported.
+  optional int64 recent_minutes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Most recent play timestamp, if reported.
+  google.protobuf.Timestamp last_play_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Playtime breakdown in minutes keyed by platform name.
+  map<string, int64> platform_minutes = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Small icon URI reported by the provider, if any.
+  string icon_uri = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Detection evidence collected by a local installation scanner.
+message InstallationEvidence {
+  // Output only. Detected storefront name such as `Steam`, if identified.
+  string store = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Detected game engine name, if identified.
+  string engine = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Heuristic signal labels matched during scanning.
+  repeated string signals = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Executable or launch entry paths detected in the folder.
+  repeated string entries = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. File that supplied the inferred title, if any.
+  string title_file = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Detection rule identifier that matched, if any.
+  string rule = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Additional provider or metadata hints extracted from disk.
+  map<string, string> hints = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// One online holding or local installation observation attached to a game.
+message GameAvailability {
+  // Output only. Owning connection or local scan origin identifier.
+  string origin = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider or scanner identifier.
+  string provider = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display label of the origin.
+  string label = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped game identifier or observation evidence key.
+  string source_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Availability state such as `owned` or `installed`.
+  string status = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Local filesystem path when this observation is an
+  // installation.
+  string location = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Playtime activity associated with this holding, if any.
+  GameActivity activity = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Installation detection evidence, if scanned locally.
+  InstallationEvidence installation = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for AddGame.
+message AddGameRequest {
+  // Required. Display title of the new personal library game.
+  string title = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for AddGame.
+message AddGameResponse {
+  // Output only. Created library game entry.
+  GameEntry entry = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SearchCatalog.
+message SearchCatalogRequest {
+  // Required. Catalog provider identifier to search.
+  string provider = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Search query text.
+  string query = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Maximum number of results to return. Zero returns the provider
+  // default set.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Continuation token returned by a previous SearchCatalog call.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SearchCatalog.
+message SearchCatalogResponse {
+  // Output only. Matching catalog metadata entries.
+  repeated GameMetadata items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Continuation token for the next page, or empty when complete.
+  string next_page_token = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ImportCatalogEntry.
+message ImportCatalogEntryRequest {
+  // Required. Catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Provider-scoped catalog entry identifier.
+  string source_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Existing library game identifier to attach the imported metadata
+  // to. When omitted, a new game entry is created.
+  string game_id = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ImportCatalogEntry.
+message ImportCatalogEntryResponse {
+  // Output only. Created or updated library game entry.
+  GameEntry entry = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ConnectAccount.
+message ConnectAccountRequest {
+  // Required. Account provider identifier.
+  string provider = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Personal token or API key when required by the provider.
+  string personal_token = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ConnectAccount.
+message ConnectAccountResponse {
+  // Output only. Connection flow outcome, either `connected` or `pending`.
+  string status = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Connected origin details when `status` is `connected`.
+  GameOriginInfo origin = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Pending flow identifier to poll when `status` is `pending`.
+  string pending_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Interactive browser authorization URI when `status` is
+  // `pending`.
+  string authorization_uri = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectPendingConnection.
+message InspectPendingConnectionRequest {
+  // Required. Pending connection resource path in the form
+  // `pendingConnections/{pending_connection}`.
+  string pending_connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectPendingConnection.
+message InspectPendingConnectionResponse {
+  // Output only. Current flow state: `pending`, `connected`, or `failed`.
+  string status = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Connected origin details when `status` is `connected`.
+  GameOriginInfo origin = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Failure diagnostic when `status` is `failed`.
+  string error = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SyncConnection.
+message SyncConnectionRequest {
+  // Required. Connection resource path in the form `connections/{connection}`.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SyncConnection.
+message SyncConnectionResponse {
+  // Output only. Synchronized connection identifier.
+  string connection_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games synchronized from the provider.
+  int32 synced_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for DisconnectConnection.
+message DisconnectConnectionRequest {
+  // Required. Connection resource path in the form `connections/{connection}`.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for DisconnectConnection.
+message DisconnectConnectionResponse {
+  // Output only. Disconnected connection identifier.
+  string connection_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the connection was disconnected.
+  bool disconnected = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for FollowConnectionNews.
+message FollowConnectionNewsRequest {
+  // Required. Connection resource path in the form `connections/{connection}`.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Whether to immediately refresh subscribed news feeds. Defaults to
+  // true when omitted.
+  optional bool refresh = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for FollowConnectionNews.
+message FollowConnectionNewsResponse {
+  // Output only. Connection identifier whose news feeds were followed.
+  string connection_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of games for which news feeds were subscribed.
+  int32 followed_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ScanInstallations.
+message ScanInstallationsRequest {
+  // Required. Local installation scanner identifier.
+  string scanner = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Root directory path to scan on the host filesystem.
+  string root = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for ScanInstallations.
+message ScanInstallationsResponse {
+  // Output only. Number of local installations discovered during the scan.
+  int32 found_count = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Subdirectory paths that could not be read during the scan.
+  repeated string unreadable = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SuggestCandidates.
+message SuggestCandidatesRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SuggestCandidates.
+message SuggestCandidatesResponse {
+  // Output only. Cross-provider catalog identifiers suggested for the game.
+  repeated CatalogCandidate candidates = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A candidate external catalog entry identified by provider and ID.
+message CatalogCandidate {
+  // Output only. Catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped entry identifier.
+  string id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for LinkCatalog.
+message LinkCatalogRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier.
+  string provider = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Provider-scoped catalog entry identifier.
+  string source_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for LinkCatalog.
+message LinkCatalogResponse {
+  // Output only. Updated game details after linking the catalog record.
+  GameDetail game = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for UnlinkCatalog.
+message UnlinkCatalogRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier.
+  string provider = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Provider-scoped catalog entry identifier.
+  string source_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for UnlinkCatalog.
+message UnlinkCatalogResponse {
+  // Output only. Updated game details after unlinking the catalog record.
+  GameDetail game = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for FillGameMetadata.
+message FillGameMetadataRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for FillGameMetadata.
+message FillGameMetadataResponse {
+  // Output only. Library game identifier that was enriched.
+  string game_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of catalog providers newly linked during this call.
+  int32 linked_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Updated game details after enrichment.
+  GameDetail game = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for EditGameMetadata.
+message EditGameMetadataRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. New display title when updating the title.
+  optional string title = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. When true, replaces the game's category list with `categories`.
+  bool replace_categories = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Replacement category tags applied when `replace_categories` is
+  // true.
+  repeated string categories = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Personal field override values keyed by editable field name.
+  map<string, string> set_fields = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Editable field names whose personal overrides should be removed.
+  repeated string clear_fields = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for EditGameMetadata.
+message EditGameMetadataResponse {
+  // Output only. Updated game details after applying edits.
+  GameDetail game = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for AssignObservation.
+message AssignObservationRequest {
+  // Required. Origin identifier that recorded the observation.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Source identifier or evidence key of the observation.
+  string evidence = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Target library game identifier to receive the observation.
+  string game_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for AssignObservation.
+message AssignObservationResponse {
+  // Output only. Whether the observation was reassigned.
+  bool assigned = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SplitObservation.
+message SplitObservationRequest {
+  // Required. Origin identifier that recorded the observation.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Source identifier or evidence key of the observation.
+  string evidence = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Title for the newly created library game entry.
+  string title = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SplitObservation.
+message SplitObservationResponse {
+  // Output only. Newly created library game entry owning the split observation.
+  GameEntry entry = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for FollowGameNews.
+message FollowGameNewsRequest {
+  // Required. Game resource path in the form `games/{game}`.
+  string game = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for FollowGameNews.
+message FollowGameNewsResponse {
+  // Output only. Library game identifier whose news feeds were followed.
+  string game_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Subscribed feed resource names or URIs.
+  repeated string feeds = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace LazyTuiHub.Plugins;
 
-internal sealed class PluginEndpoints(IEndpointRouteBuilder parent) : IEndpointRouteBuilder
+internal sealed class PluginEndpoints(IEndpointRouteBuilder parent, string pluginId) : IEndpointRouteBuilder
 {
     public IServiceProvider ServiceProvider => parent.ServiceProvider;
     public ICollection<EndpointDataSource> DataSources { get; } = new List<EndpointDataSource>();
@@ -12,7 +12,10 @@ internal sealed class PluginEndpoints(IEndpointRouteBuilder parent) : IEndpointR
 
     public void Commit()
     {
+        if (DataSources.Count == 0)
+            return;
+        IEndpointRouteBuilder group = parent.MapGroup($"/api/plugins/{pluginId}");
         foreach (var source in DataSources)
-            parent.DataSources.Add(source);
+            group.DataSources.Add(source);
     }
 }

@@ -64,7 +64,7 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
       ]);
       context.notify({
         tone: result.unreadable.length > 0 ? 'notice' : 'positive',
-        title: `Scan complete (${result.found} found)`,
+        title: `Scan complete (${result.foundCount} found)`,
         description:
           result.unreadable.length > 0
             ? `${result.unreadable.length} unreadable path(s) skipped.`
@@ -132,7 +132,7 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
           >
             {scanners.map((item) => (
               <PickerItem key={item.id} id={item.id}>
-                {item.name}
+                {item.displayName}
               </PickerItem>
             ))}
           </Picker>
@@ -170,7 +170,7 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
           {summary ? (
             <InlineAlert variant={summary.unreadable.length > 0 ? 'notice' : 'positive'}>
               <Heading>
-                Found {summary.found} game{summary.found === 1 ? '' : 's'}
+                Found {summary.foundCount} game{summary.foundCount === 1 ? '' : 's'}
               </Heading>
               <Content>
                 {summary.unreadable.length === 0 ? (

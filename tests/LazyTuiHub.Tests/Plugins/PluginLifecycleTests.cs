@@ -258,6 +258,12 @@ public sealed class PluginLifecycleTests
                 probeLocation,
                 new(typeof(UnkeyedHttpHandlerPlugin).FullName)
             ),
+            new(
+                "lazytuihub.plugin.tests.reserved-assets-page",
+                "ReservedAssetsPage",
+                probeLocation,
+                new(typeof(ReservedAssetsPagePlugin).FullName)
+            ),
         ];
 
         await using (var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: specs))
@@ -275,6 +281,12 @@ public sealed class PluginLifecycleTests
             Assert.Contains(
                 "keyed",
                 views["lazytuihub.plugin.tests.bad-handler"].Reason,
+                StringComparison.OrdinalIgnoreCase
+            );
+            Assert.Equal("failed", views["lazytuihub.plugin.tests.reserved-assets-page"].Activation);
+            Assert.Contains(
+                "assets",
+                views["lazytuihub.plugin.tests.reserved-assets-page"].Reason,
                 StringComparison.OrdinalIgnoreCase
             );
 
@@ -303,16 +315,22 @@ public sealed class PluginLifecycleTests
                 Assert.NotNull(activeAssembly);
 
                 using var client = new HttpClient { BaseAddress = new(host.Urls.Single()) };
-                using var index = await client.GetAsync($"/plugins/{articlesId}/ui/index.js", token);
+                using var index = await client.GetAsync($"/plugins/{articlesId}/assets/index.js", token);
                 Assert.Equal(HttpStatusCode.OK, index.StatusCode);
                 Assert.StartsWith("\"", Assert.Single(index.Headers.GetValues("ETag")), StringComparison.Ordinal);
                 Assert.Contains("mount", await index.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
 
-                using var style = await client.GetAsync($"/plugins/{articlesId}/ui/style.css", token);
+                using var style = await client.GetAsync($"/plugins/{articlesId}/assets/style.css", token);
                 Assert.Equal(HttpStatusCode.OK, style.StatusCode);
 
-                using var traversal = await client.GetAsync($"/plugins/{articlesId}/ui/%2e%2e/index.js", token);
+                using var traversal = await client.GetAsync($"/plugins/{articlesId}/assets/..%2findex.js", token);
                 Assert.Equal(HttpStatusCode.NotFound, traversal.StatusCode);
+
+                using var backslashTraversal = await client.GetAsync(
+                    $"/plugins/{articlesId}/assets/..%5cindex.js",
+                    token
+                );
+                Assert.Equal(HttpStatusCode.NotFound, backslashTraversal.StatusCode);
 
                 runtime.SetEnabled(articlesId, false);
             }
@@ -332,7 +350,7 @@ public sealed class PluginLifecycleTests
             Assert.Null(inactiveAssembly);
 
             using var client = new HttpClient { BaseAddress = new(disabledHost.Urls.Single()) };
-            using var missing = await client.GetAsync($"/plugins/{articlesId}/ui/index.js", token);
+            using var missing = await client.GetAsync($"/plugins/{articlesId}/assets/index.js", token);
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         }
         finally
@@ -417,5 +435,11 @@ public sealed class PluginLifecycleTests
     {
         public void Configure(PluginRegistration registration) =>
             registration.Services.AddSingleton<HttpMessageHandler>(_ => new HttpClientHandler());
+    }
+
+    private sealed class ReservedAssetsPagePlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration) =>
+            registration.Pages.Add(new("assets", "Reserved", "box", null, 0));
     }
 }

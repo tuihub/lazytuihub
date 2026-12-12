@@ -1,0 +1,966 @@
+syntax = "proto3";
+
+package lazytuihub.control.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "LazyTuiHub.Api.Control.V1";
+option go_package = "github.com/tuihub/lazytuihub/api/control/apiv1;controlpb";
+option java_multiple_files = true;
+option java_outer_classname = "ControlServiceProto";
+option java_package = "io.github.tuihub.lazytuihub.control.v1";
+
+// Operates the LazyTuiHub host control plane for workspace status, cluster
+// topology, workflow management, plugin lifecycle, DAO retention, interactive
+// capabilities, and local filesystem browsing.
+service ControlService {
+  // Reports whether access control is enabled and identifies this cluster
+  // instance. This read endpoint is accessible before sign-in so clients can
+  // determine whether bearer authentication is required.
+  rpc InspectWorkspaceStatus(InspectWorkspaceStatusRequest) returns (InspectWorkspaceStatusResponse) {
+    option (google.api.http) = {
+      get: "/v1/workspace:inspectWorkspaceStatus"
+    };
+  }
+
+  // Returns the initial workspace snapshot for the host shell, including the
+  // active session summary, active plugins, permitted plugin pages, and local
+  // cluster overview.
+  rpc BootstrapWorkspace(BootstrapWorkspaceRequest) returns (BootstrapWorkspaceResponse) {
+    option (google.api.http) = {
+      get: "/v1/workspace:bootstrap"
+    };
+  }
+
+  // Probes configured worker peers and returns the primary coordinator's and
+  // peers' resources and exported packet operations.
+  rpc InspectCluster(InspectClusterRequest) returns (InspectClusterResponse) {
+    option (google.api.http) = {
+      get: "/v1/cluster:inspect"
+    };
+  }
+
+  // Returns registered workflow node descriptors and all saved workflows with
+  // their current execution plans and diagnostics.
+  rpc InspectWorkflowCatalog(InspectWorkflowCatalogRequest) returns (InspectWorkflowCatalogResponse) {
+    option (google.api.http) = {
+      get: "/v1/workflows:inspectWorkflowCatalog"
+    };
+  }
+
+  // Returns a single saved workflow along with its current execution plan and
+  // diagnostics. Unknown workflow names return NOT_FOUND.
+  rpc InspectWorkflow(InspectWorkflowRequest) returns (InspectWorkflowResponse) {
+    option (google.api.http) = {
+      get: "/v1/{workflow=workflows/*}:inspectWorkflow"
+    };
+  }
+
+  // Creates or replaces a workflow definition and returns its updated overview,
+  // execution plan, and diagnostics.
+  rpc SaveWorkflow(SaveWorkflowRequest) returns (SaveWorkflowResponse) {
+    option (google.api.http) = {
+      post: "/v1/workflows:saveWorkflow"
+      body: "*"
+    };
+  }
+
+  // Runs a saved workflow once to completion and returns emitted output packets
+  // and node execution progress items.
+  rpc ExecuteWorkflow(ExecuteWorkflowRequest) returns (ExecuteWorkflowResponse) {
+    option (google.api.http) = {
+      post: "/v1/{workflow=workflows/*}:executeWorkflow"
+      body: "*"
+    };
+  }
+
+  // Returns plugin discovery diagnostics, saved plugin records with activation
+  // status, and active plugin task views.
+  rpc InspectPluginCatalog(InspectPluginCatalogRequest) returns (InspectPluginCatalogResponse) {
+    option (google.api.http) = {
+      get: "/v1/plugins:inspectPluginCatalog"
+    };
+  }
+
+  // Marks a plugin as enabled in workspace state. The change takes effect after
+  // the host restarts.
+  rpc EnablePlugin(EnablePluginRequest) returns (EnablePluginResponse) {
+    option (google.api.http) = {
+      post: "/v1/{plugin=plugins/*}:enablePlugin"
+      body: "*"
+    };
+  }
+
+  // Marks a plugin as disabled in workspace state. The change takes effect
+  // after the host restarts.
+  rpc DisablePlugin(DisablePluginRequest) returns (DisablePluginResponse) {
+    option (google.api.http) = {
+      post: "/v1/{plugin=plugins/*}:disablePlugin"
+      body: "*"
+    };
+  }
+
+  // Replaces a plugin's persisted JSON settings object. The change takes effect
+  // after the host restarts.
+  rpc ConfigurePluginSettings(ConfigurePluginSettingsRequest) returns (ConfigurePluginSettingsResponse) {
+    option (google.api.http) = {
+      post: "/v1/{plugin=plugins/*}:configurePluginSettings"
+      body: "*"
+    };
+  }
+
+  // Invokes an explicit plugin lifecycle hook such as `cleanup` or `uninstall`.
+  rpc InvokePluginHook(InvokePluginHookRequest) returns (InvokePluginHookResponse) {
+    option (google.api.http) = {
+      post: "/v1/{plugin=plugins/*}:invokePluginHook"
+      body: "*"
+    };
+  }
+
+  // Returns published DAO providers, per-plugin DAO requirements and offers,
+  // and delegated retention targets.
+  rpc InspectDao(InspectDaoRequest) returns (InspectDaoResponse) {
+    option (google.api.http) = {
+      get: "/v1/dao:inspect"
+    };
+  }
+
+  // Runs cleanup immediately across all enabled delegated retention targets and
+  // returns their updated state.
+  rpc CleanDaoRetention(CleanDaoRetentionRequest) returns (CleanDaoRetentionResponse) {
+    option (google.api.http) = {
+      post: "/v1/dao:cleanDaoRetention"
+      body: "*"
+    };
+  }
+
+  // Pauses automatic retention cleanup for one explicitly delegated plugin
+  // table and returns the updated retention list.
+  rpc PauseDaoRetention(PauseDaoRetentionRequest) returns (PauseDaoRetentionResponse) {
+    option (google.api.http) = {
+      post: "/v1/dao:pauseDaoRetention"
+      body: "*"
+    };
+  }
+
+  // Resumes automatic retention cleanup for one explicitly delegated plugin
+  // table and returns the updated retention list.
+  rpc ResumeDaoRetention(ResumeDaoRetentionRequest) returns (ResumeDaoRetentionResponse) {
+    option (google.api.http) = {
+      post: "/v1/dao:resumeDaoRetention"
+      body: "*"
+    };
+  }
+
+  // Lists all interactive capability groups, actions, and typed parameter
+  // definitions available in the workspace.
+  rpc InspectCapabilities(InspectCapabilitiesRequest) returns (InspectCapabilitiesResponse) {
+    option (google.api.http) = {
+      get: "/v1/capabilities:inspect"
+    };
+  }
+
+  // Invokes a registered interactive capability action with JSON-encoded
+  // arguments and separate secret values.
+  rpc InvokeCapability(InvokeCapabilityRequest) returns (InvokeCapabilityResponse) {
+    option (google.api.http) = {
+      post: "/v1/capabilities:invokeCapability"
+      body: "*"
+    };
+  }
+
+  // Lists subdirectories under a host filesystem path, or platform root
+  // directories when `path` is omitted.
+  rpc BrowseFilesystem(BrowseFilesystemRequest) returns (BrowseFilesystemResponse) {
+    option (google.api.http) = {
+      get: "/v1/filesystem:browse"
+    };
+  }
+}
+
+// Request for InspectWorkspaceStatus.
+message InspectWorkspaceStatusRequest {}
+
+// Response for InspectWorkspaceStatus.
+message InspectWorkspaceStatusResponse {
+  // Output only. Whether bearer access control is enabled on this host.
+  bool access_enabled = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The configured cluster identity of this host instance.
+  string cluster_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for BootstrapWorkspace.
+message BootstrapWorkspaceRequest {}
+
+// Response for BootstrapWorkspace.
+message BootstrapWorkspaceResponse {
+  // Output only. Whether bearer access control is enabled on this host.
+  bool access_enabled = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Summary of the active user or local workstation session.
+  WorkspaceSession session = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Identifiers of plugins that are currently active.
+  repeated string active_plugin_ids = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Ordered list of plugin pages visible to the caller.
+  repeated WebPageSummary pages = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Summary of the local cluster instance.
+  ClusterSummary cluster = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of the current caller's session and permissions.
+message WorkspaceSession {
+  // Output only. The authenticated username, or `local` when access control is
+  // disabled.
+  string username = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The active account identifier for this request.
+  string account = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Time when the bearer session expires, omitted in local mode.
+  google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller owns the active account.
+  bool owns_account = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller has write access to system operations.
+  bool can_manage_operations = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Explicit resource URI grants for the active account.
+  repeated WorkspaceGrant grants = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An explicit resource permission granted to the caller.
+message WorkspaceGrant {
+  // Output only. The granted LazyTuiHub resource URI.
+  string uri = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows reading the resource.
+  bool can_read = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows writing the resource.
+  bool can_write = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Navigation metadata and asset locations for a declared plugin Web UI page.
+message WebPageSummary {
+  // Output only. The owning plugin identifier.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The page identifier scoped to the owning plugin.
+  string id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display title for the navigation entry.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional icon token for the navigation entry.
+  string icon = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sort priority used to order navigation entries.
+  int32 order = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Relative URI of the plugin ES module entry bundle, if present.
+  string entry_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Relative URI of the plugin stylesheet bundle, if present.
+  string style_uri = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Compact summary of the primary host's cluster identity and peer count.
+message ClusterSummary {
+  // Output only. The primary coordinator instance identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sorted resource names advertised by the primary instance.
+  repeated string resources = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of configured remote worker peers.
+  int32 peer_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectCluster.
+message InspectClusterRequest {}
+
+// Response for InspectCluster.
+message InspectClusterResponse {
+  // Output only. Resources and operations reported by the primary coordinator.
+  PrimaryNodeInfo primary = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Live probe status for each configured remote worker peer.
+  repeated PeerNodeStatus peers = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Inventory reported by the primary coordinator node.
+message PrimaryNodeInfo {
+  // Output only. The primary coordinator instance identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sorted resource names contributed by the primary node.
+  repeated string resources = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered repeatable packet operations on the primary node.
+  repeated string repeatable_operations = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered owner-bound packet operations on the primary node.
+  repeated string owned_operations = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Operations exported for remote invocation.
+  repeated string exported_operations = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Probe result and inventory for one configured remote worker peer.
+message PeerNodeStatus {
+  // Output only. Configured endpoint address for this peer worker.
+  string endpoint = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Instance identifier reported by the peer when online.
+  string id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the peer responded to the probe.
+  bool online = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sorted resource names advertised by the peer.
+  repeated string resources = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Repeatable packet operations exported by the peer.
+  repeated string repeatable_operations = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owner-bound packet operations exported by the peer.
+  repeated string owned_operations = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. All packet operations exported by the peer.
+  repeated string exported_operations = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Diagnostic message when the peer probe failed or timed out.
+  string error = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectWorkflowCatalog.
+message InspectWorkflowCatalogRequest {}
+
+// Response for InspectWorkflowCatalog.
+message InspectWorkflowCatalogResponse {
+  // Output only. Registered workflow node descriptors available on this host.
+  repeated WorkflowNodeDescriptor nodes = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Saved workflows with their current plans and diagnostics.
+  repeated WorkflowOverview workflows = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Metadata describing a registered workflow node type and its ports.
+message WorkflowNodeDescriptor {
+  // Output only. Unique node type identifier.
+  string type = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Logical module grouping this node type.
+  string module = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier, if contributed by a plugin.
+  string owner_plugin = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resource required to execute this node, if any.
+  string required_resource = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared input ports for this node type.
+  repeated WorkflowPortDescriptor inputs = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared output ports for this node type.
+  repeated WorkflowPortDescriptor outputs = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Metadata describing a single input or output port on a workflow node.
+message WorkflowPortDescriptor {
+  // Output only. Port name within the node.
+  string port = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. CLR or logical data type carried by the port.
+  string data_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Delivery semantics for the port such as `Stream` or `Single`.
+  string delivery = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectWorkflow.
+message InspectWorkflowRequest {
+  // Required. Workflow resource path in the form `workflows/{workflow}`.
+  string workflow = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectWorkflow.
+message InspectWorkflowResponse {
+  // Output only. Inspected workflow overview, plan, and diagnostics.
+  WorkflowOverview workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SaveWorkflow.
+message SaveWorkflowRequest {
+  // Required. Complete workflow graph definition to create or replace.
+  WorkflowDefinition definition = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SaveWorkflow.
+message SaveWorkflowResponse {
+  // Output only. Saved workflow overview, plan, and diagnostics.
+  WorkflowOverview workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Overview of a saved workflow, its validation problems, and execution plan.
+message WorkflowOverview {
+  // Output only. Unique workflow identifier.
+  string workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Persisted workflow graph definition.
+  WorkflowDefinition definition = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the workflow currently has an executable plan.
+  bool executable = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Validation or placement problems preventing execution.
+  repeated WorkflowProblem problems = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved execution plan when the workflow is executable.
+  WorkflowPlan plan = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Graph definition of a workflow pipeline.
+message WorkflowDefinition {
+  // Required. Unique workflow identifier.
+  string workflow = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Nodes included in this workflow graph.
+  repeated WorkflowNode nodes = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Directed connections between node output and input ports.
+  repeated WorkflowConnection connections = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Bounded channel buffer capacity between connected nodes.
+  int32 buffer_capacity = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A single configured node instance inside a workflow graph.
+message WorkflowNode {
+  // Required. Node identifier unique within the workflow definition.
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Registered node type identifier.
+  string type = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Owning plugin identifier retained for diagnostics when missing.
+  string plugin_id = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Additional resource names required to schedule this node.
+  repeated string required_resources = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Node settings encoded as a UTF-8 JSON object string.
+  string settings_json = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A directed connection from one node's output port to another's input port.
+message WorkflowConnection {
+  // Required. Identifier of the source node.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Output port name on the source node.
+  string source_port = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Identifier of the target node.
+  string target = 3 [(google.api.field_behavior) = REQUIRED];
+  // Required. Input port name on the target node.
+  string target_port = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+// A diagnostic explaining why a workflow or node cannot currently execute.
+message WorkflowProblem {
+  // Output only. Node identifier associated with the problem, if node-scoped.
+  string node_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Node type associated with the problem, if known.
+  string node_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier associated with the problem, if any.
+  string plugin_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable diagnostic describing the problem.
+  string reason = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Resolved placement and routing plan for an executable workflow.
+message WorkflowPlan {
+  // Output only. Channel buffer capacity used by the planned run.
+  int32 buffer_capacity = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Placement details for every node in the plan.
+  repeated PlannedWorkflowNode nodes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Planned edges between nodes.
+  repeated WorkflowConnection connections = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Map from unreachable peer endpoint to its diagnostic error.
+  map<string, string> unavailable_peers = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Placement assignment for one node in a workflow execution plan.
+message PlannedWorkflowNode {
+  // Output only. Node identifier within the workflow.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered node type identifier.
+  string type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier, if specified.
+  string plugin_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Selected execution instance identifier.
+  string instance = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Ordered candidate execution instances considered for fallback.
+  repeated string candidates = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved execution mode such as `Local`, `Repeatable`, or `Owned`.
+  string execution_mode = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective resource requirements for this node.
+  repeated string requirements = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ExecuteWorkflow.
+message ExecuteWorkflowRequest {
+  // Required. Workflow resource path in the form `workflows/{workflow}`.
+  string workflow = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for ExecuteWorkflow.
+message ExecuteWorkflowResponse {
+  // Output only. Identifier of the executed workflow.
+  string workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Terminal output packets emitted during execution.
+  repeated WorkflowOutput outputs = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Progress events recorded for nodes during execution.
+  repeated WorkflowNodeProgress progress = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Reference identifying a business data entity carried by a workflow packet.
+message WorkflowDataReference {
+  // Output only. Logical data type name.
+  string type = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Stable key identifying the entity.
+  string key = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Account owning the referenced data.
+  string account = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single output packet emitted by a workflow execution.
+message WorkflowOutput {
+  // Output only. Data reference attached to the packet, if present.
+  WorkflowDataReference reference = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Packet payload serialized as a UTF-8 JSON string.
+  string payload_json = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single node lifecycle progress event recorded during workflow execution.
+message WorkflowNodeProgress {
+  // Output only. Node identifier that produced this progress event.
+  string node_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Execution state reported by the node.
+  string state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Correlation key for synchronized messages, if applicable.
+  string message_key = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Input port names still awaiting data, if any.
+  repeated string missing_ports = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Execution instance that processed this node step.
+  string instance = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Data reference associated with the event, if any.
+  WorkflowDataReference reference = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional human-readable diagnostic detail.
+  string detail = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectPluginCatalog.
+message InspectPluginCatalogRequest {}
+
+// Response for InspectPluginCatalog.
+message InspectPluginCatalogResponse {
+  // Output only. Discovery error reported while scanning the plugin directory,
+  // if any.
+  string discovery_error = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Saved plugin catalog records with runtime availability and
+  // activation status.
+  repeated PluginRecordView plugins = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Task views declared by active plugins.
+  repeated PluginTaskView tasks = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Combined saved metadata and runtime activation observation for a plugin.
+message PluginRecordView {
+  // Output only. Saved plugin record persisted in the workspace catalog.
+  SavedPluginRecord saved = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Assembly availability status such as `present`, `missing`, or
+  // `load-failed`.
+  string availability = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Activation status such as `active`, `disabled`, `blocked`,
+  // `maintenance`, `inactive`, or `failed`.
+  string activation = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Diagnostic message explaining blocked or failed state, if any.
+  string reason = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Persisted catalog record for one plugin.
+message SavedPluginRecord {
+  // Output only. Manifest specification observed for this plugin.
+  PluginSpec spec = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the plugin is enabled for the next host startup.
+  bool enabled = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Persisted plugin settings encoded as a UTF-8 JSON object string.
+  string settings_json = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Last recorded capabilities and contributions of this plugin.
+  PluginDeclaration declaration = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Manifest identity, entry points, and dependency relations of a plugin.
+message PluginSpec {
+  // Output only. Lowercase unique plugin identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable plugin display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Relative path to the plugin entry assembly.
+  string assembly = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared server and client entry-point type names.
+  PluginEntryPoints entry_points = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this plugin is required and cannot be disabled.
+  bool required = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Required plugin dependencies declared in the manifest.
+  repeated PluginDependency dependencies = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared semantic version of the plugin, if present.
+  string version = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional compatibility relations with peer plugins.
+  repeated PluginDependency compatible_plugins = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Relative Web UI entry bundle path inside embedded assets.
+  string web_entry = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Server and client entry-point type names declared by a plugin.
+message PluginEntryPoints {
+  // Output only. Server entry-point type name, if declared.
+  string server = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Client entry-point type name, if declared.
+  string client = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A plugin dependency or compatibility constraint.
+message PluginDependency {
+  // Output only. Target plugin identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional NuGet version range requirement.
+  string version = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Contributions last declared by a plugin.
+message PluginDeclaration {
+  // Output only. Workflow node types declared by this plugin.
+  repeated DeclaredNodeSummary nodes = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Logical data types declared by this plugin.
+  repeated string data_types = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Interactive capability group names declared by this plugin.
+  repeated string commands = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Background or scheduled tasks declared by this plugin.
+  repeated DeclaredTaskSummary tasks = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the plugin provides a `cleanup` lifecycle hook.
+  bool has_cleanup = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the plugin provides an `uninstall` lifecycle hook.
+  bool has_uninstall = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO capabilities offered by this plugin.
+  repeated DaoCapabilityInfo dao_offers = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO capabilities required by this plugin.
+  repeated DaoRequirementInfo dao_requirements = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Web UI pages declared by this plugin.
+  repeated DeclaredPageSummary pages = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Workflow node summary persisted in a plugin declaration.
+message DeclaredNodeSummary {
+  // Output only. Node type identifier.
+  string type = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Logical module name.
+  string module = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared input ports.
+  repeated WorkflowPortDescriptor inputs = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Declared output ports.
+  repeated WorkflowPortDescriptor outputs = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resource name required by this node, if any.
+  string required_resource = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Task summary persisted in a plugin declaration.
+message DeclaredTaskSummary {
+  // Output only. Task identifier scoped to the owning plugin.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Workflow names invoked by this task.
+  repeated string workflows = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Web UI page summary persisted in a plugin declaration.
+message DeclaredPageSummary {
+  // Output only. Page identifier scoped to the owning plugin.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable page title.
+  string title = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional icon token.
+  string icon = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sort priority for navigation ordering.
+  int32 order = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Runtime readiness status of a plugin-declared task.
+message PluginTaskView {
+  // Output only. Owning plugin identifier.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Task identifier declared by the plugin.
+  string task_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Readiness state such as `ready` or `blocked`.
+  string state = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional diagnostic explaining why the task is unavailable.
+  string detail = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Workflow names referenced by this task.
+  repeated string workflows = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for EnablePlugin.
+message EnablePluginRequest {
+  // Required. Plugin resource path in the form `plugins/{plugin}`.
+  string plugin = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for EnablePlugin.
+message EnablePluginResponse {
+  // Output only. Identifier of the updated plugin.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Persisted enabled state of the plugin.
+  bool enabled = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether a host restart is required for activation changes.
+  bool restart_required = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for DisablePlugin.
+message DisablePluginRequest {
+  // Required. Plugin resource path in the form `plugins/{plugin}`.
+  string plugin = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for DisablePlugin.
+message DisablePluginResponse {
+  // Output only. Identifier of the updated plugin.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Persisted enabled state of the plugin.
+  bool enabled = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether a host restart is required for activation changes.
+  bool restart_required = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ConfigurePluginSettings.
+message ConfigurePluginSettingsRequest {
+  // Required. Plugin resource path in the form `plugins/{plugin}`.
+  string plugin = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Plugin settings encoded as a UTF-8 JSON object string.
+  string settings_json = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for ConfigurePluginSettings.
+message ConfigurePluginSettingsResponse {
+  // Output only. Identifier of the updated plugin.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether a host restart is required to apply the new settings.
+  bool restart_required = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InvokePluginHook.
+message InvokePluginHookRequest {
+  // Required. Plugin resource path in the form `plugins/{plugin}`.
+  string plugin = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Lifecycle hook name to invoke, either `cleanup` or `uninstall`.
+  string hook = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InvokePluginHook.
+message InvokePluginHookResponse {
+  // Output only. Identifier of the plugin whose hook ran.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Lifecycle hook name that was invoked.
+  string hook = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the lifecycle hook completed successfully.
+  bool completed = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectDao.
+message InspectDaoRequest {}
+
+// Response for InspectDao.
+message InspectDaoResponse {
+  // Output only. Notice describing the scope of shared retention cleanup.
+  string cleanup_notice = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO capabilities currently published by active plugins.
+  repeated DaoPublicationInfo providers = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Per-plugin DAO requirements, offers, and activation status.
+  repeated DaoPluginRequirementInfo requirements = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Delegated retention targets managed by the retention runtime.
+  repeated RetentionTargetView retention = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A DAO capability published by a storage provider plugin.
+message DaoCapabilityInfo {
+  // Output only. Access mode such as `Portable`, `BackendSpecific`, or `Native`.
+  string mode = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Logical DAO contract name.
+  string contract = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Storage instance name such as `workspace`.
+  string instance = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Storage backend identifier such as `sqlite`.
+  string backend = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A DAO requirement declared by a plugin.
+message DaoRequirementInfo {
+  // Output only. Local requirement key within the plugin.
+  string key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Required DAO access mode.
+  string mode = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Required DAO contract name.
+  string contract = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Required storage instance name.
+  string instance = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Required storage backend identifier, if restricted.
+  string backend = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Association between a provider plugin and one offered DAO capability.
+message DaoPublicationInfo {
+  // Output only. Provider plugin identifier.
+  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Published DAO capability details.
+  DaoCapabilityInfo capability = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of one plugin's DAO requirements, offers, and activation state.
+message DaoPluginRequirementInfo {
+  // Output only. Plugin identifier.
+  string plugin = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO capabilities required by the plugin.
+  repeated DaoRequirementInfo dao_requirements = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO capabilities offered by the plugin.
+  repeated DaoCapabilityInfo dao_offers = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Current plugin activation state.
+  string activation = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Diagnostic message explaining blocked or failed state, if any.
+  string reason = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Namespaced table identity used by DAO storage and retention.
+message DaoTableInfo {
+  // Output only. Owning plugin or logical namespace of the table.
+  string table_namespace = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Table name within the namespace.
+  string table = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Persisted state of one explicitly delegated retention target.
+message RetentionRecordInfo {
+  // Output only. Plugin identifier owning the delegated table.
+  string owner = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. DAO requirement backing this retention target.
+  DaoRequirementInfo requirement = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Target table identity.
+  DaoTableInfo table = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether automatic cleanup is enabled for this target.
+  bool enabled = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of the most recent cleanup run, if any.
+  google.protobuf.Timestamp last_clean_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of expired records deleted during the last cleanup.
+  int32 last_deleted_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Error recorded during the last cleanup attempt, if any.
+  string last_error = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Combined persisted state and live status of a delegated retention target.
+message RetentionTargetView {
+  // Output only. Persisted retention target record.
+  RetentionRecordInfo saved = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Live retention state such as `active`, `paused`, or `missing`.
+  string state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Diagnostic explanation when cleanup cannot run, if any.
+  string reason = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for CleanDaoRetention.
+message CleanDaoRetentionRequest {}
+
+// Response for CleanDaoRetention.
+message CleanDaoRetentionResponse {
+  // Output only. Updated state of all delegated retention targets.
+  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for PauseDaoRetention.
+message PauseDaoRetentionRequest {
+  // Required. Plugin identifier owning the delegated retention target.
+  string owner = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Table name within the owner namespace.
+  string table = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for PauseDaoRetention.
+message PauseDaoRetentionResponse {
+  // Output only. Updated state of all delegated retention targets.
+  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ResumeDaoRetention.
+message ResumeDaoRetentionRequest {
+  // Required. Plugin identifier owning the delegated retention target.
+  string owner = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Table name within the owner namespace.
+  string table = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for ResumeDaoRetention.
+message ResumeDaoRetentionResponse {
+  // Output only. Updated state of all delegated retention targets.
+  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectCapabilities.
+message InspectCapabilitiesRequest {}
+
+// Response for InspectCapabilities.
+message InspectCapabilitiesResponse {
+  // Output only. Interactive capability groups registered by host and plugins.
+  repeated CapabilityGroupInfo groups = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A named group of related interactive capability actions.
+message CapabilityGroupInfo {
+  // Output only. Capability group identifier.
+  string group = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Actions available within this capability group.
+  repeated CapabilityActionInfo actions = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for one invocable interactive capability action.
+message CapabilityActionInfo {
+  // Output only. Action identifier within its capability group.
+  string action = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable summary of what the action does.
+  string description = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional warning shown before invoking a destructive action.
+  string data_loss_notice = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Input parameters accepted by this action.
+  repeated CapabilityParameterInfo parameters = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for one input parameter of an interactive capability action.
+message CapabilityParameterInfo {
+  // Output only. Parameter identifier used as the key when invoking the action.
+  string parameter = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Input widget kind: `text`, `number`, `boolean`, `enum`, or
+  // `secret`.
+  string kind = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the parameter may be omitted.
+  bool optional = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Default value serialized as a UTF-8 JSON literal, if present.
+  string default_value_json = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Allowed enum names when `kind` is `enum`.
+  repeated string choices = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Underlying CLR value type name.
+  string value_type = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InvokeCapability.
+message InvokeCapabilityRequest {
+  // Required. Capability group name containing the target action.
+  string group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Capability action name to invoke.
+  string action = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Map from parameter name to its JSON-encoded argument value.
+  map<string, string> arguments_json = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Map from secret parameter name to its raw secret value.
+  map<string, string> secrets = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for InvokeCapability.
+message InvokeCapabilityResponse {
+  // Output only. Whether the capability action succeeded.
+  bool ok = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Return value or failure detail serialized as a UTF-8 JSON
+  // string.
+  string result_json = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Structured output items emitted during execution, each
+  // serialized as a UTF-8 JSON string.
+  repeated string outputs_json = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Plain-text notifications emitted during execution.
+  repeated string notifications = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for BrowseFilesystem.
+message BrowseFilesystemRequest {
+  // Optional. Absolute host directory path to inspect. When omitted or empty,
+  // platform root entries are returned.
+  string path = 1 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for BrowseFilesystem.
+message BrowseFilesystemResponse {
+  // Output only. Normalized path currently being inspected, empty at root view.
+  string path = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Parent directory path, empty when at a filesystem root.
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Current user's home directory path, if available.
+  string home = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Sorted child directory entries visible at this location.
+  repeated FilesystemEntry entries = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single directory entry returned when browsing the host filesystem.
+message FilesystemEntry {
+  // Output only. Display name of the directory or drive root.
+  string display_name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Full filesystem path of the directory.
+  string path = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

@@ -99,7 +99,7 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
 
   useEffect(() => {
     if (!overviewQuery.data) return;
-    const needsMatch = overviewQuery.data.scopeCounts.needsMatch;
+    const needsMatch = overviewQuery.data.scopeCounts.needsMatchCount;
     context.setPageBadge(needsMatch > 0 ? needsMatch : null);
   }, [context, overviewQuery.data]);
 
@@ -166,7 +166,7 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
 
   const overview = overviewQuery.data;
   const shelfItems = shelfQuery.data ?? [];
-  const hasLibraryGames = (overview?.scopeCounts.all ?? 0) > 0;
+  const hasLibraryGames = (overview?.scopeCounts.allCount ?? 0) > 0;
   const hasActiveFilters = Boolean(
     query.trim() || category || provider || connectionId || scope !== 'All',
   );

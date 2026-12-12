@@ -3,7 +3,7 @@ import { glob, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { readDescriptors, requestBindings } from './api-bindings.mjs';
 import { renderApiDocs, updateApiDocs } from './api-docs.mjs';
 
@@ -73,7 +73,10 @@ async function generate(files, include, sources) {
       endpoints.push({ ...client, directory: path.dirname(settingsFile) });
     }
     const registry = readDescriptors(await readFile(descriptors));
+    const servicePrefixes = await resolveServicePrefixes(registry, sources);
     const document = parse(await readFile(openapi, 'utf8'));
+    prefixDocumentPaths(document, servicePrefixes);
+    await writeFile(openapi, stringify(document));
     const sdk = JSON.parse(await readFile(path.join(root, 'global.json'), 'utf8')).sdk.version;
     const configuration = path.join(temporary, 'nswag.json');
     const artifacts = [[openapi, 'src/LazyTuiHub.Api/Generated/openapi.yaml']];
@@ -106,6 +109,7 @@ async function generate(files, include, sources) {
           service,
           { ...clientSettings, requestInterface },
           selected.paths,
+          servicePrefixes.get(service) ?? '',
         );
         await writeFile(
           client,
@@ -149,6 +153,67 @@ async function generate(files, include, sources) {
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+async function resolveServicePrefixes(registry, sources) {
+  const pluginIds = new Map();
+  const sourcePrefixes = new Map();
+  for (const source of sources) {
+    if (source.path.startsWith('src/LazyTuiHub.Api/Protos/')) {
+      sourcePrefixes.set(source.name, '/api');
+      continue;
+    }
+    const match = source.path.match(/^(plugins\/[^/]+)\/Api\/Protos\//);
+    if (!match) throw new Error(`Unexpected Proto source location: ${source.path}`);
+    const pluginDir = match[1];
+    let pluginId = pluginIds.get(pluginDir);
+    if (!pluginId) {
+      pluginId = await readPluginId(pluginDir);
+      pluginIds.set(pluginDir, pluginId);
+    }
+    sourcePrefixes.set(source.name, `/api/plugins/${pluginId}`);
+  }
+  const servicePrefixes = new Map();
+  for (const descriptor of registry) {
+    if (descriptor.kind !== 'service') continue;
+    const prefix = sourcePrefixes.get(descriptor.file.proto.name);
+    if (!prefix) continue;
+    if (servicePrefixes.has(descriptor.name))
+      throw new Error(`Duplicate Proto service name: ${descriptor.name}.`);
+    servicePrefixes.set(descriptor.name, prefix);
+  }
+  return servicePrefixes;
+}
+
+async function readPluginId(pluginDir) {
+  const projects = await Array.fromAsync(glob('*.csproj', { cwd: path.join(root, pluginDir) }));
+  if (projects.length !== 1)
+    throw new Error(`Expected one .csproj in ${pluginDir}, found ${projects.length}.`);
+  const content = await readFile(path.join(root, pluginDir, projects[0]), 'utf8');
+  const match = content.match(/<PluginId>([^<]+)<\/PluginId>/);
+  const pluginId = match?.[1]?.trim();
+  if (!pluginId) throw new Error(`Missing <PluginId> in ${pluginDir}/${projects[0]}.`);
+  return pluginId;
+}
+
+function prefixDocumentPaths(document, servicePrefixes) {
+  const rewritten = {};
+  for (const [routePath, operations] of Object.entries(document.paths ?? {})) {
+    for (const [httpMethod, operation] of Object.entries(operations)) {
+      const serviceName = operation?.operationId?.split('_')[0];
+      const prefix = servicePrefixes.get(serviceName);
+      if (!prefix)
+        throw new Error(
+          `Cannot determine route prefix for ${httpMethod.toUpperCase()} ${routePath} (${operation?.operationId ?? 'missing operationId'}).`,
+        );
+      const prefixedPath = `${prefix}${routePath}`;
+      rewritten[prefixedPath] ??= {};
+      rewritten[prefixedPath][httpMethod] = operation;
+    }
+  }
+  document.paths = Object.fromEntries(
+    Object.entries(rewritten).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 }
 
 function run(command, args, capture = false) {

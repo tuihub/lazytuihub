@@ -13,7 +13,7 @@ internal static class WebShellHosting
 
     public static void Map(WebApplication app)
     {
-        app.MapMethods("/plugins/{pluginId}/ui/{**path}", ReadMethods, ServePluginAssetAsync);
+        app.MapMethods("/plugins/{pluginId}/assets/{**path}", ReadMethods, ServePluginAssetAsync);
         app.MapFallback("{**path}", ServeHostShellAsync);
     }
 
@@ -21,10 +21,11 @@ internal static class WebShellHosting
         HttpContext context,
         WebAssetStore assets,
         string pluginId,
-        string path
+        string? path
     )
     {
-        var opened = assets.TryOpenPluginAsset(pluginId, path, out var stream, out var etag);
+        var relative = path ?? string.Empty;
+        var opened = assets.TryOpenPluginAsset(pluginId, relative, out var stream, out var etag);
         await using (stream)
         {
             if (!opened || stream is null)
@@ -32,7 +33,7 @@ internal static class WebShellHosting
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
-            await WriteAssetAsync(context, stream, assets.ContentType(path), etag, NoCache);
+            await WriteAssetAsync(context, stream, assets.ContentType(relative), etag, NoCache);
         }
     }
 

@@ -1,7 +1,7 @@
-# POST /v1:generateGreeting
+# POST /api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting
 
 - **Method:** `POST`
-- **Path:** `/v1:generateGreeting`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting`
 - **Operation ID:** `GreetingService_GenerateGreeting`
 - **Tags:** GreetingService
 
@@ -27,7 +27,7 @@ Example successful response (HTTP 200):
 Example HTTP request, with `BASE_URL` set to the server's base URL:
 
 ```sh
-curl -X POST "${BASE_URL}/v1:generateGreeting" \
+curl -X POST "${BASE_URL}/api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting" \
   -H 'Content-Type: application/json' \
   -d '{"recipient":"Ada"}'
 ```

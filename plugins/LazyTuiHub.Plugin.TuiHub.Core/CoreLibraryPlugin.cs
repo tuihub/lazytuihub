@@ -1,5 +1,5 @@
-using LazyTuiHub.Api;
 using LazyTuiHub.Nodes;
+using LazyTuiHub.Plugin.TuiHub.Core.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +22,6 @@ internal sealed class CoreLibraryPlugin : IApplicationPlugin
                         .ToHashSet(StringComparer.OrdinalIgnoreCase)
                     : null
             );
-        registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GreetingService>();
+        registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GreetingServiceEndpoint>();
     }
 }

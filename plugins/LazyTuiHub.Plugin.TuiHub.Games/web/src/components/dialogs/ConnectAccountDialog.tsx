@@ -34,7 +34,7 @@ interface ConnectAccountDialogProps {
 
 interface PendingAuthState {
   readonly pendingId: string;
-  readonly authorizationUrl: string;
+  readonly authorizationUri: string;
   readonly provider: string;
 }
 
@@ -153,12 +153,12 @@ export function ConnectAccountDialog({
       );
     },
     onSuccess: async (attempt) => {
-      if (attempt.status === 'pending' && attempt.pendingId && attempt.authorizationUrl) {
+      if (attempt.status === 'pending' && attempt.pendingId && attempt.authorizationUri) {
         setErrorMessage(null);
         setCopiedUrl(false);
         setPendingAuth({
           pendingId: attempt.pendingId,
-          authorizationUrl: attempt.authorizationUrl,
+          authorizationUri: attempt.authorizationUri,
           provider: providerId,
         });
         return;
@@ -167,7 +167,7 @@ export function ConnectAccountDialog({
       context.notify({
         tone: 'positive',
         title: `Connected ${attempt.origin?.label ?? formatProviderName(providerId)}`,
-        description: selectedProvider?.syncOnConnect
+        description: selectedProvider?.autoSync
           ? 'Initial library synchronization completed.'
           : 'You can sync this account anytime from Sources & Folders.',
       });
@@ -194,7 +194,7 @@ export function ConnectAccountDialog({
   const handleCopyAuthUrl = async () => {
     if (!pendingAuth) return;
     try {
-      await navigator.clipboard.writeText(pendingAuth.authorizationUrl);
+      await navigator.clipboard.writeText(pendingAuth.authorizationUri);
       setCopiedUrl(true);
     } catch {
       context.notify({
@@ -205,8 +205,8 @@ export function ConnectAccountDialog({
     }
   };
 
-  const safeSignInPage = getSafeExternalUrl(selectedProvider?.signInPage);
-  const safeAuthUrl = getSafeExternalUrl(pendingAuth?.authorizationUrl);
+  const safeSignInPage = getSafeExternalUrl(selectedProvider?.loginUri);
+  const safeAuthUrl = getSafeExternalUrl(pendingAuth?.authorizationUri);
 
   return (
     <Dialog size="M">

@@ -216,7 +216,7 @@ export function ReassignObservationDialog({
                         }}
                       >
                         <CoverArt
-                          src={item.cover}
+                          src={item.coverUri}
                           title={item.title}
                           compact
                           className="games-table-thumb"

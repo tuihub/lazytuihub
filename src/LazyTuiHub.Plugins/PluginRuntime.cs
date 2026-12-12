@@ -243,7 +243,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         var id = registration.Id;
         var nodes = new NodeRegistry();
         registration.RegisterNodes?.Invoke(nodes.Registration, services);
-        var endpoints = routes is null ? null : new PluginEndpoints(routes);
+        var endpoints = routes is null ? null : new PluginEndpoints(routes, id);
         if (endpoints is not null)
             registration.MapEndpoints?.Invoke(endpoints);
         ValidateContributions(registration, registration.Capabilities.Keys);
@@ -263,6 +263,8 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     {
         _ = registration.Tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
         _ = registration.Pages.ToDictionary(page => page.Id, StringComparer.Ordinal);
+        if (registration.Pages.Any(page => string.Equals(page.Id, "assets", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Plugin page id 'assets' is reserved.");
         Daos.Validate(registration.DaoServices);
         var duplicate = capabilities
             .Keys.Concat(hostGroups)

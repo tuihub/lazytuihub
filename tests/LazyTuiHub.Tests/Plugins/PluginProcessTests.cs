@@ -1,12 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using Google.Protobuf;
-using LazyTuiHub.Api;
 using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Rss.V1;
-using LazyTuiHub.Client;
 using LazyTuiHub.Examples;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Plugin.TuiHub.Core.Api;
+using LazyTuiHub.Plugin.TuiHub.Core.Frontend;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
@@ -255,7 +255,10 @@ public sealed class PluginProcessTests
             try
             {
                 using var http = new HttpClient { BaseAddress = new(disabled.Urls.Single()) };
-                using var response = await http.GetAsync("v1/feeds", TestContext.Current.CancellationToken);
+                using var response = await http.GetAsync(
+                    "/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds",
+                    TestContext.Current.CancellationToken
+                );
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                 var greeting = await new GreetingHttpClient(http).GenerateGreetingAsync(
                     new(),

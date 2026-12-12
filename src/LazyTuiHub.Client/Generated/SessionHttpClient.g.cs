@@ -86,8 +86,8 @@ namespace LazyTuiHub.Client
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/sessions:authenticateUser"
-                    urlBuilder_.Append("v1/sessions:authenticateUser");
+                    // Operation Path: "api/v1/sessions:authenticateUser"
+                    urlBuilder_.Append("api/v1/sessions:authenticateUser");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -162,8 +162,8 @@ namespace LazyTuiHub.Client
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/sessions:inspectSession"
-                    urlBuilder_.Append("v1/sessions:inspectSession");
+                    // Operation Path: "api/v1/sessions:inspectSession"
+                    urlBuilder_.Append("api/v1/sessions:inspectSession");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -243,8 +243,8 @@ namespace LazyTuiHub.Client
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/sessions:revokeSession"
-                    urlBuilder_.Append("v1/sessions:revokeSession");
+                    // Operation Path: "api/v1/sessions:revokeSession"
+                    urlBuilder_.Append("api/v1/sessions:revokeSession");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 

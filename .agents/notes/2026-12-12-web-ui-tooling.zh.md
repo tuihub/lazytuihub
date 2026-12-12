@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: repository
+superseded_by:
+    - 2026-12-12-web-toolchain-and-lint.zh.md
 ---
 # Web UI 工具链、仓库静态检查与已退役 UI 工具链
 

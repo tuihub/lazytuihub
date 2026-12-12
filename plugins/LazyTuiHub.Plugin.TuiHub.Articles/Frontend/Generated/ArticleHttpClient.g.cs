@@ -89,8 +89,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/articles"
-                    urlBuilder_.Append("v1/articles");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles");
                     urlBuilder_.Append('?');
                     if (pageSize != null)
                     {
@@ -182,8 +182,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/articles/{article}"
-                    urlBuilder_.Append("v1/articles/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(article, System.Globalization.CultureInfo.InvariantCulture)));
 
                     PrepareRequest(client_, request_, urlBuilder_);
@@ -269,8 +269,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/articles/{article}:markRead"
-                    urlBuilder_.Append("v1/articles/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markRead"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(article, System.Globalization.CultureInfo.InvariantCulture)));
                     urlBuilder_.Append(":markRead");
 
@@ -357,8 +357,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/articles/{article}:markUnread"
-                    urlBuilder_.Append("v1/articles/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markUnread"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(article, System.Globalization.CultureInfo.InvariantCulture)));
                     urlBuilder_.Append(":markUnread");
 
@@ -433,8 +433,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/articles:summarize"
-                    urlBuilder_.Append("v1/articles:summarize");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:summarize"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:summarize");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 

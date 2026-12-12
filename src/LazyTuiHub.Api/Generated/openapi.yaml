@@ -1,822 +1,4292 @@
-# Generated with protoc-gen-openapi
-# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
-
 openapi: 3.0.3
 info:
-    title: LazyTuiHub API
-    version: v1
+  title: LazyTuiHub API
+  version: v1
 paths:
-    /v1/articles:
-        get:
-            tags:
-                - ArticleService
-            description: |-
-                Lists articles by descending publication time, with ingestion order breaking ties through the reading pipeline.
-                 Undated entries follow dated entries.
-                 Pagination is a live keyset traversal, not a snapshot across refreshes or
-                 read-state changes. A token is bound to the filter.
-            operationId: ArticleService_ListArticles
-            parameters:
-                - name: pageSize
-                  in: query
-                  description: |-
-                    Optional. Number of articles per page. Zero uses 50; negative values return
-                     INVALID_ARGUMENT. This prototype has no additional maximum.
-                  schema:
-                    type: integer
-                    format: int32
-                - name: pageToken
-                  in: query
-                  description: Optional. An opaque token from a response with the same filter.
-                  schema:
-                    type: string
-                - name: filter
-                  in: query
-                  description: |-
-                    Optional. Combine source or read equality, a quoted literal matching title or
-                     content, and a publish_time >= quoted RFC 3339 timestamp with AND.
-                     Combine the two with AND, for example `source = "feeds/abc" AND read = false`.
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ListArticlesResponse'
-    /v1/articles/{article}:
-        get:
-            tags:
-                - ArticleService
-            description: |-
-                Reads an article without changing its read state. Unknown names return
-                 NOT_FOUND. Entry content is untrusted source text, not sanitized HTML.
-            operationId: ArticleService_GetArticle
-            parameters:
-                - name: article
-                  in: path
-                  description: The article id.
-                  required: true
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Article'
-    /v1/articles/{article}:markRead:
-        post:
-            tags:
-                - ArticleService
-            description: |-
-                Marks an article as read and returns its current state. Repeating the call
-                 has the same effect. Unknown names return NOT_FOUND.
-            operationId: ArticleService_MarkArticleRead
-            parameters:
-                - name: article
-                  in: path
-                  description: The article id.
-                  required: true
-                  schema:
-                    type: string
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/MarkArticleReadRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Article'
-    /v1/articles/{article}:markUnread:
-        post:
-            tags:
-                - ArticleService
-            description: |-
-                Marks an article as unread and returns its current state. Repeating the call
-                 has the same effect. Unknown names return NOT_FOUND.
-            operationId: ArticleService_MarkArticleUnread
-            parameters:
-                - name: article
-                  in: path
-                  description: The article id.
-                  required: true
-                  schema:
-                    type: string
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/MarkArticleUnreadRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Article'
-    /v1/articles:summarize:
-        get:
-            tags:
-                - ArticleService
-            description: Counts visible articles by source for the caller's workspace.
-            operationId: ArticleService_SummarizeArticles
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/SummarizeArticlesResponse'
-    /v1/feeds:
-        get:
-            tags:
-                - RssService
-            description: Lists subscriptions in stable resource-ID order through the reading pipeline.
-            operationId: RssService_ListFeeds
-            parameters:
-                - name: pageSize
-                  in: query
-                  description: |-
-                    Optional. Number of subscriptions per page. Zero uses 50; negative values
-                     return INVALID_ARGUMENT. This prototype has no additional maximum.
-                  schema:
-                    type: integer
-                    format: int32
-                - name: pageToken
-                  in: query
-                  description: Optional. An opaque continuation token from a previous response.
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ListFeedsResponse'
-        post:
-            tags:
-                - RssService
-            description: |-
-                Creates a subscription without making a network request.
-                 A duplicate ID or URI returns ALREADY_EXISTS. A repeated request_id with
-                 the same inputs returns the original subscription, including after restart.
-                 Reusing that ID for different inputs returns INVALID_ARGUMENT.
-
-                 Example HTTP request, with BASE_URL set to the service base URL:
-
-                 ```sh
-                 curl -X POST "${BASE_URL}/v1/feeds?requestId=123e4567-e89b-42d3-a456-426614174000" \
-                   -H 'Content-Type: application/json' \
-                   -d '{"uri":"https://example.com/feed.xml","displayName":"Example"}'
-                 ```
-            operationId: RssService_CreateFeed
-            parameters:
-                - name: feedId
-                  in: query
-                  description: |-
-                    Optional. A lowercase, hyphenated UUID for the subscription. Omission
-                     generates one. An existing ID returns ALREADY_EXISTS.
-                  schema:
-                    type: string
-                - name: requestId
-                  in: query
-                  description: |-
-                    Optional. A UUID version 4 identifying this creation request. Successful
-                     request IDs remain deduplicated for the lifetime of the subscription.
-                  schema:
-                    type: string
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/Feed'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Feed'
-    /v1/feeds/{feed}:
-        get:
-            tags:
-                - RssService
-            description: |-
-                Reads a subscription through the shared reading pipeline. Unknown names
-                 return NOT_FOUND.
-            operationId: RssService_GetFeed
-            parameters:
-                - name: feed
-                  in: path
-                  description: The feed id.
-                  required: true
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Feed'
-        delete:
-            tags:
-                - RssService
-            description: Unsubscribes from a feed. Previously collected articles remain readable.
-            operationId: RssService_DeleteFeed
-            parameters:
-                - name: feed
-                  in: path
-                  description: The feed id.
-                  required: true
-                  schema:
-                    type: string
-            responses:
-                "200":
-                    description: OK
-                    content: {}
-        patch:
-            tags:
-                - RssService
-            description: Updates a subscription label. Collected articles retain their source identity.
-            operationId: RssService_UpdateFeed
-            parameters:
-                - name: feed
-                  in: path
-                  description: The feed id.
-                  required: true
-                  schema:
-                    type: string
-                - name: updateMask
-                  in: query
-                  description: Optional. The fields to update. Only display_name is mutable.
-                  schema:
-                    type: string
-                    format: field-mask
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/Feed'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/Feed'
-    /v1/feeds/{feed}:refresh:
-        post:
-            tags:
-                - RssService
-            description: |-
-                Fetches one subscription and streams its entries through parsing and storage.
-                 Waits for this finite pipeline execution. Repeated refreshes upsert entries
-                 by their source identity and preserve read state; HTTP fetches can repeat.
-                 Identity uses the RSS guid or Atom id, then the resolved entry link, and
-                 finally a content hash. Without a stable ID or link, content edits can
-                 produce a new article identity.
-                 Cancellation or a node error can leave already committed entries in place.
-                 This method does not promise atomic feed snapshots or exactly-once delivery.
-                 An unknown subscription returns NOT_FOUND. Upstream or parsing failure
-                 returns UNAVAILABLE; callers can retry a refresh without duplicating entries.
-                 A missing node in the configured pipeline returns FAILED_PRECONDITION.
-            operationId: RssService_RefreshFeed
-            parameters:
-                - name: feed
-                  in: path
-                  description: The feed id.
-                  required: true
-                  schema:
-                    type: string
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/RefreshFeedRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/RefreshFeedResponse'
-    /v1/feeds:checkFeedAccess:
-        get:
-            tags:
-                - RssService
-            description: Checks which collection operations the current account may perform.
-            operationId: RssService_CheckFeedAccess
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/CheckFeedAccessResponse'
-    /v1/sessions:authenticateUser:
-        post:
-            tags:
-                - SessionService
-            description: Exchanges a username and password for a revocable user session.
-            operationId: SessionService_AuthenticateUser
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/AuthenticateUserRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/AuthenticateUserResponse'
-    /v1/sessions:inspectSession:
-        get:
-            tags:
-                - SessionService
-            description: |-
-                Inspects the bearer session presented with this request. The response never
-                 includes credentials. Clients can use this read to verify a saved session
-                 or reconnect without repeating an action whose result is unknown.
-            operationId: SessionService_InspectSession
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/InspectSessionResponse'
-    /v1/sessions:revokeSession:
-        post:
-            tags:
-                - SessionService
-            description: Revokes the session presented as the bearer credential for this call.
-            operationId: SessionService_RevokeSession
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/RevokeSessionRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/RevokeSessionResponse'
-    /v1:describeWorker:
-        get:
-            tags:
-                - WorkerService
-            description: |-
-                Reports this instance's current resources and exported operations.
-                 The coordinator reads this inventory when it plans a workflow.
-            operationId: WorkerService_DescribeWorker
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/DescribeWorkerResponse'
-    /v1:executePacket:
-        post:
-            tags:
-                - WorkerService
-            description: |-
-                Runs one registered operation and returns one complete output packet.
-                 The coordinator supplies its worker bearer credential over a trusted channel.
-                 Repeatable transforms may move to another candidate after loss of a response.
-                 For an owner-bound write a lost response leaves the outcome unknown.
-                 UNAVAILABLE covers missing capabilities and temporarily unreachable inputs.
-                 Invalid packets and rejected operations must not be retried on another worker.
-            operationId: WorkerService_ExecutePacket
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/ExecutePacketRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/ExecutePacketResponse'
-    /v1:generateGreeting:
-        post:
-            tags:
-                - GreetingService
-            description: |-
-                Generates a greeting for the requested recipient.
-
-                 Returns `Hello, recipient!`, substituting `World` when `recipient` is omitted
-                 or empty. Other values, including Unicode text, are used unchanged.
-                 This stateless computation does not read or modify persistent resources.
-                 Repeating the same request returns the same result and has no side effects.
-
-                 Example request:
-
-                 ```json
-                 {"recipient":"Ada"}
-                 ```
-
-                 Example successful response (HTTP 200):
-
-                 ```json
-                 {"message":"Hello, Ada!"}
-                 ```
-
-                 Example HTTP request, with `BASE_URL` set to the server's base URL:
-
-                 ```sh
-                 curl -X POST "${BASE_URL}/v1:generateGreeting" \
-                   -H 'Content-Type: application/json' \
-                   -d '{"recipient":"Ada"}'
-                 ```
-            operationId: GreetingService_GenerateGreeting
-            requestBody:
-                content:
-                    application/json:
-                        schema:
-                            $ref: '#/components/schemas/GenerateGreetingRequest'
-                required: true
-            responses:
-                "200":
-                    description: OK
-                    content:
-                        application/json:
-                            schema:
-                                $ref: '#/components/schemas/GenerateGreetingResponse'
-components:
-    schemas:
-        Article:
-            type: object
-            properties:
-                name:
-                    type: string
-                    description: Identifier. The article name, `articles/{article}`.
-                title:
-                    readOnly: true
-                    type: string
-                    description: Output only. The source entry title, which can be empty.
-                uri:
-                    readOnly: true
-                    type: string
-                    description: Output only. The resolved entry URI, or empty when none was supplied.
-                content:
-                    readOnly: true
-                    type: string
-                    description: |-
-                        Output only. The entry content or summary. It may contain untrusted HTML;
-                         a rendering client must sanitize it before displaying it as HTML.
-                publishTime:
-                    readOnly: true
-                    type: string
-                    description: Output only. The source publication time, omitted when absent or invalid.
-                    format: date-time
-                read:
-                    readOnly: true
-                    type: boolean
-                    description: Output only. Whether the user has marked this article as read.
-                source:
-                    readOnly: true
-                    type: string
-                    description: Output only. The source resource name supplied by the producer, such as `feeds/{feed}`.
-                canChangeReadState:
-                    readOnly: true
-                    type: boolean
-                    description: Output only. Whether the caller can change the read state.
-            description: An article collected from a source in this workspace.
-        ArticleSourceCount:
-            type: object
-            properties:
-                source:
-                    type: string
-                    description: The origin identifier recorded on the articles.
-                articleCount:
-                    type: integer
-                    description: Number of visible articles from the origin.
-                    format: int32
-                unreadCount:
-                    type: integer
-                    description: Number of visible unread articles from the origin.
-                    format: int32
-            description: Article counts for a single origin.
-        AuthenticateUserRequest:
-            required:
-                - username
-                - password
-            type: object
-            properties:
-                username:
-                    type: string
-                    description: Required. The user's configured sign-in name.
-                password:
-                    type: string
-                    description: Required. The user's password.
-            description: Request for AuthenticateUser.
-        AuthenticateUserResponse:
-            type: object
-            properties:
-                token:
-                    readOnly: true
-                    type: string
-                    description: |-
-                        Output only. Present this credential in the Authorization header as a
-                         bearer token. RevokeSession invalidates the token before it would expire.
-                account:
-                    readOnly: true
-                    type: string
-                    description: |-
-                        Output only. The user's personal account ID. Business calls default to this
-                         account. Use the X-LazyTuiHub-Account header to select an account that
-                         shares specific resources with the user.
-                expireTime:
-                    readOnly: true
-                    type: string
-                    description: Output only. Time at which the credential expires.
-                    format: date-time
-            description: Response for AuthenticateUser.
-        CheckFeedAccessResponse:
-            type: object
-            properties:
-                canSubscribe:
-                    type: boolean
-                    description: Whether the caller can add subscriptions to this workspace.
-            description: Response for CheckFeedAccess.
-        DescribeWorkerResponse:
-            type: object
-            properties:
-                instance:
-                    readOnly: true
-                    type: string
-                    description: Output only. The identity of this worker.
-                resources:
-                    readOnly: true
-                    type: array
-                    items:
-                        type: string
-                    description: Output only. Resource names contributed by this instance.
-                repeatableOperations:
-                    readOnly: true
-                    type: array
-                    items:
-                        type: string
-                    description: Output only. Exported transforms that may run again after an unavailable response.
-                ownedOperations:
-                    readOnly: true
-                    type: array
-                    items:
-                        type: string
-                    description: Output only. Exported operations bound to one resource owner and one attempt.
-            description: Response for DescribeWorker.
-        ExecutePacketRequest:
-            required:
-                - instance
-                - nodeType
-                - settings
-                - input
-            type: object
-            properties:
-                instance:
-                    type: string
-                    description: Required. The configured execution instance expected by the coordinator.
-                nodeType:
-                    type: string
-                    description: Required. The registered node type that defines the settings and packet codec.
-                settings:
-                    type: string
-                    description: Required. The node settings encoded as a UTF-8 JSON object.
-                    format: bytes
-                input:
-                    type: string
-                    description: Required. A UTF-8 JSON packet with a typed value and optional data reference.
-                    format: bytes
-                requiredResources:
-                    type: array
-                    items:
-                        type: string
-                    description: Optional. Resources that must still be available when executing this packet.
-                repeatable:
-                    type: boolean
-                    description: |-
-                        Optional. True for a repeatable transform. The worker checks the execution
-                         mode against its current registration before invoking the implementation.
-            description: Request for ExecutePacket.
-        ExecutePacketResponse:
-            type: object
-            properties:
-                output:
-                    readOnly: true
-                    type: string
-                    description: Output only. A UTF-8 JSON packet containing the result value and its data reference.
-                    format: bytes
-            description: Response for ExecutePacket.
-        Feed:
-            required:
-                - uri
-            type: object
-            properties:
-                name:
-                    type: string
-                    description: Identifier. The subscription name, in the form `feeds/{feed}`.
-                uri:
-                    type: string
-                    description: |-
-                        Required. The absolute HTTP or HTTPS feed URI. Subscribing stores this URI
-                         without fetching it. Each URI can have one subscription in this workspace.
-                displayName:
-                    type: string
-                    description: |-
-                        Optional. A reader-facing label. An omitted or empty value uses the most
-                         recently fetched feed title, or the URI host until a title is available.
-                         A nonempty label remains unchanged when refreshing the subscription.
-                canManage:
-                    readOnly: true
-                    type: boolean
-                    description: Output only. Whether the caller can update, refresh or unsubscribe from this feed.
-            description: A locally persisted RSS or Atom subscription.
-        GenerateGreetingRequest:
-            type: object
-            properties:
-                recipient:
-                    type: string
-                    description: |-
-                        Optional. The recipient of the greeting. An omitted or empty value uses
-                         `World`. Non-empty values are used unchanged, including Unicode text.
-            description: Request for GenerateGreeting.
-        GenerateGreetingResponse:
-            type: object
-            properties:
-                message:
-                    readOnly: true
-                    type: string
-                    description: |-
-                        Output only. The generated greeting in the form `Hello, recipient!`.
-                         When the request omits `recipient` or supplies an empty value, this is
-                         `Hello, World!`.
-            description: Response for GenerateGreeting.
-        InspectSessionResponse:
-            type: object
-            properties:
-                username:
-                    readOnly: true
-                    type: string
-                    description: Output only. The authenticated user's sign-in name.
-                account:
-                    readOnly: true
-                    type: string
-                    description: |-
-                        Output only. The selected account ID. The user's personal account is used
-                         when the X-LazyTuiHub-Account header is absent.
-                expireTime:
-                    readOnly: true
-                    type: string
-                    description: Output only. Time at which this session expires.
-                    format: date-time
-                grants:
-                    readOnly: true
-                    type: array
-                    items:
-                        $ref: '#/components/schemas/SessionGrant'
-                    description: Output only. Explicit resource grants for the selected account.
-                ownsAccount:
-                    readOnly: true
-                    type: boolean
-                    description: |-
-                        Output only. Whether the user owns the selected account. An account owner
-                         also has read-write access to that account's plugin data.
-            description: Response for InspectSession.
-        ListArticlesResponse:
-            type: object
-            properties:
-                articles:
-                    type: array
-                    items:
-                        $ref: '#/components/schemas/Article'
-                    description: The articles in this page.
-                totalSize:
-                    type: integer
-                    description: The number of articles visible to the caller that match the filter.
-                    format: int32
-                nextPageToken:
-                    type: string
-                    description: A continuation token, or empty at the end of the collection.
-            description: Response for ListArticles.
-        ListFeedsResponse:
-            type: object
-            properties:
-                feeds:
-                    type: array
-                    items:
-                        $ref: '#/components/schemas/Feed'
-                    description: The subscriptions in this page.
-                nextPageToken:
-                    type: string
-                    description: A continuation token, or empty at the end of the collection.
-            description: Response for ListFeeds.
-        MarkArticleReadRequest:
-            required:
-                - name
-            type: object
-            properties:
-                name:
-                    type: string
-                    description: Required. The article name, `articles/{article}`.
-            description: Request for MarkArticleRead.
-        MarkArticleUnreadRequest:
-            required:
-                - name
-            type: object
-            properties:
-                name:
-                    type: string
-                    description: Required. The article name, `articles/{article}`.
-            description: Request for MarkArticleUnread.
-        RefreshFeedRequest:
-            required:
-                - name
-            type: object
-            properties:
-                name:
-                    type: string
-                    description: Required. The subscription name, `feeds/{feed}`.
-            description: Request for RefreshFeed.
-        RefreshFeedResponse:
-            type: object
-            properties:
-                processedArticleCount:
-                    type: integer
-                    description: Number of entries processed, including existing entries that were updated.
-                    format: int32
-            description: Response for RefreshFeed.
-        RevokeSessionRequest:
-            type: object
-            properties: {}
-            description: Request for RevokeSession.
-        RevokeSessionResponse:
-            type: object
-            properties: {}
-            description: Response for RevokeSession.
-        SessionGrant:
-            type: object
-            properties:
-                uri:
-                    readOnly: true
-                    type: string
-                    description: Output only. The granted LazyTuiHub resource URI.
-                canRead:
-                    readOnly: true
-                    type: boolean
-                    description: Output only. Whether the grant allows reading the resource.
-                canWrite:
-                    readOnly: true
-                    type: boolean
-                    description: Output only. Whether the grant allows writing the resource.
-            description: An explicit resource permission of the authenticated user.
-        SummarizeArticlesResponse:
-            type: object
-            properties:
-                sourceCounts:
-                    type: array
-                    items:
-                        $ref: '#/components/schemas/ArticleSourceCount'
-                    description: Counts grouped by source. Sources with no visible articles are omitted.
-            description: Response for SummarizeArticles.
-tags:
-    - name: ArticleService
-      description: Manages articles collected from any source in this workspace.
-    - name: GreetingService
-      description: Generates greetings without changing application state.
-    - name: RssService
+  /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:
+    get:
+      tags:
+        - ArticleService
+      description: >-
+        Lists articles by descending publication time, with ingestion order
+        breaking ties through the reading pipeline.
+         Undated entries follow dated entries.
+         Pagination is a live keyset traversal, not a snapshot across refreshes or
+         read-state changes. A token is bound to the filter.
+      operationId: ArticleService_ListArticles
+      parameters:
+        - name: pageSize
+          in: query
+          description: >-
+            Optional. Number of articles per page. Zero uses 50; negative values
+            return
+             INVALID_ARGUMENT. This prototype has no additional maximum.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. An opaque token from a response with the same filter.
+          schema:
+            type: string
+        - name: filter
+          in: query
+          description: >-
+            Optional. Combine source or read equality, a quoted literal matching
+            title or
+             content, and a publish_time >= quoted RFC 3339 timestamp with AND.
+             Combine the two with AND, for example `source = "feeds/abc" AND read = false`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListArticlesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:
+    get:
+      tags:
+        - ArticleService
       description: |-
-        Reads and refreshes subscriptions through the shared node-based pipeline.
-         This exploratory server is intended for a trusted local operator. Public
-         hosting requires an identity and authorization policy before exposure.
-         HTTP errors currently use ASP.NET Core transcoding's google.rpc.Status JSON:
-         code is the canonical gRPC number and details includes google.rpc.ErrorInfo.
-         The outer error envelope and HTTP-valued code described by AIP-193 are not
-         implemented in this prototype; clients must use the HTTP response status.
-    - name: SessionService
-      description: Signs in first-party clients and revokes their active sessions.
-    - name: WorkerService
-      description: Reports instance resources and executes explicitly exported packet operations.
+        Reads an article without changing its read state. Unknown names return
+         NOT_FOUND. Entry content is untrusted source text, not sanitized HTML.
+      operationId: ArticleService_GetArticle
+      parameters:
+        - name: article
+          in: path
+          description: The article id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Article"
+  /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markRead:
+    post:
+      tags:
+        - ArticleService
+      description: >-
+        Marks an article as read and returns its current state. Repeating the
+        call
+         has the same effect. Unknown names return NOT_FOUND.
+      operationId: ArticleService_MarkArticleRead
+      parameters:
+        - name: article
+          in: path
+          description: The article id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkArticleReadRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Article"
+  /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles/{article}:markUnread:
+    post:
+      tags:
+        - ArticleService
+      description: >-
+        Marks an article as unread and returns its current state. Repeating the
+        call
+         has the same effect. Unknown names return NOT_FOUND.
+      operationId: ArticleService_MarkArticleUnread
+      parameters:
+        - name: article
+          in: path
+          description: The article id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkArticleUnreadRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Article"
+  /api/plugins/lazytuihub.plugin.tuihub.articles/v1/articles:summarize:
+    get:
+      tags:
+        - ArticleService
+      description: Counts visible articles by source for the caller's workspace.
+      operationId: ArticleService_SummarizeArticles
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SummarizeArticlesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting:
+    post:
+      tags:
+        - GreetingService
+      description: >-
+        Generates a greeting for the requested recipient.
+
+         Returns `Hello, recipient!`, substituting `World` when `recipient` is omitted
+         or empty. Other values, including Unicode text, are used unchanged.
+         This stateless computation does not read or modify persistent resources.
+         Repeating the same request returns the same result and has no side effects.
+
+         Example request:
+
+         ```json
+         {"recipient":"Ada"}
+         ```
+
+         Example successful response (HTTP 200):
+
+         ```json
+         {"message":"Hello, Ada!"}
+         ```
+
+         Example HTTP request, with `BASE_URL` set to the server's base URL:
+
+         ```sh
+         curl -X POST "${BASE_URL}/api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting" \
+           -H 'Content-Type: application/json' \
+           -d '{"recipient":"Ada"}'
+         ```
+      operationId: GreetingService_GenerateGreeting
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateGreetingRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateGreetingResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/catalog:importCatalogEntry:
+    post:
+      tags:
+        - GamesService
+      description: |-
+        Imports a catalog entry as a new library game or links it to an existing
+         game when `game_id` is supplied.
+      operationId: GamesService_ImportCatalogEntry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCatalogEntryRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportCatalogEntryResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/catalog:search:
+    get:
+      tags:
+        - GamesService
+      description: Searches an external or offline game catalog provider by text query.
+      operationId: GamesService_SearchCatalog
+      parameters:
+        - name: provider
+          in: query
+          description: Required. Catalog provider identifier to search.
+          schema:
+            type: string
+        - name: query
+          in: query
+          description: Required. Search query text.
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: >-
+            Optional. Maximum number of results to return. Zero returns the
+            provider
+             default set.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Continuation token returned by a previous SearchCatalog
+            call.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/connections/{connection}:disconnectConnection:
+    post:
+      tags:
+        - GamesService
+      description: |-
+        Disconnects a bound account and clears its stored credential while
+         retaining previously synced library entries.
+      operationId: GamesService_DisconnectConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisconnectConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisconnectConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/connections/{connection}:followConnectionNews:
+    post:
+      tags:
+        - GamesService
+      description: |-
+        Subscribes to news feeds for eligible games discovered through the given
+         connection.
+      operationId: GamesService_FollowConnectionNews
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FollowConnectionNewsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowConnectionNewsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/connections/{connection}:syncConnection:
+    post:
+      tags:
+        - GamesService
+      description: Synchronizes owned games and activity from an active account connection.
+      operationId: GamesService_SyncConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/connections:connectAccount:
+    post:
+      tags:
+        - GamesService
+      description: |-
+        Starts connecting an external account provider using either a personal
+         token or an interactive browser authorization flow.
+      operationId: GamesService_ConnectAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectAccountRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectAccountResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:editGameMetadata:
+    post:
+      tags:
+        - GamesService
+      description: >-
+        Updates personal title, category tags, and metadata field overrides for
+        a
+         game and returns the updated game details.
+      operationId: GamesService_EditGameMetadata
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditGameMetadataRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditGameMetadataResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:fillGameMetadata:
+    post:
+      tags:
+        - GamesService
+      description: >-
+        Automatically links unambiguous offline catalog matches for a game and
+         returns the number of newly linked providers along with updated details.
+      operationId: GamesService_FillGameMetadata
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FillGameMetadataRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FillGameMetadataResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:followGameNews:
+    post:
+      tags:
+        - GamesService
+      description: Subscribes to active news feeds associated with a specific library game.
+      operationId: GamesService_FollowGameNews
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FollowGameNewsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowGameNewsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:inspectGame:
+    get:
+      tags:
+        - GamesService
+      description: >-
+        Returns complete details for one game, including resolved fields,
+        personal
+         overrides, linked catalog sources, play sessions, and availability records.
+      operationId: GamesService_InspectGame
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectGameResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:linkCatalog:
+    post:
+      tags:
+        - GamesService
+      description: |-
+        Links an external catalog record to a game and returns the updated game
+         details.
+      operationId: GamesService_LinkCatalog
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:suggestCandidates:
+    get:
+      tags:
+        - GamesService
+      description: Suggests matching external catalog candidates for an existing
+        library game.
+      operationId: GamesService_SuggestCandidates
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuggestCandidatesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games/{game}:unlinkCatalog:
+    post:
+      tags:
+        - GamesService
+      description: >-
+        Unlinks an external catalog record from a game and returns the updated
+        game
+         details.
+      operationId: GamesService_UnlinkCatalog
+      parameters:
+        - name: game
+          in: path
+          description: The game id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnlinkCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnlinkCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/games:addGame:
+    post:
+      tags:
+        - GamesService
+      description: Adds a personal game entry by title to the current account's library.
+      operationId: GamesService_AddGame
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddGameRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddGameResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/installations:scan:
+    post:
+      tags:
+        - GamesService
+      description: >-
+        Scans a local directory using the selected installation scanner and
+        updates
+         local availability records.
+      operationId: GamesService_ScanInstallations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanInstallationsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanInstallationsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/library:inspect:
+    get:
+      tags:
+        - GamesService
+      description: >-
+        Returns permissions, available providers and scanners, offline catalog
+         status, connected origins, filter facets, scope counts, and editable field
+         names for the current account's game library.
+      operationId: GamesService_InspectLibrary
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectLibraryResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/observations:assignObservation:
+    post:
+      tags:
+        - GamesService
+      description: >-
+        Reassigns a synced or scanned availability observation to another
+        library
+         game.
+      operationId: GamesService_AssignObservation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignObservationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignObservationResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/observations:splitObservation:
+    post:
+      tags:
+        - GamesService
+      description: Splits an availability observation out into a new personal library game.
+      operationId: GamesService_SplitObservation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitObservationRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitObservationResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/pendingConnections/{pendingConnection}:inspectPendingConnection:
+    get:
+      tags:
+        - GamesService
+      description: Polls the status of a pending interactive browser sign-in flow.
+      operationId: GamesService_InspectPendingConnection
+      parameters:
+        - name: pendingConnection
+          in: path
+          description: The pendingConnection id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectPendingConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.games/v1/shelf:query:
+    get:
+      tags:
+        - GamesService
+      description: |-
+        Queries the game shelf using optional text, category, provider, scope,
+         sort order, and connection filters.
+      operationId: GamesService_QueryShelf
+      parameters:
+        - name: query
+          in: query
+          description: Optional. Case-insensitive substring matching title, aliases, or
+            metadata.
+          schema:
+            type: string
+        - name: category
+          in: query
+          description: Optional. Category tag filter.
+          schema:
+            type: string
+        - name: provider
+          in: query
+          description: Optional. Catalog or account provider filter.
+          schema:
+            type: string
+        - name: scope
+          in: query
+          description: >-
+            Optional. Scope filter: `All`, `Installed`, `Online`, or `Needs
+            match`.
+             Defaults to `All`.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: >-
+            Optional. Sort mode: `Title`, `Recently played`, or `Most played`.
+            Defaults
+             to `Title`.
+          schema:
+            type: string
+        - name: connection
+          in: query
+          description: >-
+            Optional. Origin identifier filter restricting results to one
+            connection or
+             local scan.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryShelfResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:
+    get:
+      tags:
+        - RssService
+      description: Lists subscriptions in stable resource-ID order through the reading
+        pipeline.
+      operationId: RssService_ListFeeds
+      parameters:
+        - name: pageSize
+          in: query
+          description: >-
+            Optional. Number of subscriptions per page. Zero uses 50; negative
+            values
+             return INVALID_ARGUMENT. This prototype has no additional maximum.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. An opaque continuation token from a previous response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListFeedsResponse"
+    post:
+      tags:
+        - RssService
+      description: >-
+        Creates a subscription without making a network request.
+         A duplicate ID or URI returns ALREADY_EXISTS. A repeated request_id with
+         the same inputs returns the original subscription, including after restart.
+         Reusing that ID for different inputs returns INVALID_ARGUMENT.
+
+         Example HTTP request, with BASE_URL set to the service base URL:
+
+         ```sh
+         curl -X POST "${BASE_URL}/v1/feeds?requestId=123e4567-e89b-42d3-a456-426614174000" \
+           -H 'Content-Type: application/json' \
+           -d '{"uri":"https://example.com/feed.xml","displayName":"Example"}'
+         ```
+      operationId: RssService_CreateFeed
+      parameters:
+        - name: feedId
+          in: query
+          description: >-
+            Optional. A lowercase, hyphenated UUID for the subscription.
+            Omission
+             generates one. An existing ID returns ALREADY_EXISTS.
+          schema:
+            type: string
+        - name: requestId
+          in: query
+          description: >-
+            Optional. A UUID version 4 identifying this creation request.
+            Successful
+             request IDs remain deduplicated for the lifetime of the subscription.
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Feed"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feed"
+  /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}:
+    get:
+      tags:
+        - RssService
+      description: |-
+        Reads a subscription through the shared reading pipeline. Unknown names
+         return NOT_FOUND.
+      operationId: RssService_GetFeed
+      parameters:
+        - name: feed
+          in: path
+          description: The feed id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feed"
+    delete:
+      tags:
+        - RssService
+      description: Unsubscribes from a feed. Previously collected articles remain readable.
+      operationId: RssService_DeleteFeed
+      parameters:
+        - name: feed
+          in: path
+          description: The feed id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content: {}
+    patch:
+      tags:
+        - RssService
+      description: Updates a subscription label. Collected articles retain their
+        source identity.
+      operationId: RssService_UpdateFeed
+      parameters:
+        - name: feed
+          in: path
+          description: The feed id.
+          required: true
+          schema:
+            type: string
+        - name: updateMask
+          in: query
+          description: Optional. The fields to update. Only display_name is mutable.
+          schema:
+            type: string
+            format: field-mask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Feed"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Feed"
+  /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}:refresh:
+    post:
+      tags:
+        - RssService
+      description: >-
+        Fetches one subscription and streams its entries through parsing and
+        storage.
+         Waits for this finite pipeline execution. Repeated refreshes upsert entries
+         by their source identity and preserve read state; HTTP fetches can repeat.
+         Identity uses the RSS guid or Atom id, then the resolved entry link, and
+         finally a content hash. Without a stable ID or link, content edits can
+         produce a new article identity.
+         Cancellation or a node error can leave already committed entries in place.
+         This method does not promise atomic feed snapshots or exactly-once delivery.
+         An unknown subscription returns NOT_FOUND. Upstream or parsing failure
+         returns UNAVAILABLE; callers can retry a refresh without duplicating entries.
+         A missing node in the configured pipeline returns FAILED_PRECONDITION.
+      operationId: RssService_RefreshFeed
+      parameters:
+        - name: feed
+          in: path
+          description: The feed id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshFeedRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshFeedResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:checkFeedAccess:
+    get:
+      tags:
+        - RssService
+      description: Checks which collection operations the current account may perform.
+      operationId: RssService_CheckFeedAccess
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckFeedAccessResponse"
+  /api/v1/capabilities:inspect:
+    get:
+      tags:
+        - ControlService
+      description: |-
+        Lists all interactive capability groups, actions, and typed parameter
+         definitions available in the workspace.
+      operationId: ControlService_InspectCapabilities
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectCapabilitiesResponse"
+  /api/v1/capabilities:invokeCapability:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Invokes a registered interactive capability action with JSON-encoded
+         arguments and separate secret values.
+      operationId: ControlService_InvokeCapability
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvokeCapabilityRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvokeCapabilityResponse"
+  /api/v1/cluster:inspect:
+    get:
+      tags:
+        - ControlService
+      description: |-
+        Probes configured worker peers and returns the primary coordinator's and
+         peers' resources and exported packet operations.
+      operationId: ControlService_InspectCluster
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectClusterResponse"
+  /api/v1/dao:cleanDaoRetention:
+    post:
+      tags:
+        - ControlService
+      description: >-
+        Runs cleanup immediately across all enabled delegated retention targets
+        and
+         returns their updated state.
+      operationId: ControlService_CleanDaoRetention
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanDaoRetentionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanDaoRetentionResponse"
+  /api/v1/dao:inspect:
+    get:
+      tags:
+        - ControlService
+      description: |-
+        Returns published DAO providers, per-plugin DAO requirements and offers,
+         and delegated retention targets.
+      operationId: ControlService_InspectDao
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectDaoResponse"
+  /api/v1/dao:pauseDaoRetention:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Pauses automatic retention cleanup for one explicitly delegated plugin
+         table and returns the updated retention list.
+      operationId: ControlService_PauseDaoRetention
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PauseDaoRetentionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PauseDaoRetentionResponse"
+  /api/v1/dao:resumeDaoRetention:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Resumes automatic retention cleanup for one explicitly delegated plugin
+         table and returns the updated retention list.
+      operationId: ControlService_ResumeDaoRetention
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResumeDaoRetentionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResumeDaoRetentionResponse"
+  /api/v1/filesystem:browse:
+    get:
+      tags:
+        - ControlService
+      description: |-
+        Lists subdirectories under a host filesystem path, or platform root
+         directories when `path` is omitted.
+      operationId: ControlService_BrowseFilesystem
+      parameters:
+        - name: path
+          in: query
+          description: >-
+            Optional. Absolute host directory path to inspect. When omitted or
+            empty,
+             platform root entries are returned.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrowseFilesystemResponse"
+  /api/v1/plugins/{plugin}:configurePluginSettings:
+    post:
+      tags:
+        - ControlService
+      description: >-
+        Replaces a plugin's persisted JSON settings object. The change takes
+        effect
+         after the host restarts.
+      operationId: ControlService_ConfigurePluginSettings
+      parameters:
+        - name: plugin
+          in: path
+          description: The plugin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigurePluginSettingsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigurePluginSettingsResponse"
+  /api/v1/plugins/{plugin}:disablePlugin:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Marks a plugin as disabled in workspace state. The change takes effect
+         after the host restarts.
+      operationId: ControlService_DisablePlugin
+      parameters:
+        - name: plugin
+          in: path
+          description: The plugin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisablePluginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisablePluginResponse"
+  /api/v1/plugins/{plugin}:enablePlugin:
+    post:
+      tags:
+        - ControlService
+      description: >-
+        Marks a plugin as enabled in workspace state. The change takes effect
+        after
+         the host restarts.
+      operationId: ControlService_EnablePlugin
+      parameters:
+        - name: plugin
+          in: path
+          description: The plugin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnablePluginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnablePluginResponse"
+  /api/v1/plugins/{plugin}:invokePluginHook:
+    post:
+      tags:
+        - ControlService
+      description: Invokes an explicit plugin lifecycle hook such as `cleanup` or
+        `uninstall`.
+      operationId: ControlService_InvokePluginHook
+      parameters:
+        - name: plugin
+          in: path
+          description: The plugin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvokePluginHookRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvokePluginHookResponse"
+  /api/v1/plugins:inspectPluginCatalog:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Returns plugin discovery diagnostics, saved plugin records with
+        activation
+         status, and active plugin task views.
+      operationId: ControlService_InspectPluginCatalog
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectPluginCatalogResponse"
+  /api/v1/sessions:authenticateUser:
+    post:
+      tags:
+        - SessionService
+      description: Exchanges a username and password for a revocable user session.
+      operationId: SessionService_AuthenticateUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthenticateUserRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticateUserResponse"
+  /api/v1/sessions:inspectSession:
+    get:
+      tags:
+        - SessionService
+      description: >-
+        Inspects the bearer session presented with this request. The response
+        never
+         includes credentials. Clients can use this read to verify a saved session
+         or reconnect without repeating an action whose result is unknown.
+      operationId: SessionService_InspectSession
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectSessionResponse"
+  /api/v1/sessions:revokeSession:
+    post:
+      tags:
+        - SessionService
+      description: Revokes the session presented as the bearer credential for this call.
+      operationId: SessionService_RevokeSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeSessionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeSessionResponse"
+  /api/v1/workflows/{workflow}:executeWorkflow:
+    post:
+      tags:
+        - ControlService
+      description: >-
+        Runs a saved workflow once to completion and returns emitted output
+        packets
+         and node execution progress items.
+      operationId: ControlService_ExecuteWorkflow
+      parameters:
+        - name: workflow
+          in: path
+          description: The workflow id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecuteWorkflowRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecuteWorkflowResponse"
+  /api/v1/workflows/{workflow}:inspectWorkflow:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Returns a single saved workflow along with its current execution plan
+        and
+         diagnostics. Unknown workflow names return NOT_FOUND.
+      operationId: ControlService_InspectWorkflow
+      parameters:
+        - name: workflow
+          in: path
+          description: The workflow id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectWorkflowResponse"
+  /api/v1/workflows:inspectWorkflowCatalog:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Returns registered workflow node descriptors and all saved workflows
+        with
+         their current execution plans and diagnostics.
+      operationId: ControlService_InspectWorkflowCatalog
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectWorkflowCatalogResponse"
+  /api/v1/workflows:saveWorkflow:
+    post:
+      tags:
+        - ControlService
+      description: >-
+        Creates or replaces a workflow definition and returns its updated
+        overview,
+         execution plan, and diagnostics.
+      operationId: ControlService_SaveWorkflow
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveWorkflowRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveWorkflowResponse"
+  /api/v1/workspace:bootstrap:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Returns the initial workspace snapshot for the host shell, including the
+         active session summary, active plugins, permitted plugin pages, and local
+         cluster overview.
+      operationId: ControlService_BootstrapWorkspace
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BootstrapWorkspaceResponse"
+  /api/v1/workspace:inspectWorkspaceStatus:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Reports whether access control is enabled and identifies this cluster
+         instance. This read endpoint is accessible before sign-in so clients can
+         determine whether bearer authentication is required.
+      operationId: ControlService_InspectWorkspaceStatus
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectWorkspaceStatusResponse"
+  /api/v1:describeWorker:
+    get:
+      tags:
+        - WorkerService
+      description: |-
+        Reports this instance's current resources and exported operations.
+         The coordinator reads this inventory when it plans a workflow.
+      operationId: WorkerService_DescribeWorker
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DescribeWorkerResponse"
+  /api/v1:executePacket:
+    post:
+      tags:
+        - WorkerService
+      description: >-
+        Runs one registered operation and returns one complete output packet.
+         The coordinator supplies its worker bearer credential over a trusted channel.
+         Repeatable transforms may move to another candidate after loss of a response.
+         For an owner-bound write a lost response leaves the outcome unknown.
+         UNAVAILABLE covers missing capabilities and temporarily unreachable inputs.
+         Invalid packets and rejected operations must not be retried on another worker.
+      operationId: WorkerService_ExecutePacket
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecutePacketRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutePacketResponse"
+components:
+  schemas:
+    AddGameRequest:
+      required:
+        - title
+      type: object
+      properties:
+        title:
+          type: string
+          description: Required. Display title of the new personal library game.
+      description: Request for AddGame.
+    AddGameResponse:
+      type: object
+      properties:
+        entry:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameEntry"
+          description: Output only. Created library game entry.
+      description: Response for AddGame.
+    Article:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Identifier. The article name, `articles/{article}`.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. The source entry title, which can be empty.
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. The resolved entry URI, or empty when none was supplied.
+        content:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. The entry content or summary. It may contain untrusted
+            HTML;
+             a rendering client must sanitize it before displaying it as HTML.
+        publishTime:
+          readOnly: true
+          type: string
+          description: Output only. The source publication time, omitted when absent or
+            invalid.
+          format: date-time
+        read:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the user has marked this article as read.
+        source:
+          readOnly: true
+          type: string
+          description: Output only. The source resource name supplied by the producer,
+            such as `feeds/{feed}`.
+        canChangeReadState:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller can change the read state.
+      description: An article collected from a source in this workspace.
+    ArticleSourceCount:
+      type: object
+      properties:
+        source:
+          type: string
+          description: The origin identifier recorded on the articles.
+        articleCount:
+          type: integer
+          description: Number of visible articles from the origin.
+          format: int32
+        unreadCount:
+          type: integer
+          description: Number of visible unread articles from the origin.
+          format: int32
+      description: Article counts for a single origin.
+    AssignObservationRequest:
+      required:
+        - connection
+        - evidence
+        - gameId
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Origin identifier that recorded the observation.
+        evidence:
+          type: string
+          description: Required. Source identifier or evidence key of the observation.
+        gameId:
+          type: string
+          description: Required. Target library game identifier to receive the observation.
+      description: Request for AssignObservation.
+    AssignObservationResponse:
+      type: object
+      properties:
+        assigned:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the observation was reassigned.
+      description: Response for AssignObservation.
+    AuthenticateUserRequest:
+      required:
+        - username
+        - password
+      type: object
+      properties:
+        username:
+          type: string
+          description: Required. The user's configured sign-in name.
+        password:
+          type: string
+          description: Required. The user's password.
+      description: Request for AuthenticateUser.
+    AuthenticateUserResponse:
+      type: object
+      properties:
+        token:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Present this credential in the Authorization header as
+            a
+             bearer token. RevokeSession invalidates the token before it would expire.
+        account:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. The user's personal account ID. Business calls default
+            to this
+             account. Use the X-LazyTuiHub-Account header to select an account that
+             shares specific resources with the user.
+        expireTime:
+          readOnly: true
+          type: string
+          description: Output only. Time at which the credential expires.
+          format: date-time
+      description: Response for AuthenticateUser.
+    BootstrapWorkspaceResponse:
+      type: object
+      properties:
+        accessEnabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether bearer access control is enabled on this host.
+        session:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkspaceSession"
+          description: Output only. Summary of the active user or local workstation session.
+        activePluginIds:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Identifiers of plugins that are currently active.
+        pages:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WebPageSummary"
+          description: Output only. Ordered list of plugin pages visible to the caller.
+        cluster:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ClusterSummary"
+          description: Output only. Summary of the local cluster instance.
+      description: Response for BootstrapWorkspace.
+    BrowseFilesystemResponse:
+      type: object
+      properties:
+        path:
+          readOnly: true
+          type: string
+          description: Output only. Normalized path currently being inspected, empty at
+            root view.
+        parent:
+          readOnly: true
+          type: string
+          description: Output only. Parent directory path, empty when at a filesystem root.
+        home:
+          readOnly: true
+          type: string
+          description: Output only. Current user's home directory path, if available.
+        entries:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/FilesystemEntry"
+          description: Output only. Sorted child directory entries visible at this location.
+      description: Response for BrowseFilesystem.
+    CapabilityActionInfo:
+      type: object
+      properties:
+        action:
+          readOnly: true
+          type: string
+          description: Output only. Action identifier within its capability group.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable summary of what the action does.
+        dataLossNotice:
+          readOnly: true
+          type: string
+          description: Output only. Optional warning shown before invoking a destructive
+            action.
+        parameters:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/CapabilityParameterInfo"
+          description: Output only. Input parameters accepted by this action.
+      description: Descriptor for one invocable interactive capability action.
+    CapabilityGroupInfo:
+      type: object
+      properties:
+        group:
+          readOnly: true
+          type: string
+          description: Output only. Capability group identifier.
+        actions:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/CapabilityActionInfo"
+          description: Output only. Actions available within this capability group.
+      description: A named group of related interactive capability actions.
+    CapabilityParameterInfo:
+      type: object
+      properties:
+        parameter:
+          readOnly: true
+          type: string
+          description: Output only. Parameter identifier used as the key when invoking the
+            action.
+        kind:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Input widget kind: `text`, `number`, `boolean`, `enum`,
+            or
+             `secret`.
+        optional:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the parameter may be omitted.
+        defaultValueJson:
+          readOnly: true
+          type: string
+          description: Output only. Default value serialized as a UTF-8 JSON literal, if
+            present.
+        choices:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Allowed enum names when `kind` is `enum`.
+        valueType:
+          readOnly: true
+          type: string
+          description: Output only. Underlying CLR value type name.
+      description: Descriptor for one input parameter of an interactive capability action.
+    CatalogCandidate:
+      type: object
+      properties:
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped entry identifier.
+      description: A candidate external catalog entry identified by provider and ID.
+    CheckFeedAccessResponse:
+      type: object
+      properties:
+        canSubscribe:
+          type: boolean
+          description: Whether the caller can add subscriptions to this workspace.
+      description: Response for CheckFeedAccess.
+    CleanDaoRetentionRequest:
+      type: object
+      properties: {}
+      description: Request for CleanDaoRetention.
+    CleanDaoRetentionResponse:
+      type: object
+      properties:
+        retention:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionTargetView"
+          description: Output only. Updated state of all delegated retention targets.
+      description: Response for CleanDaoRetention.
+    ClusterSummary:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. The primary coordinator instance identifier.
+        resources:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Sorted resource names advertised by the primary
+            instance.
+        peerCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of configured remote worker peers.
+          format: int32
+      description: Compact summary of the primary host's cluster identity and peer count.
+    ConfigurePluginSettingsRequest:
+      required:
+        - plugin
+        - settingsJson
+      type: object
+      properties:
+        plugin:
+          type: string
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+        settingsJson:
+          type: string
+          description: Required. Plugin settings encoded as a UTF-8 JSON object string.
+      description: Request for ConfigurePluginSettings.
+    ConfigurePluginSettingsResponse:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the updated plugin.
+        restartRequired:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether a host restart is required to apply the new
+            settings.
+      description: Response for ConfigurePluginSettings.
+    ConnectAccountRequest:
+      required:
+        - provider
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Required. Account provider identifier.
+        personalToken:
+          type: string
+          description: Optional. Personal token or API key when required by the provider.
+      description: Request for ConnectAccount.
+    ConnectAccountResponse:
+      type: object
+      properties:
+        status:
+          readOnly: true
+          type: string
+          description: Output only. Connection flow outcome, either `connected` or
+            `pending`.
+        origin:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameOriginInfo"
+          description: Output only. Connected origin details when `status` is `connected`.
+        pendingId:
+          readOnly: true
+          type: string
+          description: Output only. Pending flow identifier to poll when `status` is
+            `pending`.
+        authorizationUri:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Interactive browser authorization URI when `status` is
+             `pending`.
+      description: Response for ConnectAccount.
+    DaoCapabilityInfo:
+      type: object
+      properties:
+        mode:
+          readOnly: true
+          type: string
+          description: Output only. Access mode such as `Portable`, `BackendSpecific`, or
+            `Native`.
+        contract:
+          readOnly: true
+          type: string
+          description: Output only. Logical DAO contract name.
+        instance:
+          readOnly: true
+          type: string
+          description: Output only. Storage instance name such as `workspace`.
+        backend:
+          readOnly: true
+          type: string
+          description: Output only. Storage backend identifier such as `sqlite`.
+      description: A DAO capability published by a storage provider plugin.
+    DaoPluginRequirementInfo:
+      type: object
+      properties:
+        plugin:
+          readOnly: true
+          type: string
+          description: Output only. Plugin identifier.
+        daoRequirements:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoRequirementInfo"
+          description: Output only. DAO capabilities required by the plugin.
+        daoOffers:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoCapabilityInfo"
+          description: Output only. DAO capabilities offered by the plugin.
+        activation:
+          readOnly: true
+          type: string
+          description: Output only. Current plugin activation state.
+        reason:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic message explaining blocked or failed state,
+            if any.
+      description: Summary of one plugin's DAO requirements, offers, and activation state.
+    DaoPublicationInfo:
+      type: object
+      properties:
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Provider plugin identifier.
+        capability:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/DaoCapabilityInfo"
+          description: Output only. Published DAO capability details.
+      description: Association between a provider plugin and one offered DAO capability.
+    DaoRequirementInfo:
+      type: object
+      properties:
+        key:
+          readOnly: true
+          type: string
+          description: Output only. Local requirement key within the plugin.
+        mode:
+          readOnly: true
+          type: string
+          description: Output only. Required DAO access mode.
+        contract:
+          readOnly: true
+          type: string
+          description: Output only. Required DAO contract name.
+        instance:
+          readOnly: true
+          type: string
+          description: Output only. Required storage instance name.
+        backend:
+          readOnly: true
+          type: string
+          description: Output only. Required storage backend identifier, if restricted.
+      description: A DAO requirement declared by a plugin.
+    DaoTableInfo:
+      type: object
+      properties:
+        tableNamespace:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin or logical namespace of the table.
+        table:
+          readOnly: true
+          type: string
+          description: Output only. Table name within the namespace.
+      description: Namespaced table identity used by DAO storage and retention.
+    DeclaredNodeSummary:
+      type: object
+      properties:
+        type:
+          readOnly: true
+          type: string
+          description: Output only. Node type identifier.
+        module:
+          readOnly: true
+          type: string
+          description: Output only. Logical module name.
+        inputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowPortDescriptor"
+          description: Output only. Declared input ports.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowPortDescriptor"
+          description: Output only. Declared output ports.
+        requiredResource:
+          readOnly: true
+          type: string
+          description: Output only. Resource name required by this node, if any.
+      description: Workflow node summary persisted in a plugin declaration.
+    DeclaredPageSummary:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Page identifier scoped to the owning plugin.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable page title.
+        icon:
+          readOnly: true
+          type: string
+          description: Output only. Optional icon token.
+        order:
+          readOnly: true
+          type: integer
+          description: Output only. Sort priority for navigation ordering.
+          format: int32
+      description: Web UI page summary persisted in a plugin declaration.
+    DeclaredTaskSummary:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Task identifier scoped to the owning plugin.
+        workflows:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Workflow names invoked by this task.
+      description: Task summary persisted in a plugin declaration.
+    DescribeWorkerResponse:
+      type: object
+      properties:
+        instance:
+          readOnly: true
+          type: string
+          description: Output only. The identity of this worker.
+        resources:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Resource names contributed by this instance.
+        repeatableOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Exported transforms that may run again after an
+            unavailable response.
+        ownedOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Exported operations bound to one resource owner and
+            one attempt.
+      description: Response for DescribeWorker.
+    DisablePluginRequest:
+      required:
+        - plugin
+      type: object
+      properties:
+        plugin:
+          type: string
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+      description: Request for DisablePlugin.
+    DisablePluginResponse:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the updated plugin.
+        enabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Persisted enabled state of the plugin.
+        restartRequired:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether a host restart is required for activation
+            changes.
+      description: Response for DisablePlugin.
+    DisconnectConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource path in the form
+            `connections/{connection}`.
+      description: Request for DisconnectConnection.
+    DisconnectConnectionResponse:
+      type: object
+      properties:
+        connectionId:
+          readOnly: true
+          type: string
+          description: Output only. Disconnected connection identifier.
+        disconnected:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the connection was disconnected.
+      description: Response for DisconnectConnection.
+    EditGameMetadataRequest:
+      required:
+        - game
+      type: object
+      properties:
+        game:
+          type: string
+          description: Required. Game resource path in the form `games/{game}`.
+        title:
+          type: string
+          description: Optional. New display title when updating the title.
+        replaceCategories:
+          type: boolean
+          description: Optional. When true, replaces the game's category list with
+            `categories`.
+        categories:
+          type: array
+          items:
+            type: string
+          description: >-
+            Optional. Replacement category tags applied when
+            `replace_categories` is
+             true.
+        setFields:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional. Personal field override values keyed by editable field
+            name.
+        clearFields:
+          type: array
+          items:
+            type: string
+          description: Optional. Editable field names whose personal overrides should be
+            removed.
+      description: Request for EditGameMetadata.
+    EditGameMetadataResponse:
+      type: object
+      properties:
+        game:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameDetail"
+          description: Output only. Updated game details after applying edits.
+      description: Response for EditGameMetadata.
+    EnablePluginRequest:
+      required:
+        - plugin
+      type: object
+      properties:
+        plugin:
+          type: string
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+      description: Request for EnablePlugin.
+    EnablePluginResponse:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the updated plugin.
+        enabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Persisted enabled state of the plugin.
+        restartRequired:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether a host restart is required for activation
+            changes.
+      description: Response for EnablePlugin.
+    ExecutePacketRequest:
+      required:
+        - instance
+        - nodeType
+        - settings
+        - input
+      type: object
+      properties:
+        instance:
+          type: string
+          description: Required. The configured execution instance expected by the
+            coordinator.
+        nodeType:
+          type: string
+          description: Required. The registered node type that defines the settings and
+            packet codec.
+        settings:
+          type: string
+          description: Required. The node settings encoded as a UTF-8 JSON object.
+          format: bytes
+        input:
+          type: string
+          description: Required. A UTF-8 JSON packet with a typed value and optional data
+            reference.
+          format: bytes
+        requiredResources:
+          type: array
+          items:
+            type: string
+          description: Optional. Resources that must still be available when executing
+            this packet.
+        repeatable:
+          type: boolean
+          description: >-
+            Optional. True for a repeatable transform. The worker checks the
+            execution
+             mode against its current registration before invoking the implementation.
+      description: Request for ExecutePacket.
+    ExecutePacketResponse:
+      type: object
+      properties:
+        output:
+          readOnly: true
+          type: string
+          description: Output only. A UTF-8 JSON packet containing the result value and
+            its data reference.
+          format: bytes
+      description: Response for ExecutePacket.
+    ExecuteWorkflowRequest:
+      required:
+        - workflow
+      type: object
+      properties:
+        workflow:
+          type: string
+          description: Required. Workflow resource path in the form `workflows/{workflow}`.
+      description: Request for ExecuteWorkflow.
+    ExecuteWorkflowResponse:
+      type: object
+      properties:
+        workflow:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the executed workflow.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowOutput"
+          description: Output only. Terminal output packets emitted during execution.
+        progress:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowNodeProgress"
+          description: Output only. Progress events recorded for nodes during execution.
+      description: Response for ExecuteWorkflow.
+    Feed:
+      required:
+        - uri
+      type: object
+      properties:
+        name:
+          type: string
+          description: Identifier. The subscription name, in the form `feeds/{feed}`.
+        uri:
+          type: string
+          description: >-
+            Required. The absolute HTTP or HTTPS feed URI. Subscribing stores
+            this URI
+             without fetching it. Each URI can have one subscription in this workspace.
+        displayName:
+          type: string
+          description: >-
+            Optional. A reader-facing label. An omitted or empty value uses the
+            most
+             recently fetched feed title, or the URI host until a title is available.
+             A nonempty label remains unchanged when refreshing the subscription.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller can update, refresh or unsubscribe
+            from this feed.
+      description: A locally persisted RSS or Atom subscription.
+    FilesystemEntry:
+      type: object
+      properties:
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Display name of the directory or drive root.
+        path:
+          readOnly: true
+          type: string
+          description: Output only. Full filesystem path of the directory.
+      description: A single directory entry returned when browsing the host filesystem.
+    FillGameMetadataRequest:
+      required:
+        - game
+      type: object
+      properties:
+        game:
+          type: string
+          description: Required. Game resource path in the form `games/{game}`.
+      description: Request for FillGameMetadata.
+    FillGameMetadataResponse:
+      type: object
+      properties:
+        gameId:
+          readOnly: true
+          type: string
+          description: Output only. Library game identifier that was enriched.
+        linkedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of catalog providers newly linked during this
+            call.
+          format: int32
+        game:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameDetail"
+          description: Output only. Updated game details after enrichment.
+      description: Response for FillGameMetadata.
+    FollowConnectionNewsRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource path in the form
+            `connections/{connection}`.
+        refresh:
+          type: boolean
+          description: >-
+            Optional. Whether to immediately refresh subscribed news feeds.
+            Defaults to
+             true when omitted.
+      description: Request for FollowConnectionNews.
+    FollowConnectionNewsResponse:
+      type: object
+      properties:
+        connectionId:
+          readOnly: true
+          type: string
+          description: Output only. Connection identifier whose news feeds were followed.
+        followedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games for which news feeds were subscribed.
+          format: int32
+      description: Response for FollowConnectionNews.
+    FollowGameNewsRequest:
+      required:
+        - game
+      type: object
+      properties:
+        game:
+          type: string
+          description: Required. Game resource path in the form `games/{game}`.
+      description: Request for FollowGameNews.
+    FollowGameNewsResponse:
+      type: object
+      properties:
+        gameId:
+          readOnly: true
+          type: string
+          description: Output only. Library game identifier whose news feeds were followed.
+        feeds:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Subscribed feed resource names or URIs.
+      description: Response for FollowGameNews.
+    GameActivity:
+      type: object
+      properties:
+        totalMinutes:
+          readOnly: true
+          type: string
+          description: Output only. Cumulative playtime in minutes, if reported.
+        recentMinutes:
+          readOnly: true
+          type: string
+          description: Output only. Recent playtime in minutes, if reported.
+        lastPlayTime:
+          readOnly: true
+          type: string
+          description: Output only. Most recent play timestamp, if reported.
+          format: date-time
+        platformMinutes:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: Output only. Playtime breakdown in minutes keyed by platform name.
+        iconUri:
+          readOnly: true
+          type: string
+          description: Output only. Small icon URI reported by the provider, if any.
+      description: Playtime statistics reported by an account provider for one game.
+    GameAvailability:
+      type: object
+      properties:
+        origin:
+          readOnly: true
+          type: string
+          description: Output only. Owning connection or local scan origin identifier.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Provider or scanner identifier.
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Display label of the origin.
+        sourceId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped game identifier or observation
+            evidence key.
+        status:
+          readOnly: true
+          type: string
+          description: Output only. Availability state such as `owned` or `installed`.
+        location:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Local filesystem path when this observation is an
+             installation.
+        activity:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameActivity"
+          description: Output only. Playtime activity associated with this holding, if any.
+        installation:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/InstallationEvidence"
+          description: Output only. Installation detection evidence, if scanned locally.
+      description: One online holding or local installation observation attached to a game.
+    GameDetail:
+      type: object
+      properties:
+        entry:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameEntry"
+          description: Output only. Core library game record.
+        canEdit:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller has permission to edit this game.
+        hasNews:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether active news providers can follow updates for
+            this
+             game.
+        fields:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameFieldView"
+          description: Output only. Effective metadata fields with provenance labels.
+        overrides:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: Output only. Personal metadata overrides keyed by editable field
+            name.
+        sources:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameMetadata"
+          description: Output only. Linked external or offline catalog metadata records.
+        sessions:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameSession"
+          description: Output only. Recorded local or imported play sessions.
+        availability:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameAvailability"
+          description: Output only. Account holdings and local installation observations.
+      description: Complete detail view for a single game in the library.
+    GameEntry:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique library game identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Display title of the game.
+        categories:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Category tags assigned to the game.
+      description: Core persisted identity, title, and category tags of a library game.
+    GameFieldView:
+      type: object
+      properties:
+        field:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Metadata field identifier such as `Description` or
+             `Developers`.
+        value:
+          readOnly: true
+          type: string
+          description: Output only. Effective field value.
+        source:
+          readOnly: true
+          type: string
+          description: Output only. Provenance label such as `Personal` or
+            `provider:externalId`.
+      description: A single resolved metadata field and the source that provided it.
+    GameMetadata:
+      type: object
+      properties:
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped catalog entry identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Primary title recorded by the catalog.
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical web URI for the catalog entry.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Synopsis or description text, if available.
+        imageUri:
+          readOnly: true
+          type: string
+          description: Output only. Cover or header artwork URI, if available.
+        released:
+          readOnly: true
+          type: string
+          description: Output only. Release date text reported by the catalog, if available.
+        alternativeTitle:
+          readOnly: true
+          type: string
+          description: Output only. Primary alternative title, if available.
+        developers:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Developer names listed by the catalog.
+        publishers:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Publisher names listed by the catalog.
+        sourceKind:
+          readOnly: true
+          type: string
+          description: Output only. Provider-specific record category or source kind, if
+            any.
+        otherTitles:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Additional localized or alias titles.
+      description: Metadata record returned by a catalog search or linked to a library game.
+    GameOriginInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique origin identifier.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Owning provider or scanner identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped account identifier or scanned root path.
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display label for the origin.
+        local:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this origin represents a local directory scan.
+        connected:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether credentials are currently bound and active.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of the last completed sync or scan, if any.
+          format: date-time
+        revision:
+          readOnly: true
+          type: string
+          description: Output only. Monotonic revision number incremented on connection
+            changes.
+      description: Core persisted fields of a connected account or local scan origin.
+    GameOriginView:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique origin identifier.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Owning provider or scanner identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped account identifier or scanned root path.
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display label for the origin.
+        local:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this origin represents a local directory scan.
+        connected:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether credentials are currently bound and active.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of the last completed sync or scan, if any.
+          format: date-time
+        revision:
+          readOnly: true
+          type: string
+          description: Output only. Monotonic revision number incremented on connection
+            changes.
+        gameCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games currently linked to this origin.
+          format: int32
+        hasNews:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether news feeds can be followed for this origin.
+      description: Origin summary enriched with library counts and news availability.
+    GameProviderInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique provider identifier.
+        usesToken:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether connecting accepts a user-supplied personal
+            token.
+        autoSync:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether binding immediately runs an initial library
+            sync.
+        credentialLabel:
+          readOnly: true
+          type: string
+          description: Output only. Display label for the credential input field.
+        loginUri:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. External provider page URI for signing in or generating
+            a
+             token.
+      description: Descriptor for a supported game account provider.
+    GameScannerInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique scanner identifier.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable scanner display name.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Summary of how this scanner detects local installations.
+      description: Descriptor for a local game installation scanner.
+    GameSession:
+      type: object
+      properties:
+        device:
+          readOnly: true
+          type: string
+          description: Output only. Device name where the session occurred.
+        startTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp when the play session started.
+          format: date-time
+        duration:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Elapsed duration of the play session.
+      description: A single recorded play session for a game.
+    GameShelfItem:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique library game identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Display title of the game.
+        accountCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of online account holdings for this game.
+          format: int32
+        installationCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of detected local installations for this game.
+          format: int32
+        coverUri:
+          readOnly: true
+          type: string
+          description: Output only. Cover artwork URI, if resolved.
+        iconUri:
+          readOnly: true
+          type: string
+          description: Output only. Small icon URI reported by an account provider, if any.
+        totalMinutes:
+          readOnly: true
+          type: string
+          description: Output only. Total recorded playtime across accounts, in minutes.
+        lastPlayTime:
+          readOnly: true
+          type: string
+          description: Output only. Most recent recorded play timestamp, if available.
+          format: date-time
+        aliases:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Alternative titles associated with the game.
+        categories:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. User-assigned categories for this game.
+        providers:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Catalog providers linked to this game.
+        released:
+          readOnly: true
+          type: string
+          description: Output only. Release date text resolved from metadata, if available.
+        developers:
+          readOnly: true
+          type: string
+          description: Output only. Comma-separated developer credits resolved from
+            metadata.
+        needsMatch:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the game has no linked catalog metadata yet.
+        summary:
+          readOnly: true
+          type: string
+          description: Output only. Short human-readable ownership and installation summary.
+      description: Summary card or table row representing one game on the library shelf.
+    GamesPermissions:
+      type: object
+      properties:
+        canAdd:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may add games to the library.
+        canViewSources:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may inspect connections and scan
+            origins.
+        canManageSources:
+          readOnly: true
+          type: boolean
+          description: |-
+            Output only. Whether the caller may bind, sync, scan, or disconnect
+             sources.
+      description: Effective caller permissions within the game library.
+    GenerateGreetingRequest:
+      type: object
+      properties:
+        recipient:
+          type: string
+          description: >-
+            Optional. The recipient of the greeting. An omitted or empty value
+            uses
+             `World`. Non-empty values are used unchanged, including Unicode text.
+      description: Request for GenerateGreeting.
+    GenerateGreetingResponse:
+      type: object
+      properties:
+        message:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. The generated greeting in the form `Hello, recipient!`.
+             When the request omits `recipient` or supplies an empty value, this is
+             `Hello, World!`.
+      description: Response for GenerateGreeting.
+    ImportCatalogEntryRequest:
+      required:
+        - provider
+        - sourceId
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Required. Catalog provider identifier.
+        sourceId:
+          type: string
+          description: Required. Provider-scoped catalog entry identifier.
+        gameId:
+          type: string
+          description: >-
+            Optional. Existing library game identifier to attach the imported
+            metadata
+             to. When omitted, a new game entry is created.
+      description: Request for ImportCatalogEntry.
+    ImportCatalogEntryResponse:
+      type: object
+      properties:
+        entry:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameEntry"
+          description: Output only. Created or updated library game entry.
+      description: Response for ImportCatalogEntry.
+    InspectCapabilitiesResponse:
+      type: object
+      properties:
+        groups:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/CapabilityGroupInfo"
+          description: Output only. Interactive capability groups registered by host and
+            plugins.
+      description: Response for InspectCapabilities.
+    InspectClusterResponse:
+      type: object
+      properties:
+        primary:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/PrimaryNodeInfo"
+          description: Output only. Resources and operations reported by the primary
+            coordinator.
+        peers:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PeerNodeStatus"
+          description: Output only. Live probe status for each configured remote worker
+            peer.
+      description: Response for InspectCluster.
+    InspectDaoResponse:
+      type: object
+      properties:
+        cleanupNotice:
+          readOnly: true
+          type: string
+          description: Output only. Notice describing the scope of shared retention cleanup.
+        providers:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoPublicationInfo"
+          description: Output only. DAO capabilities currently published by active plugins.
+        requirements:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoPluginRequirementInfo"
+          description: Output only. Per-plugin DAO requirements, offers, and activation
+            status.
+        retention:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionTargetView"
+          description: Output only. Delegated retention targets managed by the retention
+            runtime.
+      description: Response for InspectDao.
+    InspectGameResponse:
+      type: object
+      properties:
+        game:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameDetail"
+          description: Output only. Inspected game details.
+      description: Response for InspectGame.
+    InspectLibraryResponse:
+      type: object
+      properties:
+        permissions:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GamesPermissions"
+          description: Output only. Caller permissions within the games plugin.
+        providers:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameProviderInfo"
+          description: Output only. Account providers available for connection.
+        catalogProviders:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Sorted provider identifiers available for catalog
+            search.
+        offlineCatalogs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/OfflineCatalogInfo"
+          description: Output only. Status of configured offline SQLite game catalogs.
+        scanners:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameScannerInfo"
+          description: Output only. Local installation scanners registered by the plugin.
+        origins:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameOriginView"
+          description: >-
+            Output only. Connected accounts and local scan origins visible to
+            the
+             caller.
+        categories:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct category tags present across the shelf.
+        providerFilters:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct provider identifiers present across the shelf.
+        scopeCounts:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/LibraryScopeCounts"
+          description: Output only. Item counts broken down by shelf scope filter.
+        editableFields:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Metadata field names that accept personal overrides.
+      description: Response for InspectLibrary.
+    InspectPendingConnectionResponse:
+      type: object
+      properties:
+        status:
+          readOnly: true
+          type: string
+          description: "Output only. Current flow state: `pending`, `connected`, or
+            `failed`."
+        origin:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameOriginInfo"
+          description: Output only. Connected origin details when `status` is `connected`.
+        error:
+          readOnly: true
+          type: string
+          description: Output only. Failure diagnostic when `status` is `failed`.
+      description: Response for InspectPendingConnection.
+    InspectPluginCatalogResponse:
+      type: object
+      properties:
+        discoveryError:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Discovery error reported while scanning the plugin
+            directory,
+             if any.
+        plugins:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginRecordView"
+          description: >-
+            Output only. Saved plugin catalog records with runtime availability
+            and
+             activation status.
+        tasks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginTaskView"
+          description: Output only. Task views declared by active plugins.
+      description: Response for InspectPluginCatalog.
+    InspectSessionResponse:
+      type: object
+      properties:
+        username:
+          readOnly: true
+          type: string
+          description: Output only. The authenticated user's sign-in name.
+        account:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. The selected account ID. The user's personal account is
+            used
+             when the X-LazyTuiHub-Account header is absent.
+        expireTime:
+          readOnly: true
+          type: string
+          description: Output only. Time at which this session expires.
+          format: date-time
+        grants:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionGrant"
+          description: Output only. Explicit resource grants for the selected account.
+        ownsAccount:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether the user owns the selected account. An account
+            owner
+             also has read-write access to that account's plugin data.
+      description: Response for InspectSession.
+    InspectWorkflowCatalogResponse:
+      type: object
+      properties:
+        nodes:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowNodeDescriptor"
+          description: Output only. Registered workflow node descriptors available on this
+            host.
+        workflows:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowOverview"
+          description: Output only. Saved workflows with their current plans and
+            diagnostics.
+      description: Response for InspectWorkflowCatalog.
+    InspectWorkflowResponse:
+      type: object
+      properties:
+        workflow:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowOverview"
+          description: Output only. Inspected workflow overview, plan, and diagnostics.
+      description: Response for InspectWorkflow.
+    InspectWorkspaceStatusResponse:
+      type: object
+      properties:
+        accessEnabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether bearer access control is enabled on this host.
+        clusterId:
+          readOnly: true
+          type: string
+          description: Output only. The configured cluster identity of this host instance.
+      description: Response for InspectWorkspaceStatus.
+    InstallationEvidence:
+      type: object
+      properties:
+        store:
+          readOnly: true
+          type: string
+          description: Output only. Detected storefront name such as `Steam`, if identified.
+        engine:
+          readOnly: true
+          type: string
+          description: Output only. Detected game engine name, if identified.
+        signals:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Heuristic signal labels matched during scanning.
+        entries:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Executable or launch entry paths detected in the folder.
+        titleFile:
+          readOnly: true
+          type: string
+          description: Output only. File that supplied the inferred title, if any.
+        rule:
+          readOnly: true
+          type: string
+          description: Output only. Detection rule identifier that matched, if any.
+        hints:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: Output only. Additional provider or metadata hints extracted from
+            disk.
+      description: Detection evidence collected by a local installation scanner.
+    InvokeCapabilityRequest:
+      required:
+        - group
+        - action
+      type: object
+      properties:
+        group:
+          type: string
+          description: Required. Capability group name containing the target action.
+        action:
+          type: string
+          description: Required. Capability action name to invoke.
+        argumentsJson:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional. Map from parameter name to its JSON-encoded argument value.
+        secrets:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional. Map from secret parameter name to its raw secret value.
+      description: Request for InvokeCapability.
+    InvokeCapabilityResponse:
+      type: object
+      properties:
+        ok:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the capability action succeeded.
+        resultJson:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Return value or failure detail serialized as a UTF-8
+            JSON
+             string.
+        outputsJson:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: |-
+            Output only. Structured output items emitted during execution, each
+             serialized as a UTF-8 JSON string.
+        notifications:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Plain-text notifications emitted during execution.
+      description: Response for InvokeCapability.
+    InvokePluginHookRequest:
+      required:
+        - plugin
+        - hook
+      type: object
+      properties:
+        plugin:
+          type: string
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+        hook:
+          type: string
+          description: Required. Lifecycle hook name to invoke, either `cleanup` or
+            `uninstall`.
+      description: Request for InvokePluginHook.
+    InvokePluginHookResponse:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the plugin whose hook ran.
+        hook:
+          readOnly: true
+          type: string
+          description: Output only. Lifecycle hook name that was invoked.
+        completed:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the lifecycle hook completed successfully.
+      description: Response for InvokePluginHook.
+    LibraryScopeCounts:
+      type: object
+      properties:
+        allCount:
+          readOnly: true
+          type: integer
+          description: Output only. Total number of games in the library.
+          format: int32
+        installedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games with at least one local installation.
+          format: int32
+        onlineCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games linked to at least one online account.
+          format: int32
+        needsMatchCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games that have no linked catalog provider
+            yet.
+          format: int32
+      description: Library game counts partitioned by shelf scope.
+    LinkCatalogRequest:
+      required:
+        - game
+        - provider
+        - sourceId
+      type: object
+      properties:
+        game:
+          type: string
+          description: Required. Game resource path in the form `games/{game}`.
+        provider:
+          type: string
+          description: Required. Catalog provider identifier.
+        sourceId:
+          type: string
+          description: Required. Provider-scoped catalog entry identifier.
+      description: Request for LinkCatalog.
+    LinkCatalogResponse:
+      type: object
+      properties:
+        game:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameDetail"
+          description: Output only. Updated game details after linking the catalog record.
+      description: Response for LinkCatalog.
+    ListArticlesResponse:
+      type: object
+      properties:
+        articles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Article"
+          description: The articles in this page.
+        totalSize:
+          type: integer
+          description: The number of articles visible to the caller that match the filter.
+          format: int32
+        nextPageToken:
+          type: string
+          description: A continuation token, or empty at the end of the collection.
+      description: Response for ListArticles.
+    ListFeedsResponse:
+      type: object
+      properties:
+        feeds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Feed"
+          description: The subscriptions in this page.
+        nextPageToken:
+          type: string
+          description: A continuation token, or empty at the end of the collection.
+      description: Response for ListFeeds.
+    MarkArticleReadRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. The article name, `articles/{article}`.
+      description: Request for MarkArticleRead.
+    MarkArticleUnreadRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. The article name, `articles/{article}`.
+      description: Request for MarkArticleUnread.
+    OfflineCatalogInfo:
+      type: object
+      properties:
+        providerId:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        databasePath:
+          readOnly: true
+          type: string
+          description: Output only. Expected filesystem path of the SQLite catalog database.
+        available:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the catalog database is currently present and
+            usable.
+      description: Availability status for one offline SQLite catalog database.
+    PauseDaoRetentionRequest:
+      required:
+        - owner
+        - table
+      type: object
+      properties:
+        owner:
+          type: string
+          description: Required. Plugin identifier owning the delegated retention target.
+        table:
+          type: string
+          description: Required. Table name within the owner namespace.
+      description: Request for PauseDaoRetention.
+    PauseDaoRetentionResponse:
+      type: object
+      properties:
+        retention:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionTargetView"
+          description: Output only. Updated state of all delegated retention targets.
+      description: Response for PauseDaoRetention.
+    PeerNodeStatus:
+      type: object
+      properties:
+        endpoint:
+          readOnly: true
+          type: string
+          description: Output only. Configured endpoint address for this peer worker.
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Instance identifier reported by the peer when online.
+        online:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the peer responded to the probe.
+        resources:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Sorted resource names advertised by the peer.
+        repeatableOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Repeatable packet operations exported by the peer.
+        ownedOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Owner-bound packet operations exported by the peer.
+        exportedOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. All packet operations exported by the peer.
+        error:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic message when the peer probe failed or timed
+            out.
+      description: Probe result and inventory for one configured remote worker peer.
+    PlannedWorkflowNode:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Node identifier within the workflow.
+        type:
+          readOnly: true
+          type: string
+          description: Output only. Registered node type identifier.
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin identifier, if specified.
+        instance:
+          readOnly: true
+          type: string
+          description: Output only. Selected execution instance identifier.
+        candidates:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Ordered candidate execution instances considered for
+            fallback.
+        executionMode:
+          readOnly: true
+          type: string
+          description: Output only. Resolved execution mode such as `Local`, `Repeatable`,
+            or `Owned`.
+        requirements:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Effective resource requirements for this node.
+      description: Placement assignment for one node in a workflow execution plan.
+    PluginDeclaration:
+      type: object
+      properties:
+        nodes:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DeclaredNodeSummary"
+          description: Output only. Workflow node types declared by this plugin.
+        dataTypes:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Logical data types declared by this plugin.
+        commands:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Interactive capability group names declared by this
+            plugin.
+        tasks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DeclaredTaskSummary"
+          description: Output only. Background or scheduled tasks declared by this plugin.
+        hasCleanup:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the plugin provides a `cleanup` lifecycle hook.
+        hasUninstall:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the plugin provides an `uninstall` lifecycle
+            hook.
+        daoOffers:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoCapabilityInfo"
+          description: Output only. DAO capabilities offered by this plugin.
+        daoRequirements:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DaoRequirementInfo"
+          description: Output only. DAO capabilities required by this plugin.
+        pages:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/DeclaredPageSummary"
+          description: Output only. Web UI pages declared by this plugin.
+      description: Contributions last declared by a plugin.
+    PluginDependency:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Target plugin identifier.
+        version:
+          readOnly: true
+          type: string
+          description: Output only. Optional NuGet version range requirement.
+      description: A plugin dependency or compatibility constraint.
+    PluginEntryPoints:
+      type: object
+      properties:
+        server:
+          readOnly: true
+          type: string
+          description: Output only. Server entry-point type name, if declared.
+        client:
+          readOnly: true
+          type: string
+          description: Output only. Client entry-point type name, if declared.
+      description: Server and client entry-point type names declared by a plugin.
+    PluginRecordView:
+      type: object
+      properties:
+        saved:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/SavedPluginRecord"
+          description: Output only. Saved plugin record persisted in the workspace catalog.
+        availability:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Assembly availability status such as `present`,
+            `missing`, or
+             `load-failed`.
+        activation:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Activation status such as `active`, `disabled`,
+            `blocked`,
+             `maintenance`, `inactive`, or `failed`.
+        reason:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic message explaining blocked or failed state,
+            if any.
+      description: Combined saved metadata and runtime activation observation for a plugin.
+    PluginSpec:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Lowercase unique plugin identifier.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable plugin display name.
+        assembly:
+          readOnly: true
+          type: string
+          description: Output only. Relative path to the plugin entry assembly.
+        entryPoints:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/PluginEntryPoints"
+          description: Output only. Declared server and client entry-point type names.
+        required:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this plugin is required and cannot be disabled.
+        dependencies:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginDependency"
+          description: Output only. Required plugin dependencies declared in the manifest.
+        version:
+          readOnly: true
+          type: string
+          description: Output only. Declared semantic version of the plugin, if present.
+        compatiblePlugins:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginDependency"
+          description: Output only. Optional compatibility relations with peer plugins.
+        webEntry:
+          readOnly: true
+          type: string
+          description: Output only. Relative Web UI entry bundle path inside embedded
+            assets.
+      description: Manifest identity, entry points, and dependency relations of a plugin.
+    PluginTaskView:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin identifier.
+        taskId:
+          readOnly: true
+          type: string
+          description: Output only. Task identifier declared by the plugin.
+        state:
+          readOnly: true
+          type: string
+          description: Output only. Readiness state such as `ready` or `blocked`.
+        detail:
+          readOnly: true
+          type: string
+          description: Output only. Optional diagnostic explaining why the task is
+            unavailable.
+        workflows:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Workflow names referenced by this task.
+      description: Runtime readiness status of a plugin-declared task.
+    PrimaryNodeInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. The primary coordinator instance identifier.
+        resources:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Sorted resource names contributed by the primary node.
+        repeatableOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Registered repeatable packet operations on the primary
+            node.
+        ownedOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Registered owner-bound packet operations on the
+            primary node.
+        exportedOperations:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Operations exported for remote invocation.
+      description: Inventory reported by the primary coordinator node.
+    QueryShelfResponse:
+      type: object
+      properties:
+        items:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameShelfItem"
+          description: Output only. Filtered and sorted game shelf entries.
+      description: Response for QueryShelf.
+    RefreshFeedRequest:
+      required:
+        - name
+      type: object
+      properties:
+        name:
+          type: string
+          description: Required. The subscription name, `feeds/{feed}`.
+      description: Request for RefreshFeed.
+    RefreshFeedResponse:
+      type: object
+      properties:
+        processedArticleCount:
+          type: integer
+          description: Number of entries processed, including existing entries that were
+            updated.
+          format: int32
+      description: Response for RefreshFeed.
+    ResumeDaoRetentionRequest:
+      required:
+        - owner
+        - table
+      type: object
+      properties:
+        owner:
+          type: string
+          description: Required. Plugin identifier owning the delegated retention target.
+        table:
+          type: string
+          description: Required. Table name within the owner namespace.
+      description: Request for ResumeDaoRetention.
+    ResumeDaoRetentionResponse:
+      type: object
+      properties:
+        retention:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionTargetView"
+          description: Output only. Updated state of all delegated retention targets.
+      description: Response for ResumeDaoRetention.
+    RetentionRecordInfo:
+      type: object
+      properties:
+        owner:
+          readOnly: true
+          type: string
+          description: Output only. Plugin identifier owning the delegated table.
+        requirement:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/DaoRequirementInfo"
+          description: Output only. DAO requirement backing this retention target.
+        table:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/DaoTableInfo"
+          description: Output only. Target table identity.
+        enabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether automatic cleanup is enabled for this target.
+        lastCleanTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of the most recent cleanup run, if any.
+          format: date-time
+        lastDeletedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of expired records deleted during the last
+            cleanup.
+          format: int32
+        lastError:
+          readOnly: true
+          type: string
+          description: Output only. Error recorded during the last cleanup attempt, if any.
+      description: Persisted state of one explicitly delegated retention target.
+    RetentionTargetView:
+      type: object
+      properties:
+        saved:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/RetentionRecordInfo"
+          description: Output only. Persisted retention target record.
+        state:
+          readOnly: true
+          type: string
+          description: Output only. Live retention state such as `active`, `paused`, or
+            `missing`.
+        reason:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic explanation when cleanup cannot run, if any.
+      description: Combined persisted state and live status of a delegated retention target.
+    RevokeSessionRequest:
+      type: object
+      properties: {}
+      description: Request for RevokeSession.
+    RevokeSessionResponse:
+      type: object
+      properties: {}
+      description: Response for RevokeSession.
+    SaveWorkflowRequest:
+      required:
+        - definition
+      type: object
+      properties:
+        definition:
+          allOf:
+            - $ref: "#/components/schemas/WorkflowDefinition"
+          description: Required. Complete workflow graph definition to create or replace.
+      description: Request for SaveWorkflow.
+    SaveWorkflowResponse:
+      type: object
+      properties:
+        workflow:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowOverview"
+          description: Output only. Saved workflow overview, plan, and diagnostics.
+      description: Response for SaveWorkflow.
+    SavedPluginRecord:
+      type: object
+      properties:
+        spec:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/PluginSpec"
+          description: Output only. Manifest specification observed for this plugin.
+        enabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the plugin is enabled for the next host startup.
+        settingsJson:
+          readOnly: true
+          type: string
+          description: Output only. Persisted plugin settings encoded as a UTF-8 JSON
+            object string.
+        declaration:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/PluginDeclaration"
+          description: Output only. Last recorded capabilities and contributions of this
+            plugin.
+      description: Persisted catalog record for one plugin.
+    ScanInstallationsRequest:
+      required:
+        - scanner
+        - root
+      type: object
+      properties:
+        scanner:
+          type: string
+          description: Required. Local installation scanner identifier.
+        root:
+          type: string
+          description: Required. Root directory path to scan on the host filesystem.
+      description: Request for ScanInstallations.
+    ScanInstallationsResponse:
+      type: object
+      properties:
+        foundCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of local installations discovered during the
+            scan.
+          format: int32
+        unreadable:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Subdirectory paths that could not be read during the
+            scan.
+      description: Response for ScanInstallations.
+    SearchCatalogResponse:
+      type: object
+      properties:
+        items:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GameMetadata"
+          description: Output only. Matching catalog metadata entries.
+        nextPageToken:
+          readOnly: true
+          type: string
+          description: Output only. Continuation token for the next page, or empty when
+            complete.
+      description: Response for SearchCatalog.
+    SessionGrant:
+      type: object
+      properties:
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. The granted LazyTuiHub resource URI.
+        canRead:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows reading the resource.
+        canWrite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows writing the resource.
+      description: An explicit resource permission of the authenticated user.
+    SplitObservationRequest:
+      required:
+        - connection
+        - evidence
+        - title
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Origin identifier that recorded the observation.
+        evidence:
+          type: string
+          description: Required. Source identifier or evidence key of the observation.
+        title:
+          type: string
+          description: Required. Title for the newly created library game entry.
+      description: Request for SplitObservation.
+    SplitObservationResponse:
+      type: object
+      properties:
+        entry:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameEntry"
+          description: Output only. Newly created library game entry owning the split
+            observation.
+      description: Response for SplitObservation.
+    SuggestCandidatesResponse:
+      type: object
+      properties:
+        candidates:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCandidate"
+          description: Output only. Cross-provider catalog identifiers suggested for the
+            game.
+      description: Response for SuggestCandidates.
+    SummarizeArticlesResponse:
+      type: object
+      properties:
+        sourceCounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleSourceCount"
+          description: Counts grouped by source. Sources with no visible articles are
+            omitted.
+      description: Response for SummarizeArticles.
+    SyncConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource path in the form
+            `connections/{connection}`.
+      description: Request for SyncConnection.
+    SyncConnectionResponse:
+      type: object
+      properties:
+        connectionId:
+          readOnly: true
+          type: string
+          description: Output only. Synchronized connection identifier.
+        syncedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of games synchronized from the provider.
+          format: int32
+      description: Response for SyncConnection.
+    UnlinkCatalogRequest:
+      required:
+        - game
+        - provider
+        - sourceId
+      type: object
+      properties:
+        game:
+          type: string
+          description: Required. Game resource path in the form `games/{game}`.
+        provider:
+          type: string
+          description: Required. Catalog provider identifier.
+        sourceId:
+          type: string
+          description: Required. Provider-scoped catalog entry identifier.
+      description: Request for UnlinkCatalog.
+    UnlinkCatalogResponse:
+      type: object
+      properties:
+        game:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GameDetail"
+          description: Output only. Updated game details after unlinking the catalog record.
+      description: Response for UnlinkCatalog.
+    WebPageSummary:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. The owning plugin identifier.
+        id:
+          readOnly: true
+          type: string
+          description: Output only. The page identifier scoped to the owning plugin.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Display title for the navigation entry.
+        icon:
+          readOnly: true
+          type: string
+          description: Output only. Optional icon token for the navigation entry.
+        order:
+          readOnly: true
+          type: integer
+          description: Output only. Sort priority used to order navigation entries.
+          format: int32
+        entryUri:
+          readOnly: true
+          type: string
+          description: Output only. Relative URI of the plugin ES module entry bundle, if
+            present.
+        styleUri:
+          readOnly: true
+          type: string
+          description: Output only. Relative URI of the plugin stylesheet bundle, if
+            present.
+      description: Navigation metadata and asset locations for a declared plugin Web
+        UI page.
+    WorkflowConnection:
+      required:
+        - source
+        - sourcePort
+        - target
+        - targetPort
+      type: object
+      properties:
+        source:
+          type: string
+          description: Required. Identifier of the source node.
+        sourcePort:
+          type: string
+          description: Required. Output port name on the source node.
+        target:
+          type: string
+          description: Required. Identifier of the target node.
+        targetPort:
+          type: string
+          description: Required. Input port name on the target node.
+      description: A directed connection from one node's output port to another's
+        input port.
+    WorkflowDataReference:
+      type: object
+      properties:
+        type:
+          readOnly: true
+          type: string
+          description: Output only. Logical data type name.
+        key:
+          readOnly: true
+          type: string
+          description: Output only. Stable key identifying the entity.
+        account:
+          readOnly: true
+          type: string
+          description: Output only. Account owning the referenced data.
+      description: Reference identifying a business data entity carried by a workflow
+        packet.
+    WorkflowDefinition:
+      required:
+        - workflow
+      type: object
+      properties:
+        workflow:
+          type: string
+          description: Required. Unique workflow identifier.
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowNode"
+          description: Optional. Nodes included in this workflow graph.
+        connections:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowConnection"
+          description: Optional. Directed connections between node output and input ports.
+        bufferCapacity:
+          type: integer
+          description: Optional. Bounded channel buffer capacity between connected nodes.
+          format: int32
+      description: Graph definition of a workflow pipeline.
+    WorkflowNode:
+      required:
+        - id
+        - type
+      type: object
+      properties:
+        id:
+          type: string
+          description: Required. Node identifier unique within the workflow definition.
+        type:
+          type: string
+          description: Required. Registered node type identifier.
+        pluginId:
+          type: string
+          description: Optional. Owning plugin identifier retained for diagnostics when
+            missing.
+        requiredResources:
+          type: array
+          items:
+            type: string
+          description: Optional. Additional resource names required to schedule this node.
+        settingsJson:
+          type: string
+          description: Optional. Node settings encoded as a UTF-8 JSON object string.
+      description: A single configured node instance inside a workflow graph.
+    WorkflowNodeDescriptor:
+      type: object
+      properties:
+        type:
+          readOnly: true
+          type: string
+          description: Output only. Unique node type identifier.
+        module:
+          readOnly: true
+          type: string
+          description: Output only. Logical module grouping this node type.
+        ownerPlugin:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin identifier, if contributed by a plugin.
+        requiredResource:
+          readOnly: true
+          type: string
+          description: Output only. Resource required to execute this node, if any.
+        inputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowPortDescriptor"
+          description: Output only. Declared input ports for this node type.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowPortDescriptor"
+          description: Output only. Declared output ports for this node type.
+      description: Metadata describing a registered workflow node type and its ports.
+    WorkflowNodeProgress:
+      type: object
+      properties:
+        nodeId:
+          readOnly: true
+          type: string
+          description: Output only. Node identifier that produced this progress event.
+        state:
+          readOnly: true
+          type: string
+          description: Output only. Execution state reported by the node.
+        messageKey:
+          readOnly: true
+          type: string
+          description: Output only. Correlation key for synchronized messages, if
+            applicable.
+        missingPorts:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Input port names still awaiting data, if any.
+        instance:
+          readOnly: true
+          type: string
+          description: Output only. Execution instance that processed this node step.
+        reference:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowDataReference"
+          description: Output only. Data reference associated with the event, if any.
+        detail:
+          readOnly: true
+          type: string
+          description: Output only. Optional human-readable diagnostic detail.
+      description: A single node lifecycle progress event recorded during workflow
+        execution.
+    WorkflowOutput:
+      type: object
+      properties:
+        reference:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowDataReference"
+          description: Output only. Data reference attached to the packet, if present.
+        payloadJson:
+          readOnly: true
+          type: string
+          description: Output only. Packet payload serialized as a UTF-8 JSON string.
+      description: A single output packet emitted by a workflow execution.
+    WorkflowOverview:
+      type: object
+      properties:
+        workflow:
+          readOnly: true
+          type: string
+          description: Output only. Unique workflow identifier.
+        definition:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowDefinition"
+          description: Output only. Persisted workflow graph definition.
+        executable:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the workflow currently has an executable plan.
+        problems:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowProblem"
+          description: Output only. Validation or placement problems preventing execution.
+        plan:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowPlan"
+          description: Output only. Resolved execution plan when the workflow is executable.
+      description: Overview of a saved workflow, its validation problems, and
+        execution plan.
+    WorkflowPlan:
+      type: object
+      properties:
+        bufferCapacity:
+          readOnly: true
+          type: integer
+          description: Output only. Channel buffer capacity used by the planned run.
+          format: int32
+        nodes:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/PlannedWorkflowNode"
+          description: Output only. Placement details for every node in the plan.
+        connections:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowConnection"
+          description: Output only. Planned edges between nodes.
+        unavailablePeers:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: Output only. Map from unreachable peer endpoint to its diagnostic
+            error.
+      description: Resolved placement and routing plan for an executable workflow.
+    WorkflowPortDescriptor:
+      type: object
+      properties:
+        port:
+          readOnly: true
+          type: string
+          description: Output only. Port name within the node.
+        dataType:
+          readOnly: true
+          type: string
+          description: Output only. CLR or logical data type carried by the port.
+        delivery:
+          readOnly: true
+          type: string
+          description: Output only. Delivery semantics for the port such as `Stream` or
+            `Single`.
+      description: Metadata describing a single input or output port on a workflow node.
+    WorkflowProblem:
+      type: object
+      properties:
+        nodeId:
+          readOnly: true
+          type: string
+          description: Output only. Node identifier associated with the problem, if
+            node-scoped.
+        nodeType:
+          readOnly: true
+          type: string
+          description: Output only. Node type associated with the problem, if known.
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Owning plugin identifier associated with the problem,
+            if any.
+        reason:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable diagnostic describing the problem.
+      description: A diagnostic explaining why a workflow or node cannot currently execute.
+    WorkspaceGrant:
+      type: object
+      properties:
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. The granted LazyTuiHub resource URI.
+        canRead:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows reading the resource.
+        canWrite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows writing the resource.
+      description: An explicit resource permission granted to the caller.
+    WorkspaceSession:
+      type: object
+      properties:
+        username:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. The authenticated username, or `local` when access
+            control is
+             disabled.
+        account:
+          readOnly: true
+          type: string
+          description: Output only. The active account identifier for this request.
+        expireTime:
+          readOnly: true
+          type: string
+          description: Output only. Time when the bearer session expires, omitted in local
+            mode.
+          format: date-time
+        ownsAccount:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller owns the active account.
+        canManageOperations:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller has write access to system
+            operations.
+        grants:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceGrant"
+          description: Output only. Explicit resource URI grants for the active account.
+      description: Summary of the current caller's session and permissions.
+tags:
+  - name: ArticleService
+    description: Manages articles collected from any source in this workspace.
+  - name: ControlService
+    description: >-
+      Operates the LazyTuiHub host control plane for workspace status, cluster
+       topology, workflow management, plugin lifecycle, DAO retention, interactive
+       capabilities, and local filesystem browsing.
+  - name: GamesService
+    description: >-
+      Manages the personal game library, linked external catalog entries,
+      account
+       connections, local installation scans, and game news subscriptions.
+  - name: GreetingService
+    description: Generates greetings without changing application state.
+  - name: RssService
+    description: >-
+      Reads and refreshes subscriptions through the shared node-based pipeline.
+       This exploratory server is intended for a trusted local operator. Public
+       hosting requires an identity and authorization policy before exposure.
+       HTTP errors currently use ASP.NET Core transcoding's google.rpc.Status JSON:
+       code is the canonical gRPC number and details includes google.rpc.ErrorInfo.
+       The outer error envelope and HTTP-valued code described by AIP-193 are not
+       implemented in this prototype; clients must use the HTTP response status.
+  - name: SessionService
+    description: Signs in first-party clients and revokes their active sessions.
+  - name: WorkerService
+    description: Reports instance resources and executes explicitly exported packet
+      operations.

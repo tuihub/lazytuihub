@@ -20,9 +20,9 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage } from '../services/apiClient';
+import { browseFilesystem } from '../services/controlApi';
 import { useShellStore } from '../state/shellStore';
-import type { FsBrowseResponse } from '../types/api';
 
 const bodyStack = style({
   display: 'flex',
@@ -133,10 +133,7 @@ function DirectoryBrowserContent({
 
   const fsQuery = useQuery({
     queryKey: ['host-fs', browsePath],
-    queryFn: async () => {
-      const qs = browsePath ? `?path=${encodeURIComponent(browsePath)}` : '';
-      return hostFetchJson<FsBrowseResponse>(`/api/web/fs${qs}`);
-    },
+    queryFn: () => browseFilesystem(browsePath || undefined),
     retry: false,
   });
 
@@ -247,7 +244,7 @@ function DirectoryBrowserContent({
                   <span className="lth-fs-row-icon">
                     <Folder />
                   </span>
-                  <span className="lth-fs-row-name">{entry.name}</span>
+                  <span className="lth-fs-row-name">{entry.displayName}</span>
                   <span className="lth-fs-row-path">{entry.path}</span>
                 </button>
               ))

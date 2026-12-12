@@ -44,7 +44,7 @@ internal sealed class WorkerEndpoint(IWorkerApi application, ResourceAccess acce
         return await application.ExecutePacketAsync(request, context.CancellationToken);
     }
 
-    public static void Map(WebApplication app)
+    public static void Map(WebApplication app, IEndpointRouteBuilder api)
     {
         var cluster = app.Configuration.GetSection("Cluster");
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(ClusterConfiguration.Required(cluster, "Token")));
@@ -73,6 +73,6 @@ internal sealed class WorkerEndpoint(IWorkerApi application, ResourceAccess acce
                 await next(context);
             }
         );
-        app.MapGrpcService<WorkerEndpoint>();
+        api.MapGrpcService<WorkerEndpoint>();
     }
 }

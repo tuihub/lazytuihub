@@ -15,7 +15,7 @@ interface WorkflowCanvasNodeData extends Record<string, unknown> {
   nodeId: string;
   nodeType: string;
   pluginId: string | null;
-  requires: string[];
+  requiredResources: string[];
   settingsText: string;
   settingsError: string | null;
   descriptor: WorkflowNodeDescriptor | null;
@@ -111,18 +111,18 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
       <div className="lth-wf-ports">
         <div className="lth-wf-ports-col lth-wf-ports-in">
           {inputs.map((port) => (
-            <div key={port.name} className="lth-wf-port-row lth-wf-port-row-in">
+            <div key={port.port} className="lth-wf-port-row lth-wf-port-row-in">
               <Handle
                 type="target"
                 position={Position.Left}
-                id={port.name}
+                id={port.port}
                 className="lth-wf-handle lth-wf-handle-in"
               />
               <span
                 className="lth-wf-port-name"
-                title={`${port.name}: ${port.dataType} (${port.delivery})`}
+                title={`${port.port}: ${port.dataType} (${port.delivery})`}
               >
-                {port.name}
+                {port.port}
               </span>
               <span className="lth-wf-port-type">{shortTypeName(port.dataType)}</span>
             </div>
@@ -131,18 +131,18 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
 
         <div className="lth-wf-ports-col lth-wf-ports-out">
           {outputs.map((port) => (
-            <div key={port.name} className="lth-wf-port-row lth-wf-port-row-out">
+            <div key={port.port} className="lth-wf-port-row lth-wf-port-row-out">
               <span className="lth-wf-port-type">{shortTypeName(port.dataType)}</span>
               <span
                 className="lth-wf-port-name"
-                title={`${port.name}: ${port.dataType} (${port.delivery})`}
+                title={`${port.port}: ${port.dataType} (${port.delivery})`}
               >
-                {port.name}
+                {port.port}
               </span>
               <Handle
                 type="source"
                 position={Position.Right}
-                id={port.name}
+                id={port.port}
                 className="lth-wf-handle lth-wf-handle-out"
               />
             </div>

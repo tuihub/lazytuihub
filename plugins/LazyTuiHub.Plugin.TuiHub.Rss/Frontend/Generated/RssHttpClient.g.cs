@@ -83,8 +83,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds"
-                    urlBuilder_.Append("v1/feeds");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds");
                     urlBuilder_.Append('?');
                     if (pageSize != null)
                     {
@@ -189,8 +189,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds"
-                    urlBuilder_.Append("v1/feeds");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds");
                     urlBuilder_.Append('?');
                     if (feedId != null)
                     {
@@ -278,8 +278,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds/{feed}"
-                    urlBuilder_.Append("v1/feeds/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
 
                     PrepareRequest(client_, request_, urlBuilder_);
@@ -356,8 +356,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds/{feed}"
-                    urlBuilder_.Append("v1/feeds/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
 
                     PrepareRequest(client_, request_, urlBuilder_);
@@ -438,8 +438,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds/{feed}"
-                    urlBuilder_.Append("v1/feeds/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
                     urlBuilder_.Append('?');
                     if (updateMask != null)
@@ -540,8 +540,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds/{feed}:refresh"
-                    urlBuilder_.Append("v1/feeds/");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/{feed}:refresh"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(feed, System.Globalization.CultureInfo.InvariantCulture)));
                     urlBuilder_.Append(":refresh");
 
@@ -616,8 +616,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
-                    // Operation Path: "v1/feeds:checkFeedAccess"
-                    urlBuilder_.Append("v1/feeds:checkFeedAccess");
+                    // Operation Path: "api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:checkFeedAccess"
+                    urlBuilder_.Append("api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds:checkFeedAccess");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 

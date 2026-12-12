@@ -1,7 +1,7 @@
-# POST /v1/feeds
+# POST /api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds
 
 - **Method:** `POST`
-- **Path:** `/v1/feeds`
+- **Path:** `/api/plugins/lazytuihub.plugin.tuihub.rss/v1/feeds`
 - **Operation ID:** `RssService_CreateFeed`
 - **Tags:** RssService
 

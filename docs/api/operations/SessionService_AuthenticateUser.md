@@ -1,7 +1,7 @@
-# POST /v1/sessions:authenticateUser
+# POST /api/v1/sessions:authenticateUser
 
 - **Method:** `POST`
-- **Path:** `/v1/sessions:authenticateUser`
+- **Path:** `/api/v1/sessions:authenticateUser`
 - **Operation ID:** `SessionService_AuthenticateUser`
 - **Tags:** SessionService
 

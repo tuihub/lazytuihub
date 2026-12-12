@@ -30,8 +30,8 @@ const tableStyle = style({
 
 function getStatusVariant(item: GameShelfItem): 'positive' | 'informative' | 'notice' | 'neutral' {
   if (item.needsMatch) return 'notice';
-  if (item.installations > 0) return 'positive';
-  if (item.accounts > 0) return 'informative';
+  if (item.installationCount > 0) return 'positive';
+  if (item.accountCount > 0) return 'informative';
   return 'neutral';
 }
 
@@ -92,7 +92,7 @@ export function GamesTableView({ items, overview, locale, isFiltered }: GamesTab
                 <Cell>
                   <div className="games-table-title-cell">
                     <CoverArt
-                      src={item.cover}
+                      src={item.coverUri}
                       title={item.title}
                       compact
                       needsMatch={item.needsMatch}
@@ -133,7 +133,7 @@ export function GamesTableView({ items, overview, locale, isFiltered }: GamesTab
                 </Cell>
                 <Cell align="end">
                   <span className="games-tabular games-table-date">
-                    {formatDateTime(item.lastPlayed, locale)}
+                    {formatDateTime(item.lastPlayTime, locale)}
                   </span>
                 </Cell>
               </Row>

@@ -65,7 +65,7 @@ class WebEventStreamManager {
 
   private async runStream(controller: AbortController): Promise<void> {
     try {
-      const response = await fetch('/api/web/events', {
+      const response = await fetch('/api/v1/events', {
         method: 'GET',
         headers: buildAuthHeaders({ Accept: 'text/event-stream' }),
         cache: 'no-store',

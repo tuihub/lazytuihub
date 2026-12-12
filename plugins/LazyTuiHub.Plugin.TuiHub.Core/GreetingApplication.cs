@@ -1,5 +1,5 @@
-using LazyTuiHub.Api;
 using LazyTuiHub.Api.Greeting.V1;
+using LazyTuiHub.Plugin.TuiHub.Core.Api;
 
 namespace LazyTuiHub.Plugin.TuiHub.Core;
 

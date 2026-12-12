@@ -9,11 +9,11 @@ interface CatalogResultRowProps {
 }
 
 export function CatalogResultRow({ item, action }: CatalogResultRowProps) {
-  const devLine = item.developers?.join(', ');
+  const devLine = item.developers.join(', ');
 
   return (
     <li className="games-catalog-result-row">
-      <CoverArt src={item.imageUrl} title={item.title} compact className="games-catalog-thumb" />
+      <CoverArt src={item.imageUri} title={item.title} compact className="games-catalog-thumb" />
       <div className="games-catalog-result-info">
         <div className="games-catalog-result-title">{item.title}</div>
         {item.alternativeTitle && item.alternativeTitle !== item.title ? (
@@ -23,7 +23,7 @@ export function CatalogResultRow({ item, action }: CatalogResultRowProps) {
           <Badge variant="neutral" fillStyle="subtle" size="S">
             {item.externalId}
           </Badge>
-          {item.releaseDate ? <span>{item.releaseDate}</span> : null}
+          {item.released ? <span>{item.released}</span> : null}
           {devLine ? <span>{devLine}</span> : null}
         </div>
       </div>
