@@ -12,7 +12,8 @@ import {
 } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { type FormEvent, useState } from 'react';
-import { createUuidV4, formatApiError } from '../api';
+import { createUuidV4 } from '../api';
+import { formatReaderError, useReaderI18n } from '../i18n';
 import { isSafeExternalUrl } from '../sanitize';
 import type { ActiveDialog, Feed } from '../types';
 
@@ -44,24 +45,27 @@ function AddFeedDialogContent({
     requestId: string;
   }) => Promise<unknown>;
 }) {
+  const { t } = useReaderI18n();
   const [uri, setUri] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [requestId, setRequestId] = useState<string>(() => createUuidV4());
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<
+    { kind: 'invalid-url' } | { kind: 'api'; error: unknown } | null
+  >(null);
 
   const handleUriChange = (next: string) => {
     setUri(next);
     setRequestId(createUuidV4());
-    if (errorMessage) {
-      setErrorMessage(null);
+    if (submitError) {
+      setSubmitError(null);
     }
   };
 
   const handleNameChange = (next: string) => {
     setDisplayName(next);
     setRequestId(createUuidV4());
-    if (errorMessage) {
-      setErrorMessage(null);
+    if (submitError) {
+      setSubmitError(null);
     }
   };
 
@@ -71,10 +75,10 @@ function AddFeedDialogContent({
     }
     const safeUrl = isSafeExternalUrl(uri);
     if (!safeUrl) {
-      setErrorMessage('Enter a valid http:// or https:// feed URL.');
+      setSubmitError({ kind: 'invalid-url' });
       return;
     }
-    setErrorMessage(null);
+    setSubmitError(null);
     try {
       await onSubmitFeed({
         uri: uri.trim(),
@@ -82,7 +86,7 @@ function AddFeedDialogContent({
         requestId,
       });
     } catch (error) {
-      setErrorMessage(formatApiError(error, 'Could not add feed.'));
+      setSubmitError({ kind: 'api', error });
     }
   };
 
@@ -91,15 +95,22 @@ function AddFeedDialogContent({
     void submit();
   };
 
+  const errorMessage =
+    submitError?.kind === 'invalid-url'
+      ? t('reader.dialog.add.invalidUrl')
+      : submitError?.kind === 'api'
+        ? formatReaderError(submitError.error, t, t('reader.dialog.add.errorFallback'))
+        : null;
+
   return (
     <Dialog size="M" isKeyboardDismissDisabled={isSubmitting}>
-      <Heading slot="title">Add Feed</Heading>
+      <Heading slot="title">{t('reader.dialog.add.title')}</Heading>
       <Content>
         <Form styles={fullField} onSubmit={handleSubmit}>
           <TextField
-            label="Feed URL"
+            label={t('reader.dialog.add.urlLabel')}
             type="url"
-            placeholder="https://example.com/feed.xml"
+            placeholder={t('reader.dialog.add.urlPlaceholder')}
             isRequired
             autoFocus
             isDisabled={isSubmitting}
@@ -108,8 +119,8 @@ function AddFeedDialogContent({
             onChange={handleUriChange}
           />
           <TextField
-            label="Display name"
-            placeholder="Optional label — defaults to feed title"
+            label={t('reader.dialog.add.nameLabel')}
+            placeholder={t('reader.dialog.add.namePlaceholder')}
             isDisabled={isSubmitting}
             styles={fullField}
             value={displayName}
@@ -117,7 +128,7 @@ function AddFeedDialogContent({
           />
           {errorMessage ? (
             <InlineAlert variant="negative" fillStyle="subtleFill">
-              <Heading>Could not add subscription</Heading>
+              <Heading>{t('reader.dialog.add.errorHeading')}</Heading>
               <Content>{errorMessage}</Content>
             </InlineAlert>
           ) : null}
@@ -125,7 +136,7 @@ function AddFeedDialogContent({
       </Content>
       <ButtonGroup>
         <Button variant="secondary" isDisabled={isSubmitting} onPress={onCancel}>
-          Cancel
+          {t('reader.common.cancel')}
         </Button>
         <Button
           variant="accent"
@@ -133,7 +144,7 @@ function AddFeedDialogContent({
           isDisabled={uri.trim().length === 0}
           onPress={() => void submit()}
         >
-          Add & Refresh
+          {t('reader.dialog.add.submit')}
         </Button>
       </ButtonGroup>
     </Dialog>
@@ -151,18 +162,19 @@ function RenameFeedDialogContent({
   onCancel: () => void;
   onSubmitRename: (input: { feed: Feed; displayName: string }) => Promise<unknown>;
 }) {
+  const { t } = useReaderI18n();
   const [displayName, setDisplayName] = useState(feed.displayName);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<unknown>(null);
 
   const submit = async () => {
     if (isSubmitting) {
       return;
     }
-    setErrorMessage(null);
+    setSubmitError(null);
     try {
       await onSubmitRename({ feed, displayName: displayName.trim() });
     } catch (error) {
-      setErrorMessage(formatApiError(error, 'Could not rename subscription.'));
+      setSubmitError(error);
     }
   };
 
@@ -171,28 +183,33 @@ function RenameFeedDialogContent({
     void submit();
   };
 
+  const errorMessage =
+    submitError !== null
+      ? formatReaderError(submitError, t, t('reader.dialog.rename.errorFallback'))
+      : null;
+
   return (
     <Dialog size="S" isKeyboardDismissDisabled={isSubmitting}>
-      <Heading slot="title">Rename Subscription</Heading>
+      <Heading slot="title">{t('reader.dialog.rename.title')}</Heading>
       <Content>
         <Form styles={fullField} onSubmit={handleSubmit}>
           <TextField
-            label="Display name"
-            description="Leave blank to fall back to the fetched feed title or host."
+            label={t('reader.dialog.rename.nameLabel')}
+            description={t('reader.dialog.rename.description')}
             autoFocus
             isDisabled={isSubmitting}
             styles={fullField}
             value={displayName}
             onChange={(value) => {
               setDisplayName(value);
-              if (errorMessage) {
-                setErrorMessage(null);
+              if (submitError !== null) {
+                setSubmitError(null);
               }
             }}
           />
           {errorMessage ? (
             <InlineAlert variant="negative" fillStyle="subtleFill">
-              <Heading>Could not rename</Heading>
+              <Heading>{t('reader.dialog.rename.errorHeading')}</Heading>
               <Content>{errorMessage}</Content>
             </InlineAlert>
           ) : null}
@@ -200,10 +217,10 @@ function RenameFeedDialogContent({
       </Content>
       <ButtonGroup>
         <Button variant="secondary" isDisabled={isSubmitting} onPress={onCancel}>
-          Cancel
+          {t('reader.common.cancel')}
         </Button>
         <Button variant="accent" isPending={isSubmitting} onPress={() => void submit()}>
-          Save
+          {t('reader.common.save')}
         </Button>
       </ButtonGroup>
     </Dialog>
@@ -220,6 +237,7 @@ export function FeedDialogs({
   onRenameFeed,
   onDeleteFeed,
 }: FeedDialogsProps) {
+  const { t } = useReaderI18n();
   const isBusy = isAdding || isRenaming || isDeleting;
 
   return (
@@ -247,9 +265,11 @@ export function FeedDialogs({
       ) : dialog?.kind === 'unsubscribe-feed' ? (
         <AlertDialog
           variant="destructive"
-          title={`Unsubscribe from ${dialog.feed.displayName || dialog.feed.uri}?`}
-          cancelLabel="Cancel"
-          primaryActionLabel="Unsubscribe"
+          title={t('reader.dialog.unsubscribe.title', {
+            name: dialog.feed.displayName || dialog.feed.uri,
+          })}
+          cancelLabel={t('reader.common.cancel')}
+          primaryActionLabel={t('reader.dialog.unsubscribe.confirm')}
           autoFocusButton="cancel"
           isPrimaryActionDisabled={isDeleting}
           onCancel={onDismiss}
@@ -257,8 +277,7 @@ export function FeedDialogs({
             void onDeleteFeed(dialog.feed);
           }}
         >
-          This feed will stop checking for new entries. Previously collected articles remain
-          readable in Reader.
+          {t('reader.dialog.unsubscribe.body')}
         </AlertDialog>
       ) : null}
     </DialogContainer>

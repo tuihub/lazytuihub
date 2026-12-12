@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GamesWorkspace } from './GamesWorkspace';
+import { GamesIntlProvider, resolveGamesLocale } from './i18n';
 import { createGamesStore, GamesStoreContext } from './store';
 import './styles.css';
 
@@ -22,16 +23,24 @@ function GamesRoot({ context }: { readonly context: PluginMountContext }) {
     context.theme.get,
     context.theme.get,
   );
+  const rawLocale = useSyncExternalStore(
+    context.locale.subscribe,
+    context.locale.get,
+    context.locale.get,
+  );
+  const resolvedLocale = resolveGamesLocale(rawLocale);
 
   return (
     <Provider
       colorScheme={colorScheme}
-      locale={context.locale}
+      locale={resolvedLocale}
       elementType="div"
       background="base"
       styles={providerStyle}
     >
-      <GamesWorkspace context={context} colorScheme={colorScheme} />
+      <GamesIntlProvider locale={resolvedLocale}>
+        <GamesWorkspace context={context} colorScheme={colorScheme} />
+      </GamesIntlProvider>
     </Provider>
   );
 }

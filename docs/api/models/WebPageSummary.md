@@ -13,6 +13,14 @@ Navigation metadata and asset locations for a declared plugin Web UI page.
 - **`id`**: `string`, readOnly
 
   Output only. The page identifier scoped to the owning plugin.
+- **`localizedTitles`**: `object`, readOnly
+
+  Output only. Optional BCP 47 locale-to-title overrides declared by the
+  owning plugin.
+
+  **Additional properties:**
+
+  `string`
 - **`order`**: `integer`, format: `int32`, readOnly
 
   Output only. Sort priority used to order navigation entries.
@@ -36,6 +44,9 @@ Navigation metadata and asset locations for a declared plugin Web UI page.
   "icon": "",
   "order": 1,
   "entryUri": "",
-  "styleUri": ""
+  "styleUri": "",
+  "localizedTitles": {
+    "additionalProperty": ""
+  }
 }
 ```

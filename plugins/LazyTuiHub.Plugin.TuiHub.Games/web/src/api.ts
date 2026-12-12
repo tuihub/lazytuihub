@@ -357,13 +357,6 @@ function normalizeGameDetail(raw: RawGameDetail | undefined): GameDetail {
   };
 }
 
-export function getErrorMessage(error: unknown, fallback = 'Request failed.'): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
-}
-
 function postJsonInit(body: unknown = {}, signal?: AbortSignal): RequestInit {
   return {
     method: 'POST',

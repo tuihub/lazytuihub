@@ -30,7 +30,7 @@ export default defineConfig({
             },
             {
               name: 'react-vendor',
-              test: /node_modules[\\/](?:react|react-dom|scheduler|react-compiler-runtime|@tanstack[\\/]react-query|@tanstack[\\/]query-core|zustand)[\\/]/,
+              test: /node_modules[\\/](?:react|react-dom|scheduler|react-compiler-runtime|react-intl|@formatjs[\\/][^\\/]+|intl-messageformat|@tanstack[\\/]react-query|@tanstack[\\/]query-core|zustand)[\\/]/,
               priority: 25,
             },
             {

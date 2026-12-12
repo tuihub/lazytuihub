@@ -1,4 +1,11 @@
-import type { GameAvailability, GameDetail, GameMetadata, GameShelfItem } from './types';
+import type { GamesTranslateFn } from './i18n';
+import type {
+  GameAvailability,
+  GameDetail,
+  GameMetadata,
+  GameShelfItem,
+  ScannerInfo,
+} from './types';
 
 export const DEFAULT_EDITABLE_FIELDS = [
   'Released',
@@ -9,33 +16,132 @@ export const DEFAULT_EDITABLE_FIELDS = [
   'Description',
 ] as const;
 
-const PROVIDER_LABELS: Record<string, string> = {
-  steam: 'Steam',
-  bangumi: 'Bangumi',
-  vndb: 'VNDB',
-  discover: 'Auto-discover',
-  folder: 'Folder',
-};
-
-export function formatProviderName(id: string): string {
-  const mapped = PROVIDER_LABELS[id.toLowerCase()];
-  if (mapped) return mapped;
-  if (!id) return '';
-  return id.charAt(0).toUpperCase() + id.slice(1);
+export function formatGameFieldLabel(field: string, t: GamesTranslateFn): string {
+  switch (field) {
+    case 'Released':
+      return t('games.field.released');
+    case 'Developers':
+      return t('games.field.developers');
+    case 'Publishers':
+      return t('games.field.publishers');
+    case 'Other title':
+      return t('games.field.otherTitle');
+    case 'Cover':
+      return t('games.field.cover');
+    case 'Description':
+      return t('games.field.description');
+    default:
+      return field;
+  }
 }
 
-export function formatPlaytime(minutes: number | null | undefined): string {
+export function formatProviderName(id: string, t: GamesTranslateFn): string {
+  switch (id.toLowerCase()) {
+    case 'steam':
+      return 'Steam';
+    case 'bangumi':
+      return 'Bangumi';
+    case 'vndb':
+      return 'VNDB';
+    case 'discover':
+      return t('games.provider.discover');
+    case 'folder':
+      return t('games.provider.folder');
+    default:
+      if (!id) return '';
+      return id.charAt(0).toUpperCase() + id.slice(1);
+  }
+}
+
+export function formatScannerName(scanner: ScannerInfo, t: GamesTranslateFn): string {
+  switch (scanner.id.toLowerCase()) {
+    case 'discover':
+      return t('games.scanner.discover.name');
+    case 'folder':
+      return t('games.scanner.folder.name');
+    case 'steam':
+      return t('games.scanner.steam.name');
+    default:
+      return scanner.displayName || formatProviderName(scanner.id, t);
+  }
+}
+
+export function formatScannerDescription(scanner: ScannerInfo, t: GamesTranslateFn): string {
+  switch (scanner.id.toLowerCase()) {
+    case 'discover':
+      return t('games.scanner.discover.desc');
+    case 'folder':
+      return t('games.scanner.folder.desc');
+    case 'steam':
+      return t('games.scanner.steam.desc');
+    default:
+      return scanner.description;
+  }
+}
+
+export function formatCredentialLabel(rawLabel: string, t: GamesTranslateFn): string {
+  switch (rawLabel.trim().toLowerCase()) {
+    case 'steam web api key':
+      return t('games.credential.steamWebApiKey');
+    case 'personal access token':
+    case '':
+      return t('games.credential.personalAccessToken');
+    default:
+      return rawLabel;
+  }
+}
+
+export function formatAvailabilityStatus(status: string, t: GamesTranslateFn): string {
+  switch (status.trim().toLowerCase()) {
+    case 'installed':
+      return t('games.status.installed');
+    case 'owned':
+      return t('games.status.owned');
+    case 'online':
+      return t('games.status.online');
+    case 'playing':
+      return t('games.status.playing');
+    case 'completed':
+    case 'played':
+      return t('games.status.completed');
+    case 'wishlist':
+    case 'wish':
+      return t('games.status.wishlist');
+    case 'on hold':
+    case 'on_hold':
+      return t('games.status.onHold');
+    case 'dropped':
+      return t('games.status.dropped');
+    default:
+      return status;
+  }
+}
+
+export function formatShelfSummary(item: GameShelfItem, t: GamesTranslateFn): string {
+  if (item.accountCount > 0 && item.installationCount > 0) {
+    return t('games.summary.onlineAndInstalled');
+  }
+  if (item.accountCount > 0) {
+    return t('games.summary.online');
+  }
+  if (item.installationCount > 0) {
+    return t('games.summary.installed');
+  }
+  return t('games.summary.personal');
+}
+
+export function formatPlaytime(minutes: number | null | undefined, t: GamesTranslateFn): string {
   if (minutes === null || minutes === undefined || Number.isNaN(minutes) || minutes <= 0) {
     return '—';
   }
   if (minutes < 60) {
-    return `${Math.round(minutes)}m`;
+    return t('games.duration.minutes', { count: Math.round(minutes) });
   }
   const hours = minutes / 60;
   if (hours >= 100) {
-    return `${Math.round(hours)}h`;
+    return t('games.duration.hours', { value: Math.round(hours) });
   }
-  return `${hours.toFixed(1)}h`;
+  return t('games.duration.hours', { value: hours.toFixed(1) });
 }
 
 export function formatDateTime(iso: string | null | undefined, locale?: string): string {
@@ -53,8 +159,12 @@ export function formatDateTime(iso: string | null | undefined, locale?: string):
   }
 }
 
-export function formatSyncTime(iso: string | null | undefined, locale?: string): string {
-  if (!iso) return 'Never synced';
+export function formatSyncTime(
+  iso: string | null | undefined,
+  locale: string,
+  t: GamesTranslateFn,
+): string {
+  if (!iso) return t('games.time.neverSynced');
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   try {
@@ -69,15 +179,15 @@ export function formatSyncTime(iso: string | null | undefined, locale?: string):
   }
 }
 
-export function formatSessionDuration(duration: string): string {
+export function formatSessionDuration(duration: string, t: GamesTranslateFn): string {
   const trimmed = duration.trim();
   if (!trimmed) return '—';
   const protoMatch = /^(-?\d+(?:\.\d+)?)s$/.exec(trimmed);
   if (protoMatch) {
     const seconds = Number(protoMatch[1]);
-    if (!Number.isFinite(seconds) || seconds <= 0) return '<1m';
+    if (!Number.isFinite(seconds) || seconds <= 0) return t('games.duration.lessThanMinute');
     const totalMinutes = Math.round(seconds / 60);
-    return totalMinutes > 0 ? formatPlaytime(totalMinutes) : '<1m';
+    return totalMinutes > 0 ? formatPlaytime(totalMinutes, t) : t('games.duration.lessThanMinute');
   }
   const match = /^(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})/.exec(trimmed);
   if (!match) return duration;
@@ -85,7 +195,7 @@ export function formatSessionDuration(duration: string): string {
   const hours = Number(match[2] ?? 0) + days * 24;
   const minutes = Number(match[3] ?? 0);
   const totalMinutes = hours * 60 + minutes;
-  return totalMinutes > 0 ? formatPlaytime(totalMinutes) : '<1m';
+  return totalMinutes > 0 ? formatPlaytime(totalMinutes, t) : t('games.duration.lessThanMinute');
 }
 
 export function extractOriginRootPath(externalId: string): string {
@@ -109,15 +219,15 @@ export function suggestSplitTitle(obs: GameAvailability, fallbackTitle: string):
   return fallbackTitle;
 }
 
-export function getShelfSubtitle(item: GameShelfItem): string {
+export function getShelfSubtitle(item: GameShelfItem, t: GamesTranslateFn): string {
   const parts: string[] = [];
   if (item.totalMinutes && item.totalMinutes > 0) {
-    parts.push(formatPlaytime(item.totalMinutes));
+    parts.push(formatPlaytime(item.totalMinutes, t));
   }
   if (item.providers.length > 0) {
-    parts.push(item.providers.map(formatProviderName).join(' · '));
+    parts.push(item.providers.map((provider) => formatProviderName(provider, t)).join(' · '));
   } else {
-    parts.push(item.summary);
+    parts.push(formatShelfSummary(item, t));
   }
   return parts.join(' · ');
 }

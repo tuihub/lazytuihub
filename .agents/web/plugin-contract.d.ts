@@ -83,6 +83,19 @@ export interface PluginEventStream {
 }
 
 /**
+ * Structural error contract rejected by `PluginApiClient.fetchJson` when an
+ * HTTP response fails. Endpoints emitting AIP-193 `google.rpc.ErrorInfo`
+ * populate `reason`, `domain`, and `metadata` so plugins can localize errors
+ * without sharing Host error classes across bundle boundaries.
+ */
+export interface PluginApiError extends Error {
+  readonly status: number;
+  readonly reason?: string | null;
+  readonly domain?: string | null;
+  readonly metadata?: Readonly<Record<string, string>>;
+}
+
+/**
  * Authenticated HTTP client bound to the host session and mount lifecycle.
  *
  * - Relative URLs without a leading `/` resolve against `/api/plugins/{pluginId}/`
@@ -91,6 +104,7 @@ export interface PluginEventStream {
  *   (for example `/api/plugins/<otherPluginId>/v1/...` or `/api/v1/...`).
  * - Requests automatically include host auth/account headers and abort with
  *   `context.signal` (combined with any caller-supplied `init.signal`).
+ * - Failed `fetchJson` requests reject with a `PluginApiError`.
  */
 export interface PluginApiClient {
   fetch(input: string, init?: RequestInit): Promise<Response>;
@@ -104,12 +118,14 @@ export interface PluginApiClient {
  * The host preserves a single stable `PluginMountContext` object identity across
  * `mount()` and `update(context)` for the lifetime of a mount; dynamic properties
  * (`reducedMotion`, `accessEnabled`, `session`, and `activePluginIds`) are live
- * getters that always reflect the latest host state.
+ * getters that always reflect the latest host state. `locale` and `theme` are
+ * live `SubscribableValue` handles that notify mounted plugins on runtime
+ * language or color-scheme changes without remounting.
  */
 export interface PluginMountContext {
   readonly pluginId: string;
   readonly pageId: string;
-  readonly locale: string;
+  readonly locale: SubscribableValue<string>;
   readonly reducedMotion: boolean;
   readonly accessEnabled: boolean;
   readonly session: PluginSessionSummary | null;

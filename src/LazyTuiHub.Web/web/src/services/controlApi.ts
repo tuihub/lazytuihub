@@ -245,10 +245,39 @@ function normalizeRetentionView(raw: RawRetentionTargetView | undefined): Retent
   };
 }
 
+export function resolvePageTitle(
+  page: Pick<WebPageSummary, 'title' | 'localizedTitles'>,
+  locale: string,
+): string {
+  const exact = page.localizedTitles[locale]?.trim();
+  if (exact) {
+    return exact;
+  }
+  const targetLower = locale.toLowerCase();
+  const targetLang = targetLower.split('-')[0];
+  let prefixMatch: string | null = null;
+  for (const [key, value] of Object.entries(page.localizedTitles)) {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const keyLower = key.toLowerCase();
+    if (keyLower === targetLower) {
+      return trimmed;
+    }
+    if (!prefixMatch && keyLower.split('-')[0] === targetLang) {
+      prefixMatch = trimmed;
+    }
+  }
+  return prefixMatch ?? page.title;
+}
+
 export async function inspectWorkspaceStatus(): Promise<WebStatusResponse> {
   const response = await fetch('/api/v1/workspace:inspectWorkspaceStatus', { cache: 'no-store' });
   if (!response.ok) {
-    throw new ApiError(response.status, `Unable to reach host status (${response.status}).`);
+    throw new ApiError(response.status, `Unable to reach host status (${response.status}).`, null, {
+      hasServerMessage: false,
+    });
   }
   const raw = (await response.json()) as Partial<WebStatusResponse> | null;
   return {
@@ -273,6 +302,7 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
       pluginId?: string;
       id?: string;
       title?: string;
+      localizedTitles?: Record<string, string>;
       icon?: string;
       order?: number;
       entryUri?: string;
@@ -290,6 +320,7 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
     pluginId: page.pluginId ?? '',
     id: page.id ?? '',
     title: page.title ?? '',
+    localizedTitles: normalizeStringMap(page.localizedTitles),
     icon: page.icon || null,
     order: Number(page.order ?? 0),
     entryUri: page.entryUri || null,

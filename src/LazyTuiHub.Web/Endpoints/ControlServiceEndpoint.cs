@@ -315,18 +315,24 @@ internal sealed partial class ControlServiceEndpoint(
                     ? $"/plugins/{id}/assets/style.css"
                     : string.Empty;
             foreach (var page in declaredPages)
-                flatPages.Add(
-                    new WebPageSummary
-                    {
-                        PluginId = id,
-                        Id = page.Id,
-                        Title = page.Title,
-                        Icon = page.Icon ?? string.Empty,
-                        Order = page.Order,
-                        EntryUri = entryUri,
-                        StyleUri = styleUri,
-                    }
-                );
+            {
+                var summary = new WebPageSummary
+                {
+                    PluginId = id,
+                    Id = page.Id,
+                    Title = page.Title,
+                    Icon = page.Icon ?? string.Empty,
+                    Order = page.Order,
+                    EntryUri = entryUri,
+                    StyleUri = styleUri,
+                };
+                if (page.LocalizedTitles is not null)
+                {
+                    foreach (var (locale, localizedTitle) in page.LocalizedTitles)
+                        summary.LocalizedTitles[locale] = localizedTitle;
+                }
+                flatPages.Add(summary);
+            }
         }
 
         return flatPages

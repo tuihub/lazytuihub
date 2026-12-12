@@ -9,6 +9,7 @@ import PluginGearIcon from '@react-spectrum/s2/icons/PluginGear';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import type { ReactNode } from 'react';
 import { formatProviderName } from '../format';
+import { useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GamesOverview, ShelfScope } from '../types';
 
@@ -29,6 +30,7 @@ interface ScopeNavEntry {
 }
 
 export function GamesSidebar({ overview }: GamesSidebarProps) {
+  const { t } = useGamesI18n();
   const section = useGamesStore((state) => state.section);
   const scope = useGamesStore((state) => state.scope);
   const connectionId = useGamesStore((state) => state.connectionId);
@@ -52,25 +54,25 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
   const scopes: readonly ScopeNavEntry[] = [
     {
       id: 'All',
-      label: 'All games',
+      label: t('games.scope.all'),
       count: counts.allCount,
       icon: <AppsAllIcon />,
     },
     {
       id: 'Installed',
-      label: 'Installed',
+      label: t('games.scope.installed'),
       count: counts.installedCount,
       icon: <DeviceDesktopIcon />,
     },
     {
       id: 'Online',
-      label: 'Online',
+      label: t('games.scope.online'),
       count: counts.onlineCount,
       icon: <CloudIcon />,
     },
     {
       id: 'Needs match',
-      label: 'Needs match',
+      label: t('games.scope.needsMatch'),
       count: counts.needsMatchCount,
       icon: <AlertTriangleIcon />,
       highlight: counts.needsMatchCount > 0,
@@ -78,11 +80,11 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
   ];
 
   return (
-    <aside className="games-sidebar" aria-label="Game Library navigation">
+    <aside className="games-sidebar" aria-label={t('games.sidebar.navAria')}>
       <div className="games-sidebar-scroll">
         <div className="games-sidebar-group">
-          <div className="games-sidebar-heading">Library</div>
-          <nav className="games-sidebar-list" aria-label="Library scopes">
+          <div className="games-sidebar-heading">{t('games.sidebar.libraryHeading')}</div>
+          <nav className="games-sidebar-list" aria-label={t('games.sidebar.libraryScopesAria')}>
             {scopes.map((item) => {
               const active = section === 'library' && connectionId === null && scope === item.id;
               return (
@@ -113,12 +115,12 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
             <Divider size="S" styles={sectionDividerStyle} />
             <div className="games-sidebar-group">
               <div className="games-sidebar-heading-row">
-                <span className="games-sidebar-heading">Sources</span>
+                <span className="games-sidebar-heading">{t('games.sidebar.sourcesHeading')}</span>
                 {canManageSources ? (
                   <ActionButton
                     size="XS"
                     isQuiet
-                    aria-label="Connect account"
+                    aria-label={t('games.sidebar.connectAccountAria')}
                     onPress={() => openDialog({ type: 'connect-account' })}
                   >
                     <AddIcon />
@@ -134,24 +136,36 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
               >
                 <span className="games-nav-item-lead">
                   <PluginGearIcon />
-                  <span className="games-nav-item-label">Sources &amp; Folders</span>
+                  <span className="games-nav-item-label">
+                    {t('games.sidebar.sourcesAndFolders')}
+                  </span>
                 </span>
                 <span className="games-nav-count">{origins.length}</span>
               </button>
 
               {accountOrigins.length > 0 ? (
                 <div className="games-sidebar-subgroup">
-                  <div className="games-sidebar-subheading">Connected Accounts</div>
+                  <div className="games-sidebar-subheading">
+                    {t('games.sidebar.connectedAccounts')}
+                  </div>
                   <div className="games-sidebar-list">
                     {accountOrigins.map((origin) => {
                       const active = section === 'library' && connectionId === origin.id;
+                      const providerName = formatProviderName(origin.provider, t);
                       return (
                         <button
                           key={origin.id}
                           type="button"
                           className={`games-nav-item ${active ? 'games-nav-item-active' : ''}`}
                           aria-current={active ? 'page' : undefined}
-                          title={`${formatProviderName(origin.provider)} · ${origin.label}${origin.connected ? '' : ' (Disconnected)'}`}
+                          title={
+                            origin.connected
+                              ? `${providerName} · ${origin.label}`
+                              : t('games.sidebar.disconnectedSuffix', {
+                                  provider: providerName,
+                                  label: origin.label,
+                                })
+                          }
                           onClick={() => selectConnection(origin.id)}
                         >
                           <span className="games-nav-item-lead">
@@ -171,7 +185,9 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
 
               {folderOrigins.length > 0 ? (
                 <div className="games-sidebar-subgroup">
-                  <div className="games-sidebar-subheading">Scanned Folders</div>
+                  <div className="games-sidebar-subheading">
+                    {t('games.sidebar.scannedFolders')}
+                  </div>
                   <div className="games-sidebar-list">
                     {folderOrigins.map((origin) => {
                       const active = section === 'library' && connectionId === origin.id;
@@ -181,7 +197,7 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
                           type="button"
                           className={`games-nav-item ${active ? 'games-nav-item-active' : ''}`}
                           aria-current={active ? 'page' : undefined}
-                          title={`${formatProviderName(origin.provider)} · ${origin.label}`}
+                          title={`${formatProviderName(origin.provider, t)} · ${origin.label}`}
                           onClick={() => selectConnection(origin.id)}
                         >
                           <span className="games-nav-item-lead">
@@ -198,7 +214,7 @@ export function GamesSidebar({ overview }: GamesSidebarProps) {
 
               {origins.length === 0 ? (
                 <div className="games-sidebar-empty">
-                  <Text>No accounts or folders configured yet.</Text>
+                  <Text>{t('games.sidebar.emptySources')}</Text>
                 </div>
               ) : null}
             </div>

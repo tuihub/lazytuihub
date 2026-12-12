@@ -20,8 +20,9 @@ import UserAddIcon from '@react-spectrum/s2/icons/UserAdd';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
-import { formatProviderName, getSafeExternalUrl } from '../../format';
+import type { GamesApi } from '../../api';
+import { formatCredentialLabel, formatProviderName, getSafeExternalUrl } from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import type { GamesOverview, ProviderInfo } from '../../types';
 
 interface ConnectAccountDialogProps {
@@ -69,6 +70,7 @@ export function ConnectAccountDialog({
   defaultProvider,
   onClose,
 }: ConnectAccountDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const providers = overview?.providers ?? [];
 
@@ -109,8 +111,10 @@ export function ConnectAccountDialog({
           if (stopped) return;
           context.notify({
             tone: 'positive',
-            title: `Connected ${result.origin?.label ?? formatProviderName(pendingAuth.provider)}`,
-            description: 'Account authorization completed.',
+            title: t('games.connect.toastConnectedTitle', {
+              name: result.origin?.label ?? formatProviderName(pendingAuth.provider, t),
+            }),
+            description: t('games.connect.toastCompleteDesc'),
           });
           setPendingAuth(null);
           onClose();
@@ -120,13 +124,13 @@ export function ConnectAccountDialog({
           await invalidateSources();
           if (stopped) return;
           setPendingAuth(null);
-          setErrorMessage(result.error || 'Account sign-in did not complete.');
+          setErrorMessage(result.error || t('games.connect.pendingFailed'));
           return;
         }
       } catch (error) {
         if (stopped || controller.signal.aborted) return;
         setPendingAuth(null);
-        setErrorMessage(getErrorMessage(error, 'Lost track of pending sign-in session.'));
+        setErrorMessage(formatGamesError(error, t, t('games.connect.pendingLost')));
         return;
       }
       if (!stopped) {
@@ -140,12 +144,12 @@ export function ConnectAccountDialog({
       controller.abort();
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
-  }, [api, context, invalidateSources, onClose, pendingAuth]);
+  }, [api, context, invalidateSources, onClose, pendingAuth, t]);
 
   const bindMutation = useMutation({
     mutationFn: async () => {
       if (!selectedProvider) {
-        throw new Error('Select a platform provider first.');
+        throw new Error(t('games.connect.selectProviderError'));
       }
       return api.bindConnection(
         selectedProvider.id,
@@ -166,25 +170,31 @@ export function ConnectAccountDialog({
       await invalidateSources();
       context.notify({
         tone: 'positive',
-        title: `Connected ${attempt.origin?.label ?? formatProviderName(providerId)}`,
+        title: t('games.connect.toastConnectedTitle', {
+          name: attempt.origin?.label ?? formatProviderName(providerId, t),
+        }),
         description: selectedProvider?.autoSync
-          ? 'Initial library synchronization completed.'
-          : 'You can sync this account anytime from Sources & Folders.',
+          ? t('games.connect.toastAutoSyncDesc')
+          : t('games.connect.toastManualSyncDesc'),
       });
       onClose();
     },
     onError: async (error) => {
       // Refresh overview in case the account connected before an immediate sync failed.
       await invalidateSources();
-      setErrorMessage(getErrorMessage(error, 'Failed to connect account.'));
+      setErrorMessage(formatGamesError(error, t, t('games.connect.errorFallback')));
     },
   });
+
+  const credentialLabel = selectedProvider
+    ? formatCredentialLabel(selectedProvider.credentialLabel, t)
+    : t('games.credential.personalAccessToken');
 
   const handleSubmit = (event?: FormEvent) => {
     event?.preventDefault();
     if (!selectedProvider) return;
     if (selectedProvider.usesToken && !personalToken.trim()) {
-      setErrorMessage(`Enter your ${selectedProvider.credentialLabel.toLowerCase()}.`);
+      setErrorMessage(t('games.connect.enterCredential', { label: credentialLabel }));
       return;
     }
     setErrorMessage(null);
@@ -199,8 +209,8 @@ export function ConnectAccountDialog({
     } catch {
       context.notify({
         tone: 'info',
-        title: 'Copy unavailable',
-        description: 'Open or copy the authorization link directly from the dialog.',
+        title: t('games.connect.copyUnavailableTitle'),
+        description: t('games.connect.copyUnavailableDesc'),
       });
     }
   };
@@ -210,31 +220,36 @@ export function ConnectAccountDialog({
 
   return (
     <Dialog size="M">
-      <Heading slot="title">Connect Account</Heading>
+      <Heading slot="title">{t('games.connect.title')}</Heading>
       <Content>
         {pendingAuth ? (
           <div className={formStackStyle}>
             <div className={pendingCardStyle}>
               <div className="games-dialog-loading">
-                <ProgressCircle aria-label="Waiting for authorization" isIndeterminate size="S" />
+                <ProgressCircle
+                  aria-label={t('games.connect.waitingAria')}
+                  isIndeterminate
+                  size="S"
+                />
                 <h4 className={dialogSubheadingStyle}>
-                  Waiting for {formatProviderName(pendingAuth.provider)} sign-in…
+                  {t('games.connect.pendingTitle', {
+                    provider: formatProviderName(pendingAuth.provider, t),
+                  })}
                 </h4>
               </div>
-              <Text>
-                Complete authorization in your browser. This dialog checks automatically until
-                sign-in succeeds, fails, or is cancelled.
-              </Text>
+              <Text>{t('games.connect.pendingBody')}</Text>
               {safeAuthUrl ? (
                 <div className="games-auth-link-box">
                   <Link href={safeAuthUrl} target="_blank" rel="noopener noreferrer">
                     <OpenInIcon />
-                    <span>Open authorization page</span>
+                    <span>{t('games.connect.openAuthPage')}</span>
                   </Link>
                   <div className="games-obs-path games-mono">{safeAuthUrl}</div>
                   <div>
                     <ActionButton size="S" onPress={handleCopyAuthUrl}>
-                      <Text>{copiedUrl ? 'Copied link' : 'Copy link'}</Text>
+                      <Text>
+                        {copiedUrl ? t('games.connect.copiedLink') : t('games.connect.copyLink')}
+                      </Text>
                     </ActionButton>
                   </div>
                 </div>
@@ -243,12 +258,10 @@ export function ConnectAccountDialog({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className={formStackStyle}>
-            <Text>
-              Link a gaming platform account to synchronize owned games, activity, and playtime.
-            </Text>
+            <Text>{t('games.connect.intro')}</Text>
 
             <Picker
-              label="Platform provider"
+              label={t('games.connect.providerLabel')}
               selectedKey={providerId}
               isDisabled={providers.length === 0 || bindMutation.isPending}
               onSelectionChange={(key) => {
@@ -261,56 +274,53 @@ export function ConnectAccountDialog({
             >
               {providers.map((item) => (
                 <PickerItem key={item.id} id={item.id}>
-                  {formatProviderName(item.id)}
+                  {formatProviderName(item.id, t)}
                 </PickerItem>
               ))}
             </Picker>
 
             {selectedProvider?.usesToken ? (
-              <TextField
-                label={selectedProvider.credentialLabel || 'Personal access token'}
-                type="password"
-                autoComplete="off"
-                isRequired
-                value={personalToken}
-                onChange={(next) => {
-                  setPersonalToken(next);
-                  if (errorMessage) setErrorMessage(null);
-                }}
-                description={
-                  safeSignInPage ? (
-                    <span>
-                      Manage or create a token on{' '}
-                      <Link href={safeSignInPage} target="_blank" rel="noopener noreferrer">
-                        {formatProviderName(selectedProvider.id)}
-                      </Link>
-                      .
-                    </span>
-                  ) : undefined
-                }
-              />
+              <>
+                <TextField
+                  label={credentialLabel}
+                  type="password"
+                  autoComplete="off"
+                  isRequired
+                  value={personalToken}
+                  onChange={(next) => {
+                    setPersonalToken(next);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                />
+                {safeSignInPage ? (
+                  <span className="games-field-hint">
+                    <Link href={safeSignInPage} target="_blank" rel="noopener noreferrer">
+                      {t('games.connect.manageTokenLink', {
+                        provider: formatProviderName(selectedProvider.id, t),
+                      })}
+                    </Link>
+                  </span>
+                ) : null}
+              </>
             ) : selectedProvider ? (
               <InlineAlert variant="informative">
-                <Heading>Browser authorization</Heading>
+                <Heading>{t('games.connect.browserAuthHeading')}</Heading>
                 <Text>
-                  {formatProviderName(selectedProvider.id)} signs in through an external browser
-                  window. Clicking Connect will generate an authorization link and wait for
-                  confirmation.
+                  {t('games.connect.browserAuthBody', {
+                    provider: formatProviderName(selectedProvider.id, t),
+                  })}
                 </Text>
               </InlineAlert>
             ) : (
               <InlineAlert variant="notice">
-                <Heading>No account providers active</Heading>
-                <Text>
-                  Enable a platform provider plugin (such as Steam, Bangumi, or VNDB) in Settings to
-                  connect accounts.
-                </Text>
+                <Heading>{t('games.connect.noProvidersHeading')}</Heading>
+                <Text>{t('games.connect.noProvidersBody')}</Text>
               </InlineAlert>
             )}
 
             {errorMessage ? (
               <InlineAlert variant="negative">
-                <Heading>Connection notice</Heading>
+                <Heading>{t('games.connect.errorHeading')}</Heading>
                 <Text>{errorMessage}</Text>
               </InlineAlert>
             ) : null}
@@ -323,15 +333,15 @@ export function ConnectAccountDialog({
             variant="secondary"
             onPress={() => {
               setPendingAuth(null);
-              setErrorMessage('Sign-in was cancelled before confirmation.');
+              setErrorMessage(t('games.connect.cancelledError'));
             }}
           >
-            Cancel sign-in
+            {t('games.connect.cancelSignIn')}
           </Button>
         ) : (
           <>
             <Button variant="secondary" onPress={onClose}>
-              Cancel
+              {t('games.common.cancel')}
             </Button>
             <Button
               variant="accent"
@@ -339,7 +349,11 @@ export function ConnectAccountDialog({
               onPress={() => handleSubmit()}
             >
               {selectedProvider?.usesToken ? <KeyIcon /> : <UserAddIcon />}
-              <Text>{bindMutation.isPending ? 'Connecting…' : 'Connect'}</Text>
+              <Text>
+                {bindMutation.isPending
+                  ? t('games.connect.connecting')
+                  : t('games.connect.connectButton')}
+              </Text>
             </Button>
           </>
         )}

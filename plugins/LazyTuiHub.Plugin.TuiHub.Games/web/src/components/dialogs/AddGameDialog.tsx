@@ -23,8 +23,9 @@ import SearchIcon from '@react-spectrum/s2/icons/Search';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
+import type { GamesApi } from '../../api';
 import { formatProviderName } from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import { useGamesStore } from '../../store';
 import type { GameMetadata, GamesOverview } from '../../types';
 import { CatalogResultRow } from './CatalogResultRow';
@@ -51,6 +52,7 @@ const searchRowStyle = style({
 });
 
 export function AddGameDialog({ api, context, overview, onClose }: AddGameDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const selectGame = useGamesStore((state) => state.selectGame);
 
@@ -79,13 +81,13 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
       await refreshLibrary(entry.id);
       context.notify({
         tone: 'positive',
-        title: `Added "${entry.title}"`,
-        description: 'You can now identify a catalog match or edit metadata in the inspector.',
+        title: t('games.add.toastAddedTitle', { title: entry.title }),
+        description: t('games.add.toastAddedDesc'),
       });
       onClose();
     },
     onError: (error) => {
-      setManualError(getErrorMessage(error, 'Failed to create game entry.'));
+      setManualError(formatGamesError(error, t, t('games.add.createErrorFallback')));
     },
   });
 
@@ -99,7 +101,7 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
     onError: (error) => {
       setHasSearched(true);
       setCatalogResults([]);
-      setCatalogError(getErrorMessage(error, 'Catalog search failed.'));
+      setCatalogError(formatGamesError(error, t, t('games.add.searchErrorFallback')));
     },
   });
 
@@ -111,13 +113,13 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
       await refreshLibrary(entry.id);
       context.notify({
         tone: 'positive',
-        title: `Imported "${entry.title}"`,
-        description: `Linked metadata from ${formatProviderName(prov)}.`,
+        title: t('games.add.importedTitle', { title: entry.title }),
+        description: t('games.add.importedDesc', { provider: formatProviderName(prov, t) }),
       });
       onClose();
     },
     onError: (error) => {
-      setCatalogError(getErrorMessage(error, 'Failed to import catalog entry.'));
+      setCatalogError(formatGamesError(error, t, t('games.add.importErrorFallback')));
     },
   });
 
@@ -129,7 +131,7 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
     event?.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) {
-      setManualError('Enter a game title to create an entry.');
+      setManualError(t('games.add.enterTitleError'));
       return;
     }
     setManualError(null);
@@ -139,7 +141,7 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
   const handleCatalogSearch = () => {
     const trimmed = catalogQuery.trim();
     if (!provider || !trimmed) {
-      setCatalogError('Choose a catalog provider and enter a search query.');
+      setCatalogError(t('games.add.enterQueryError'));
       return;
     }
     setCatalogError(null);
@@ -148,29 +150,26 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
 
   return (
     <Dialog size="L">
-      <Heading slot="title">Add Game</Heading>
+      <Heading slot="title">{t('games.add.title')}</Heading>
       <Content>
         <Tabs
-          aria-label="Add game mode"
+          aria-label={t('games.add.modeTabsAria')}
           selectedKey={tab}
           onSelectionChange={(key) => setTab(String(key) as 'manual' | 'catalog')}
         >
           <TabList>
-            <Tab id="manual">Manual Entry</Tab>
+            <Tab id="manual">{t('games.add.manualTab')}</Tab>
             <Tab id="catalog" isDisabled={catalogProviders.length === 0}>
-              Import from Catalog
+              {t('games.add.catalogTab')}
             </Tab>
           </TabList>
 
           <TabPanel id="manual">
             <form onSubmit={handleManualSubmit} className={formStackStyle}>
-              <Text>
-                Create a game entry in your personal library. You can link catalog metadata or local
-                installations afterward.
-              </Text>
+              <Text>{t('games.add.manualIntro')}</Text>
               <TextField
-                label="Game title"
-                placeholder="e.g., Hollow Knight"
+                label={t('games.add.titleLabel')}
+                placeholder={t('games.add.titlePlaceholder')}
                 isRequired
                 autoFocus
                 value={title}
@@ -181,7 +180,7 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
               />
               {manualError ? (
                 <InlineAlert variant="negative">
-                  <Heading>Could not add game</Heading>
+                  <Heading>{t('games.add.manualErrorHeading')}</Heading>
                   <Text>{manualError}</Text>
                 </InlineAlert>
               ) : null}
@@ -190,13 +189,10 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
 
           <TabPanel id="catalog">
             <div className={formStackStyle}>
-              <Text>
-                Search an active catalog provider and import a game directly with its metadata
-                attached.
-              </Text>
+              <Text>{t('games.add.catalogIntro')}</Text>
               <div className={searchRowStyle}>
                 <Picker
-                  label="Catalog provider"
+                  label={t('games.add.catalogProviderLabel')}
                   selectedKey={provider}
                   onSelectionChange={(key) => {
                     if (key) {
@@ -208,13 +204,13 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
                 >
                   {catalogProviders.map((prov) => (
                     <PickerItem key={prov} id={prov}>
-                      {formatProviderName(prov)}
+                      {formatProviderName(prov, t)}
                     </PickerItem>
                   ))}
                 </Picker>
                 <SearchField
-                  label="Search catalog"
-                  placeholder="Title, original name, or keyword…"
+                  label={t('games.add.searchLabel')}
+                  placeholder={t('games.add.searchPlaceholder')}
                   value={catalogQuery}
                   onChange={setCatalogQuery}
                   onSubmit={handleCatalogSearch}
@@ -226,24 +222,39 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
                   onPress={handleCatalogSearch}
                 >
                   <SearchIcon />
-                  <Text>{searchMutation.isPending ? 'Searching…' : 'Search'}</Text>
+                  <Text>
+                    {searchMutation.isPending
+                      ? t('games.common.searching')
+                      : t('games.add.searchButton')}
+                  </Text>
                 </Button>
               </div>
 
               {catalogError ? (
                 <InlineAlert variant="negative">
-                  <Heading>Catalog error</Heading>
+                  <Heading>{t('games.add.catalogErrorHeading')}</Heading>
                   <Text>{catalogError}</Text>
                 </InlineAlert>
               ) : null}
 
               {searchMutation.isPending ? (
                 <div className="games-dialog-loading">
-                  <ProgressCircle aria-label="Searching catalog" isIndeterminate size="S" />
-                  <Text>Searching {formatProviderName(provider)}…</Text>
+                  <ProgressCircle
+                    aria-label={t('games.add.searchingAria')}
+                    isIndeterminate
+                    size="S"
+                  />
+                  <Text>
+                    {t('games.add.searchingProvider', {
+                      provider: formatProviderName(provider, t),
+                    })}
+                  </Text>
                 </div>
               ) : catalogResults.length > 0 ? (
-                <ul className="games-catalog-results" aria-label="Catalog search results">
+                <ul
+                  className="games-catalog-results"
+                  aria-label={t('games.add.catalogResultsAria')}
+                >
                   {catalogResults.map((item) => {
                     const isImporting = importingId === item.externalId;
                     return (
@@ -263,7 +274,9 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
                             }
                           >
                             <DownloadIcon />
-                            <Text>{isImporting ? 'Importing…' : 'Import'}</Text>
+                            <Text>
+                              {isImporting ? t('games.add.importing') : t('games.add.importButton')}
+                            </Text>
                           </Button>
                         }
                       />
@@ -272,7 +285,10 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
                 </ul>
               ) : hasSearched && !catalogError ? (
                 <p className="games-inspector-empty">
-                  No results found in {formatProviderName(provider)} for "{catalogQuery.trim()}".
+                  {t('games.add.catalogNoResults', {
+                    provider: formatProviderName(provider, t),
+                    query: catalogQuery.trim(),
+                  })}
                 </p>
               ) : null}
             </div>
@@ -281,7 +297,7 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
       </Content>
       <ButtonGroup>
         <Button variant="secondary" onPress={onClose}>
-          Cancel
+          {t('games.common.cancel')}
         </Button>
         {tab === 'manual' ? (
           <Button
@@ -290,7 +306,9 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
             onPress={() => handleManualSubmit()}
           >
             <AddIcon />
-            <Text>{addManualMutation.isPending ? 'Adding…' : 'Add Game'}</Text>
+            <Text>
+              {addManualMutation.isPending ? t('games.add.adding') : t('games.add.submitButton')}
+            </Text>
           </Button>
         ) : null}
       </ButtonGroup>

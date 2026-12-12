@@ -98,16 +98,6 @@ export function buildArticleFilter(
   return predicates.join(' AND ');
 }
 
-export function formatApiError(error: unknown, fallback = 'Request failed.'): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message.trim();
-  }
-  if (typeof error === 'string' && error.trim().length > 0) {
-    return error.trim();
-  }
-  return fallback;
-}
-
 export async function summarizeArticles(api: PluginApiClient): Promise<SummarizeArticlesResponse> {
   const raw = await api.fetchJson<{ sourceCounts?: Partial<ArticleSourceCount>[] }>(
     'v1/articles:summarize',

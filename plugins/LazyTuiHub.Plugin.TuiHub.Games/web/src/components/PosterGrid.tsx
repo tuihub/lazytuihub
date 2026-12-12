@@ -1,4 +1,5 @@
 import { getShelfSubtitle } from '../format';
+import { useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GameShelfItem, GamesOverview } from '../types';
 import { CoverArt } from './CoverArt';
@@ -11,6 +12,7 @@ interface PosterGridProps {
 }
 
 export function PosterGrid({ items, overview, isFiltered }: PosterGridProps) {
+  const { t } = useGamesI18n();
   const selectedGameId = useGamesStore((state) => state.selectedGameId);
   const selectGame = useGamesStore((state) => state.selectGame);
 
@@ -19,17 +21,17 @@ export function PosterGrid({ items, overview, isFiltered }: PosterGridProps) {
   }
 
   return (
-    <ul className="games-poster-grid" aria-label="Game poster grid">
+    <ul className="games-poster-grid" aria-label={t('games.grid.ariaLabel')}>
       {items.map((item) => {
         const selected = item.id === selectedGameId;
-        const subtitle = getShelfSubtitle(item);
+        const subtitle = getShelfSubtitle(item, t);
         const pillLabel = item.needsMatch
-          ? 'Needs match'
+          ? t('games.grid.pillNeedsMatch')
           : item.installationCount > 0
-            ? 'Installed'
+            ? t('games.grid.pillInstalled')
             : item.accountCount > 0
-              ? 'Online'
-              : 'Library';
+              ? t('games.grid.pillOnline')
+              : t('games.grid.pillLibrary');
 
         return (
           <li key={item.id} className="games-poster-cell">
@@ -48,10 +50,10 @@ export function PosterGrid({ items, overview, isFiltered }: PosterGridProps) {
                 />
                 {item.coverUri && item.needsMatch ? (
                   <span className="games-poster-corner-pill games-poster-corner-pill-notice">
-                    Needs match
+                    {t('games.grid.pillNeedsMatch')}
                   </span>
                 ) : item.coverUri && item.installationCount > 0 ? (
-                  <span className="games-poster-corner-pill">Installed</span>
+                  <span className="games-poster-corner-pill">{t('games.grid.pillInstalled')}</span>
                 ) : null}
               </div>
 

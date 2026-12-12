@@ -20,7 +20,8 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { formatErrorMessage } from '../../services/apiClient';
+import { HostMessage, type HostTranslateFn, useHostI18n } from '../../i18n';
+import { formatHostError } from '../../services/apiClient';
 import {
   configurePluginSettings,
   inspectPluginCatalog,
@@ -108,6 +109,51 @@ function formatSettingsJson(settingsJson: string): string {
   }
 }
 
+function formatAvailabilityLabel(availability: string, t: HostTranslateFn): string {
+  switch (availability.toLowerCase()) {
+    case 'present':
+      return t('plugins.availability.present');
+    case 'missing':
+      return t('plugins.availability.missing');
+    case 'load-failed':
+      return t('plugins.availability.loadFailed');
+    default:
+      return availability;
+  }
+}
+
+function formatActivationLabel(activation: string, t: HostTranslateFn): string {
+  switch (activation.toLowerCase()) {
+    case 'active':
+      return t('plugins.activation.active');
+    case 'disabled':
+      return t('plugins.activation.disabled');
+    case 'blocked':
+      return t('plugins.activation.blocked');
+    case 'maintenance':
+      return t('plugins.activation.maintenance');
+    case 'inactive':
+      return t('plugins.activation.inactive');
+    case 'failed':
+      return t('plugins.activation.failed');
+    default:
+      return activation;
+  }
+}
+
+function formatTaskStateLabel(state: string, t: HostTranslateFn): string {
+  switch (state.toLowerCase()) {
+    case 'ready':
+      return t('plugins.taskState.ready');
+    case 'active':
+      return t('plugins.taskState.active');
+    case 'blocked':
+      return t('plugins.taskState.blocked');
+    default:
+      return state;
+  }
+}
+
 function PluginRowCard({
   plugin,
   tasks,
@@ -123,6 +169,7 @@ function PluginRowCard({
   onRequestHook: (id: string, name: string, hook: 'cleanup' | 'uninstall') => void;
   busy: boolean;
 }) {
+  const { locale, t } = useHostI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsText, setSettingsText] = useState(() =>
     formatSettingsJson(plugin.saved.settingsJson),
@@ -140,14 +187,14 @@ function PluginRowCard({
     try {
       const parsed: unknown = JSON.parse(settingsText);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setSettingsError('Plugin settings must be a JSON object.');
+        setSettingsError(t('plugins.settingsObjectError'));
         return;
       }
       setSettingsError(null);
       setSavingSettings(true);
       await onSaveSettings(spec.id, JSON.stringify(parsed));
     } catch (error) {
-      setSettingsError(formatErrorMessage(error, 'Invalid JSON.'));
+      setSettingsError(formatHostError(error, t, t('plugins.invalidJson'), locale));
     } finally {
       setSavingSettings(false);
     }
@@ -168,11 +215,11 @@ function PluginRowCard({
             ) : null}
             {spec.required ? (
               <Badge variant="informative" fillStyle="subtle" size="S">
-                Required
+                {t('plugins.requiredBadge')}
               </Badge>
             ) : null}
             <Badge variant="neutral" fillStyle="outline" size="S">
-              {plugin.availability}
+              {formatAvailabilityLabel(plugin.availability, t)}
             </Badge>
           </div>
           <div className={monoText}>{spec.id}</div>
@@ -180,37 +227,37 @@ function PluginRowCard({
 
         <div className={inlineCluster}>
           <StatusLight variant={activationVariant(plugin.activation)}>
-            {plugin.activation}
+            {formatActivationLabel(plugin.activation, t)}
           </StatusLight>
           <Switch
             isSelected={plugin.saved.enabled}
             isDisabled={busy || spec.required}
             onChange={(next) => onToggleEnabled(spec.id, next)}
           >
-            Enabled
+            {t('plugins.enabledSwitch')}
           </Switch>
         </div>
       </div>
 
       {plugin.reason ? (
         <InlineAlert variant="notice">
-          <Heading>Status diagnostic</Heading>
+          <Heading>{t('plugins.statusDiagnosticHeading')}</Heading>
           <Content>{plugin.reason}</Content>
         </InlineAlert>
       ) : null}
 
       <div className={inlineCluster}>
         <Badge variant="neutral" fillStyle="subtle" size="S">
-          {declaration.nodes.length} node(s)
+          {t('plugins.count.nodes', { count: declaration.nodes.length })}
         </Badge>
         <Badge variant="neutral" fillStyle="subtle" size="S">
-          {declaration.commands.length} command group(s)
+          {t('plugins.count.commandGroups', { count: declaration.commands.length })}
         </Badge>
         <Badge variant="neutral" fillStyle="subtle" size="S">
-          {declaration.pages?.length ?? 0} page(s)
+          {t('plugins.count.pages', { count: declaration.pages?.length ?? 0 })}
         </Badge>
         <Badge variant="neutral" fillStyle="subtle" size="S">
-          {tasks.length} task(s)
+          {t('plugins.count.tasks', { count: tasks.length })}
         </Badge>
       </div>
 
@@ -227,7 +274,7 @@ function PluginRowCard({
                     : 'notice'
                 }
               >
-                {task.state}
+                {formatTaskStateLabel(task.state, t)}
               </StatusLight>
               {task.detail ? <span className="lth-muted-inline">{task.detail}</span> : null}
             </div>
@@ -240,7 +287,7 @@ function PluginRowCard({
       <div className={rowBetween}>
         <ActionButton isQuiet size="S" onPress={() => setSettingsOpen((open) => !open)}>
           {settingsOpen ? <ChevronDown /> : <ChevronRight />}
-          <Text>Settings JSON</Text>
+          <Text>{t('plugins.settingsJson')}</Text>
         </ActionButton>
 
         <div className={inlineCluster}>
@@ -251,7 +298,7 @@ function PluginRowCard({
               isDisabled={!canInvokeHooks || busy}
               onPress={() => onRequestHook(spec.id, spec.displayName, 'cleanup')}
             >
-              Run Cleanup Hook
+              {t('plugins.runCleanupHook')}
             </Button>
           ) : null}
           {declaration.hasUninstall ? (
@@ -262,7 +309,7 @@ function PluginRowCard({
               isDisabled={!canInvokeHooks || busy}
               onPress={() => onRequestHook(spec.id, spec.displayName, 'uninstall')}
             >
-              Run Uninstall Hook
+              {t('plugins.runUninstallHook')}
             </Button>
           ) : null}
         </div>
@@ -271,7 +318,7 @@ function PluginRowCard({
       {settingsOpen ? (
         <div className={stack}>
           <TextArea
-            label={`JSON settings for ${spec.displayName}`}
+            label={t('plugins.settingsJsonLabel', { name: spec.displayName })}
             value={settingsText}
             onChange={(next) => {
               setSettingsText(next);
@@ -289,7 +336,7 @@ function PluginRowCard({
               isDisabled={savingSettings}
               onPress={() => void handleSave()}
             >
-              Save Settings
+              {t('plugins.saveSettings')}
             </Button>
             <Button
               size="S"
@@ -299,7 +346,7 @@ function PluginRowCard({
                 setSettingsError(null);
               }}
             >
-              Reset
+              {t('common.reset')}
             </Button>
           </div>
         </div>
@@ -309,6 +356,7 @@ function PluginRowCard({
 }
 
 export function PluginsSettingsTab() {
+  const { locale, t } = useHostI18n();
   const queryClient = useQueryClient();
   const restartRequired = useShellStore((state) => state.restartRequired);
   const markRestartRequired = useShellStore((state) => state.markRestartRequired);
@@ -335,15 +383,15 @@ export function PluginsSettingsTab() {
       void queryClient.invalidateQueries({ queryKey: ['host-plugins'] });
       notifyHost({
         tone: 'positive',
-        title: res.enabled ? 'Plugin enabled' : 'Plugin disabled',
-        description: `${res.pluginId} updated. Restart the host to apply.`,
+        title: res.enabled ? t('plugins.toast.enabledTitle') : t('plugins.toast.disabledTitle'),
+        description: t('plugins.toast.toggleDesc', { pluginId: res.pluginId }),
       });
     },
     onError: (error) => {
       notifyHost({
         tone: 'negative',
-        title: 'Failed to update plugin state',
-        description: formatErrorMessage(error, 'Update failed.'),
+        title: t('plugins.toast.toggleFailedTitle'),
+        description: formatHostError(error, t, t('plugins.toast.toggleFailedFallback'), locale),
       });
     },
   });
@@ -356,16 +404,19 @@ export function PluginsSettingsTab() {
       void queryClient.invalidateQueries({ queryKey: ['host-plugins'] });
       notifyHost({
         tone: 'positive',
-        title: 'Plugin hook completed',
-        description: `Executed '${res.hook}' hook for ${res.pluginId}.`,
+        title: t('plugins.toast.hookCompletedTitle'),
+        description: t('plugins.toast.hookCompletedDesc', {
+          hook: res.hook,
+          pluginId: res.pluginId,
+        }),
       });
     },
     onError: (error) => {
       setPendingHook(null);
       notifyHost({
         tone: 'negative',
-        title: 'Plugin hook failed',
-        description: formatErrorMessage(error, 'Hook invocation failed.'),
+        title: t('plugins.toast.hookFailedTitle'),
+        description: formatHostError(error, t, t('plugins.toast.hookFailedFallback'), locale),
       });
     },
   });
@@ -378,16 +429,16 @@ export function PluginsSettingsTab() {
     void queryClient.invalidateQueries({ queryKey: ['host-plugins'] });
     notifyHost({
       tone: 'positive',
-      title: 'Plugin settings saved',
-      description: `Saved configuration for ${id}. Restart the host to apply.`,
+      title: t('plugins.toast.settingsSavedTitle'),
+      description: t('plugins.toast.settingsSavedDesc', { pluginId: id }),
     });
   };
 
   if (pluginsQuery.isLoading) {
     return (
       <div className={centerState}>
-        <ProgressCircle aria-label="Loading plugins" isIndeterminate />
-        <Text>Loading plugin catalog...</Text>
+        <ProgressCircle aria-label={t('plugins.loadingAria')} isIndeterminate />
+        <Text>{t('plugins.loadingText')}</Text>
       </div>
     );
   }
@@ -395,8 +446,10 @@ export function PluginsSettingsTab() {
   if (pluginsQuery.isError) {
     return (
       <InlineAlert variant="negative">
-        <Heading>Unable to load plugins</Heading>
-        <Content>{formatErrorMessage(pluginsQuery.error, 'Failed to inspect plugins.')}</Content>
+        <Heading>{t('plugins.loadFailedHeading')}</Heading>
+        <Content>
+          {formatHostError(pluginsQuery.error, t, t('plugins.loadFailedFallback'), locale)}
+        </Content>
       </InlineAlert>
     );
   }
@@ -412,32 +465,26 @@ export function PluginsSettingsTab() {
   return (
     <div className={stack}>
       <div className={rowBetween}>
-        <Text styles={mutedText}>
-          Enablement and JSON settings changes are stored losslessly and take effect after host
-          restart.
-        </Text>
+        <Text styles={mutedText}>{t('plugins.subtitle')}</Text>
         <ActionButton
           onPress={() => void pluginsQuery.refetch()}
           isDisabled={pluginsQuery.isFetching}
         >
           <Refresh />
-          <Text>Refresh</Text>
+          <Text>{t('common.refresh')}</Text>
         </ActionButton>
       </div>
 
       {restartRequired ? (
         <InlineAlert variant="notice">
-          <Heading>Host restart required</Heading>
-          <Content>
-            Plugin enablement or configuration has changed. Restart the LazyTuiHub host process for
-            new activation states to take effect.
-          </Content>
+          <Heading>{t('plugins.restartHeading')}</Heading>
+          <Content>{t('plugins.restartBody')}</Content>
         </InlineAlert>
       ) : null}
 
       {data?.discoveryError ? (
         <InlineAlert variant="negative">
-          <Heading>Plugin discovery diagnostic</Heading>
+          <Heading>{t('plugins.discoveryErrorHeading')}</Heading>
           <Content>{data.discoveryError}</Content>
         </InlineAlert>
       ) : null}
@@ -458,17 +505,24 @@ export function PluginsSettingsTab() {
         {pendingHook ? (
           <AlertDialog
             variant="destructive"
-            title={`Run ${pendingHook.hook} hook?`}
-            primaryActionLabel={`Run ${pendingHook.hook}`}
-            cancelLabel="Cancel"
+            title={t('plugins.hookDialog.title', { hook: pendingHook.hook })}
+            primaryActionLabel={t('plugins.hookDialog.primary', { hook: pendingHook.hook })}
+            cancelLabel={t('common.cancel')}
             onCancel={() => setPendingHook(null)}
             onPrimaryAction={() =>
               hookMutation.mutate({ id: pendingHook.pluginId, hook: pendingHook.hook })
             }
           >
-            This will execute the explicit <strong>{pendingHook.hook}</strong> lifecycle hook for{' '}
-            <strong>{pendingHook.name}</strong> (<code>{pendingHook.pluginId}</code>). This action
-            may remove plugin-owned state or cached data.
+            <HostMessage
+              id="plugins.hookDialog.body"
+              values={{
+                hook: pendingHook.hook,
+                name: pendingHook.name,
+                pluginId: pendingHook.pluginId,
+                strong: (chunks) => <strong>{chunks}</strong>,
+                code: (chunks) => <code>{chunks}</code>,
+              }}
+            />
           </AlertDialog>
         ) : null}
       </DialogContainer>

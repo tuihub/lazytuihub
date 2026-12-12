@@ -24,6 +24,7 @@ import ViewGridIcon from '@react-spectrum/s2/icons/ViewGrid';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import type { RefObject } from 'react';
 import { formatProviderName } from '../format';
+import { useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GamesOverview, ShelfSort, ViewMode } from '../types';
 
@@ -77,6 +78,7 @@ export function ShelfToolbar({
   onRefresh,
   searchRef,
 }: ShelfToolbarProps) {
+  const { t } = useGamesI18n();
   const scope = useGamesStore((state) => state.scope);
   const connectionId = useGamesStore((state) => state.connectionId);
   const query = useGamesStore((state) => state.query);
@@ -104,12 +106,25 @@ export function ShelfToolbar({
   const canAdd = overview?.permissions.canAdd ?? false;
   const canManageSources = overview?.permissions.canManageSources ?? false;
 
-  const headingLabel = activeOrigin ? activeOrigin.label : scope === 'All' ? 'All games' : scope;
+  const scopeLabel = (() => {
+    switch (scope) {
+      case 'Installed':
+        return t('games.scope.installed');
+      case 'Online':
+        return t('games.scope.online');
+      case 'Needs match':
+        return t('games.scope.needsMatch');
+      default:
+        return t('games.scope.all');
+    }
+  })();
+
+  const headingLabel = activeOrigin ? activeOrigin.label : scopeLabel;
 
   const hasActiveFilters = Boolean(query.trim() || category || provider || connectionId);
 
   return (
-    <section className="games-toolbar" aria-label="Library toolbar">
+    <section className="games-toolbar" aria-label={t('games.toolbar.ariaLabel')}>
       <div className="games-toolbar-row">
         <div className="games-toolbar-title-group">
           <h1 className="games-toolbar-heading">{headingLabel}</h1>
@@ -120,31 +135,31 @@ export function ShelfToolbar({
             <ActionButton
               size="XS"
               isQuiet
-              aria-label="Clear source filter"
+              aria-label={t('games.toolbar.clearSourceAria')}
               onPress={() => selectConnection(activeOrigin.id)}
             >
               <CloseIcon />
-              <Text>Clear source</Text>
+              <Text>{t('games.toolbar.clearSource')}</Text>
             </ActionButton>
           ) : null}
           {hasActiveFilters && !activeOrigin ? (
             <ActionButton size="XS" isQuiet onPress={clearFilters}>
               <CloseIcon />
-              <Text>Clear filters</Text>
+              <Text>{t('games.toolbar.clearFilters')}</Text>
             </ActionButton>
           ) : null}
         </div>
 
         <div className={toolbarRightStyle}>
           <SegmentedControl
-            aria-label="Library view mode"
+            aria-label={t('games.toolbar.viewModeAria')}
             selectedKey={viewMode}
             onSelectionChange={(key) => setViewMode(String(key) as ViewMode)}
           >
-            <SegmentedControlItem id="grid" aria-label="Poster grid view">
+            <SegmentedControlItem id="grid" aria-label={t('games.toolbar.gridViewAria')}>
               <ViewGridIcon />
             </SegmentedControlItem>
-            <SegmentedControlItem id="table" aria-label="Table view">
+            <SegmentedControlItem id="table" aria-label={t('games.toolbar.tableViewAria')}>
               <TableIcon />
             </SegmentedControlItem>
           </SegmentedControl>
@@ -152,14 +167,14 @@ export function ShelfToolbar({
           <ToggleButton
             isSelected={inspectorOpen}
             onChange={setInspectorOpen}
-            aria-label="Toggle inspector"
+            aria-label={t('games.toolbar.toggleInspectorAria')}
           >
             <LayoutIcon />
-            <Text>Inspector</Text>
+            <Text>{t('games.toolbar.inspector')}</Text>
           </ToggleButton>
 
           <MenuTrigger align="end">
-            <ActionButton aria-label="Library actions">
+            <ActionButton aria-label={t('games.toolbar.actionsAria')}>
               <AddIcon />
             </ActionButton>
             <Menu
@@ -182,25 +197,27 @@ export function ShelfToolbar({
             >
               <MenuItem id="add-game" isDisabled={!canAdd}>
                 <AddIcon />
-                <Text>Add Game</Text>
+                <Text>{t('games.toolbar.addGame')}</Text>
               </MenuItem>
               <MenuItem
                 id="connect-account"
                 isDisabled={!canManageSources || (overview?.providers.length ?? 0) === 0}
               >
                 <UserAddIcon />
-                <Text>Connect Account</Text>
+                <Text>{t('games.toolbar.connectAccount')}</Text>
               </MenuItem>
               <MenuItem
                 id="scan-folder"
                 isDisabled={!canManageSources || (overview?.scanners.length ?? 0) === 0}
               >
                 <FolderSearchIcon />
-                <Text>Scan Local Folder</Text>
+                <Text>{t('games.toolbar.scanFolder')}</Text>
               </MenuItem>
               <MenuItem id="refresh" isDisabled={isRefreshing}>
                 <RefreshIcon />
-                <Text>{isRefreshing ? 'Refreshing…' : 'Refresh'}</Text>
+                <Text>
+                  {isRefreshing ? t('games.common.refreshing') : t('games.common.refresh')}
+                </Text>
               </MenuItem>
             </Menu>
           </MenuTrigger>
@@ -211,8 +228,8 @@ export function ShelfToolbar({
         <div className={toolbarLeftStyle}>
           <SearchField
             ref={searchRef}
-            aria-label="Search games by title or alias"
-            placeholder="Search titles & aliases…"
+            aria-label={t('games.toolbar.searchAria')}
+            placeholder={t('games.toolbar.searchPlaceholder')}
             size="S"
             value={query}
             onChange={setQuery}
@@ -220,7 +237,7 @@ export function ShelfToolbar({
           />
 
           <Picker
-            aria-label="Filter by category"
+            aria-label={t('games.toolbar.filterCategoryAria')}
             size="S"
             selectedKey={category ?? ALL_VALUE}
             onSelectionChange={(key) => {
@@ -229,7 +246,7 @@ export function ShelfToolbar({
             }}
             styles={pickerStyle}
           >
-            <PickerItem id={ALL_VALUE}>All categories</PickerItem>
+            <PickerItem id={ALL_VALUE}>{t('games.toolbar.allCategories')}</PickerItem>
             {categories.map((cat) => (
               <PickerItem key={cat} id={cat}>
                 {cat}
@@ -238,7 +255,7 @@ export function ShelfToolbar({
           </Picker>
 
           <Picker
-            aria-label="Filter by provider"
+            aria-label={t('games.toolbar.filterProviderAria')}
             size="S"
             selectedKey={provider ?? ALL_VALUE}
             onSelectionChange={(key) => {
@@ -247,16 +264,16 @@ export function ShelfToolbar({
             }}
             styles={pickerStyle}
           >
-            <PickerItem id={ALL_VALUE}>All providers</PickerItem>
+            <PickerItem id={ALL_VALUE}>{t('games.toolbar.allProviders')}</PickerItem>
             {providerFilters.map((prov) => (
               <PickerItem key={prov} id={prov}>
-                {formatProviderName(prov)}
+                {formatProviderName(prov, t)}
               </PickerItem>
             ))}
           </Picker>
 
           <Picker
-            aria-label="Sort games"
+            aria-label={t('games.toolbar.sortAria')}
             size="S"
             selectedKey={sort}
             onSelectionChange={(key) => {
@@ -264,9 +281,9 @@ export function ShelfToolbar({
             }}
             styles={sortPickerStyle}
           >
-            <PickerItem id="Title">Sort: Title</PickerItem>
-            <PickerItem id="Recently played">Sort: Recently played</PickerItem>
-            <PickerItem id="Most played">Sort: Most played</PickerItem>
+            <PickerItem id="Title">{t('games.toolbar.sortTitle')}</PickerItem>
+            <PickerItem id="Recently played">{t('games.toolbar.sortRecentlyPlayed')}</PickerItem>
+            <PickerItem id="Most played">{t('games.toolbar.sortMostPlayed')}</PickerItem>
           </Picker>
         </div>
       </div>

@@ -12,12 +12,9 @@ import type {
 import { Button, Content, Heading, InlineAlert, ProgressCircle, Text } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useEffect, useRef, useState } from 'react';
-import {
-  combineSignals,
-  formatErrorMessage,
-  hostFetch,
-  hostFetchJson,
-} from '../services/apiClient';
+import { useHostI18n } from '../i18n';
+import { combineSignals, formatHostError, hostFetch, hostFetchJson } from '../services/apiClient';
+import { resolvePageTitle } from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
 import { appRouter, parseRoute, resolvePluginSubPath } from '../services/router';
 import { shortcutDispatcher } from '../services/shortcuts';
@@ -173,6 +170,7 @@ export function PluginHostView({
   const handleRef = useRef<PluginMountHandle | PluginCleanup | null>(null);
   const contextRef = useRef<PluginMountContext | null>(null);
 
+  const { locale, t } = useHostI18n();
   const reducedMotion = useShellStore((state) => state.reducedMotion);
   const authToken = useShellStore((state) => state.authToken);
   const selectedAccount = useShellStore((state) => state.selectedAccount);
@@ -188,7 +186,9 @@ export function PluginHostView({
   const [mountState, setMountState] = useState<'loading' | 'ready' | 'error' | 'missing'>(
     'loading',
   );
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [mountError, setMountError] = useState<
+    { kind: 'missing-export'; entryUri: string } | { kind: 'error'; error: unknown } | null
+  >(null);
   const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
@@ -218,7 +218,7 @@ export function PluginHostView({
 
     if (!page.entryUri) {
       setMountState('missing');
-      setErrorMessage(null);
+      setMountError(null);
       return;
     }
 
@@ -227,7 +227,6 @@ export function PluginHostView({
     const mountKey = `${authToken ? 'auth' : 'local'}:${selectedAccount ?? 'default'}:${retryNonce}`;
     const mountId = `plugin:${page.pluginId}:${page.id}:${mountKey}:${++mountSequence}`;
     const storagePrefix = `lth:${clusterId}:${page.pluginId}:`;
-    const locale = navigator.language || 'en-US';
 
     const cleanups: (() => void)[] = [];
     const trackCleanup = (fn: () => void) => {
@@ -291,6 +290,27 @@ export function PluginHostView({
           const parsed = parseRoute(appRouter.getLocation().pathname);
           if (parsed.kind === 'plugin' && parsed.basePath === basePath) {
             listener();
+          }
+        });
+        return trackCleanup(unsubscribe);
+      },
+    };
+
+    const localeSubscribable: PluginMountContext['locale'] = {
+      get(): string {
+        return useShellStore.getState().locale;
+      },
+      subscribe(listener: () => void) {
+        if (signal.aborted) {
+          return () => {};
+        }
+        let previous = useShellStore.getState().locale;
+        const unsubscribe = useShellStore.subscribe((state) => {
+          if (state.locale !== previous) {
+            previous = state.locale;
+            if (!signal.aborted) {
+              listener();
+            }
           }
         });
         return trackCleanup(unsubscribe);
@@ -387,7 +407,7 @@ export function PluginHostView({
     const context: PluginMountContext = {
       pluginId: page.pluginId,
       pageId: page.id,
-      locale,
+      locale: localeSubscribable,
       get reducedMotion() {
         return latestPropsRef.current.reducedMotion;
       },
@@ -431,7 +451,7 @@ export function PluginHostView({
     contextRef.current = context;
     shortcutDispatcher.setActiveOwner(mountId);
     setMountState('loading');
-    setErrorMessage(null);
+    setMountError(null);
 
     let mountedHandle: PluginMountHandle | PluginCleanup | null = null;
     const entryUri = page.entryUri;
@@ -451,7 +471,9 @@ export function PluginHostView({
           return;
         }
         if (typeof mod?.mount !== 'function') {
-          throw new Error(`Plugin bundle '${entryUri}' does not export mount(container, context).`);
+          setMountState('error');
+          setMountError({ kind: 'missing-export', entryUri });
+          return;
         }
 
         container.replaceChildren();
@@ -463,7 +485,7 @@ export function PluginHostView({
           return;
         }
         setMountState('error');
-        setErrorMessage(formatErrorMessage(error, 'Failed to load plugin web module.'));
+        setMountError({ kind: 'error', error });
       }
     })();
 
@@ -507,6 +529,14 @@ export function PluginHostView({
     retryNonce,
   ]);
 
+  const pageTitle = resolvePageTitle(page, locale);
+  const resolvedErrorMessage =
+    mountError?.kind === 'missing-export'
+      ? t('pluginHost.missingMountExport', { entryUri: mountError.entryUri })
+      : mountError?.kind === 'error'
+        ? formatHostError(mountError.error, t, t('pluginHost.moduleLoadFallback'), locale)
+        : t('pluginHost.loadFailedFallback');
+
   return (
     <div className={hostWrapper}>
       <div
@@ -518,8 +548,11 @@ export function PluginHostView({
 
       {mountState === 'loading' ? (
         <div className={overlayCenter}>
-          <ProgressCircle aria-label={`Loading ${page.title}`} isIndeterminate />
-          <Text>Loading {page.title}...</Text>
+          <ProgressCircle
+            aria-label={t('pluginHost.loadingAria', { title: pageTitle })}
+            isIndeterminate
+          />
+          <Text>{t('pluginHost.loadingText', { title: pageTitle })}</Text>
         </div>
       ) : null}
 
@@ -527,10 +560,9 @@ export function PluginHostView({
         <div className={overlayCenter}>
           <div className={alertBox}>
             <InlineAlert variant="informative">
-              <Heading>Web UI not bundled</Heading>
+              <Heading>{t('pluginHost.notBundledHeading')}</Heading>
               <Content>
-                {page.title} ({page.pluginId}) is active on the server, but does not ship a web
-                entry bundle.
+                {t('pluginHost.notBundledBody', { title: pageTitle, pluginId: page.pluginId })}
               </Content>
             </InlineAlert>
           </div>
@@ -541,14 +573,12 @@ export function PluginHostView({
         <div className={overlayCenter}>
           <div className={alertBox}>
             <InlineAlert variant="negative">
-              <Heading>Failed to load {page.title}</Heading>
-              <Content>
-                {errorMessage ?? 'An unexpected error occurred while mounting this plugin.'}
-              </Content>
+              <Heading>{t('pluginHost.loadFailedHeading', { title: pageTitle })}</Heading>
+              <Content>{resolvedErrorMessage}</Content>
             </InlineAlert>
             <div>
               <Button variant="secondary" onPress={() => setRetryNonce((n) => n + 1)}>
-                Retry
+                {t('common.retry')}
               </Button>
             </div>
           </div>

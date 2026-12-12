@@ -7,6 +7,8 @@ import {
   Form,
   Heading,
   InlineAlert,
+  SegmentedControl,
+  SegmentedControlItem,
   Text,
   TextField,
 } from '@react-spectrum/s2';
@@ -14,8 +16,9 @@ import BrightnessContrast from '@react-spectrum/s2/icons/BrightnessContrast';
 import Lock from '@react-spectrum/s2/icons/Lock';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { type FormEvent, useState } from 'react';
-import { authenticateUser, formatErrorMessage } from '../services/apiClient';
-import { notifyHost, useShellStore } from '../state/shellStore';
+import { useHostI18n } from '../i18n';
+import { authenticateUser, formatHostError } from '../services/apiClient';
+import { type LocalePreference, notifyHost, useShellStore } from '../state/shellStore';
 
 interface SignInViewProps {
   clusterId: string;
@@ -88,8 +91,11 @@ const subtleText = style({
 });
 
 export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
+  const { locale, t } = useHostI18n();
   const colorScheme = useShellStore((state) => state.colorScheme);
   const toggleColorScheme = useShellStore((state) => state.toggleColorScheme);
+  const localePreference = useShellStore((state) => state.localePreference);
+  const setLocalePreference = useShellStore((state) => state.setLocalePreference);
   const authNotice = useShellStore((state) => state.authNotice);
   const setCredentials = useShellStore((state) => state.setCredentials);
 
@@ -97,50 +103,69 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
   const [password, setPassword] = useState('');
   const [accountOverride, setAccountOverride] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [signInError, setSignInError] = useState<
+    { kind: 'missing-credentials' } | { kind: 'api'; error: unknown } | null
+  >(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedUser = username.trim();
     if (!trimmedUser || !password) {
-      setErrorMessage('Enter both your username and password.');
+      setSignInError({ kind: 'missing-credentials' });
       return;
     }
 
     setSubmitting(true);
-    setErrorMessage(null);
+    setSignInError(null);
     try {
       const response = await authenticateUser(trimmedUser, password);
       const selectedAccount = accountOverride.trim() || null;
       setCredentials(response.token, selectedAccount);
       notifyHost({
         tone: 'positive',
-        title: 'Signed in',
-        description: `Connected as ${trimmedUser}${selectedAccount ? ` (${selectedAccount})` : ''}.`,
+        title: t('auth.signedInToastTitle'),
+        description: selectedAccount
+          ? t('auth.signedInToastDescWithAccount', {
+              username: trimmedUser,
+              account: selectedAccount,
+            })
+          : t('auth.signedInToastDesc', { username: trimmedUser }),
       });
       onAuthenticated();
     } catch (error) {
-      setErrorMessage(
-        formatErrorMessage(error, 'Sign-in failed. Verify your credentials and try again.'),
-      );
+      setSignInError({ kind: 'api', error });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const authNoticeText =
+    authNotice === 'session_expired'
+      ? t('auth.notice.sessionExpired')
+      : authNotice === 'signed_out'
+        ? t('auth.notice.signedOut')
+        : null;
+
+  const errorMessage =
+    signInError?.kind === 'missing-credentials'
+      ? t('auth.missingCredentials')
+      : signInError?.kind === 'api'
+        ? formatHostError(signInError.error, t, t('auth.signInFailedFallback'), locale)
+        : null;
+
   return (
     <main className={pageShell}>
-      <section className={card} aria-label="Sign in to LazyTuiHub">
+      <section className={card} aria-label={t('auth.signInRegion')}>
         <div className={headerRow}>
           <div className={titleBlock}>
             <div className={metaRow}>
               <Lock />
               <Heading level={1} styles={style({ margin: 0, font: 'heading-lg' })}>
-                LazyTuiHub
+                {t('common.appName')}
               </Heading>
             </div>
             <div className={metaRow}>
-              <span className={subtleText}>Workspace</span>
+              <span className={subtleText}>{t('auth.workspace')}</span>
               <Badge variant="neutral" fillStyle="subtle">
                 {clusterId}
               </Badge>
@@ -148,25 +173,42 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
           </div>
           <ActionButton
             isQuiet
-            aria-label={`Switch to ${colorScheme === 'light' ? 'dark' : 'light'} theme`}
+            aria-label={
+              colorScheme === 'light' ? t('theme.switchToDark') : t('theme.switchToLight')
+            }
             onPress={toggleColorScheme}
           >
             <BrightnessContrast />
           </ActionButton>
         </div>
 
+        <SegmentedControl
+          aria-label={t('locale.label')}
+          isJustified
+          selectedKey={localePreference}
+          onSelectionChange={(key) => {
+            if (key === 'system' || key === 'en-US' || key === 'zh-CN') {
+              setLocalePreference(key as LocalePreference);
+            }
+          }}
+        >
+          <SegmentedControlItem id="system">{t('locale.system')}</SegmentedControlItem>
+          <SegmentedControlItem id="zh-CN">{t('locale.zhCN')}</SegmentedControlItem>
+          <SegmentedControlItem id="en-US">{t('locale.enUS')}</SegmentedControlItem>
+        </SegmentedControl>
+
         <Divider />
 
-        {authNotice ? (
+        {authNoticeText ? (
           <InlineAlert variant="notice">
-            <Heading>Session notice</Heading>
-            <Content>{authNotice}</Content>
+            <Heading>{t('auth.sessionNoticeHeading')}</Heading>
+            <Content>{authNoticeText}</Content>
           </InlineAlert>
         ) : null}
 
         {errorMessage ? (
           <InlineAlert variant="negative">
-            <Heading>Sign-in failed</Heading>
+            <Heading>{t('auth.signInFailedHeading')}</Heading>
             <Content>{errorMessage}</Content>
           </InlineAlert>
         ) : null}
@@ -174,7 +216,7 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
         <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
           <div className={formStack}>
             <TextField
-              label="Username"
+              label={t('auth.usernameLabel')}
               value={username}
               onChange={setUsername}
               autoComplete="username"
@@ -184,7 +226,7 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
               styles={style({ width: 'full' })}
             />
             <TextField
-              label="Password"
+              label={t('auth.passwordLabel')}
               type="password"
               value={password}
               onChange={setPassword}
@@ -194,11 +236,11 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
               styles={style({ width: 'full' })}
             />
             <TextField
-              label="Account (optional)"
+              label={t('auth.accountOptionalLabel')}
               value={accountOverride}
               onChange={setAccountOverride}
-              placeholder="Default personal account"
-              description="Optional X-LazyTuiHub-Account header for shared workspaces."
+              placeholder={t('auth.accountOptionalPlaceholder')}
+              description={t('auth.accountOptionalDescription')}
               isDisabled={submitting}
               styles={style({ width: 'full' })}
             />
@@ -209,15 +251,13 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
                 isPending={submitting}
                 isDisabled={submitting || !username.trim() || !password}
               >
-                Sign in
+                {t('auth.signInButton')}
               </Button>
             </div>
           </div>
         </Form>
 
-        <Text styles={subtleText}>
-          Credentials issue a revocable bearer session via SessionService.
-        </Text>
+        <Text styles={subtleText}>{t('auth.sessionFooterNote')}</Text>
       </section>
     </main>
   );

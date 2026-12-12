@@ -1,4 +1,10 @@
-export function formatRelativeTime(isoTimestamp: string | undefined, locale: string): string {
+import type { ReaderTranslateFn } from './i18n';
+
+export function formatRelativeTime(
+  isoTimestamp: string | undefined,
+  locale: string,
+  justNowLabel: string,
+): string {
   if (!isoTimestamp) {
     return '';
   }
@@ -11,7 +17,7 @@ export function formatRelativeTime(isoTimestamp: string | undefined, locale: str
   const absSeconds = Math.abs(diffSeconds);
 
   if (absSeconds < 45) {
-    return 'Just now';
+    return justNowLabel;
   }
 
   try {
@@ -45,13 +51,17 @@ export function formatRelativeTime(isoTimestamp: string | undefined, locale: str
   }
 }
 
-export function formatFullDateTime(isoTimestamp: string | undefined, locale: string): string {
+export function formatFullDateTime(
+  isoTimestamp: string | undefined,
+  locale: string,
+  undatedLabel: string,
+): string {
   if (!isoTimestamp) {
-    return 'Undated';
+    return undatedLabel;
   }
   const date = new Date(isoTimestamp);
   if (Number.isNaN(date.getTime())) {
-    return 'Undated';
+    return undatedLabel;
   }
   try {
     return new Intl.DateTimeFormat(locale || undefined, {
@@ -74,16 +84,20 @@ export function extractHost(url: string | undefined): string {
   }
 }
 
-export function formatSourceFallbackLabel(source: string, uri?: string): string {
+export function formatSourceFallbackLabel(
+  source: string,
+  t: ReaderTranslateFn,
+  uri?: string,
+): string {
   const host = extractHost(uri);
   if (host) {
     return host;
   }
   if (!source) {
-    return 'Unknown source';
+    return t('reader.source.unknown');
   }
   if (source.startsWith('feeds/')) {
-    return `Archived feed (${source.slice(6, 14)})`;
+    return t('reader.source.archived', { id: source.slice(6, 14) });
   }
   return source;
 }

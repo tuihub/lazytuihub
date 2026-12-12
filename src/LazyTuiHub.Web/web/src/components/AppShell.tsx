@@ -26,8 +26,13 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
-import { ApiError, formatErrorMessage } from '../services/apiClient';
-import { bootstrapWorkspace, inspectWorkspaceStatus } from '../services/controlApi';
+import { HostMessage, useHostI18n } from '../i18n';
+import { ApiError, formatHostError } from '../services/apiClient';
+import {
+  bootstrapWorkspace,
+  inspectWorkspaceStatus,
+  resolvePageTitle,
+} from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
 import { formatShortcutLabel, shortcutDispatcher } from '../services/shortcuts';
@@ -94,17 +99,18 @@ function renderModuleIcon(icon: string | null) {
   }
 }
 
-function sortedPages(pages: readonly WebPageSummary[]): WebPageSummary[] {
+function sortedPages(pages: readonly WebPageSummary[], locale: string): WebPageSummary[] {
+  const collator = new Intl.Collator(locale);
   return [...pages].sort((a, b) => {
     if (a.order !== b.order) {
       return a.order - b.order;
     }
-    return a.title.localeCompare(b.title);
+    return collator.compare(resolvePageTitle(a, locale), resolvePageTitle(b, locale));
   });
 }
 
-function defaultRouteFor(bootstrap: BootstrapResponse): string {
-  const ordered = sortedPages(bootstrap.pages);
+function defaultRouteFor(bootstrap: BootstrapResponse, locale: string): string {
+  const ordered = sortedPages(bootstrap.pages, locale);
   if (ordered.length > 0) {
     return pluginPageHref(ordered[0].pluginId, ordered[0].id);
   }
@@ -115,6 +121,7 @@ function defaultRouteFor(bootstrap: BootstrapResponse): string {
 }
 
 export function AppShell() {
+  const { locale, t } = useHostI18n();
   const queryClient = useQueryClient();
   const location = useAppLocation();
   const route = useMemo(() => parseRoute(location.pathname), [location.pathname]);
@@ -193,9 +200,9 @@ export function AppShell() {
   // Redirect home route to first available plugin page or system view.
   useEffect(() => {
     if (bootstrap && route.kind === 'home') {
-      appRouter.navigate(defaultRouteFor(bootstrap), { replace: true });
+      appRouter.navigate(defaultRouteFor(bootstrap, locale), { replace: true });
     }
-  }, [bootstrap, route.kind]);
+  }, [bootstrap, route.kind, locale]);
 
   // Close mobile drawer when route changes.
   useEffect(() => {
@@ -207,8 +214,8 @@ export function AppShell() {
   if (statusQuery.isLoading) {
     return (
       <div className={fullCenter}>
-        <ProgressCircle aria-label="Connecting to LazyTuiHub" isIndeterminate />
-        <Text>Connecting to LazyTuiHub workspace...</Text>
+        <ProgressCircle aria-label={t('shell.connectingAria')} isIndeterminate />
+        <Text>{t('shell.connectingText')}</Text>
       </div>
     );
   }
@@ -218,14 +225,14 @@ export function AppShell() {
       <div className={fullCenter}>
         <div className={recoveryBox}>
           <InlineAlert variant="negative">
-            <Heading>Workspace unreachable</Heading>
+            <Heading>{t('shell.unreachableHeading')}</Heading>
             <Content>
-              {formatErrorMessage(statusQuery.error, 'Unable to contact LazyTuiHub host.')}
+              {formatHostError(statusQuery.error, t, t('shell.unreachableFallback'), locale)}
             </Content>
           </InlineAlert>
           <div className={recoveryActions}>
             <Button variant="accent" onPress={() => void statusQuery.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
           </div>
         </div>
@@ -252,27 +259,29 @@ export function AppShell() {
   if (bootstrapQuery.isLoading) {
     return (
       <div className={fullCenter}>
-        <ProgressCircle aria-label="Loading workspace" isIndeterminate />
-        <Text>Loading workspace modules...</Text>
+        <ProgressCircle aria-label={t('shell.loadingWorkspaceAria')} isIndeterminate />
+        <Text>{t('shell.loadingWorkspaceText')}</Text>
       </div>
     );
   }
 
   if (bootstrapQuery.isError || !bootstrap) {
-    const errorMessage = formatErrorMessage(
+    const errorMessage = formatHostError(
       bootstrapQuery.error,
-      'Failed to load workspace bootstrap.',
+      t,
+      t('shell.openFailedFallback'),
+      locale,
     );
     return (
       <div className={fullCenter}>
         <div className={recoveryBox}>
           <InlineAlert variant="negative">
-            <Heading>Unable to open workspace</Heading>
+            <Heading>{t('shell.openFailedHeading')}</Heading>
             <Content>{errorMessage}</Content>
           </InlineAlert>
           <div className={recoveryActions}>
             <Button variant="accent" onPress={() => void bootstrapQuery.refetch()}>
-              Retry
+              {t('common.retry')}
             </Button>
             {selectedAccount ? (
               <Button
@@ -282,12 +291,12 @@ export function AppShell() {
                   void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
                 }}
               >
-                Use Personal Account
+                {t('shell.usePersonalAccount')}
               </Button>
             ) : null}
             {accessEnabled ? (
               <Button variant="negative" onPress={() => clearSession(null)}>
-                Sign Out
+                {t('auth.signOutButton')}
               </Button>
             ) : null}
           </div>
@@ -296,7 +305,7 @@ export function AppShell() {
     );
   }
 
-  const orderedModules = sortedPages(bootstrap.pages);
+  const orderedModules = sortedPages(bootstrap.pages, locale);
   const navigateTo = (href: string) => {
     appRouter.navigate(href);
     setMobileNavOpen(false);
@@ -311,23 +320,31 @@ export function AppShell() {
 
   const currentTitle =
     route.kind === 'plugin'
-      ? (activePluginPage?.title ?? route.pageId)
+      ? activePluginPage
+        ? resolvePageTitle(activePluginPage, locale)
+        : route.pageId
       : route.kind === 'nodes'
-        ? 'Nodes & Cluster'
+        ? t('shell.nav.nodes')
         : route.kind === 'workflows'
-          ? 'Workflows'
+          ? t('shell.nav.workflows')
           : route.kind === 'operations'
-            ? 'Operations'
+            ? t('shell.nav.operations')
             : route.kind === 'settings'
-              ? 'Settings'
-              : 'LazyTuiHub';
+              ? t('shell.nav.settings')
+              : t('common.appName');
 
   const sseLabel =
-    sseStatus === 'connected' ? 'Live' : sseStatus === 'connecting' ? 'Connecting' : 'Reconnecting';
+    sseStatus === 'connected'
+      ? t('shell.sse.live')
+      : sseStatus === 'connecting'
+        ? t('shell.sse.connecting')
+        : t('shell.sse.reconnecting');
   const sseVariant =
     sseStatus === 'connected' ? 'positive' : sseStatus === 'connecting' ? 'informative' : 'notice';
 
   const shortcutHint = formatShortcutLabel('Mod+K');
+  const themeToggleLabel =
+    colorScheme === 'light' ? t('theme.switchToDark') : t('theme.switchToLight');
 
   return (
     <div className={`lth-app-shell${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}>
@@ -335,34 +352,38 @@ export function AppShell() {
         <button
           type="button"
           className="lth-mobile-backdrop"
-          aria-label="Close navigation menu"
+          aria-label={t('shell.nav.closeMenuAria')}
           onClick={() => setMobileNavOpen(false)}
         />
       ) : null}
 
       <aside
         className={`lth-sidebar${mobileNavOpen ? ' is-mobile-open' : ''}`}
-        aria-label="Workspace navigation"
+        aria-label={t('shell.nav.workspaceAria')}
       >
         <div className="lth-sidebar-header">
           <button
             type="button"
             className="lth-brand-button"
-            title={sidebarCollapsed ? 'LazyTuiHub' : undefined}
-            aria-label={sidebarCollapsed ? 'LazyTuiHub' : undefined}
-            onClick={() => navigateTo(defaultRouteFor(bootstrap))}
+            title={sidebarCollapsed ? t('common.appName') : undefined}
+            aria-label={sidebarCollapsed ? t('common.appName') : undefined}
+            onClick={() => navigateTo(defaultRouteFor(bootstrap, locale))}
           >
             <span className="lth-brand-mark" aria-hidden="true">
               LT
             </span>
-            {!sidebarCollapsed ? <span className="lth-brand-title">LazyTuiHub</span> : null}
+            {!sidebarCollapsed ? (
+              <span className="lth-brand-title">{t('common.appName')}</span>
+            ) : null}
           </button>
 
           <div className="lth-sidebar-collapse-desktop">
             <ActionButton
               isQuiet
               size="S"
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={
+                sidebarCollapsed ? t('shell.nav.expandSidebar') : t('shell.nav.collapseSidebar')
+              }
               onPress={toggleSidebar}
             >
               {sidebarCollapsed ? <ChevronDoubleRight /> : <ChevronDoubleLeft />}
@@ -372,7 +393,7 @@ export function AppShell() {
             <ActionButton
               isQuiet
               size="S"
-              aria-label="Close sidebar"
+              aria-label={t('shell.nav.closeSidebar')}
               onPress={() => setMobileNavOpen(false)}
             >
               <Close />
@@ -384,25 +405,28 @@ export function AppShell() {
           <button
             type="button"
             className="lth-palette-trigger"
-            title={`Operations Palette (${shortcutHint})`}
+            title={t('shell.nav.paletteTitle', { shortcut: shortcutHint })}
             onClick={() => setPaletteOpen(true)}
           >
             <Search />
             {!sidebarCollapsed ? (
               <>
-                <span className="lth-palette-trigger-label">Operations...</span>
+                <span className="lth-palette-trigger-label">{t('shell.nav.paletteTrigger')}</span>
                 <kbd className="lth-kbd">{shortcutHint}</kbd>
               </>
             ) : null}
           </button>
         </div>
 
-        <nav className="lth-sidebar-nav" aria-label="Primary sections">
+        <nav className="lth-sidebar-nav" aria-label={t('shell.nav.primarySectionsAria')}>
           {orderedModules.length > 0 ? (
             <div className="lth-nav-section">
-              {!sidebarCollapsed ? <div className="lth-nav-section-label">Modules</div> : null}
+              {!sidebarCollapsed ? (
+                <div className="lth-nav-section-label">{t('shell.nav.modules')}</div>
+              ) : null}
               {orderedModules.map((page) => {
                 const href = pluginPageHref(page.pluginId, page.id);
+                const pageTitle = resolvePageTitle(page, locale);
                 const isActive =
                   route.kind === 'plugin' &&
                   route.pluginId === page.pluginId &&
@@ -414,15 +438,15 @@ export function AppShell() {
                     type="button"
                     className={`lth-nav-item${isActive ? ' is-active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
-                    title={sidebarCollapsed ? page.title : undefined}
+                    title={sidebarCollapsed ? pageTitle : undefined}
                     onClick={() => navigateTo(href)}
                   >
                     <span className="lth-nav-icon">{renderModuleIcon(page.icon)}</span>
-                    {!sidebarCollapsed ? <span className="lth-nav-label">{page.title}</span> : null}
+                    {!sidebarCollapsed ? <span className="lth-nav-label">{pageTitle}</span> : null}
                     {badgeCount !== null ? (
                       <span
                         className={`lth-nav-badge${sidebarCollapsed ? ' is-compact' : ''}`}
-                        title={`${badgeCount} items`}
+                        title={t('shell.nav.badgeTitle', { count: badgeCount })}
                       >
                         {badgeCount > 99 ? '99+' : badgeCount}
                       </span>
@@ -434,20 +458,22 @@ export function AppShell() {
           ) : null}
 
           <div className="lth-nav-section">
-            {!sidebarCollapsed ? <div className="lth-nav-section-label">System</div> : null}
+            {!sidebarCollapsed ? (
+              <div className="lth-nav-section-label">{t('shell.nav.system')}</div>
+            ) : null}
 
             <button
               type="button"
               className={`lth-nav-item${route.kind === 'nodes' ? ' is-active' : ''}`}
               aria-current={route.kind === 'nodes' ? 'page' : undefined}
-              title={sidebarCollapsed ? 'Nodes & Cluster' : undefined}
+              title={sidebarCollapsed ? t('shell.nav.nodes') : undefined}
               onClick={() => navigateTo('/nodes')}
             >
               <span className="lth-nav-icon">
                 <GlobeGrid />
               </span>
               {!sidebarCollapsed ? (
-                <span className="lth-nav-label">Nodes &amp; Cluster</span>
+                <span className="lth-nav-label">{t('shell.nav.nodes')}</span>
               ) : null}
               {!sidebarCollapsed && bootstrap.cluster.peerCount > 0 ? (
                 <Badge size="S" variant="neutral" fillStyle="subtle">
@@ -460,41 +486,47 @@ export function AppShell() {
               type="button"
               className={`lth-nav-item${route.kind === 'workflows' ? ' is-active' : ''}`}
               aria-current={route.kind === 'workflows' ? 'page' : undefined}
-              title={sidebarCollapsed ? 'Workflows' : undefined}
+              title={sidebarCollapsed ? t('shell.nav.workflows') : undefined}
               onClick={() => navigateTo('/workflows')}
             >
               <span className="lth-nav-icon">
                 <Layers />
               </span>
-              {!sidebarCollapsed ? <span className="lth-nav-label">Workflows</span> : null}
+              {!sidebarCollapsed ? (
+                <span className="lth-nav-label">{t('shell.nav.workflows')}</span>
+              ) : null}
             </button>
 
             <button
               type="button"
               className={`lth-nav-item${route.kind === 'operations' ? ' is-active' : ''}`}
               aria-current={route.kind === 'operations' ? 'page' : undefined}
-              title={sidebarCollapsed ? 'Operations' : undefined}
+              title={sidebarCollapsed ? t('shell.nav.operations') : undefined}
               onClick={() => navigateTo('/operations')}
             >
               <span className="lth-nav-icon">
                 <Keyboard />
               </span>
-              {!sidebarCollapsed ? <span className="lth-nav-label">Operations</span> : null}
+              {!sidebarCollapsed ? (
+                <span className="lth-nav-label">{t('shell.nav.operations')}</span>
+              ) : null}
             </button>
 
             <button
               type="button"
               className={`lth-nav-item${route.kind === 'settings' ? ' is-active' : ''}`}
               aria-current={route.kind === 'settings' ? 'page' : undefined}
-              title={sidebarCollapsed ? 'Settings' : undefined}
+              title={sidebarCollapsed ? t('shell.nav.settings') : undefined}
               onClick={() => navigateTo('/settings')}
             >
               <span className="lth-nav-icon">
                 <Settings />
               </span>
-              {!sidebarCollapsed ? <span className="lth-nav-label">Settings</span> : null}
+              {!sidebarCollapsed ? (
+                <span className="lth-nav-label">{t('shell.nav.settings')}</span>
+              ) : null}
               {restartRequired ? (
-                <span className="lth-restart-dot" title="Host restart required" />
+                <span className="lth-restart-dot" title={t('shell.nav.restartRequiredTitle')} />
               ) : null}
             </button>
           </div>
@@ -504,12 +536,18 @@ export function AppShell() {
           <Divider />
           {!sidebarCollapsed ? (
             <div className="lth-footer-meta">
-              <div className="lth-footer-cluster" title={`Cluster: ${bootstrap.cluster.id}`}>
-                <span className="lth-footer-label">Workspace</span>
+              <div
+                className="lth-footer-cluster"
+                title={t('shell.footer.clusterTitle', { id: bootstrap.cluster.id })}
+              >
+                <span className="lth-footer-label">{t('shell.footer.workspace')}</span>
                 <code className="lth-footer-id">{bootstrap.cluster.id}</code>
               </div>
               {bootstrap.accessEnabled ? (
-                <div className="lth-footer-account" title={`Account: ${bootstrap.session.account}`}>
+                <div
+                  className="lth-footer-account"
+                  title={t('shell.footer.accountTitle', { account: bootstrap.session.account })}
+                >
                   {bootstrap.session.username} · {bootstrap.session.account}
                 </div>
               ) : null}
@@ -517,7 +555,7 @@ export function AppShell() {
           ) : null}
 
           <div className="lth-footer-controls">
-            <div title={`Event stream: ${sseLabel}`}>
+            <div title={t('shell.sse.title', { status: sseLabel })}>
               <StatusLight size="S" variant={sseVariant}>
                 {!sidebarCollapsed ? sseLabel : undefined}
               </StatusLight>
@@ -525,7 +563,7 @@ export function AppShell() {
             <ActionButton
               isQuiet
               size="S"
-              aria-label={`Switch to ${colorScheme === 'light' ? 'dark' : 'light'} theme`}
+              aria-label={themeToggleLabel}
               onPress={toggleColorScheme}
             >
               <BrightnessContrast />
@@ -539,7 +577,7 @@ export function AppShell() {
           <ActionButton
             isQuiet
             size="S"
-            aria-label="Open navigation menu"
+            aria-label={t('shell.nav.openMenuAria')}
             onPress={() => setMobileNavOpen(true)}
           >
             <MenuHamburger />
@@ -549,7 +587,7 @@ export function AppShell() {
             <ActionButton
               isQuiet
               size="S"
-              aria-label="Open Operations Palette"
+              aria-label={t('shell.nav.openPaletteAria')}
               onPress={() => setPaletteOpen(true)}
             >
               <Search />
@@ -557,7 +595,7 @@ export function AppShell() {
             <ActionButton
               isQuiet
               size="S"
-              aria-label={`Switch to ${colorScheme === 'light' ? 'dark' : 'light'} theme`}
+              aria-label={themeToggleLabel}
               onPress={toggleColorScheme}
             >
               <BrightnessContrast />
@@ -581,18 +619,23 @@ export function AppShell() {
               <div className={fullCenter}>
                 <div className={recoveryBox}>
                   <InlineAlert variant="notice">
-                    <Heading>Module page unavailable</Heading>
+                    <Heading>{t('shell.pageUnavailableHeading')}</Heading>
                     <Content>
-                      The page{' '}
-                      <code>
-                        {route.pluginId}/{route.pageId}
-                      </code>{' '}
-                      is either disabled, not loaded, or not permitted for the current account.
+                      <HostMessage
+                        id="shell.pageUnavailableBody"
+                        values={{
+                          path: `${route.pluginId}/${route.pageId}`,
+                          code: (chunks) => <code>{chunks}</code>,
+                        }}
+                      />
                     </Content>
                   </InlineAlert>
                   <div className={recoveryActions}>
-                    <Button variant="accent" onPress={() => navigateTo(defaultRouteFor(bootstrap))}>
-                      Return to Workspace
+                    <Button
+                      variant="accent"
+                      onPress={() => navigateTo(defaultRouteFor(bootstrap, locale))}
+                    >
+                      {t('shell.returnToWorkspace')}
                     </Button>
                   </div>
                 </div>
@@ -604,8 +647,8 @@ export function AppShell() {
             <Suspense
               fallback={
                 <div className={fullCenter}>
-                  <ProgressCircle aria-label="Loading cluster nodes" isIndeterminate />
-                  <Text>Loading cluster nodes...</Text>
+                  <ProgressCircle aria-label={t('shell.loading.nodesAria')} isIndeterminate />
+                  <Text>{t('shell.loading.nodesText')}</Text>
                 </div>
               }
             >
@@ -616,8 +659,8 @@ export function AppShell() {
             <Suspense
               fallback={
                 <div className={fullCenter}>
-                  <ProgressCircle aria-label="Loading workflow canvas" isIndeterminate />
-                  <Text>Loading workflow canvas...</Text>
+                  <ProgressCircle aria-label={t('shell.loading.workflowsAria')} isIndeterminate />
+                  <Text>{t('shell.loading.workflowsText')}</Text>
                 </div>
               }
             >
@@ -628,8 +671,8 @@ export function AppShell() {
             <Suspense
               fallback={
                 <div className={fullCenter}>
-                  <ProgressCircle aria-label="Loading operations" isIndeterminate />
-                  <Text>Loading operations...</Text>
+                  <ProgressCircle aria-label={t('shell.loading.operationsAria')} isIndeterminate />
+                  <Text>{t('shell.loading.operationsText')}</Text>
                 </div>
               }
             >
@@ -640,8 +683,8 @@ export function AppShell() {
             <Suspense
               fallback={
                 <div className={fullCenter}>
-                  <ProgressCircle aria-label="Loading settings" isIndeterminate />
-                  <Text>Loading settings...</Text>
+                  <ProgressCircle aria-label={t('shell.loading.settingsAria')} isIndeterminate />
+                  <Text>{t('shell.loading.settingsText')}</Text>
                 </div>
               }
             >

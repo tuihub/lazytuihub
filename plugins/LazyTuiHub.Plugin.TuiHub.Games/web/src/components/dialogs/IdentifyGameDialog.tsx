@@ -24,8 +24,9 @@ import UnLinkIcon from '@react-spectrum/s2/icons/UnLink';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
+import type { GamesApi } from '../../api';
 import { formatProviderName } from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import type { GameDetail, GameMetadata, GamesOverview } from '../../types';
 import { CatalogResultRow } from './CatalogResultRow';
 
@@ -81,6 +82,7 @@ export function IdentifyGameDialog({
   gameId,
   onClose,
 }: IdentifyGameDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const catalogProviders = overview?.catalogProviders;
   const availableProviders = useMemo(() => new Set(catalogProviders ?? []), [catalogProviders]);
@@ -145,12 +147,15 @@ export function IdentifyGameDialog({
       await syncAfterMutation(updated);
       context.notify({
         tone: 'positive',
-        title: `Linked ${formatProviderName(provider)}:${sourceId}`,
-        description: 'Metadata snapshot refreshed from catalog.',
+        title: t('games.identify.toastLinkedTitle', {
+          provider: formatProviderName(provider, t),
+          sourceId,
+        }),
+        description: t('games.identify.toastLinkedDesc'),
       });
     },
     onError: (error) => {
-      setActionError(getErrorMessage(error, 'Failed to link catalog entry.'));
+      setActionError(formatGamesError(error, t, t('games.identify.linkErrorFallback')));
     },
   });
 
@@ -162,11 +167,14 @@ export function IdentifyGameDialog({
       await syncAfterMutation(updated);
       context.notify({
         tone: 'info',
-        title: `Unlinked ${formatProviderName(provider)}:${sourceId}`,
+        title: t('games.identify.toastUnlinkedTitle', {
+          provider: formatProviderName(provider, t),
+          sourceId,
+        }),
       });
     },
     onError: (error) => {
-      setActionError(getErrorMessage(error, 'Failed to unlink catalog entry.'));
+      setActionError(formatGamesError(error, t, t('games.identify.unlinkErrorFallback')));
     },
   });
 
@@ -199,32 +207,42 @@ export function IdentifyGameDialog({
 
   return (
     <Dialog size="XL">
-      <Heading slot="title">Identify / Match{detail ? ` — ${detail.entry.title}` : ''}</Heading>
+      <Heading slot="title">
+        {detail
+          ? t('games.identify.titleWithGame', { title: detail.entry.title })
+          : t('games.identify.title')}
+      </Heading>
       <Content>
         {detailQuery.isPending ? (
           <div className="games-dialog-loading">
-            <ProgressCircle aria-label="Loading game details" isIndeterminate size="S" />
-            <Text>Loading game details…</Text>
+            <ProgressCircle aria-label={t('games.identify.loadingAria')} isIndeterminate size="S" />
+            <Text>{t('games.identify.loadingText')}</Text>
           </div>
         ) : detailQuery.isError || !detail ? (
           <InlineAlert variant="negative">
-            <Heading>Could not load game</Heading>
-            <Text>{getErrorMessage(detailQuery.error, 'Game details unavailable.')}</Text>
+            <Heading>{t('games.identify.loadErrorHeading')}</Heading>
+            <Text>
+              {formatGamesError(detailQuery.error, t, t('games.identify.loadErrorFallback'))}
+            </Text>
           </InlineAlert>
         ) : (
           <div className={sectionStackStyle}>
             {actionError ? (
               <InlineAlert variant="negative">
-                <Heading>Catalog action failed</Heading>
+                <Heading>{t('games.identify.actionFailedHeading')}</Heading>
                 <Text>{actionError}</Text>
               </InlineAlert>
             ) : null}
 
             <section className="games-dialog-section">
               <div className="games-dialog-section-header">
-                <h4 className={sectionHeadingStyle}>Local Clues &amp; Suggested Candidates</h4>
+                <h4 className={sectionHeadingStyle}>{t('games.identify.cluesHeading')}</h4>
                 {candidatesQuery.isFetching ? (
-                  <ProgressCircle aria-label="Finding candidates" isIndeterminate size="S" />
+                  <ProgressCircle
+                    aria-label={t('games.identify.candidatesLoadingAria')}
+                    isIndeterminate
+                    size="S"
+                  />
                 ) : null}
               </div>
 
@@ -236,30 +254,32 @@ export function IdentifyGameDialog({
                     return (
                       <div key={clueKey} className="games-clue-pill">
                         <Badge variant="neutral" fillStyle="subtle" size="S">
-                          {formatProviderName(item.provider)}
+                          {formatProviderName(item.provider, t)}
                         </Badge>
                         <span className="games-mono">
                           {item.location ?? `${item.label} (${item.sourceId})`}
                         </span>
                         {evidence?.engine ? <span>· {evidence.engine}</span> : null}
                         {evidence?.store ? (
-                          <span>· Store: {formatProviderName(evidence.store)}</span>
+                          <span>
+                            ·{' '}
+                            {t('games.identify.storePrefix', {
+                              store: formatProviderName(evidence.store, t),
+                            })}
+                          </span>
                         ) : null}
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="games-inspector-empty">
-                  No local installations or online account anchors attached yet. Search a catalog
-                  provider below.
-                </p>
+                <p className="games-inspector-empty">{t('games.identify.noAnchors')}</p>
               )}
 
               {candidatesQuery.isError ? (
                 <InlineAlert variant="notice">
-                  <Heading>Could not fetch candidates</Heading>
-                  <Text>{getErrorMessage(candidatesQuery.error)}</Text>
+                  <Heading>{t('games.identify.candidatesErrorHeading')}</Heading>
+                  <Text>{formatGamesError(candidatesQuery.error, t)}</Text>
                 </InlineAlert>
               ) : candidatesQuery.data && candidatesQuery.data.length > 0 ? (
                 <div className="games-candidate-list">
@@ -271,12 +291,12 @@ export function IdentifyGameDialog({
                       <div key={key} className="games-candidate-row">
                         <div className="games-candidate-info">
                           <Badge variant="informative" fillStyle="subtle" size="S">
-                            {formatProviderName(candidate.provider)}
+                            {formatProviderName(candidate.provider, t)}
                           </Badge>
                           <span className="games-mono">{candidate.id}</span>
                           {isLinked ? (
                             <Badge variant="positive" fillStyle="subtle" size="S">
-                              Linked
+                              {t('games.identify.linkedBadge')}
                             </Badge>
                           ) : null}
                         </div>
@@ -293,7 +313,9 @@ export function IdentifyGameDialog({
                               }
                             >
                               <RefreshIcon />
-                              <Text>{isBusy ? 'Refreshing…' : 'Refresh'}</Text>
+                              <Text>
+                                {isBusy ? t('games.common.refreshing') : t('games.common.refresh')}
+                              </Text>
                             </ActionButton>
                             <ActionButton
                               size="S"
@@ -306,7 +328,7 @@ export function IdentifyGameDialog({
                               }
                             >
                               <UnLinkIcon />
-                              <Text>Unlink</Text>
+                              <Text>{t('games.identify.unlinkButton')}</Text>
                             </ActionButton>
                           </div>
                         ) : (
@@ -322,7 +344,11 @@ export function IdentifyGameDialog({
                             }
                           >
                             <LinkIcon />
-                            <Text>{isBusy ? 'Linking…' : 'Link'}</Text>
+                            <Text>
+                              {isBusy
+                                ? t('games.identify.linking')
+                                : t('games.identify.linkButton')}
+                            </Text>
                           </Button>
                         )}
                       </div>
@@ -330,9 +356,7 @@ export function IdentifyGameDialog({
                   })}
                 </div>
               ) : !candidatesQuery.isPending ? (
-                <p className="games-inspector-empty">
-                  No automatic cross-catalog candidates found from current anchors.
-                </p>
+                <p className="games-inspector-empty">{t('games.identify.noCandidates')}</p>
               ) : null}
             </section>
 
@@ -340,7 +364,9 @@ export function IdentifyGameDialog({
               <>
                 <Divider size="S" />
                 <section className="games-dialog-section">
-                  <h4 className={sectionHeadingStyle}>Currently Linked Sources</h4>
+                  <h4 className={sectionHeadingStyle}>
+                    {t('games.identify.linkedSourcesHeading')}
+                  </h4>
                   <div className="games-candidate-list">
                     {detail.sources.map((source) => {
                       const key = `${source.provider}:${source.externalId}`;
@@ -349,7 +375,7 @@ export function IdentifyGameDialog({
                         <div key={key} className="games-candidate-row">
                           <div className="games-candidate-info">
                             <Badge variant="positive" fillStyle="subtle" size="S">
-                              {formatProviderName(source.provider)}
+                              {formatProviderName(source.provider, t)}
                             </Badge>
                             <span className="games-mono">{source.externalId}</span>
                             <span>{source.title}</span>
@@ -366,7 +392,9 @@ export function IdentifyGameDialog({
                               }
                             >
                               <RefreshIcon />
-                              <Text>{isBusy ? 'Refreshing…' : 'Refresh'}</Text>
+                              <Text>
+                                {isBusy ? t('games.common.refreshing') : t('games.common.refresh')}
+                              </Text>
                             </ActionButton>
                             <ActionButton
                               size="S"
@@ -379,7 +407,7 @@ export function IdentifyGameDialog({
                               }
                             >
                               <UnLinkIcon />
-                              <Text>Unlink</Text>
+                              <Text>{t('games.identify.unlinkButton')}</Text>
                             </ActionButton>
                           </div>
                         </div>
@@ -393,9 +421,9 @@ export function IdentifyGameDialog({
             <Divider size="S" />
 
             <section className="games-dialog-section">
-              <h4 className={sectionHeadingStyle}>Search Provider Catalogs</h4>
+              <h4 className={sectionHeadingStyle}>{t('games.identify.searchHeading')}</h4>
               <Tabs
-                aria-label="Catalog provider tabs"
+                aria-label={t('games.identify.providerTabsAria')}
                 selectedKey={activeProvider}
                 onSelectionChange={(key) => handleTabChange(String(key))}
               >
@@ -406,96 +434,124 @@ export function IdentifyGameDialog({
                       id={prov}
                       isDisabled={availableProviders.size > 0 && !availableProviders.has(prov)}
                     >
-                      {formatProviderName(prov)}
+                      {formatProviderName(prov, t)}
                     </Tab>
                   ))}
                 </TabList>
-                {providerTabs.map((prov) => (
-                  <TabPanel key={prov} id={prov}>
-                    <div className={searchRowStyle}>
-                      <SearchField
-                        aria-label={`Search ${formatProviderName(prov)}`}
-                        placeholder={`Search ${formatProviderName(prov)} by title…`}
-                        value={searchText}
-                        onChange={setSearchText}
-                        onSubmit={() => runSearch(prov, searchText)}
-                        styles={style({ flexGrow: 1 })}
-                      />
-                      <Button
-                        variant="secondary"
-                        isDisabled={!searchText.trim() || searchQuery.isFetching}
-                        onPress={() => runSearch(prov, searchText)}
-                      >
-                        <SearchIcon />
-                        <Text>Search</Text>
-                      </Button>
-                    </div>
-
-                    <div className="games-dialog-search-body">
-                      {searchQuery.isFetching ? (
-                        <div className="games-dialog-loading">
-                          <ProgressCircle aria-label="Searching catalog" isIndeterminate size="S" />
-                          <Text>Searching {formatProviderName(prov)}…</Text>
-                        </div>
-                      ) : searchQuery.isError ? (
-                        <InlineAlert variant="notice">
-                          <Heading>{formatProviderName(prov)} search unavailable</Heading>
-                          <Text>{getErrorMessage(searchQuery.error)}</Text>
-                        </InlineAlert>
-                      ) : searchQuery.data && searchQuery.data.length > 0 ? (
-                        <ul className="games-catalog-results" aria-label="Catalog search results">
-                          {searchQuery.data.map((item) => {
-                            const key = `${item.provider}:${item.externalId}`;
-                            const isLinked = linkedKeys.has(key);
-                            const isBusy = busyKey === key;
-                            return (
-                              <CatalogResultRow
-                                key={key}
-                                item={item}
-                                action={
-                                  isLinked ? (
-                                    <ActionButton
-                                      size="S"
-                                      isDisabled={Boolean(busyKey)}
-                                      onPress={() =>
-                                        unlinkMutation.mutate({
-                                          provider: item.provider,
-                                          sourceId: item.externalId,
-                                        })
-                                      }
-                                    >
-                                      <UnLinkIcon />
-                                      <Text>{isBusy ? 'Unlinking…' : 'Unlink'}</Text>
-                                    </ActionButton>
-                                  ) : (
-                                    <Button
-                                      size="S"
-                                      variant="accent"
-                                      isDisabled={Boolean(busyKey)}
-                                      onPress={() =>
-                                        linkMutation.mutate({
-                                          provider: item.provider,
-                                          sourceId: item.externalId,
-                                        })
-                                      }
-                                    >
-                                      <LinkIcon />
-                                      <Text>{isBusy ? 'Linking…' : 'Link'}</Text>
-                                    </Button>
-                                  )
-                                }
-                              />
-                            );
+                {providerTabs.map((prov) => {
+                  const providerName = formatProviderName(prov, t);
+                  return (
+                    <TabPanel key={prov} id={prov}>
+                      <div className={searchRowStyle}>
+                        <SearchField
+                          aria-label={t('games.identify.searchAria', { provider: providerName })}
+                          placeholder={t('games.identify.searchPlaceholder', {
+                            provider: providerName,
                           })}
-                        </ul>
-                      ) : submittedSearch?.provider === prov ? (
-                        <p className="games-inspector-empty">
-                          No catalog entries matched "{submittedSearch.query}".
-                        </p>
-                      ) : null}
-                    </div>
-                  </TabPanel>
-                ))}
+                          value={searchText}
+                          onChange={setSearchText}
+                          onSubmit={() => runSearch(prov, searchText)}
+                          styles={style({ flexGrow: 1 })}
+                        />
+                        <Button
+                          variant="secondary"
+                          isDisabled={!searchText.trim() || searchQuery.isFetching}
+                          onPress={() => runSearch(prov, searchText)}
+                        >
+                          <SearchIcon />
+                          <Text>{t('games.common.search')}</Text>
+                        </Button>
+                      </div>
+
+                      <div className="games-dialog-search-body">
+                        {searchQuery.isFetching ? (
+                          <div className="games-dialog-loading">
+                            <ProgressCircle
+                              aria-label={t('games.add.searchingAria')}
+                              isIndeterminate
+                              size="S"
+                            />
+                            <Text>
+                              {t('games.add.searchingProvider', { provider: providerName })}
+                            </Text>
+                          </div>
+                        ) : searchQuery.isError ? (
+                          <InlineAlert variant="notice">
+                            <Heading>
+                              {t('games.identify.searchUnavailableHeading', {
+                                provider: providerName,
+                              })}
+                            </Heading>
+                            <Text>{formatGamesError(searchQuery.error, t)}</Text>
+                          </InlineAlert>
+                        ) : searchQuery.data && searchQuery.data.length > 0 ? (
+                          <ul
+                            className="games-catalog-results"
+                            aria-label={t('games.add.catalogResultsAria')}
+                          >
+                            {searchQuery.data.map((item) => {
+                              const key = `${item.provider}:${item.externalId}`;
+                              const isLinked = linkedKeys.has(key);
+                              const isBusy = busyKey === key;
+                              return (
+                                <CatalogResultRow
+                                  key={key}
+                                  item={item}
+                                  action={
+                                    isLinked ? (
+                                      <ActionButton
+                                        size="S"
+                                        isDisabled={Boolean(busyKey)}
+                                        onPress={() =>
+                                          unlinkMutation.mutate({
+                                            provider: item.provider,
+                                            sourceId: item.externalId,
+                                          })
+                                        }
+                                      >
+                                        <UnLinkIcon />
+                                        <Text>
+                                          {isBusy
+                                            ? t('games.identify.unlinking')
+                                            : t('games.identify.unlinkButton')}
+                                        </Text>
+                                      </ActionButton>
+                                    ) : (
+                                      <Button
+                                        size="S"
+                                        variant="accent"
+                                        isDisabled={Boolean(busyKey)}
+                                        onPress={() =>
+                                          linkMutation.mutate({
+                                            provider: item.provider,
+                                            sourceId: item.externalId,
+                                          })
+                                        }
+                                      >
+                                        <LinkIcon />
+                                        <Text>
+                                          {isBusy
+                                            ? t('games.identify.linking')
+                                            : t('games.identify.linkButton')}
+                                        </Text>
+                                      </Button>
+                                    )
+                                  }
+                                />
+                              );
+                            })}
+                          </ul>
+                        ) : submittedSearch?.provider === prov ? (
+                          <p className="games-inspector-empty">
+                            {t('games.identify.noSearchMatches', {
+                              query: submittedSearch.query,
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    </TabPanel>
+                  );
+                })}
               </Tabs>
             </section>
           </div>
@@ -503,7 +559,7 @@ export function IdentifyGameDialog({
       </Content>
       <ButtonGroup>
         <Button variant="primary" onPress={onClose}>
-          Done
+          {t('games.common.done')}
         </Button>
       </ButtonGroup>
     </Dialog>

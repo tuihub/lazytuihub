@@ -13,7 +13,6 @@ import {
   checkFeedAccess,
   createFeed,
   deleteFeed,
-  formatApiError,
   getArticle,
   listAllFeeds,
   listArticles,
@@ -25,6 +24,7 @@ import {
   summarizeArticles,
 } from '../api';
 import { formatSourceFallbackLabel } from '../format';
+import { formatReaderError, useReaderI18n } from '../i18n';
 import { ReaderStoreContext, useReaderStore } from '../store';
 import type {
   Article,
@@ -36,6 +36,7 @@ import type {
 } from '../types';
 
 export function useReaderData(context: PluginMountContext) {
+  const { t } = useReaderI18n();
   const queryClient = useQueryClient();
   const store = useContext(ReaderStoreContext);
   if (!store) {
@@ -151,7 +152,7 @@ export function useReaderData(context: PluginMountContext) {
 
     for (const feed of feeds) {
       feedMap.set(feed.name, feed);
-      const label = feed.displayName.trim() || formatSourceFallbackLabel(feed.name, feed.uri);
+      const label = feed.displayName.trim() || formatSourceFallbackLabel(feed.name, t, feed.uri);
       labelMap.set(feed.name, label);
       const counts = countsBySource.get(feed.name);
       subscribed.push({
@@ -171,7 +172,7 @@ export function useReaderData(context: PluginMountContext) {
       if (feedMap.has(item.source)) {
         continue;
       }
-      const label = formatSourceFallbackLabel(item.source);
+      const label = formatSourceFallbackLabel(item.source, t);
       labelMap.set(item.source, label);
       others.push({
         source: item.source,
@@ -189,7 +190,7 @@ export function useReaderData(context: PluginMountContext) {
       sourceLabelMap: labelMap,
       feedsByName: feedMap,
     };
-  }, [countsBySource, feedsQuery.data, summaryQuery.data]);
+  }, [countsBySource, feedsQuery.data, summaryQuery.data, t]);
 
   const articles = useMemo(() => {
     const seen = new Set<string>();
@@ -291,8 +292,8 @@ export function useReaderData(context: PluginMountContext) {
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Failed to update read status',
-        description: formatApiError(error),
+        title: t('reader.toast.readStateFailedTitle'),
+        description: formatReaderError(error, t),
       });
     },
   });
@@ -322,31 +323,35 @@ export function useReaderData(context: PluginMountContext) {
           }
         }
 
-        const title = options?.label || feedsByName.get(feedName)?.displayName || 'Feed';
-        const entriesText =
-          result.processedArticleCount === 1
-            ? '1 entry processed.'
-            : `${result.processedArticleCount} entries processed.`;
+        const title =
+          options?.label ||
+          feedsByName.get(feedName)?.displayName ||
+          t('reader.source.defaultFeedName');
+        const entriesText = t('reader.toast.processedEntries', {
+          count: result.processedArticleCount,
+        });
         context.notify({
           tone: 'positive',
-          title: options?.isInitialRefresh ? `Added ${title}` : `Refreshed ${title}`,
+          title: options?.isInitialRefresh
+            ? t('reader.toast.addedTitle', { title })
+            : t('reader.toast.refreshedTitle', { title }),
           description: entriesText,
         });
       } catch (error) {
-        const message = formatApiError(error, 'Could not fetch feed entries.');
-        store.getState().setFeedError(feedName, message);
+        const message = formatReaderError(error, t, t('reader.error.fetchFeed'));
+        store.getState().setFeedError(feedName, error);
         context.notify({
           tone: options?.isInitialRefresh ? 'notice' : 'negative',
           title: options?.isInitialRefresh
-            ? 'Feed added, initial refresh failed'
-            : 'Feed refresh failed',
+            ? t('reader.toast.initialRefreshFailedTitle')
+            : t('reader.toast.refreshFailedTitle'),
           description: message,
         });
       } finally {
         store.getState().setFeedRefreshing(feedName, false);
       }
     },
-    [context, feedsByName, invalidateReaderQueries, store, todaySinceIso],
+    [context, feedsByName, invalidateReaderQueries, store, t, todaySinceIso],
   );
 
   const addFeedMutation = useMutation({
@@ -389,7 +394,7 @@ export function useReaderData(context: PluginMountContext) {
       store.getState().setDialog(null);
       context.notify({
         tone: 'positive',
-        title: 'Subscription renamed',
+        title: t('reader.toast.renamedTitle'),
         description: updated.displayName || updated.uri,
       });
     },
@@ -420,15 +425,15 @@ export function useReaderData(context: PluginMountContext) {
 
       context.notify({
         tone: 'info',
-        title: `Unsubscribed from ${feed.displayName || feed.uri}`,
-        description: 'Collected articles remain readable in Reader.',
+        title: t('reader.toast.unsubscribedTitle', { name: feed.displayName || feed.uri }),
+        description: t('reader.toast.unsubscribedDesc'),
       });
     },
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Failed to unsubscribe',
-        description: formatApiError(error),
+        title: t('reader.toast.unsubscribeFailedTitle'),
+        description: formatReaderError(error, t),
       });
     },
   });

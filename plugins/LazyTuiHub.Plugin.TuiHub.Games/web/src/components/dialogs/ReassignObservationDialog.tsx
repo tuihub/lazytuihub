@@ -20,8 +20,14 @@ import MoveIcon from '@react-spectrum/s2/icons/Move';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
-import { extractObservationEvidence, formatProviderName, suggestSplitTitle } from '../../format';
+import type { GamesApi } from '../../api';
+import {
+  extractObservationEvidence,
+  formatProviderName,
+  formatShelfSummary,
+  suggestSplitTitle,
+} from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import { useGamesStore } from '../../store';
 import type { GameAvailability } from '../../types';
 import { CoverArt } from '../CoverArt';
@@ -50,6 +56,7 @@ export function ReassignObservationDialog({
   observation,
   onClose,
 }: ReassignObservationDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const selectGame = useGamesStore((state) => state.selectGame);
 
@@ -94,16 +101,18 @@ export function ReassignObservationDialog({
     mutationFn: (targetId: string) => api.assignObservation(connection, evidence, targetId),
     onSuccess: async (_result, targetId) => {
       await invalidateAfterMove(targetId);
-      const targetName = targetGames.find((g) => g.id === targetId)?.title ?? 'selected game';
+      const targetName =
+        targetGames.find((g) => g.id === targetId)?.title ??
+        t('games.reassign.selectedGameFallback');
       selectGame(targetId, true);
       context.notify({
         tone: 'positive',
-        title: `Moved observation to "${targetName}"`,
+        title: t('games.reassign.toastMovedTitle', { title: targetName }),
       });
       onClose();
     },
     onError: (error) => {
-      setErrorMessage(getErrorMessage(error, 'Failed to reassign observation.'));
+      setErrorMessage(formatGamesError(error, t, t('games.reassign.assignErrorFallback')));
     },
   });
 
@@ -114,13 +123,13 @@ export function ReassignObservationDialog({
       selectGame(entry.id, true);
       context.notify({
         tone: 'positive',
-        title: `Split into "${entry.title}"`,
-        description: 'Created a standalone game for this observation.',
+        title: t('games.reassign.toastSplitTitle', { title: entry.title }),
+        description: t('games.reassign.toastSplitDesc'),
       });
       onClose();
     },
     onError: (error) => {
-      setErrorMessage(getErrorMessage(error, 'Failed to split observation.'));
+      setErrorMessage(formatGamesError(error, t, t('games.reassign.splitErrorFallback')));
     },
   });
 
@@ -129,7 +138,7 @@ export function ReassignObservationDialog({
     setErrorMessage(null);
     if (mode === 'assign') {
       if (!selectedTargetId) {
-        setErrorMessage('Choose an existing game to receive this observation.');
+        setErrorMessage(t('games.reassign.chooseTargetError'));
         return;
       }
       assignMutation.mutate(selectedTargetId);
@@ -138,7 +147,7 @@ export function ReassignObservationDialog({
 
     const trimmed = splitTitle.trim();
     if (!trimmed) {
-      setErrorMessage('Enter a title for the new standalone game.');
+      setErrorMessage(t('games.reassign.enterTitleError'));
       return;
     }
     splitMutation.mutate(trimmed);
@@ -148,26 +157,28 @@ export function ReassignObservationDialog({
 
   return (
     <Dialog size="L">
-      <Heading slot="title">Reassign or Split Observation</Heading>
+      <Heading slot="title">{t('games.reassign.title')}</Heading>
       <Content>
         <div className="games-obs-banner">
           <div className="games-obs-title-group">
             <Badge variant="informative" fillStyle="subtle" size="S">
-              {formatProviderName(observation.provider)}
+              {formatProviderName(observation.provider, t)}
             </Badge>
             <span className="games-obs-label">{observation.label}</span>
             <Badge variant="neutral" fillStyle="outline" size="S">
-              {observation.location ? 'Local installation' : 'Online account record'}
+              {observation.location
+                ? t('games.reassign.localBadge')
+                : t('games.reassign.onlineBadge')}
             </Badge>
           </div>
           <div className="games-obs-path games-mono">{evidence}</div>
           <span className="games-field-hint">
-            Currently attached to "{gameTitle}". Changes apply only to this record.
+            {t('games.reassign.attachedHint', { title: gameTitle })}
           </span>
         </div>
 
         <Tabs
-          aria-label="Reassign mode"
+          aria-label={t('games.reassign.modeTabsAria')}
           selectedKey={mode}
           onSelectionChange={(key) => {
             setMode(String(key) as 'assign' | 'split');
@@ -176,31 +187,36 @@ export function ReassignObservationDialog({
           styles={style({ marginTop: 12 })}
         >
           <TabList>
-            <Tab id="assign">Assign to Existing Game</Tab>
-            <Tab id="split">Split into New Game</Tab>
+            <Tab id="assign">{t('games.reassign.assignTab')}</Tab>
+            <Tab id="split">{t('games.reassign.splitTab')}</Tab>
           </TabList>
 
           <TabPanel id="assign">
             <div className={formStackStyle}>
               <SearchField
-                aria-label="Search target games"
-                placeholder="Filter existing library games…"
+                aria-label={t('games.reassign.searchAria')}
+                placeholder={t('games.reassign.filterPlaceholder')}
                 value={targetQuery}
                 onChange={setTargetQuery}
               />
 
               {candidatesQuery.isPending ? (
                 <div className="games-dialog-loading">
-                  <ProgressCircle aria-label="Loading games" isIndeterminate size="S" />
-                  <Text>Loading games…</Text>
+                  <ProgressCircle
+                    aria-label={t('games.reassign.loadingAria')}
+                    isIndeterminate
+                    size="S"
+                  />
+                  <Text>{t('games.reassign.loadingText')}</Text>
                 </div>
               ) : targetGames.length === 0 ? (
-                <p className="games-inspector-empty">
-                  No other games match your search. Switch to "Split into New Game" to create a
-                  separate entry.
-                </p>
+                <p className="games-inspector-empty">{t('games.reassign.noTargets')}</p>
               ) : (
-                <div className="games-target-list" role="listbox" aria-label="Target games">
+                <div
+                  className="games-target-list"
+                  role="listbox"
+                  aria-label={t('games.reassign.targetListAria')}
+                >
                   {targetGames.map((item) => {
                     const selected = selectedTargetId === item.id;
                     return (
@@ -225,8 +241,10 @@ export function ReassignObservationDialog({
                           <span className="games-target-title">{item.title}</span>
                           <span className="games-target-meta">
                             {item.providers.length > 0
-                              ? item.providers.map(formatProviderName).join(' · ')
-                              : item.summary}
+                              ? item.providers
+                                  .map((prov) => formatProviderName(prov, t))
+                                  .join(' · ')
+                              : formatShelfSummary(item, t)}
                           </span>
                         </div>
                       </button>
@@ -239,12 +257,9 @@ export function ReassignObservationDialog({
 
           <TabPanel id="split">
             <form onSubmit={handleSubmit} className={formStackStyle}>
-              <Text>
-                Move this observation into its own standalone game entry without modifying other
-                records on "{gameTitle}".
-              </Text>
+              <Text>{t('games.reassign.splitIntro', { title: gameTitle })}</Text>
               <TextField
-                label="New game title"
+                label={t('games.reassign.newTitleLabel')}
                 isRequired
                 value={splitTitle}
                 onChange={(next) => {
@@ -258,14 +273,14 @@ export function ReassignObservationDialog({
 
         {errorMessage ? (
           <InlineAlert variant="negative" styles={style({ marginTop: 12 })}>
-            <Heading>Action failed</Heading>
+            <Heading>{t('games.reassign.actionFailedHeading')}</Heading>
             <Text>{errorMessage}</Text>
           </InlineAlert>
         ) : null}
       </Content>
       <ButtonGroup>
         <Button variant="secondary" onPress={onClose}>
-          Cancel
+          {t('games.common.cancel')}
         </Button>
         <Button
           variant="accent"
@@ -275,10 +290,10 @@ export function ReassignObservationDialog({
           <MoveIcon />
           <Text>
             {isSubmitting
-              ? 'Applying…'
+              ? t('games.reassign.applying')
               : mode === 'assign'
-                ? 'Assign Observation'
-                : 'Split into New Game'}
+                ? t('games.reassign.assignButton')
+                : t('games.reassign.splitButton')}
           </Text>
         </Button>
       </ButtonGroup>

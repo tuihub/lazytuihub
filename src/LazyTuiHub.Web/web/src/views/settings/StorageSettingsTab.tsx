@@ -20,7 +20,8 @@ import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatErrorMessage } from '../../services/apiClient';
+import { type HostTranslateFn, useHostI18n } from '../../i18n';
+import { formatHostError } from '../../services/apiClient';
 import {
   cleanDaoRetention,
   inspectDao,
@@ -81,18 +82,58 @@ const centerState = style({
   padding: 36,
 });
 
-function formatTimestamp(iso: string | null): string {
+function formatTimestamp(iso: string | null, locale: string, neverLabel: string): string {
   if (!iso) {
-    return 'Never';
+    return neverLabel;
   }
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
     return iso;
   }
-  return parsed.toLocaleString();
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed);
+}
+
+function formatRetentionState(state: string, t: HostTranslateFn): string {
+  switch (state.toLowerCase()) {
+    case 'enabled':
+      return t('storage.retention.state.enabled');
+    case 'active':
+      return t('storage.retention.state.active');
+    case 'paused':
+      return t('storage.retention.state.paused');
+    case 'blocked':
+      return t('storage.retention.state.blocked');
+    case 'error':
+      return t('storage.retention.state.error');
+    default:
+      return state;
+  }
+}
+
+function formatActivationState(activation: string, t: HostTranslateFn): string {
+  switch (activation.toLowerCase()) {
+    case 'active':
+      return t('plugins.activation.active');
+    case 'disabled':
+      return t('plugins.activation.disabled');
+    case 'blocked':
+      return t('plugins.activation.blocked');
+    case 'maintenance':
+      return t('plugins.activation.maintenance');
+    case 'inactive':
+      return t('plugins.activation.inactive');
+    case 'failed':
+      return t('plugins.activation.failed');
+    default:
+      return activation;
+  }
 }
 
 export function StorageSettingsTab() {
+  const { locale, t } = useHostI18n();
   const queryClient = useQueryClient();
 
   const daoQuery = useQuery({
@@ -122,17 +163,17 @@ export function StorageSettingsTab() {
         tone: 'positive',
         title:
           res.action === 'clean'
-            ? 'Retention cleanup finished'
+            ? t('storage.retention.toastCleaned')
             : res.action === 'pause'
-              ? 'Retention target paused'
-              : 'Retention target resumed',
+              ? t('storage.retention.toastPaused')
+              : t('storage.retention.toastResumed'),
       });
     },
     onError: (error) => {
       notifyHost({
         tone: 'negative',
-        title: 'Retention action failed',
-        description: formatErrorMessage(error, 'Request failed.'),
+        title: t('storage.retention.toastFailed'),
+        description: formatHostError(error, t, t('common.requestFailed'), locale),
       });
     },
   });
@@ -140,8 +181,8 @@ export function StorageSettingsTab() {
   if (daoQuery.isLoading) {
     return (
       <div className={centerState}>
-        <ProgressCircle aria-label="Loading storage and DAO state" isIndeterminate />
-        <Text>Inspecting DAO providers and retention targets...</Text>
+        <ProgressCircle aria-label={t('storage.loadingAria')} isIndeterminate />
+        <Text>{t('storage.loadingText')}</Text>
       </div>
     );
   }
@@ -149,8 +190,10 @@ export function StorageSettingsTab() {
   if (daoQuery.isError) {
     return (
       <InlineAlert variant="negative">
-        <Heading>Unable to inspect Storage &amp; DAO</Heading>
-        <Content>{formatErrorMessage(daoQuery.error, 'DAO inspection failed.')}</Content>
+        <Heading>{t('storage.loadFailedHeading')}</Heading>
+        <Content>
+          {formatHostError(daoQuery.error, t, t('storage.loadFailedFallback'), locale)}
+        </Content>
       </InlineAlert>
     );
   }
@@ -164,25 +207,23 @@ export function StorageSettingsTab() {
     <div className={stack}>
       {data.cleanupNotice ? (
         <InlineAlert variant="informative">
-          <Heading>Shared retention scope</Heading>
+          <Heading>{t('storage.cleanupScopeHeading')}</Heading>
           <Content>{data.cleanupNotice}</Content>
         </InlineAlert>
       ) : null}
 
-      <section className={sectionCard} aria-label="Delegated retention targets">
+      <section className={sectionCard} aria-label={t('storage.retention.sectionAria')}>
         <div className={headerRow}>
           <div>
             <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-              Delegated Retention Targets
+              {t('storage.retention.title')}
             </Heading>
-            <Text styles={mutedText}>
-              Pause, resume, or trigger immediate cleanup across explicitly delegated plugin tables.
-            </Text>
+            <Text styles={mutedText}>{t('storage.retention.desc')}</Text>
           </div>
           <div className={inlineCluster}>
             <ActionButton onPress={() => void daoQuery.refetch()} isDisabled={daoQuery.isFetching}>
               <Refresh />
-              <Text>Refresh</Text>
+              <Text>{t('common.refresh')}</Text>
             </ActionButton>
             <Button
               variant="accent"
@@ -190,13 +231,13 @@ export function StorageSettingsTab() {
               isDisabled={retentionMutation.isPending || data.retention.length === 0}
               onPress={() => retentionMutation.mutate({ action: 'clean' })}
             >
-              Run Cleanup Now
+              {t('storage.retention.runCleanup')}
             </Button>
           </div>
         </div>
 
         {data.retention.length === 0 ? (
-          <Text styles={mutedText}>No delegated retention targets are currently registered.</Text>
+          <Text styles={mutedText}>{t('storage.retention.empty')}</Text>
         ) : (
           <div className={stack}>
             {data.retention.map((item) => {
@@ -218,15 +259,21 @@ export function StorageSettingsTab() {
                               : 'neutral'
                         }
                       >
-                        {item.state}
+                        {formatRetentionState(item.state, t)}
                       </StatusLight>
                       <Badge variant="neutral" fillStyle="subtle" size="S">
                         {item.saved.owner}
                       </Badge>
                     </div>
                     <div className={mutedText}>
-                      Last cleaned: {formatTimestamp(item.saved.lastCleanTime)} · Last deleted:{' '}
-                      {item.saved.lastDeletedCount}
+                      {t('storage.retention.meta', {
+                        lastClean: formatTimestamp(
+                          item.saved.lastCleanTime,
+                          locale,
+                          t('common.never'),
+                        ),
+                        count: item.saved.lastDeletedCount,
+                      })}
                       {item.reason ? ` · ${item.reason}` : ''}
                     </div>
                     {item.saved.lastError ? (
@@ -246,7 +293,11 @@ export function StorageSettingsTab() {
                       }
                     >
                       {item.saved.enabled ? <Pause /> : <Play />}
-                      <Text>{item.saved.enabled ? 'Pause' : 'Resume'}</Text>
+                      <Text>
+                        {item.saved.enabled
+                          ? t('storage.retention.pause')
+                          : t('storage.retention.resume')}
+                      </Text>
                     </ActionButton>
                   </div>
                 </div>
@@ -256,10 +307,10 @@ export function StorageSettingsTab() {
         )}
       </section>
 
-      <section className={sectionCard} aria-label="DAO providers">
+      <section className={sectionCard} aria-label={t('storage.providers.sectionAria')}>
         <div className={headerRow}>
           <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-            DAO Providers
+            {t('storage.providers.title')}
           </Heading>
           <Badge variant="neutral" fillStyle="subtle">
             {data.providers.length}
@@ -267,17 +318,20 @@ export function StorageSettingsTab() {
         </div>
 
         {data.providers.length === 0 ? (
-          <Text styles={mutedText}>No DAO providers published.</Text>
+          <Text styles={mutedText}>{t('storage.providers.empty')}</Text>
         ) : (
-          <TableView aria-label="DAO providers" styles={style({ width: 'full' })}>
+          <TableView
+            aria-label={t('storage.providers.sectionAria')}
+            styles={style({ width: 'full' })}
+          >
             <TableHeader>
               <Column id="provider" isRowHeader>
-                Provider Plugin
+                {t('storage.providers.colProvider')}
               </Column>
-              <Column id="mode">Mode</Column>
-              <Column id="contract">Contract</Column>
-              <Column id="instance">Instance</Column>
-              <Column id="backend">Backend</Column>
+              <Column id="mode">{t('storage.providers.colMode')}</Column>
+              <Column id="contract">{t('storage.providers.colContract')}</Column>
+              <Column id="instance">{t('storage.providers.colInstance')}</Column>
+              <Column id="backend">{t('storage.providers.colBackend')}</Column>
             </TableHeader>
             <TableBody
               items={data.providers.map((pub, idx) => ({
@@ -303,24 +357,27 @@ export function StorageSettingsTab() {
         )}
       </section>
 
-      <section className={sectionCard} aria-label="Plugin DAO requirements and offers">
+      <section className={sectionCard} aria-label={t('storage.requirements.sectionAria')}>
         <div className={headerRow}>
           <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-            Plugin DAO Requirements &amp; Offers
+            {t('storage.requirements.title')}
           </Heading>
           <Badge variant="neutral" fillStyle="subtle">
-            {data.requirements.length} plugin(s)
+            {t('storage.requirements.count', { count: data.requirements.length })}
           </Badge>
         </div>
 
-        <TableView aria-label="Plugin DAO requirements" styles={style({ width: 'full' })}>
+        <TableView
+          aria-label={t('storage.requirements.tableAria')}
+          styles={style({ width: 'full' })}
+        >
           <TableHeader>
             <Column id="plugin" isRowHeader>
-              Plugin
+              {t('storage.requirements.colPlugin')}
             </Column>
-            <Column id="activation">Activation</Column>
-            <Column id="requires">Requirements</Column>
-            <Column id="offers">Offers</Column>
+            <Column id="activation">{t('storage.requirements.colActivation')}</Column>
+            <Column id="requires">{t('storage.requirements.colRequirements')}</Column>
+            <Column id="offers">{t('storage.requirements.colOffers')}</Column>
           </TableHeader>
           <TableBody items={data.requirements}>
             {(item) => (
@@ -333,7 +390,7 @@ export function StorageSettingsTab() {
                     size="S"
                     variant={item.activation.toLowerCase() === 'active' ? 'positive' : 'neutral'}
                   >
-                    {item.activation}
+                    {formatActivationState(item.activation, t)}
                   </StatusLight>
                 </Cell>
                 <Cell>
@@ -341,14 +398,14 @@ export function StorageSettingsTab() {
                     ? item.daoRequirements
                         .map((req) => `${req.key} (${req.mode}:${req.contract})`)
                         .join(', ')
-                    : 'None'}
+                    : t('common.none')}
                 </Cell>
                 <Cell>
                   {item.daoOffers.length > 0
                     ? item.daoOffers
                         .map((offer) => `${offer.backend}/${offer.mode}:${offer.contract}`)
                         .join(', ')
-                    : 'None'}
+                    : t('common.none')}
                 </Cell>
               </Row>
             )}

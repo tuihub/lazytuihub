@@ -27,9 +27,10 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { formatErrorMessage, revokeSession } from '../services/apiClient';
+import { useHostI18n } from '../i18n';
+import { formatHostError, revokeSession } from '../services/apiClient';
 import { appRouter } from '../services/router';
-import { notifyHost, useShellStore } from '../state/shellStore';
+import { type LocalePreference, notifyHost, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse } from '../types/api';
 import { PluginsSettingsTab } from './settings/PluginsSettingsTab';
 import { StorageSettingsTab } from './settings/StorageSettingsTab';
@@ -109,10 +110,24 @@ const tabPanelBody = style({
   gap: 16,
 });
 
+function formatSessionExpiry(iso: string, locale: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed);
+}
+
 export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
+  const { locale, t } = useHostI18n();
   const queryClient = useQueryClient();
   const colorScheme = useShellStore((state) => state.colorScheme);
   const setColorScheme = useShellStore((state) => state.setColorScheme);
+  const localePreference = useShellStore((state) => state.localePreference);
+  const setLocalePreference = useShellStore((state) => state.setLocalePreference);
   const reducedMotion = useShellStore((state) => state.reducedMotion);
   const setReducedMotion = useShellStore((state) => state.setReducedMotion);
   const selectedAccount = useShellStore((state) => state.selectedAccount);
@@ -150,10 +165,10 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
     void queryClient.invalidateQueries();
     notifyHost({
       tone: 'info',
-      title: 'Workspace account updated',
+      title: t('settings.account.accountUpdatedTitle'),
       description: target
-        ? `Requests now send X-LazyTuiHub-Account: ${target}.`
-        : 'Using your default personal account.',
+        ? t('settings.account.accountUpdatedOverride', { account: target })
+        : t('settings.account.accountUpdatedPersonal'),
     });
   };
 
@@ -164,14 +179,11 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
     } catch (error) {
       notifyHost({
         tone: 'notice',
-        title: 'Session revoke notice',
-        description: formatErrorMessage(
-          error,
-          'Cleared local session even though revoke request failed.',
-        ),
+        title: t('settings.account.revokeNoticeTitle'),
+        description: formatHostError(error, t, t('settings.account.revokeNoticeFallback'), locale),
       });
     } finally {
-      clearSession('Signed out.');
+      clearSession('signed_out');
       queryClient.clear();
       setSigningOut(false);
     }
@@ -186,25 +198,22 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
           <Settings />
           <div>
             <Heading level={1} styles={style({ margin: 0, font: 'heading-lg' })}>
-              Settings
+              {t('settings.title')}
             </Heading>
-            <Text styles={mutedText}>
-              Configure workstation appearance, account session &amp; grants, plugins, and storage
-              retention.
-            </Text>
+            <Text styles={mutedText}>{t('settings.subtitle')}</Text>
           </div>
         </header>
 
         <Tabs
-          aria-label="Settings sections"
+          aria-label={t('settings.tabsAria')}
           selectedKey={activeTab}
           onSelectionChange={handleTabChange}
         >
           <TabList>
-            <Tab id="appearance">Appearance</Tab>
-            <Tab id="account">Account &amp; Grants</Tab>
-            <Tab id="plugins">Plugins</Tab>
-            <Tab id="storage">Storage &amp; DAO</Tab>
+            <Tab id="appearance">{t('settings.tab.appearance')}</Tab>
+            <Tab id="account">{t('settings.tab.account')}</Tab>
+            <Tab id="plugins">{t('settings.tab.plugins')}</Tab>
+            <Tab id="storage">{t('settings.tab.storage')}</Tab>
           </TabList>
 
           <TabPanel id="appearance">
@@ -213,23 +222,22 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                 <div className={rowBetween}>
                   <div>
                     <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
-                      Color Scheme
+                      {t('locale.label')}
                     </Heading>
-                    <Text styles={mutedText}>
-                      Applies live across the host shell, workflow canvas, and all mounted plugins.
-                    </Text>
+                    <Text styles={mutedText}>{t('locale.description')}</Text>
                   </div>
                   <SegmentedControl
-                    aria-label="Color scheme"
-                    selectedKey={colorScheme}
+                    aria-label={t('locale.label')}
+                    selectedKey={localePreference}
                     onSelectionChange={(key) => {
-                      if (key === 'light' || key === 'dark') {
-                        setColorScheme(key as ColorScheme);
+                      if (key === 'system' || key === 'en-US' || key === 'zh-CN') {
+                        setLocalePreference(key as LocalePreference);
                       }
                     }}
                   >
-                    <SegmentedControlItem id="light">Light</SegmentedControlItem>
-                    <SegmentedControlItem id="dark">Dark</SegmentedControlItem>
+                    <SegmentedControlItem id="system">{t('locale.system')}</SegmentedControlItem>
+                    <SegmentedControlItem id="zh-CN">{t('locale.zhCN')}</SegmentedControlItem>
+                    <SegmentedControlItem id="en-US">{t('locale.enUS')}</SegmentedControlItem>
                   </SegmentedControl>
                 </div>
 
@@ -238,15 +246,39 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                 <div className={rowBetween}>
                   <div>
                     <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
-                      Reduced Motion
+                      {t('settings.appearance.colorSchemeTitle')}
                     </Heading>
-                    <Text styles={mutedText}>
-                      Minimizes transitions and animated effects across the host interface and
-                      plugin contexts.
-                    </Text>
+                    <Text styles={mutedText}>{t('settings.appearance.colorSchemeDesc')}</Text>
+                  </div>
+                  <SegmentedControl
+                    aria-label={t('settings.appearance.colorSchemeAria')}
+                    selectedKey={colorScheme}
+                    onSelectionChange={(key) => {
+                      if (key === 'light' || key === 'dark') {
+                        setColorScheme(key as ColorScheme);
+                      }
+                    }}
+                  >
+                    <SegmentedControlItem id="light">
+                      {t('settings.appearance.light')}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem id="dark">
+                      {t('settings.appearance.dark')}
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                </div>
+
+                <Divider />
+
+                <div className={rowBetween}>
+                  <div>
+                    <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
+                      {t('settings.appearance.reducedMotionTitle')}
+                    </Heading>
+                    <Text styles={mutedText}>{t('settings.appearance.reducedMotionDesc')}</Text>
                   </div>
                   <Switch isSelected={reducedMotion} onChange={setReducedMotion}>
-                    Reduce motion
+                    {t('settings.appearance.reducedMotionLabel')}
                   </Switch>
                 </div>
               </section>
@@ -263,25 +295,27 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                         {session.username}
                       </Heading>
                       <Badge variant="informative" fillStyle="subtle">
-                        Account: {session.account}
+                        {t('settings.account.accountBadge', { account: session.account })}
                       </Badge>
                       {session.ownsAccount ? (
                         <Badge variant="positive" fillStyle="subtle">
-                          Owner
+                          {t('settings.account.ownerBadge')}
                         </Badge>
                       ) : null}
                       {session.canManageOperations ? (
                         <Badge variant="neutral" fillStyle="subtle">
-                          Operations write
+                          {t('settings.account.operationsWriteBadge')}
                         </Badge>
                       ) : null}
                     </div>
                     <Text styles={mutedText}>
                       {bootstrap.accessEnabled
                         ? session.expireTime
-                          ? `Session expires ${new Date(session.expireTime).toLocaleString()}`
-                          : 'Authenticated bearer session'
-                        : 'Access control is disabled on this workspace (local mode).'}
+                          ? t('settings.account.sessionExpires', {
+                              time: formatSessionExpiry(session.expireTime, locale),
+                            })
+                          : t('settings.account.authenticatedSession')
+                        : t('settings.account.localMode')}
                     </Text>
                   </div>
 
@@ -292,7 +326,7 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                       isDisabled={signingOut}
                       onPress={() => void handleSignOut()}
                     >
-                      Sign Out
+                      {t('auth.signOutButton')}
                     </Button>
                   ) : null}
                 </div>
@@ -302,14 +336,14 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                     <Divider />
                     <form onSubmit={handleSwitchAccount} className={accountForm}>
                       <TextField
-                        label="Active account override (X-LazyTuiHub-Account)"
+                        label={t('settings.account.overrideLabel')}
                         value={accountDraft}
                         onChange={setAccountDraft}
-                        placeholder="Leave empty for personal account"
+                        placeholder={t('settings.account.overridePlaceholder')}
                         styles={style({ minWidth: '[280px]', flexGrow: 1 })}
                       />
                       <Button type="submit" variant="secondary">
-                        Switch Account
+                        {t('settings.account.switchAccount')}
                       </Button>
                       {selectedAccount ? (
                         <Button
@@ -321,7 +355,7 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                             void queryClient.invalidateQueries();
                           }}
                         >
-                          Use Personal Account
+                          {t('shell.usePersonalAccount')}
                         </Button>
                       ) : null}
                     </form>
@@ -332,30 +366,33 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
               <section className={sectionCard}>
                 <div className={rowBetween}>
                   <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-                    URI Grants
+                    {t('settings.grants.title')}
                   </Heading>
                   <Badge variant="neutral" fillStyle="subtle">
-                    {session.grants.length} grant(s)
+                    {t('settings.grants.count', { count: session.grants.length })}
                   </Badge>
                 </div>
 
                 {session.grants.length === 0 ? (
                   <InlineAlert variant="informative">
-                    <Heading>No explicit URI grants</Heading>
+                    <Heading>{t('settings.grants.emptyHeading')}</Heading>
                     <Content>
                       {session.ownsAccount
-                        ? 'As the owner of this account, you have full implicit read/write access to account-scoped resources.'
-                        : 'No explicit resource URI grants were issued for this account.'}
+                        ? t('settings.grants.emptyOwner')
+                        : t('settings.grants.emptyOther')}
                     </Content>
                   </InlineAlert>
                 ) : (
-                  <TableView aria-label="Session URI grants" styles={style({ width: 'full' })}>
+                  <TableView
+                    aria-label={t('settings.grants.tableAria')}
+                    styles={style({ width: 'full' })}
+                  >
                     <TableHeader>
                       <Column id="uri" isRowHeader>
-                        Resource URI
+                        {t('settings.grants.colUri')}
                       </Column>
-                      <Column id="read">Read</Column>
-                      <Column id="write">Write</Column>
+                      <Column id="read">{t('settings.grants.colRead')}</Column>
+                      <Column id="write">{t('settings.grants.colWrite')}</Column>
                     </TableHeader>
                     <TableBody items={session.grants}>
                       {(grant) => (
@@ -365,12 +402,12 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                           </Cell>
                           <Cell>
                             <StatusLight size="S" variant={grant.canRead ? 'positive' : 'neutral'}>
-                              {grant.canRead ? 'Allowed' : 'No'}
+                              {grant.canRead ? t('common.allowed') : t('common.denied')}
                             </StatusLight>
                           </Cell>
                           <Cell>
                             <StatusLight size="S" variant={grant.canWrite ? 'positive' : 'neutral'}>
-                              {grant.canWrite ? 'Allowed' : 'No'}
+                              {grant.canWrite ? t('common.allowed') : t('common.denied')}
                             </StatusLight>
                           </Cell>
                         </Row>

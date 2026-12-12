@@ -40,7 +40,8 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatErrorMessage } from '../services/apiClient';
+import { type HostTranslateFn, useHostI18n } from '../i18n';
+import { formatHostError } from '../services/apiClient';
 import { executeWorkflow, inspectWorkflowCatalog, saveWorkflow } from '../services/controlApi';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
@@ -330,25 +331,30 @@ function formatSettingsJson(settingsJson: string | undefined): string {
   }
 }
 
-function parseNodeSettings(text: string): {
+function parseNodeSettings(
+  text: string,
+  t: HostTranslateFn,
+  locale: string,
+): {
   value: Record<string, unknown> | null;
   error: string | null;
 } {
   try {
     const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { value: null, error: 'Settings must be a JSON object.' };
+      return { value: null, error: t('workflows.error.settingsObject') };
     }
     return { value: parsed as Record<string, unknown>, error: null };
   } catch (error) {
     return {
       value: null,
-      error: formatErrorMessage(error, 'Invalid JSON syntax.'),
+      error: formatHostError(error, t, t('workflows.error.invalidJsonSyntax'), locale),
     };
   }
 }
 
 function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
+  const { locale, t } = useHostI18n();
   const colorScheme = useShellStore((state) => state.colorScheme);
   const queryClient = useQueryClient();
 
@@ -404,24 +410,27 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     }
   }, [addNodeType, workflowsQuery.data?.nodes]);
 
-  const handleSettingsTextChange = useCallback((nodeId: string, nextText: string) => {
-    const parsed = parseNodeSettings(nextText);
-    setNodes((prev) =>
-      prev.map((node) =>
-        node.id === nodeId
-          ? {
-              ...node,
-              data: {
-                ...node.data,
-                settingsText: nextText,
-                settingsError: parsed.error,
-              },
-            }
-          : node,
-      ),
-    );
-    setDirty(true);
-  }, []);
+  const handleSettingsTextChange = useCallback(
+    (nodeId: string, nextText: string) => {
+      const parsed = parseNodeSettings(nextText, t, locale);
+      setNodes((prev) =>
+        prev.map((node) =>
+          node.id === nodeId
+            ? {
+                ...node,
+                data: {
+                  ...node.data,
+                  settingsText: nextText,
+                  settingsError: parsed.error,
+                },
+              }
+            : node,
+        ),
+      );
+      setDirty(true);
+    },
+    [locale, t],
+  );
 
   const handleDeleteNode = useCallback((nodeId: string) => {
     setNodes((prev) => prev.filter((node) => node.id !== nodeId));
@@ -656,9 +665,14 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const serializeDefinition = (workflowName: string): WorkflowDefinition => {
     const workflowNodes: WorkflowNode[] = [];
     for (const node of nodes) {
-      const parsed = parseNodeSettings(node.data.settingsText);
+      const parsed = parseNodeSettings(node.data.settingsText, t, locale);
       if (parsed.error || !parsed.value) {
-        throw new Error(`Node '${node.id}' has invalid JSON settings: ${parsed.error}`);
+        throw new Error(
+          t('workflows.error.nodeInvalidSettings', {
+            nodeId: node.id,
+            detail: parsed.error ?? t('workflows.error.invalidJsonSyntax'),
+          }),
+        );
       }
       workflowNodes.push({
         id: node.id,
@@ -696,15 +710,18 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
-        title: 'Workflow saved',
-        description: `Saved '${updated.workflow}' (${updated.definition.nodes.length} nodes).`,
+        title: t('workflows.toast.savedTitle'),
+        description: t('workflows.toast.savedDesc', {
+          workflow: updated.workflow,
+          count: updated.definition.nodes.length,
+        }),
       });
     },
     onError: (error) => {
       notifyHost({
         tone: 'negative',
-        title: 'Failed to save workflow',
-        description: formatErrorMessage(error, 'Save failed.'),
+        title: t('workflows.toast.saveFailedTitle'),
+        description: formatHostError(error, t, t('workflows.toast.saveFailedFallback'), locale),
       });
     },
   });
@@ -713,7 +730,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     mutationFn: async (name: string) => {
       const trimmed = name.trim();
       if (!trimmed) {
-        throw new Error('Workflow name is required.');
+        throw new Error(t('workflows.error.nameRequired'));
       }
       const emptyDef: WorkflowDefinition = {
         workflow: trimmed,
@@ -731,15 +748,15 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
-        title: 'Workflow created',
-        description: `Created '${created.workflow}'.`,
+        title: t('workflows.toast.createdTitle'),
+        description: t('workflows.toast.createdDesc', { workflow: created.workflow }),
       });
     },
     onError: (error) => {
       notifyHost({
         tone: 'negative',
-        title: 'Unable to create workflow',
-        description: formatErrorMessage(error, 'Create failed.'),
+        title: t('workflows.toast.createFailedTitle'),
+        description: formatHostError(error, t, t('workflows.toast.createFailedFallback'), locale),
       });
     },
   });
@@ -752,17 +769,20 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       setDrawerOpen(true);
       notifyHost({
         tone: 'positive',
-        title: 'Workflow executed',
-        description: `'${result.workflow}' produced ${result.outputs.length} output packet(s).`,
+        title: t('workflows.toast.executedTitle'),
+        description: t('workflows.toast.executedDesc', {
+          workflow: result.workflow,
+          count: result.outputs.length,
+        }),
       });
     },
     onError: (error) => {
-      const message = formatErrorMessage(error, 'Workflow execution failed.');
+      const message = formatHostError(error, t, t('workflows.toast.executeFailedFallback'), locale);
       setExecutionError(message);
       setDrawerOpen(true);
       notifyHost({
         tone: 'negative',
-        title: 'Workflow execution failed',
+        title: t('workflows.toast.executeFailedTitle'),
         description: message,
       });
     },
@@ -776,8 +796,8 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   if (workflowsQuery.isLoading) {
     return (
       <div className={centerState}>
-        <ProgressCircle aria-label="Loading workflows" isIndeterminate />
-        <Text>Loading workflow graphs...</Text>
+        <ProgressCircle aria-label={t('workflows.loadingAria')} isIndeterminate />
+        <Text>{t('workflows.loadingText')}</Text>
       </div>
     );
   }
@@ -787,9 +807,9 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       <div className={centerState}>
         <div className={errorAlertWrap}>
           <InlineAlert variant="negative">
-            <Heading>Unable to load workflows</Heading>
+            <Heading>{t('workflows.loadFailedHeading')}</Heading>
             <Content>
-              {formatErrorMessage(workflowsQuery.error, 'Workflow list request failed.')}
+              {formatHostError(workflowsQuery.error, t, t('workflows.loadFailedFallback'), locale)}
             </Content>
           </InlineAlert>
         </div>
@@ -802,8 +822,8 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       <header className={toolbarBar}>
         <div className={toolbarGroup}>
           <Picker
-            label="Workflow"
-            placeholder="Select workflow"
+            label={t('workflows.pickerLabel')}
+            placeholder={t('workflows.pickerPlaceholder')}
             selectedKey={activeWorkflow?.workflow ?? null}
             onSelectionChange={(key) => {
               if (typeof key === 'string') {
@@ -814,35 +834,39 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
           >
             {workflows.map((wf) => (
               <PickerItem key={wf.workflow} id={wf.workflow} textValue={wf.workflow}>
-                {wf.workflow}
                 {wf.problems.length > 0
-                  ? ` (${wf.problems.length} issue${wf.problems.length > 1 ? 's' : ''})`
-                  : ''}
+                  ? t('workflows.pickerIssueSuffix', {
+                      name: wf.workflow,
+                      count: wf.problems.length,
+                    })
+                  : wf.workflow}
               </PickerItem>
             ))}
           </Picker>
 
           <ActionButton onPress={() => setCreateDialogOpen(true)}>
             <Add />
-            <Text>New</Text>
+            <Text>{t('workflows.newButton')}</Text>
           </ActionButton>
 
           {activeWorkflow ? (
             <StatusLight variant={activeWorkflow.executable ? 'positive' : 'negative'}>
-              {activeWorkflow.executable ? 'Executable' : 'Blocked'}
+              {activeWorkflow.executable
+                ? t('workflows.status.executable')
+                : t('workflows.status.blocked')}
             </StatusLight>
           ) : null}
           {dirty ? (
             <Badge variant="notice" fillStyle="subtle">
-              Unsaved changes
+              {t('workflows.unsavedBadge')}
             </Badge>
           ) : null}
         </div>
 
         <div className={toolbarGroup}>
           <Picker
-            label="Add node"
-            placeholder="Choose node type"
+            label={t('workflows.addNodeLabel')}
+            placeholder={t('workflows.addNodePlaceholder')}
             selectedKey={addNodeType || null}
             onSelectionChange={(key) => {
               if (typeof key === 'string') {
@@ -861,22 +885,22 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
           <ActionButton onPress={handleAddNode} isDisabled={!activeWorkflow || !addNodeType}>
             <Add />
-            <Text>Add</Text>
+            <Text>{t('common.add')}</Text>
           </ActionButton>
 
           <ActionButton
             onPress={handleAutoLayout}
             isDisabled={!activeWorkflow || nodes.length === 0}
-            aria-label="Auto layout graph"
+            aria-label={t('workflows.autoLayoutAria')}
           >
             <Layout />
-            <Text>Layout</Text>
+            <Text>{t('workflows.autoLayoutLabel')}</Text>
           </ActionButton>
 
           <ActionButton
             onPress={() => void workflowsQuery.refetch()}
             isDisabled={workflowsQuery.isFetching}
-            aria-label="Refresh workflows"
+            aria-label={t('workflows.refreshAria')}
           >
             <Refresh />
           </ActionButton>
@@ -892,7 +916,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             }}
           >
             <SaveFloppy />
-            <Text>Save</Text>
+            <Text>{t('common.save')}</Text>
           </Button>
 
           <Button
@@ -906,7 +930,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             }}
           >
             <Play />
-            <Text>Execute</Text>
+            <Text>{t('workflows.executeButton')}</Text>
           </Button>
         </div>
       </header>
@@ -915,7 +939,9 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
         <div className={bannerStack}>
           {workflowProblems.length > 0 ? (
             <InlineAlert variant="negative">
-              <Heading>Workflow problems ({workflowProblems.length})</Heading>
+              <Heading>
+                {t('workflows.problemsHeading', { count: workflowProblems.length })}
+              </Heading>
               <Content>
                 <ul className="lth-compact-list">
                   {workflowProblems.map((problem) => (
@@ -936,7 +962,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
           {unavailablePeerEntries.length > 0 ? (
             <InlineAlert variant="notice">
-              <Heading>Unavailable cluster peers</Heading>
+              <Heading>{t('workflows.unavailablePeersHeading')}</Heading>
               <Content>
                 <ul className="lth-compact-list">
                   {unavailablePeerEntries.map(([peer, reason]) => (
@@ -957,11 +983,11 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             <div className={centerState}>
               <Layers />
               <Heading level={2} styles={style({ margin: 0 })}>
-                No workflows saved yet
+                {t('workflows.emptyHeading')}
               </Heading>
-              <Text>Create a workflow graph to connect plugin nodes and execute pipelines.</Text>
+              <Text>{t('workflows.emptyBody')}</Text>
               <Button variant="accent" onPress={() => setCreateDialogOpen(true)}>
-                Create Workflow
+                {t('workflows.createButton')}
               </Button>
             </div>
           ) : (
@@ -990,31 +1016,33 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       </div>
 
       {drawerOpen && (executionResult || executionError) ? (
-        <section className={outputDrawer} aria-label="Workflow execution output">
+        <section className={outputDrawer} aria-label={t('workflows.output.sectionAria')}>
           <div className={outputHeader}>
             <div className={toolbarGroup}>
               <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
-                Execution Output
+                {t('workflows.output.title')}
               </Heading>
               {executionResult ? (
                 <>
                   <Badge variant="positive" fillStyle="subtle">
-                    {executionResult.outputs.length} output(s)
+                    {t('workflows.output.outputsCount', { count: executionResult.outputs.length })}
                   </Badge>
                   <Badge variant="neutral" fillStyle="subtle">
-                    {executionResult.progress.length} progress event(s)
+                    {t('workflows.output.progressCount', {
+                      count: executionResult.progress.length,
+                    })}
                   </Badge>
                 </>
               ) : null}
             </div>
             <ActionButton isQuiet size="S" onPress={() => setDrawerOpen(false)}>
-              Hide
+              {t('common.hide')}
             </ActionButton>
           </div>
 
           {executionError ? (
             <InlineAlert variant="negative">
-              <Heading>Execution failed</Heading>
+              <Heading>{t('workflows.output.failedHeading')}</Heading>
               <Content>{executionError}</Content>
             </InlineAlert>
           ) : null}
@@ -1023,11 +1051,11 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             <div className={outputGrid}>
               <div className="lth-drawer-panel">
                 <Heading level={4} styles={style({ margin: 0, font: 'heading-2xs' })}>
-                  Node Progress
+                  {t('workflows.output.nodeProgress')}
                 </Heading>
                 <Divider />
                 {executionResult.progress.length === 0 ? (
-                  <Text>No node progress events recorded.</Text>
+                  <Text>{t('workflows.output.noProgress')}</Text>
                 ) : (
                   <div className="lth-progress-list">
                     {executionResult.progress.map((item) => (
@@ -1065,11 +1093,11 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
 
               <div className="lth-drawer-panel">
                 <Heading level={4} styles={style({ margin: 0, font: 'heading-2xs' })}>
-                  Output Packets
+                  {t('workflows.output.outputPackets')}
                 </Heading>
                 <Divider />
                 {executionResult.outputs.length === 0 ? (
-                  <Text>Workflow finished with no terminal output packets.</Text>
+                  <Text>{t('workflows.output.noOutputs')}</Text>
                 ) : (
                   <pre className="lth-json-pre">
                     {JSON.stringify(
@@ -1091,13 +1119,13 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       <DialogContainer onDismiss={() => setCreateDialogOpen(false)}>
         {createDialogOpen ? (
           <Dialog size="S">
-            <Heading slot="title">New Workflow</Heading>
+            <Heading slot="title">{t('workflows.createDialog.title')}</Heading>
             <Content>
               <TextField
-                label="Workflow name"
+                label={t('workflows.createDialog.nameLabel')}
                 value={newWorkflowName}
                 onChange={setNewWorkflowName}
-                placeholder="e.g. rss-to-articles"
+                placeholder={t('workflows.createDialog.namePlaceholder')}
                 autoFocus
                 isRequired
                 styles={style({ width: 'full' })}
@@ -1105,7 +1133,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             </Content>
             <ButtonGroup>
               <Button variant="secondary" onPress={() => setCreateDialogOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant="accent"
@@ -1113,7 +1141,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
                 isDisabled={!newWorkflowName.trim() || createWorkflowMutation.isPending}
                 onPress={() => createWorkflowMutation.mutate(newWorkflowName)}
               >
-                Create
+                {t('common.create')}
               </Button>
             </ButtonGroup>
           </Dialog>

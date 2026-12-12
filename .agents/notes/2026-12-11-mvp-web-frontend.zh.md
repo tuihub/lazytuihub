@@ -24,9 +24,10 @@ category: architecture
 ### 单 DLL 交付、原生 DOM 挂载契约与技术栈
 
 - **内嵌打包**：`LazyTuiHub.Web.csproj` 嵌入宿主 `web/dist/**/*`（`LazyTuiHub.WebShell/*`），`LazyTuiHub.Sdk.targets` 嵌入插件 `web/dist/**/*`（`LazyTuiHub.WebUi/*`）并在 `plugin.json` 写入 `webEntry`（[Web 工具链与静态检查](2026-12-12-web-toolchain-and-lint.zh.md)）。开发宿主前端时可用 `LAZYTUIHUB_WEB_DEV_ROOT` 直接读取磁盘产物而无需重编 C#，或以 `LAZYTUIHUB_API_TARGET=http://127.0.0.1:5170` 启动 Vite 开发服务器。
-- **框架无关插件契约**：[plugin-contract.d.ts](../../.agents/web/plugin-contract.d.ts)（`@lazytuihub/plugin-contract`）定义 `mount(container: HTMLElement, context: PluginMountContext)`，返回 `PluginMountHandle`（`{ unmount(), update?(context) }`）或清理函数。`context` 在整个挂载期保持稳定对象引用，通过实时 getter 暴露 `reducedMotion`、`accessEnabled`、`session`、`activePluginIds`，并提供 `signal`、`theme`、`storage`、`navigation`、`shortcuts`、`events`、`api`、`notify`、`browseDirectory` 与 `setPageBadge`。各插件打包为独立自包含 ESM（`dist/index.js` + `dist/style.css`），宿主与插件间零共享 React／状态运行时；第三方插件可自由选用任意前端框架或原生 DOM。
+- **框架无关插件契约**：[plugin-contract.d.ts](../../.agents/web/plugin-contract.d.ts)（`@lazytuihub/plugin-contract`）定义 `mount(container: HTMLElement, context: PluginMountContext)`，返回 `PluginMountHandle`（`{ unmount(), update?(context) }`）或清理函数。`context` 在整个挂载期保持稳定对象引用，通过实时 getter 暴露 `reducedMotion`、`accessEnabled`、`session`、`activePluginIds`，通过实时 `SubscribableValue` 通道提供 `theme`、`locale`，并提供 `signal`、`storage`、`navigation`、`shortcuts`、`events`、`api`（抛出携带 AIP-193 `google.rpc.ErrorInfo` `reason`/`domain`/`metadata` 的 `PluginApiError`）、`notify`、`browseDirectory` 与 `setPageBadge`。各插件打包为独立自包含 ESM（`dist/index.js` + `dist/style.css`），宿主与插件间零共享 React／状态运行时；第三方插件可自由选用任意前端框架或原生 DOM。
 - **`context.api` 路径解析与 Proto3 JSON 归一化**：不以 `/` 开头的相对路径（如 `'v1/games'` 或 `'custom'`）相对 `/api/plugins/{pluginId}/` 解析；以 `/` 开头的根相对路径（如 `'/api/plugins/<other>/v1/...'` 或 `'/api/v1/...'`）相对宿主源解析。因 `Grpc.JsonTranscoding` 采用 Proto3 规范 JSON（省略 `false`、`0`、`""`、`[]`、`{}`），TypeScript 客户端必须显式补全缺省字段。
-- **官方 Web 技术栈**：React 19（`babel-plugin-react-compiler`）、Adobe Spectrum 2（`@react-spectrum/s2` 配合 `unplugin-parcel-macros`、`lightningcss` 与 `stripAdobeFontsPlugin()`，确保零 Adobe Clean 字体与零 `use.typekit.net` 请求）、`@xyflow/react`（按需加载的宿主工作流画布）、`@tanstack/react-query` 与 `zustand`。
+- **官方 Web 技术栈**：React 19（`babel-plugin-react-compiler`）、Adobe Spectrum 2（`@react-spectrum/s2` 配合 `unplugin-parcel-macros`、`lightningcss` 与 `stripAdobeFontsPlugin()`，确保零 Adobe Clean 字体与零 `use.typekit.net` 请求）、`react-intl`（各产物独立挂载 `<IntlProvider>` 与扁平 ICU MessageFormat JSON 词条 `en-US`／`zh-CN`，编译期双向键校验，零全局 `FormatjsIntl` 类型扩展）、`@xyflow/react`（按需加载的宿主工作流画布）、`@tanstack/react-query` 与 `zustand`。
+- **双语 Web UI 国际化（`en-US` / `zh-CN`，零后端翻译运行时）**：宿主与官方插件均在客户端本地化界面文案、`Intl` 日期／数字／排序格式及结构化 AIP-193 `google.rpc.ErrorInfo`（`reason`）错误码。语言偏好（`跟随系统`、`简体中文`、`English`）持久化在宿主 `localStorage`，跟随系统时按 `navigator.languages` 优先级解析，实时同步 `<html lang>` 并经 `context.locale: SubscribableValue<string>` 推送至已挂载插件而无需重新挂载。插件可通过 `DeclaredPage.LocalizedTitles`（Proto 中的 `map<string, string> localized_titles`）提供本地化侧栏标题；后端不引入 `.NET .resx` 或 `Accept-Language` 中间件，CLI 帮助、动态反射的 `[Capability]` 元数据、服务端日志与原始运行诊断保持稳定英文。
 
 ### 结构化防冲突隔离
 
@@ -34,7 +35,7 @@ category: architecture
 | --- | --- |
 | C# 存储、DI 与 HTTP | `DaoNames` 为 SQL 表加插件命名空间；`PluginDataDirectory` 将文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`/`HttpMessageHandler`；`FilesystemBrowsePermissions` 授权 `/api/v1/filesystem:browse` 而不在宿主硬编码插件 ID；后端路由隔离在 `/api/plugins/{pluginId}/*`；静态产物仅在激活时经 `/plugins/{pluginId}/assets/*` 提供；`IWebEventBroadcaster` 为每条 SSE 信封附带 `pluginId`。 |
 | Web 状态与生命周期 | 每个插件运行于独立 ESM 闭包，每次 `mount()` 创建全新 `QueryClient` 与 Zustand store 并在 `unmount()` 释放；`context.signal` 在卸载、切页或登出时自动中止未完成请求。 |
-| Web 存储、路由、快捷键与主题 | `context.storage` 自动加前缀 `lth:{clusterId}:{pluginId}:`（严禁直写 `localStorage`）；`context.navigation` 将子路由限定在 `/plugins/{pluginId}/{pageId}`；`context.shortcuts` 仅在前台激活且无输入焦点、IME 组合或宿主顶层弹窗时触发；`context.events` 按 `pluginId` 预过滤；每个插件在自身容器内挂载同步 `context.theme` 的 Spectrum `<Provider elementType="div">`，并将自定义 CSS 变量限定于插件根选择器而非 `:root`。 |
+| Web 存储、路由、快捷键、语言与主题 | `context.storage` 自动加前缀 `lth:{clusterId}:{pluginId}:`（严禁直写 `localStorage`）；`context.navigation` 将子路由限定在 `/plugins/{pluginId}/{pageId}`；`context.shortcuts` 仅在前台激活且无输入焦点、IME 组合或宿主顶层弹窗时触发；`context.events` 按 `pluginId` 预过滤；每个插件在自身容器内挂载实时同步 `context.theme` 与 `context.locale` 的 Spectrum `<Provider elementType="div">` 与独立 `<IntlProvider>`，并将自定义 CSS 变量限定于插件根选择器而非 `:root`。 |
 
 ### Spectrum 2 与跨包 React Aria 运行时陷阱
 
@@ -44,6 +45,7 @@ category: architecture
 2. **保持 `<ButtonGroup>` 为 `<Dialog>` 的直接子节点**：将 `<ButtonGroup>` 嵌套进 `<Content>` 会破坏 Spectrum 2 插槽布局与底部对齐。
 3. **不在 `<Dialog><Content>` 内使用 Spectrum `<Heading>`**：Spectrum `<Dialog>` 会把 `<Heading>` 路由至弹窗头部插槽，正文分组标题应使用语义化 `<h3>` / `<h4>`。
 4. **为宿主顶层弹窗添加 `data-react-aria-top-layer="true"`**：因宿主与插件各自打包独立的 React Aria 实例，在插件弹窗之上打开宿主弹窗（如经 `context.browseDirectory()` 打开 `DirectoryBrowserDialog`，或经 `Cmd/Ctrl+K` 打开 `OperationsPalette`）时，若未标记 `data-react-aria-top-layer="true"`，插件侧 `ariaHideOutside` 会把宿主弹窗子树置为 `inert` 导致交互死锁。
+5. **向 Spectrum 2 字符串属性传入纯 `string`**：`aria-label`、`label`、`placeholder`、`description`、`title` 与 `textValue` 等属性必须接收来自 `formatMessage` 的纯字符串，绝不传入 JSX `<FormattedMessage />`。
 
 ## 关键设计取舍
 
@@ -58,11 +60,11 @@ category: architecture
 自动化检查（`mise run check:web`、`mise run build`、`mise run test`、`mise run check`）验证 Biome、`tsc --noEmit`、产物字体／ESM 洁净度及 `tests/LazyTuiHub.Tests/Web/` HTTP／嵌入／鉴权测试，但**绝不能替代真实浏览器验证**。
 
 涉及 UI 改动时，启动 `mise run run`（以及／或 `Access:Enabled=true` HTTPS），打开浏览器 DevTools 逐项核对：
-- **认证、主题与外壳**：本地直连与 HTTPS 登录（`/api/v1/workspace:inspectWorkspaceStatus` -> `POST /api/v1/sessions:authenticateUser`）、账户头切换、会话过期恢复、注销（`POST /api/v1/sessions:revokeSession`）、SSE 实时状态（`/api/v1/events`）、侧栏折叠、明暗与减弱动效切换，以及对 `use.typekit.net` 请求为 **0**。
+- **认证、语言、主题与外壳**：本地直连与 HTTPS 登录（`/api/v1/workspace:inspectWorkspaceStatus` -> `POST /api/v1/sessions:authenticateUser`）、账户头切换、会话过期恢复、注销（`POST /api/v1/sessions:revokeSession`）、SSE 实时状态（`/api/v1/events`）、侧栏折叠、明暗与减弱动效切换、实时 `en-US` / `zh-CN` 切换（不刷新同步 `<html lang>`、本地化 `DeclaredPage` 标题、宿主页面与已挂载插件 `context.locale`，以及刷新持久化）、**0 条 `@formatjs/intl` / `react-intl` 控制台警告**，以及对 `use.typekit.net` 请求为 **0**。
 - **节点（`/nodes`）**：主节点资源／操作、从节点在线／离线状态灯、广告资源、导出操作、不可达诊断与手动刷新。
 - **工作流（`/workflows`）**：`@xyflow/react` 按需加载、添加已注册节点、拖拽、连接／删除类型化端口、编辑 JSON 参数（`nodrag nowheel`）不触发拖动、缺失插件／节点诊断、保存及运行输出。
 - **操作面板（`Cmd/Ctrl+K`、`/operations`）**：在插件之上打开不触发 `inert` 死锁、抑制插件快捷键、渲染类型化参数（`text`、`number`、`boolean`、`enum`、`secret`）与 `dataLossNotice`、遮盖密钥并展示执行结果／输出／通知。
-- **设置（`/settings`）**：外观持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及 DAO 保留暂停／恢复／清理。
+- **设置（`/settings`）**：外观与语言持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及 DAO 保留暂停／恢复／清理。
 - **Reader**：宽／中／窄三栏响应、侧栏未读角标、订阅新增／重命名／刷新／退订（首抓失败可重试；退订保留文章）、停用 RSS 优雅降级、显式非自动已读、安全 HTML 渲染及在输入／IME 下避让的快捷键（`M`、`j`/`k`、`Mod+F`、`Escape`）。
 - **Games**：范围／来源导航与 `needsMatch` 角标、Sources & Folders、长标题／缺图 2:3 海报对齐、`TableView` 右对齐 `tabular-nums`、防过期异步检查器与逐字段来源／一键恢复，以及全部六个弹窗（含 `DirectoryBrowserDialog` 在 `ScanDirectoryDialog` 之上正常交互）。
 - **明暗主题、CJK 输入法与无障碍**：双配色核对、键盘焦点流转、弹窗焦点约束、真实中／日文输入法组合（候选回车不误触发搜索或快捷键）与读屏导航。

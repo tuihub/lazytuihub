@@ -210,6 +210,8 @@ public sealed class WebHostTests
             Assert.False(bootstrap.TryGetProperty("plugins", out _));
             var pages = bootstrap.GetProperty("pages").EnumerateArray().ToArray();
             Assert.Equal(["reader", "games"], pages.Select(page => page.GetProperty("id").GetString()).ToArray());
+            Assert.Equal("阅读", pages[0].GetProperty("localizedTitles").GetProperty("zh-CN").GetString());
+            Assert.Equal("游戏库", pages[1].GetProperty("localizedTitles").GetProperty("zh-CN").GetString());
             Assert.All(pages, page =>
                 Assert.StartsWith("/plugins/", page.GetProperty("entryUri").GetString(), StringComparison.Ordinal)
             );

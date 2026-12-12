@@ -1,4 +1,4 @@
-import type { PluginMountContext } from '@lazytuihub/plugin-contract';
+import type { ColorScheme, PluginMountContext } from '@lazytuihub/plugin-contract';
 import { Provider, type TextFieldRef } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import {
@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { formatSourceFallbackLabel } from '../format';
 import { useReaderData } from '../hooks/useReaderData';
+import { ReaderIntlProvider, resolveReaderLocale, useReaderI18n } from '../i18n';
 import { ReaderStoreContext, useReaderStore } from '../store';
 import type { Article, Feed, LayoutMode } from '../types';
 import { ArticleDetailPane } from './ArticleDetailPane';
@@ -41,8 +42,14 @@ const providerStyles = style({
   overflow: 'hidden',
 });
 
-export function ReaderApp({ context }: { context: PluginMountContext }) {
-  const colorScheme = useSyncExternalStore(context.theme.subscribe, context.theme.get);
+function ReaderWorkspace({
+  context,
+  colorScheme,
+}: {
+  context: PluginMountContext;
+  colorScheme: ColorScheme;
+}) {
+  const { locale, t } = useReaderI18n();
   const store = useContext(ReaderStoreContext);
   if (!store) {
     throw new Error('ReaderStoreContext is missing.');
@@ -131,15 +138,15 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
   const scopeTitle = (() => {
     switch (scope.kind) {
       case 'unread':
-        return 'Unread';
+        return t('reader.scope.unread');
       case 'today':
-        return 'Today';
+        return t('reader.scope.today');
       case 'all':
-        return 'All articles';
+        return t('reader.scope.all');
       case 'source':
         return (
           data.sourceLabelMap.get(scope.source) ??
-          formatSourceFallbackLabel(scope.source, selectedFeed?.uri)
+          formatSourceFallbackLabel(scope.source, t, selectedFeed?.uri)
         );
     }
   })();
@@ -276,18 +283,18 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
         await navigator.clipboard.writeText(feed.uri);
         context.notify({
           tone: 'positive',
-          title: 'Feed URL copied',
+          title: t('reader.toast.copySuccessTitle'),
           description: feed.uri,
         });
       } catch {
         context.notify({
           tone: 'notice',
-          title: 'Could not copy automatically',
+          title: t('reader.toast.copyFailedTitle'),
           description: feed.uri,
         });
       }
     },
-    [context],
+    [context, t],
   );
 
   const handleRefreshCurrent = useCallback(() => {
@@ -327,13 +334,7 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
   );
 
   return (
-    <Provider
-      colorScheme={colorScheme}
-      locale={context.locale}
-      elementType="div"
-      background="base"
-      styles={providerStyles}
-    >
+    <>
       <div
         ref={deskRef}
         className="lth-reader-desk"
@@ -346,7 +347,7 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
         <div className="lth-reader-stream-col" data-hidden={!showStreamPane || undefined}>
           <ArticleStreamPane
             layoutMode={layoutMode}
-            locale={context.locale}
+            locale={locale}
             scopeTitle={scopeTitle}
             articles={data.articles}
             totalMatching={data.totalMatching}
@@ -380,7 +381,7 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
         <div className="lth-reader-detail-col" data-hidden={!showDetailPane || undefined}>
           <ArticleDetailPane
             layoutMode={layoutMode}
-            locale={context.locale}
+            locale={locale}
             selectedArticleName={selectedArticleName}
             article={data.activeArticle}
             sourceLabelMap={data.sourceLabelMap}
@@ -399,7 +400,7 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
             <button
               type="button"
               className="lth-reader-drawer-backdrop"
-              aria-label="Close sources"
+              aria-label={t('reader.sources.closeAria')}
               onClick={() => setSourcesDrawerOpen(false)}
             />
             <div className="lth-reader-drawer-panel">{sourcesElement}</div>
@@ -417,6 +418,34 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
         onRenameFeed={(input) => data.renameFeedMutation.mutateAsync(input)}
         onDeleteFeed={(feed) => data.deleteFeedMutation.mutateAsync(feed)}
       />
+    </>
+  );
+}
+
+export function ReaderApp({ context }: { context: PluginMountContext }) {
+  const colorScheme = useSyncExternalStore(
+    context.theme.subscribe,
+    context.theme.get,
+    context.theme.get,
+  );
+  const rawLocale = useSyncExternalStore(
+    context.locale.subscribe,
+    context.locale.get,
+    context.locale.get,
+  );
+  const resolvedLocale = resolveReaderLocale(rawLocale);
+
+  return (
+    <Provider
+      colorScheme={colorScheme}
+      locale={resolvedLocale}
+      elementType="div"
+      background="base"
+      styles={providerStyles}
+    >
+      <ReaderIntlProvider locale={resolvedLocale}>
+        <ReaderWorkspace context={context} colorScheme={colorScheme} />
+      </ReaderIntlProvider>
     </Provider>
   );
 }

@@ -24,10 +24,12 @@ import UndoIcon from '@react-spectrum/s2/icons/Undo';
 import UnLinkIcon from '@react-spectrum/s2/icons/UnLink';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type GamesApi, getErrorMessage } from '../api';
+import type { GamesApi } from '../api';
 import {
   DEFAULT_EDITABLE_FIELDS,
+  formatAvailabilityStatus,
   formatDateTime,
+  formatGameFieldLabel,
   formatPlaytime,
   formatProviderName,
   formatSessionDuration,
@@ -35,6 +37,7 @@ import {
   getSafeExternalUrl,
   getUpstreamField,
 } from '../format';
+import { formatGamesError, useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GameAvailability, GameDetail, GamesOverview } from '../types';
 import { CoverArt } from './CoverArt';
@@ -98,6 +101,7 @@ function collectAliases(detail: GameDetail): string[] {
 }
 
 export function GameInspector({ api, context, overview, isRssActive }: GameInspectorProps) {
+  const { locale, t } = useGamesI18n();
   const queryClient = useQueryClient();
   const selectedGameId = useGamesStore((state) => state.selectedGameId);
   const setInspectorOpen = useGamesStore((state) => state.setInspectorOpen);
@@ -132,19 +136,19 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
         tone: result.linkedCount > 0 ? 'positive' : 'info',
         title:
           result.linkedCount > 0
-            ? `Auto-filled from ${result.linkedCount} catalog${result.linkedCount === 1 ? '' : 's'}`
-            : 'No new offline catalog matches',
+            ? t('games.inspector.autoFillMatchedTitle', { count: result.linkedCount })
+            : t('games.inspector.autoFillNoneTitle'),
         description:
           result.linkedCount > 0
-            ? 'Metadata fields and source links were updated.'
-            : 'Use Identify / Match to search catalogs manually.',
+            ? t('games.inspector.autoFillMatchedDesc')
+            : t('games.inspector.autoFillNoneDesc'),
       });
     },
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Auto-fill failed',
-        description: getErrorMessage(error, 'Could not auto-fill metadata.'),
+        title: t('games.inspector.autoFillFailedTitle'),
+        description: formatGamesError(error, t, t('games.inspector.autoFillFailedFallback')),
       });
     },
   });
@@ -154,15 +158,15 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
     onSuccess: (result) => {
       context.notify({
         tone: 'positive',
-        title: 'Following game news',
-        description: `Subscribed to ${result.feeds.length} feed${result.feeds.length === 1 ? '' : 's'} in Reader.`,
+        title: t('games.inspector.followNewsSuccessTitle'),
+        description: t('games.inspector.followNewsSuccessDesc', { count: result.feeds.length }),
       });
     },
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Follow news failed',
-        description: getErrorMessage(error, 'Could not follow game news.'),
+        title: t('games.inspector.followNewsFailedTitle'),
+        description: formatGamesError(error, t, t('games.inspector.followNewsFailedFallback')),
       });
     },
   });
@@ -175,15 +179,15 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
       await invalidateAfterChange(gameId);
       context.notify({
         tone: 'info',
-        title: `Restored "${field}"`,
-        description: 'Field now follows upstream source metadata.',
+        title: t('games.inspector.restoredTitle', { field: formatGameFieldLabel(field, t) }),
+        description: t('games.inspector.restoredDesc'),
       });
     },
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Restore failed',
-        description: getErrorMessage(error, 'Could not restore field override.'),
+        title: t('games.inspector.restoreFailedTitle'),
+        description: formatGamesError(error, t, t('games.inspector.restoreFailedFallback')),
       });
     },
   });
@@ -203,14 +207,17 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
       await invalidateAfterChange(gameId);
       context.notify({
         tone: 'info',
-        title: `Unlinked ${formatProviderName(provider)}:${sourceId}`,
+        title: t('games.identify.toastUnlinkedTitle', {
+          provider: formatProviderName(provider, t),
+          sourceId,
+        }),
       });
     },
     onError: (error) => {
       context.notify({
         tone: 'negative',
-        title: 'Unlink failed',
-        description: getErrorMessage(error, 'Could not unlink catalog source.'),
+        title: t('games.inspector.unlinkFailedTitle'),
+        description: formatGamesError(error, t, t('games.inspector.unlinkFailedFallback')),
       });
     },
   });
@@ -225,13 +232,13 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
   };
 
   return (
-    <aside className="games-inspector" aria-label="Game details inspector">
+    <aside className="games-inspector" aria-label={t('games.inspector.ariaLabel')}>
       <div className="games-inspector-top">
-        <span className="games-inspector-kicker">Inspector</span>
+        <span className="games-inspector-kicker">{t('games.inspector.kicker')}</span>
         <ActionButton
           size="XS"
           isQuiet
-          aria-label="Close inspector"
+          aria-label={t('games.inspector.closeAria')}
           onPress={() => setInspectorOpen(false)}
         >
           <CloseIcon />
@@ -240,25 +247,24 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
 
       {!selectedGameId ? (
         <div className={centerStateStyle}>
-          <Text>
-            Select a game from the shelf to inspect installations, playtime, and metadata
-            provenance.
-          </Text>
+          <Text>{t('games.inspector.emptyPrompt')}</Text>
         </div>
       ) : detailQuery.isPending ? (
         <div className={centerStateStyle}>
-          <ProgressCircle aria-label="Loading game details" isIndeterminate />
-          <Text>Loading game details…</Text>
+          <ProgressCircle aria-label={t('games.inspector.loadingAria')} isIndeterminate />
+          <Text>{t('games.inspector.loadingText')}</Text>
         </div>
       ) : detailQuery.isError ? (
         <div className="games-inspector-scroll">
           <InlineAlert variant="negative">
-            <Heading>Could not load game</Heading>
-            <Text>{getErrorMessage(detailQuery.error, 'Failed to load game details.')}</Text>
+            <Heading>{t('games.inspector.loadErrorHeading')}</Heading>
+            <Text>
+              {formatGamesError(detailQuery.error, t, t('games.inspector.loadErrorFallback'))}
+            </Text>
           </InlineAlert>
           <div className={actionBarStyle}>
             <Button variant="secondary" size="S" onPress={() => detailQuery.refetch()}>
-              Retry
+              {t('games.common.retry')}
             </Button>
           </div>
         </div>
@@ -266,7 +272,7 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
         <InspectorBody
           detail={detailQuery.data}
           overview={overview}
-          locale={context.locale}
+          locale={locale}
           isRssActive={isRssActive}
           isFilling={fillMutation.isPending}
           isFollowingNews={followNewsMutation.isPending}
@@ -335,6 +341,7 @@ function InspectorBody({
   onUnlinkSource,
   onReassign,
 }: InspectorBodyProps) {
+  const { t } = useGamesI18n();
   const coverField = detail.fields.find((field) => field.field === 'Cover');
   const aliases = collectAliases(detail);
   const playtime = getDetailPlaytimeSummary(detail);
@@ -369,13 +376,13 @@ function InspectorBody({
           ) : null}
           <div className="games-inspector-stats">
             <div className="games-stat-pill">
-              <span className="games-stat-label">Playtime</span>
+              <span className="games-stat-label">{t('games.inspector.playtime')}</span>
               <span className="games-stat-value games-tabular">
-                {formatPlaytime(playtime.totalMinutes)}
+                {formatPlaytime(playtime.totalMinutes, t)}
               </span>
             </div>
             <div className="games-stat-pill">
-              <span className="games-stat-label">Last played</span>
+              <span className="games-stat-label">{t('games.inspector.lastPlayed')}</span>
               <span className="games-stat-value games-tabular">
                 {formatDateTime(playtime.lastPlayTime, locale)}
               </span>
@@ -385,13 +392,13 @@ function InspectorBody({
       </div>
 
       {detail.entry.categories.length > 0 ? (
-        <section className="games-category-row" aria-label="Categories">
+        <section className="games-category-row" aria-label={t('games.inspector.categoriesAria')}>
           {detail.entry.categories.map((cat) => (
             <button
               key={cat}
               type="button"
               className="games-category-chip"
-              title={`Filter shelf by ${cat}`}
+              title={t('games.inspector.filterByCategoryTitle', { category: cat })}
               onClick={() => onCategoryClick(cat)}
             >
               {cat}
@@ -403,11 +410,11 @@ function InspectorBody({
       <div className={actionBarStyle}>
         <Button size="S" variant="secondary" isDisabled={!detail.canEdit} onPress={onEdit}>
           <EditIcon />
-          <Text>Edit</Text>
+          <Text>{t('games.inspector.editButton')}</Text>
         </Button>
         <Button size="S" variant="secondary" isDisabled={!detail.canEdit} onPress={onIdentify}>
           <LinkIcon />
-          <Text>Identify / Match</Text>
+          <Text>{t('games.inspector.identifyButton')}</Text>
         </Button>
         <Button
           size="S"
@@ -416,23 +423,32 @@ function InspectorBody({
           onPress={onAutoFill}
         >
           <MagicWandIcon />
-          <Text>{isFilling ? 'Auto-filling…' : 'Auto-fill'}</Text>
+          <Text>
+            {isFilling ? t('games.inspector.autoFilling') : t('games.inspector.autoFillButton')}
+          </Text>
         </Button>
         {detail.hasNews && isRssActive ? (
           <Button size="S" variant="accent" isDisabled={isFollowingNews} onPress={onFollowNews}>
             <GlobeGridIcon />
-            <Text>{isFollowingNews ? 'Following…' : 'Follow News'}</Text>
+            <Text>
+              {isFollowingNews
+                ? t('games.inspector.followingNews')
+                : t('games.inspector.followNewsButton')}
+            </Text>
           </Button>
         ) : null}
       </div>
 
       <Divider size="S" styles={sectionDividerStyle} />
 
-      <section className="games-inspector-section" aria-label="Local installations">
+      <section
+        className="games-inspector-section"
+        aria-label={t('games.inspector.localInstallationsAria')}
+      >
         <div className="games-inspector-section-header">
           <span className="games-inspector-section-title">
             <DeviceDesktopIcon />
-            <span>Local Installations</span>
+            <span>{t('games.inspector.localInstallationsTitle')}</span>
           </span>
           <Badge variant="neutral" fillStyle="subtle" size="S">
             {installations.length}
@@ -440,7 +456,7 @@ function InspectorBody({
         </div>
 
         {installations.length === 0 ? (
-          <p className="games-inspector-empty">No local installations linked to this game.</p>
+          <p className="games-inspector-empty">{t('games.inspector.localInstallationsEmpty')}</p>
         ) : (
           <div className="games-inspector-list">
             {installations.map((item) => {
@@ -454,13 +470,13 @@ function InspectorBody({
                         {item.label}
                       </StatusLight>
                       <Badge variant="neutral" fillStyle="subtle" size="S">
-                        {formatProviderName(item.provider)}
+                        {formatProviderName(item.provider, t)}
                       </Badge>
                     </div>
                     {detail.canEdit && canManageSources ? (
                       <ActionButton size="XS" onPress={() => onReassign(item)}>
                         <MoveIcon />
-                        <Text>Reassign…</Text>
+                        <Text>{t('games.inspector.reassignButton')}</Text>
                       </ActionButton>
                     ) : null}
                   </div>
@@ -468,13 +484,23 @@ function InspectorBody({
                     <div className="games-obs-path games-mono">{item.location}</div>
                   ) : null}
                   <div className="games-obs-meta">
-                    <span>{item.status}</span>
+                    <span>{formatAvailabilityStatus(item.status, t)}</span>
                     {evidence?.store ? (
-                      <span>Store: {formatProviderName(evidence.store)}</span>
+                      <span>
+                        {t('games.inspector.storePrefix', {
+                          store: formatProviderName(evidence.store, t),
+                        })}
+                      </span>
                     ) : null}
-                    {evidence?.engine ? <span>Engine: {evidence.engine}</span> : null}
-                    {evidence?.rule ? <span>Rule: {evidence.rule}</span> : null}
-                    {evidence?.titleFile ? <span>File: {evidence.titleFile}</span> : null}
+                    {evidence?.engine ? (
+                      <span>{t('games.inspector.enginePrefix', { engine: evidence.engine })}</span>
+                    ) : null}
+                    {evidence?.rule ? (
+                      <span>{t('games.inspector.rulePrefix', { rule: evidence.rule })}</span>
+                    ) : null}
+                    {evidence?.titleFile ? (
+                      <span>{t('games.inspector.filePrefix', { file: evidence.titleFile })}</span>
+                    ) : null}
                   </div>
                   {evidence && evidence.signals.length > 0 ? (
                     <div className="games-chip-row">
@@ -494,11 +520,14 @@ function InspectorBody({
 
       <Divider size="S" styles={sectionDividerStyle} />
 
-      <section className="games-inspector-section" aria-label="Online inventory">
+      <section
+        className="games-inspector-section"
+        aria-label={t('games.inspector.onlineInventoryAria')}
+      >
         <div className="games-inspector-section-header">
           <span className="games-inspector-section-title">
             <CloudIcon />
-            <span>Online Inventory</span>
+            <span>{t('games.inspector.onlineInventoryTitle')}</span>
           </span>
           <Badge variant="neutral" fillStyle="subtle" size="S">
             {onlineEntries.length}
@@ -506,7 +535,7 @@ function InspectorBody({
         </div>
 
         {onlineEntries.length === 0 ? (
-          <p className="games-inspector-empty">No online account records linked to this game.</p>
+          <p className="games-inspector-empty">{t('games.inspector.onlineInventoryEmpty')}</p>
         ) : (
           <div className="games-inspector-list">
             {onlineEntries.map((item) => {
@@ -519,40 +548,48 @@ function InspectorBody({
                   <div className="games-obs-header">
                     <div className="games-obs-title-group">
                       <Badge variant="informative" fillStyle="subtle" size="S">
-                        {formatProviderName(item.provider)}
+                        {formatProviderName(item.provider, t)}
                       </Badge>
                       <span className="games-obs-label">{item.label}</span>
                     </div>
                     {detail.canEdit && canManageSources ? (
                       <ActionButton size="XS" onPress={() => onReassign(item)}>
                         <MoveIcon />
-                        <Text>Reassign…</Text>
+                        <Text>{t('games.inspector.reassignButton')}</Text>
                       </ActionButton>
                     ) : null}
                   </div>
                   <div className="games-obs-meta">
-                    <span className="games-mono">ID: {item.sourceId}</span>
+                    <span className="games-mono">
+                      {t('games.inspector.idPrefix', { id: item.sourceId })}
+                    </span>
                     <span>·</span>
-                    <span>{item.status}</span>
+                    <span>{formatAvailabilityStatus(item.status, t)}</span>
                   </div>
                   {item.activity ? (
                     <div className="games-obs-playtime">
                       <span className="games-tabular">
-                        Total: {formatPlaytime(item.activity.totalMinutes)}
+                        {t('games.inspector.totalPrefix', {
+                          duration: formatPlaytime(item.activity.totalMinutes, t),
+                        })}
                       </span>
                       {item.activity.recentMinutes ? (
                         <span className="games-tabular">
-                          Recent: {formatPlaytime(item.activity.recentMinutes)}
+                          {t('games.inspector.recentPrefix', {
+                            duration: formatPlaytime(item.activity.recentMinutes, t),
+                          })}
                         </span>
                       ) : null}
                       {item.activity.lastPlayTime ? (
                         <span className="games-tabular">
-                          Last: {formatDateTime(item.activity.lastPlayTime, locale)}
+                          {t('games.inspector.lastPrefix', {
+                            date: formatDateTime(item.activity.lastPlayTime, locale),
+                          })}
                         </span>
                       ) : null}
                       {platformEntries.map(([plat, mins]) => (
                         <Badge key={plat} variant="neutral" fillStyle="outline" size="S">
-                          {plat}: {formatPlaytime(mins)}
+                          {plat}: {formatPlaytime(mins, t)}
                         </Badge>
                       ))}
                     </div>
@@ -566,21 +603,22 @@ function InspectorBody({
 
       <Divider size="S" styles={sectionDividerStyle} />
 
-      <section className="games-inspector-section" aria-label="Linked catalog sources">
+      <section
+        className="games-inspector-section"
+        aria-label={t('games.inspector.linkedCatalogsAria')}
+      >
         <div className="games-inspector-section-header">
           <span className="games-inspector-section-title">
             <LinkIcon />
-            <span>Linked Catalogs</span>
+            <span>{t('games.inspector.linkedCatalogsTitle')}</span>
           </span>
           <Badge variant={needsMatch ? 'notice' : 'neutral'} fillStyle="subtle" size="S">
-            {needsMatch ? 'Unmatched' : detail.sources.length}
+            {needsMatch ? t('games.inspector.unmatchedBadge') : detail.sources.length}
           </Badge>
         </div>
 
         {detail.sources.length === 0 ? (
-          <p className="games-inspector-empty">
-            No catalog source linked yet. Use Identify / Match or Auto-fill to attach metadata.
-          </p>
+          <p className="games-inspector-empty">{t('games.inspector.linkedCatalogsEmpty')}</p>
         ) : (
           <div className="games-inspector-list">
             {detail.sources.map((source) => {
@@ -591,7 +629,7 @@ function InspectorBody({
                 <div key={sourceKey} className="games-linked-source-row">
                   <div className="games-linked-source-info">
                     <Badge variant="neutral" fillStyle="subtle" size="S">
-                      {formatProviderName(source.provider)}
+                      {formatProviderName(source.provider, t)}
                     </Badge>
                     <span className="games-mono games-linked-source-id">{source.externalId}</span>
                     {safeUrl ? (
@@ -605,11 +643,15 @@ function InspectorBody({
                       size="XS"
                       isQuiet
                       isDisabled={isUnlinking}
-                      aria-label={`Unlink ${sourceKey}`}
+                      aria-label={t('games.inspector.unlinkAria', { source: sourceKey })}
                       onPress={() => onUnlinkSource(source.provider, source.externalId)}
                     >
                       <UnLinkIcon />
-                      <Text>{isUnlinking ? 'Unlinking…' : 'Unlink'}</Text>
+                      <Text>
+                        {isUnlinking
+                          ? t('games.identify.unlinking')
+                          : t('games.identify.unlinkButton')}
+                      </Text>
                     </ActionButton>
                   ) : null}
                 </div>
@@ -621,15 +663,16 @@ function InspectorBody({
 
       <Divider size="S" styles={sectionDividerStyle} />
 
-      <section className="games-inspector-section" aria-label="Metadata field provenance">
+      <section className="games-inspector-section" aria-label={t('games.inspector.provenanceAria')}>
         <div className="games-inspector-section-header">
           <span className="games-inspector-section-title">
-            <span>Field Provenance</span>
+            <span>{t('games.inspector.provenanceTitle')}</span>
           </span>
         </div>
 
         <dl className="games-provenance-list">
           {orderedFieldNames.map((fieldName) => {
+            const fieldLabel = formatGameFieldLabel(fieldName, t);
             const effective = fieldByName.get(fieldName);
             const hasOverride = Object.hasOwn(detail.overrides, fieldName);
             const upstream = getUpstreamField(detail.sources, fieldName);
@@ -639,8 +682,10 @@ function InspectorBody({
               return (
                 <div key={fieldName} className="games-provenance-row">
                   <dt className="games-provenance-head">
-                    <span className="games-provenance-name">{fieldName}</span>
-                    <span className="games-provenance-source-muted">Empty</span>
+                    <span className="games-provenance-name">{fieldLabel}</span>
+                    <span className="games-provenance-source-muted">
+                      {t('games.inspector.emptyField')}
+                    </span>
                   </dt>
                 </div>
               );
@@ -652,11 +697,11 @@ function InspectorBody({
             return (
               <div key={fieldName} className="games-provenance-row">
                 <dt className="games-provenance-head">
-                  <span className="games-provenance-name">{fieldName}</span>
+                  <span className="games-provenance-name">{fieldLabel}</span>
                   <div className="games-provenance-badges">
                     {hasOverride ? (
                       <Badge variant="notice" fillStyle="subtle" size="S">
-                        Personal override
+                        {t('games.edit.fieldOverrideBadge')}
                       </Badge>
                     ) : effective ? (
                       <Badge variant="neutral" fillStyle="subtle" size="S">
@@ -671,7 +716,11 @@ function InspectorBody({
                         onPress={() => onRestoreField(fieldName)}
                       >
                         <UndoIcon />
-                        <Text>{isRestoring ? 'Restoring…' : 'Restore'}</Text>
+                        <Text>
+                          {isRestoring
+                            ? t('games.inspector.restoring')
+                            : t('games.inspector.restoreButton')}
+                        </Text>
                       </ActionButton>
                     ) : null}
                   </div>
@@ -694,7 +743,10 @@ function InspectorBody({
                   )}
                   {hasOverride && upstream ? (
                     <span className="games-provenance-upstream">
-                      Upstream ({upstream.source}): {upstream.value}
+                      {t('games.edit.upstreamValue', {
+                        source: upstream.source,
+                        value: upstream.value,
+                      })}
                     </span>
                   ) : null}
                 </dd>
@@ -707,10 +759,13 @@ function InspectorBody({
       {detail.sessions.length > 0 ? (
         <>
           <Divider size="S" styles={sectionDividerStyle} />
-          <section className="games-inspector-section" aria-label="Recorded play sessions">
+          <section
+            className="games-inspector-section"
+            aria-label={t('games.inspector.sessionsAria')}
+          >
             <div className="games-inspector-section-header">
               <span className="games-inspector-section-title">
-                <span>Recorded Sessions</span>
+                <span>{t('games.inspector.sessionsTitle')}</span>
               </span>
               <Badge variant="neutral" fillStyle="subtle" size="S">
                 {detail.sessions.length}
@@ -728,7 +783,7 @@ function InspectorBody({
                     <span>{session.device}</span>
                     <span className="games-tabular">
                       {formatDateTime(session.startTime, locale)} ·{' '}
-                      {formatSessionDuration(session.duration)}
+                      {formatSessionDuration(session.duration, t)}
                     </span>
                   </div>
                 ))}

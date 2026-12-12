@@ -20,7 +20,8 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { formatErrorMessage } from '../services/apiClient';
+import { useHostI18n } from '../i18n';
+import { formatHostError } from '../services/apiClient';
 import { browseFilesystem } from '../services/controlApi';
 import { useShellStore } from '../state/shellStore';
 
@@ -128,6 +129,7 @@ function DirectoryBrowserContent({
   initialPath?: string;
   onResolve: (path: string | null) => void;
 }) {
+  const { locale, t } = useHostI18n();
   const [browsePath, setBrowsePath] = useState<string>(initialPath?.trim() ?? '');
   const [inputPath, setInputPath] = useState<string>(initialPath?.trim() ?? '');
 
@@ -160,30 +162,30 @@ function DirectoryBrowserContent({
 
   return (
     <Dialog size="L" data-react-aria-top-layer="true">
-      <Heading slot="title">Select Directory</Heading>
+      <Heading slot="title">{t('directoryBrowser.title')}</Heading>
       <Content>
         <div className={bodyStack}>
           <form onSubmit={handlePathSubmit} className={pathForm}>
             <TextField
-              label="Directory path"
+              label={t('directoryBrowser.pathLabel')}
               value={inputPath}
               onChange={setInputPath}
-              placeholder="Roots / Drives"
+              placeholder={t('directoryBrowser.pathPlaceholder')}
               styles={style({ flexGrow: 1 })}
             />
             <Button type="submit" variant="secondary">
-              Go
+              {t('directoryBrowser.goButton')}
             </Button>
           </form>
 
           <div className={navToolbar}>
             <ActionButton isQuiet onPress={() => navigateTo('')} isDisabled={browsePath === ''}>
-              <Text>Roots</Text>
+              <Text>{t('directoryBrowser.rootsButton')}</Text>
             </ActionButton>
             {homePath ? (
               <ActionButton isQuiet onPress={() => navigateTo(homePath)}>
                 <Home />
-                <Text>Home</Text>
+                <Text>{t('directoryBrowser.homeButton')}</Text>
               </ActionButton>
             ) : null}
             <ActionButton
@@ -192,19 +194,19 @@ function DirectoryBrowserContent({
               onPress={() => navigateTo(parentPath ?? '')}
             >
               <ChevronUp />
-              <Text>Parent</Text>
+              <Text>{t('directoryBrowser.parentButton')}</Text>
             </ActionButton>
             <ActionButton
               isQuiet
               onPress={() => void fsQuery.refetch()}
-              aria-label="Refresh folder"
+              aria-label={t('directoryBrowser.refreshAria')}
             >
               <Refresh />
             </ActionButton>
           </div>
 
           {segments.length > 0 ? (
-            <nav className={breadcrumbBar} aria-label="Current path breadcrumbs">
+            <nav className={breadcrumbBar} aria-label={t('directoryBrowser.breadcrumbsAria')}>
               {segments.map((segment, index) => (
                 <span key={segment.target} className="lth-breadcrumb-segment">
                   {index > 0 ? <ChevronRight /> : null}
@@ -222,16 +224,18 @@ function DirectoryBrowserContent({
 
           {fsQuery.isError ? (
             <InlineAlert variant="negative">
-              <Heading>Unable to browse directory</Heading>
-              <Content>{formatErrorMessage(fsQuery.error, 'Directory request failed.')}</Content>
+              <Heading>{t('directoryBrowser.errorHeading')}</Heading>
+              <Content>
+                {formatHostError(fsQuery.error, t, t('directoryBrowser.errorFallback'), locale)}
+              </Content>
             </InlineAlert>
           ) : null}
 
-          <div className={listBox} role="listbox" aria-label="Subdirectories">
+          <div className={listBox} role="listbox" aria-label={t('directoryBrowser.listAria')}>
             {fsQuery.isLoading ? (
               <div className={centerBox}>
-                <ProgressCircle aria-label="Loading directories" isIndeterminate />
-                <Text>Loading directories...</Text>
+                <ProgressCircle aria-label={t('directoryBrowser.loadingAria')} isIndeterminate />
+                <Text>{t('directoryBrowser.loadingText')}</Text>
               </div>
             ) : fsQuery.data && fsQuery.data.entries.length > 0 ? (
               fsQuery.data.entries.map((entry) => (
@@ -250,23 +254,23 @@ function DirectoryBrowserContent({
               ))
             ) : !fsQuery.isError ? (
               <div className={centerBox}>
-                <Text>No subdirectories found in this location.</Text>
+                <Text>{t('directoryBrowser.empty')}</Text>
               </div>
             ) : null}
           </div>
         </div>
       </Content>
       <Footer>
-        <span className={footerPath} title={currentPath ?? 'Choose a folder to select'}>
-          {currentPath ?? 'Browse into a folder to select it'}
+        <span className={footerPath} title={currentPath ?? t('directoryBrowser.footerEmptyTitle')}>
+          {currentPath ?? t('directoryBrowser.footerEmptyText')}
         </span>
       </Footer>
       <ButtonGroup>
         <Button variant="secondary" onPress={() => onResolve(null)}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button variant="accent" isDisabled={!currentPath} onPress={() => onResolve(currentPath)}>
-          Select Folder
+          {t('directoryBrowser.selectButton')}
         </Button>
       </ButtonGroup>
     </Dialog>

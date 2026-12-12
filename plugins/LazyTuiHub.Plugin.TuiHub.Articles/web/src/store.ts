@@ -15,7 +15,7 @@ interface ReaderState {
   narrowPane: 'list' | 'detail';
   sourcesDrawerOpen: boolean;
   sidebarCollapsedByUser: boolean;
-  feedErrors: Record<string, string>;
+  feedErrors: Record<string, unknown>;
   refreshingFeeds: Record<string, boolean>;
   dialog: ActiveDialog;
 
@@ -29,7 +29,7 @@ interface ReaderState {
   setSourcesDrawerOpen(open: boolean): void;
   toggleSourcesDrawer(): void;
   toggleWideSidebar(): void;
-  setFeedError(source: string, message: string | null): void;
+  setFeedError(source: string, error: unknown): void;
   setFeedRefreshing(source: string, refreshing: boolean): void;
   setDialog(dialog: ActiveDialog): void;
 }
@@ -156,11 +156,11 @@ export function createReaderStore(storage: PluginScopedStorage): StoreApi<Reader
       set((state) => ({ sidebarCollapsedByUser: !state.sidebarCollapsedByUser }));
     },
 
-    setFeedError(source, message) {
+    setFeedError(source, error) {
       set((state) => {
         const next = { ...state.feedErrors };
-        if (message) {
-          next[source] = message;
+        if (error !== null && error !== undefined) {
+          next[source] = error;
         } else {
           delete next[source];
         }

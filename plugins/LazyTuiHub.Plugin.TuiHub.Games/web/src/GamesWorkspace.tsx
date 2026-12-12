@@ -11,7 +11,7 @@ import {
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useDeferredValue, useEffect, useMemo, useRef } from 'react';
-import { createGamesApi, getErrorMessage } from './api';
+import { createGamesApi } from './api';
 import { AddGameDialog } from './components/dialogs/AddGameDialog';
 import { ConnectAccountDialog } from './components/dialogs/ConnectAccountDialog';
 import { EditMetadataDialog } from './components/dialogs/EditMetadataDialog';
@@ -24,6 +24,7 @@ import { GamesTableView } from './components/GamesTableView';
 import { PosterGrid } from './components/PosterGrid';
 import { ShelfToolbar } from './components/ShelfToolbar';
 import { SourcesView } from './components/SourcesView';
+import { formatGamesError, useGamesI18n } from './i18n';
 import { GamesStoreContext, useGamesStore } from './store';
 
 interface GamesWorkspaceProps {
@@ -52,6 +53,7 @@ const errorBoxStyle = style({
 });
 
 export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
+  const { locale, t } = useGamesI18n();
   const queryClient = useQueryClient();
   const storeApi = useContext(GamesStoreContext);
   const searchRef = useRef<TextFieldRef<HTMLInputElement> | null>(null);
@@ -165,7 +167,15 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
   };
 
   const overview = overviewQuery.data;
-  const shelfItems = shelfQuery.data ?? [];
+  const rawShelfItems = shelfQuery.data;
+  const shelfItems = useMemo(() => {
+    const list = rawShelfItems ?? [];
+    if (sort !== 'Title' || list.length <= 1) {
+      return list;
+    }
+    const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+    return [...list].sort((a, b) => collator.compare(a.title, b.title));
+  }, [locale, rawShelfItems, sort]);
   const hasLibraryGames = (overview?.scopeCounts.allCount ?? 0) > 0;
   const hasActiveFilters = Boolean(
     query.trim() || category || provider || connectionId || scope !== 'All',
@@ -181,22 +191,25 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
     >
       <GamesSidebar overview={overview} />
 
-      <main className="games-main" aria-label="Game Library main workspace">
+      <main className="games-main" aria-label={t('games.workspace.mainAria')}>
         {section === 'sources' ? (
           overviewQuery.isPending ? (
             <div className={loadingStateStyle}>
-              <ProgressCircle aria-label="Loading sources" isIndeterminate />
-              <Text>Loading sources and folders…</Text>
+              <ProgressCircle
+                aria-label={t('games.workspace.loadingSourcesAria')}
+                isIndeterminate
+              />
+              <Text>{t('games.workspace.loadingSourcesText')}</Text>
             </div>
           ) : overviewQuery.isError ? (
             <div className={errorBoxStyle}>
               <InlineAlert variant="negative">
-                <Heading>Could not load sources</Heading>
-                <Text>{getErrorMessage(overviewQuery.error)}</Text>
+                <Heading>{t('games.workspace.sourcesErrorHeading')}</Heading>
+                <Text>{formatGamesError(overviewQuery.error, t)}</Text>
               </InlineAlert>
               <div>
                 <Button variant="secondary" onPress={() => overviewQuery.refetch()}>
-                  Retry
+                  {t('games.common.retry')}
                 </Button>
               </div>
             </div>
@@ -224,29 +237,32 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
               {overviewQuery.isError ? (
                 <div className={errorBoxStyle}>
                   <InlineAlert variant="negative">
-                    <Heading>Could not load Game Library</Heading>
-                    <Text>{getErrorMessage(overviewQuery.error)}</Text>
+                    <Heading>{t('games.workspace.libraryErrorHeading')}</Heading>
+                    <Text>{formatGamesError(overviewQuery.error, t)}</Text>
                   </InlineAlert>
                   <div>
                     <Button variant="secondary" onPress={handleRefresh}>
-                      Retry
+                      {t('games.common.retry')}
                     </Button>
                   </div>
                 </div>
               ) : shelfQuery.isPending ? (
                 <div className={loadingStateStyle}>
-                  <ProgressCircle aria-label="Loading games" isIndeterminate />
-                  <Text>Loading games…</Text>
+                  <ProgressCircle
+                    aria-label={t('games.workspace.loadingGamesAria')}
+                    isIndeterminate
+                  />
+                  <Text>{t('games.workspace.loadingGamesText')}</Text>
                 </div>
               ) : shelfQuery.isError ? (
                 <div className={errorBoxStyle}>
                   <InlineAlert variant="negative">
-                    <Heading>Could not load shelf</Heading>
-                    <Text>{getErrorMessage(shelfQuery.error)}</Text>
+                    <Heading>{t('games.workspace.shelfErrorHeading')}</Heading>
+                    <Text>{formatGamesError(shelfQuery.error, t)}</Text>
                   </InlineAlert>
                   <div>
                     <Button variant="secondary" onPress={() => shelfQuery.refetch()}>
-                      Retry
+                      {t('games.common.retry')}
                     </Button>
                   </div>
                 </div>
@@ -256,7 +272,7 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
                 <GamesTableView
                   items={shelfItems}
                   overview={overview}
-                  locale={context.locale}
+                  locale={locale}
                   isFiltered={isFiltered}
                 />
               )}

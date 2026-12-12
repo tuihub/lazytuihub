@@ -18,7 +18,8 @@ import {
   type SelectedAction,
   useCapabilitiesQuery,
 } from '../components/OperationsRunner';
-import { formatErrorMessage } from '../services/apiClient';
+import { HostMessage, useHostI18n } from '../i18n';
+import { formatHostError } from '../services/apiClient';
 import { formatShortcutLabel } from '../services/shortcuts';
 
 const pageContainer = style({
@@ -91,6 +92,7 @@ const mutedText = style({
 });
 
 export function OperationsView() {
+  const { locale, t } = useHostI18n();
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const query = useCapabilitiesQuery(true);
@@ -120,37 +122,44 @@ export function OperationsView() {
             <Keyboard />
             <div>
               <Heading level={1} styles={style({ margin: 0, font: 'heading-lg' })}>
-                Operations
+                {t('operations.title')}
               </Heading>
               <Text styles={mutedText}>
-                Discover and invoke typed plugin and host capabilities directly, or press{' '}
-                <kbd className="lth-kbd">{formatShortcutLabel('Mod+K')}</kbd> from anywhere.
+                <HostMessage
+                  id="operations.subtitle"
+                  values={{
+                    shortcut: formatShortcutLabel('Mod+K'),
+                    kbd: (chunks) => <kbd className="lth-kbd">{chunks}</kbd>,
+                  }}
+                />
               </Text>
             </div>
           </div>
 
           <ActionButton onPress={() => void query.refetch()} isDisabled={query.isFetching}>
             <Refresh />
-            <Text>Refresh</Text>
+            <Text>{t('common.refresh')}</Text>
           </ActionButton>
         </header>
 
         {query.isLoading ? (
           <div className={centerState}>
-            <ProgressCircle aria-label="Loading capabilities" isIndeterminate />
-            <Text>Loading capabilities...</Text>
+            <ProgressCircle aria-label={t('operations.loadingAria')} isIndeterminate />
+            <Text>{t('operations.loadingText')}</Text>
           </div>
         ) : query.isError ? (
           <InlineAlert variant="negative">
-            <Heading>Unable to load capabilities</Heading>
-            <Content>{formatErrorMessage(query.error, 'Capability catalog failed.')}</Content>
+            <Heading>{t('operations.loadFailedHeading')}</Heading>
+            <Content>
+              {formatHostError(query.error, t, t('operations.loadFailedFallback'), locale)}
+            </Content>
           </InlineAlert>
         ) : (
           <div className={workbenchGrid}>
-            <section className={panelCard} aria-label="Operation catalog">
+            <section className={panelCard} aria-label={t('operations.catalogAria')}>
               <SearchField
-                aria-label="Search capabilities"
-                placeholder="Search operations..."
+                aria-label={t('operations.searchAria')}
+                placeholder={t('operations.searchPlaceholder')}
                 value={search}
                 onChange={setSearch}
                 styles={style({ width: 'full' })}
@@ -158,7 +167,7 @@ export function OperationsView() {
               <Divider />
               <div className={listScroll}>
                 {filtered.length === 0 ? (
-                  <Text styles={mutedText}>No matching capabilities.</Text>
+                  <Text styles={mutedText}>{t('operations.emptyMatches')}</Text>
                 ) : (
                   filtered.map((group) => (
                     <div key={group.group} className="lth-cap-group">
@@ -190,7 +199,7 @@ export function OperationsView() {
               </div>
             </section>
 
-            <section className={panelCard} aria-label="Operation parameters and output">
+            <section className={panelCard} aria-label={t('operations.detailsAria')}>
               {selected ? (
                 <ActionExecutionForm
                   key={`${selected.group}:${selected.action.action}`}
@@ -198,9 +207,7 @@ export function OperationsView() {
                 />
               ) : (
                 <div className={centerState}>
-                  <Text styles={mutedText}>
-                    Select an operation from the list to inspect and run it.
-                  </Text>
+                  <Text styles={mutedText}>{t('operations.selectPrompt')}</Text>
                 </div>
               )}
             </section>

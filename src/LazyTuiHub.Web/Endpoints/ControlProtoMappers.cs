@@ -211,12 +211,21 @@ internal static class ControlProtoMappers
         protoDeclaration.DaoOffers.AddRange(declaration.DaoOffers.Select(ToDaoCapability));
         protoDeclaration.DaoRequirements.AddRange(declaration.DaoRequirements.Select(ToDaoRequirement));
         protoDeclaration.Pages.AddRange(
-            declaration.Pages.Select(page => new DeclaredPageSummary
+            declaration.Pages.Select(page =>
             {
-                Id = page.Id,
-                Title = page.Title,
-                Icon = page.Icon ?? string.Empty,
-                Order = page.Order,
+                var summary = new DeclaredPageSummary
+                {
+                    Id = page.Id,
+                    Title = page.Title,
+                    Icon = page.Icon ?? string.Empty,
+                    Order = page.Order,
+                };
+                if (page.LocalizedTitles is not null)
+                {
+                    foreach (var entry in page.LocalizedTitles)
+                        summary.LocalizedTitles[entry.Key] = entry.Value;
+                }
+                return summary;
             })
         );
 

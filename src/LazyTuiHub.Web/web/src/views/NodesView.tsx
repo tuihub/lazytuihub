@@ -22,7 +22,8 @@ import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
-import { formatErrorMessage } from '../services/apiClient';
+import { HostMessage, useHostI18n } from '../i18n';
+import { formatHostError } from '../services/apiClient';
 import { inspectCluster } from '../services/controlApi';
 import type { PeerNodeStatus } from '../types/api';
 
@@ -163,6 +164,7 @@ function OperationListBlock({
 }
 
 function PeerDetailCard({ peer }: { peer: PeerNodeStatus }) {
+  const { t } = useHostI18n();
   return (
     <article className={surfaceCard}>
       <div className={cardHeader}>
@@ -170,55 +172,60 @@ function PeerDetailCard({ peer }: { peer: PeerNodeStatus }) {
           <DeviceDesktop />
           <div>
             <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
-              {peer.id ?? 'Unidentified peer'}
+              {peer.id ?? t('nodes.peers.unidentified')}
             </Heading>
             <div className={monoText}>{peer.endpoint}</div>
           </div>
         </div>
         <StatusLight variant={peer.online ? 'positive' : 'negative'}>
-          {peer.online ? 'Online' : 'Offline'}
+          {peer.online ? t('common.online') : t('common.offline')}
         </StatusLight>
       </div>
 
       {peer.error ? (
         <InlineAlert variant="negative">
-          <Heading>Unreachable diagnostic</Heading>
+          <Heading>{t('nodes.peers.unreachableHeading')}</Heading>
           <Content>{peer.error}</Content>
         </InlineAlert>
       ) : null}
 
       {peer.resources.length > 0 ? (
         <TagGroup
-          label="Advertised resources"
+          label={t('nodes.resourcesLabel')}
           size="S"
           items={peer.resources.map((resource) => ({ id: resource, name: resource }))}
         >
           {(item) => <Tag id={item.id}>{item.name}</Tag>}
         </TagGroup>
       ) : (
-        <span className={mutedText}>No advertised resources.</span>
+        <span className={mutedText}>{t('nodes.peers.noResources')}</span>
       )}
 
       <Divider />
 
       <div className={opsGrid}>
         <OperationListBlock
-          title="Exported operations"
+          title={t('nodes.ops.exported')}
           operations={peer.exportedOperations}
-          emptyLabel="None exported"
+          emptyLabel={t('nodes.ops.noneExported')}
         />
         <OperationListBlock
-          title="Repeatable"
+          title={t('nodes.ops.repeatableShort')}
           operations={peer.repeatableOperations}
-          emptyLabel="None"
+          emptyLabel={t('common.none')}
         />
-        <OperationListBlock title="Owned" operations={peer.ownedOperations} emptyLabel="None" />
+        <OperationListBlock
+          title={t('nodes.ops.ownedShort')}
+          operations={peer.ownedOperations}
+          emptyLabel={t('common.none')}
+        />
       </div>
     </article>
   );
 }
 
 export function NodesView() {
+  const { locale, t } = useHostI18n();
   const nodesQuery = useQuery({
     queryKey: ['host-nodes'],
     queryFn: inspectCluster,
@@ -238,12 +245,9 @@ export function NodesView() {
             <GlobeGrid />
             <div>
               <Heading level={1} styles={style({ margin: 0, font: 'heading-lg' })}>
-                Nodes &amp; Cluster
+                {t('nodes.title')}
               </Heading>
-              <Text styles={mutedText}>
-                Inspect the primary coordinator, peer workers, advertised resources, and exported
-                packet operations.
-              </Text>
+              <Text styles={mutedText}>{t('nodes.subtitle')}</Text>
             </div>
           </div>
 
@@ -251,11 +255,11 @@ export function NodesView() {
             {data ? (
               <>
                 <Badge variant="positive" fillStyle="subtle">
-                  {onlinePeers + 1} online
+                  {t('nodes.onlineCount', { count: onlinePeers + 1 })}
                 </Badge>
                 {offlinePeers > 0 ? (
                   <Badge variant="negative" fillStyle="subtle">
-                    {offlinePeers} offline
+                    {t('nodes.offlineCount', { count: offlinePeers })}
                   </Badge>
                 ) : null}
               </>
@@ -265,44 +269,46 @@ export function NodesView() {
               isDisabled={nodesQuery.isFetching}
             >
               <Refresh />
-              <Text>{nodesQuery.isFetching ? 'Probing...' : 'Refresh'}</Text>
+              <Text>{nodesQuery.isFetching ? t('nodes.probing') : t('common.refresh')}</Text>
             </ActionButton>
           </div>
         </header>
 
         {nodesQuery.isLoading ? (
           <div className={centerState}>
-            <ProgressCircle aria-label="Loading cluster topology" isIndeterminate />
-            <Text>Probing cluster nodes...</Text>
+            <ProgressCircle aria-label={t('nodes.loadingAria')} isIndeterminate />
+            <Text>{t('nodes.loadingText')}</Text>
           </div>
         ) : nodesQuery.isError ? (
           <InlineAlert variant="negative">
-            <Heading>Unable to inspect cluster nodes</Heading>
+            <Heading>{t('nodes.loadFailedHeading')}</Heading>
             <Content>
-              {formatErrorMessage(nodesQuery.error, 'Cluster topology probe failed.')}
+              {formatHostError(nodesQuery.error, t, t('nodes.loadFailedFallback'), locale)}
             </Content>
           </InlineAlert>
         ) : data ? (
           <>
-            <section className={surfaceCard} aria-label="Primary coordinator">
+            <section className={surfaceCard} aria-label={t('nodes.primary.sectionAria')}>
               <div className={cardHeader}>
                 <div>
                   <div className={headerMetaRow}>
                     <Heading level={2} styles={style({ margin: 0, font: 'heading' })}>
-                      Primary Coordinator
+                      {t('nodes.primary.title')}
                     </Heading>
                     <Badge variant="informative" fillStyle="subtle">
-                      Planner &amp; Scheduler
+                      {t('nodes.primary.roleBadge')}
                     </Badge>
                   </div>
-                  <div className={monoText}>Instance ID: {data.primary.id}</div>
+                  <div className={monoText}>
+                    {t('nodes.primary.instanceId', { id: data.primary.id })}
+                  </div>
                 </div>
-                <StatusLight variant="positive">Online</StatusLight>
+                <StatusLight variant="positive">{t('common.online')}</StatusLight>
               </div>
 
               {data.primary.resources.length > 0 ? (
                 <TagGroup
-                  label="Advertised resources"
+                  label={t('nodes.resourcesLabel')}
                   size="S"
                   items={data.primary.resources.map((resource) => ({
                     id: resource,
@@ -312,68 +318,71 @@ export function NodesView() {
                   {(item) => <Tag id={item.id}>{item.name}</Tag>}
                 </TagGroup>
               ) : (
-                <Text styles={mutedText}>
-                  No specialized resources advertised by the primary node.
-                </Text>
+                <Text styles={mutedText}>{t('nodes.primary.noResources')}</Text>
               )}
 
               <Divider />
 
               <div className={opsGrid}>
                 <OperationListBlock
-                  title="Repeatable operations"
+                  title={t('nodes.ops.repeatable')}
                   operations={data.primary.repeatableOperations}
-                  emptyLabel="No repeatable operations registered"
+                  emptyLabel={t('nodes.ops.repeatableEmpty')}
                 />
                 <OperationListBlock
-                  title="Owned operations"
+                  title={t('nodes.ops.owned')}
                   operations={data.primary.ownedOperations}
-                  emptyLabel="No owner-bound operations registered"
+                  emptyLabel={t('nodes.ops.ownedEmpty')}
                 />
                 <OperationListBlock
-                  title="Exported operations"
+                  title={t('nodes.ops.exported')}
                   operations={data.primary.exportedOperations}
-                  emptyLabel="No exported operations configured"
+                  emptyLabel={t('nodes.ops.exportedEmpty')}
                 />
               </div>
             </section>
 
-            <section className={surfaceCard} aria-label="Peer worker nodes">
+            <section className={surfaceCard} aria-label={t('nodes.peers.sectionAria')}>
               <div className={cardHeader}>
                 <div>
                   <Heading level={2} styles={style({ margin: 0, font: 'heading' })}>
-                    Peer Worker Nodes
+                    {t('nodes.peers.title')}
                   </Heading>
-                  <Text styles={mutedText}>
-                    Remote workers receive delegated workflow steps when local execution is
-                    unavailable and fallback is permitted.
-                  </Text>
+                  <Text styles={mutedText}>{t('nodes.peers.desc')}</Text>
                 </div>
                 <Badge variant="neutral" fillStyle="subtle">
-                  {data.peers.length} configured
+                  {t('nodes.peers.configuredCount', { count: data.peers.length })}
                 </Badge>
               </div>
 
               {data.peers.length === 0 ? (
                 <InlineAlert variant="informative">
-                  <Heading>Single-node workspace</Heading>
+                  <Heading>{t('nodes.peers.singleNodeHeading')}</Heading>
                   <Content>
-                    No peer workers are configured for this coordinator. All eligible workflow steps
-                    execute locally on <strong>{data.primary.id}</strong>.
+                    <HostMessage
+                      id="nodes.peers.singleNodeBody"
+                      values={{
+                        id: data.primary.id,
+                        strong: (chunks) => <strong>{chunks}</strong>,
+                      }}
+                    />
                   </Content>
                 </InlineAlert>
               ) : (
                 <>
-                  <TableView aria-label="Peer worker nodes" styles={style({ width: 'full' })}>
+                  <TableView
+                    aria-label={t('nodes.peers.sectionAria')}
+                    styles={style({ width: 'full' })}
+                  >
                     <TableHeader>
                       <Column id="id" isRowHeader>
-                        Node ID
+                        {t('nodes.peers.colNodeId')}
                       </Column>
-                      <Column id="endpoint">Endpoint</Column>
-                      <Column id="status">Status</Column>
-                      <Column id="resources">Resources</Column>
-                      <Column id="exported">Exported Ops</Column>
-                      <Column id="diagnostic">Diagnostic</Column>
+                      <Column id="endpoint">{t('nodes.peers.colEndpoint')}</Column>
+                      <Column id="status">{t('nodes.peers.colStatus')}</Column>
+                      <Column id="resources">{t('nodes.peers.colResources')}</Column>
+                      <Column id="exported">{t('nodes.peers.colExported')}</Column>
+                      <Column id="diagnostic">{t('nodes.peers.colDiagnostic')}</Column>
                     </TableHeader>
                     <TableBody items={data.peers}>
                       {(peer) => (
@@ -386,14 +395,16 @@ export function NodesView() {
                           </Cell>
                           <Cell>
                             <StatusLight variant={peer.online ? 'positive' : 'negative'}>
-                              {peer.online ? 'Online' : 'Offline'}
+                              {peer.online ? t('common.online') : t('common.offline')}
                             </StatusLight>
                           </Cell>
                           <Cell>
-                            {peer.resources.length > 0 ? peer.resources.join(', ') : 'None'}
+                            {peer.resources.length > 0
+                              ? peer.resources.join(', ')
+                              : t('common.none')}
                           </Cell>
                           <Cell>{peer.exportedOperations.length}</Cell>
-                          <Cell>{peer.error ?? 'Healthy'}</Cell>
+                          <Cell>{peer.error ?? t('nodes.peers.healthy')}</Cell>
                         </Row>
                       )}
                     </TableBody>

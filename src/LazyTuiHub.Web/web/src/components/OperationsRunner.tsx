@@ -22,7 +22,8 @@ import Play from '@react-spectrum/s2/icons/Play';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useMemo, useState } from 'react';
-import { formatErrorMessage } from '../services/apiClient';
+import { useHostI18n } from '../i18n';
+import { formatHostError } from '../services/apiClient';
 import { inspectCapabilities, invokeCapability } from '../services/controlApi';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
@@ -138,6 +139,7 @@ export function ActionExecutionForm({
   selected: SelectedAction;
   onBack?: () => void;
 }) {
+  const { locale, t } = useHostI18n();
   const [values, setValues] = useState<Record<string, string | boolean>>(() =>
     buildInitialValues(selected.action.parameters),
   );
@@ -154,7 +156,7 @@ export function ActionExecutionForm({
         if (param.kind === 'secret') {
           const text = typeof raw === 'string' ? raw : '';
           if (!param.optional && text.length === 0) {
-            throw new Error(`Secret parameter '${param.parameter}' is required.`);
+            throw new Error(t('operations.runner.secretRequired', { name: param.parameter }));
           }
           if (text.length > 0) {
             secrets[param.parameter] = text;
@@ -168,14 +170,14 @@ export function ActionExecutionForm({
         const text = typeof raw === 'string' ? raw.trim() : '';
         if (text.length === 0) {
           if (!param.optional) {
-            throw new Error(`Parameter '${param.parameter}' is required.`);
+            throw new Error(t('operations.runner.paramRequired', { name: param.parameter }));
           }
           continue;
         }
         if (param.kind === 'number') {
           const numeric = Number(text);
           if (!Number.isFinite(numeric)) {
-            throw new Error(`Parameter '${param.parameter}' must be a valid number.`);
+            throw new Error(t('operations.runner.paramNumber', { name: param.parameter }));
           }
           argumentsJson[param.parameter] = JSON.stringify(numeric);
         } else {
@@ -197,12 +199,12 @@ export function ActionExecutionForm({
         tone: response.ok ? 'positive' : 'negative',
         title: `${selected.group}.${selected.action.action}`,
         description: response.ok
-          ? 'Operation completed.'
-          : 'Operation reported an unsuccessful result.',
+          ? t('operations.runner.toastSuccessDesc')
+          : t('operations.runner.toastUnsuccessfulDesc'),
       });
     },
     onError: (error) => {
-      setValidationError(formatErrorMessage(error, 'Operation failed.'));
+      setValidationError(formatHostError(error, t, t('operations.runner.failedFallback'), locale));
     },
   });
 
@@ -217,7 +219,12 @@ export function ActionExecutionForm({
       <div className={headerRow}>
         <div className={titleGroup}>
           {onBack ? (
-            <ActionButton isQuiet size="S" onPress={onBack} aria-label="Back to command list">
+            <ActionButton
+              isQuiet
+              size="S"
+              onPress={onBack}
+              aria-label={t('operations.runner.backAria')}
+            >
               <ChevronLeft />
             </ActionButton>
           ) : null}
@@ -237,14 +244,14 @@ export function ActionExecutionForm({
 
       {selected.action.dataLossNotice ? (
         <InlineAlert variant="notice">
-          <Heading>Caution: Potential Data Loss</Heading>
+          <Heading>{t('operations.runner.dataLossHeading')}</Heading>
           <Content>{selected.action.dataLossNotice}</Content>
         </InlineAlert>
       ) : null}
 
       {validationError ? (
         <InlineAlert variant="negative">
-          <Heading>Execution error</Heading>
+          <Heading>{t('operations.runner.executionErrorHeading')}</Heading>
           <Content>{validationError}</Content>
         </InlineAlert>
       ) : null}
@@ -252,7 +259,7 @@ export function ActionExecutionForm({
       <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
         <div className={formStack}>
           {selected.action.parameters.length === 0 ? (
-            <Text styles={mutedText}>This operation takes no input parameters.</Text>
+            <Text styles={mutedText}>{t('operations.runner.noParams')}</Text>
           ) : (
             selected.action.parameters.map((param) => {
               const val = values[param.parameter];
@@ -265,8 +272,9 @@ export function ActionExecutionForm({
                       setValues((prev) => ({ ...prev, [param.parameter]: checked }))
                     }
                   >
-                    {param.parameter}
-                    {param.optional ? ' (optional)' : ''}
+                    {param.optional
+                      ? t('operations.runner.optionalSuffix', { name: param.parameter })
+                      : param.parameter}
                   </Switch>
                 );
               }
@@ -277,7 +285,11 @@ export function ActionExecutionForm({
                     key={param.parameter}
                     label={param.parameter}
                     isRequired={!param.optional}
-                    placeholder={param.optional ? 'Optional (default)' : 'Select value'}
+                    placeholder={
+                      param.optional
+                        ? t('operations.runner.enumOptionalPlaceholder')
+                        : t('operations.runner.enumSelectPlaceholder')
+                    }
                     selectedKey={typeof val === 'string' && val.length > 0 ? val : null}
                     onSelectionChange={(key) =>
                       setValues((prev) => ({
@@ -304,7 +316,7 @@ export function ActionExecutionForm({
                     isRequired={!param.optional}
                     value={typeof val === 'string' ? val : ''}
                     onChange={(next) => setValues((prev) => ({ ...prev, [param.parameter]: next }))}
-                    description="Sent securely as a secret value."
+                    description={t('operations.runner.secretDesc')}
                     styles={style({ width: 'full' })}
                   />
                 );
@@ -319,7 +331,9 @@ export function ActionExecutionForm({
                   onChange={(next) => setValues((prev) => ({ ...prev, [param.parameter]: next }))}
                   placeholder={
                     param.defaultValue !== null && param.defaultValue !== undefined
-                      ? `Default: ${String(param.defaultValue)}`
+                      ? t('operations.runner.defaultPlaceholder', {
+                          value: String(param.defaultValue),
+                        })
                       : param.valueType
                   }
                   styles={style({ width: 'full' })}
@@ -336,7 +350,7 @@ export function ActionExecutionForm({
               isDisabled={executeMutation.isPending}
             >
               <Play />
-              <Text>Run Operation</Text>
+              <Text>{t('operations.runner.runButton')}</Text>
             </Button>
           </div>
         </div>
@@ -346,15 +360,15 @@ export function ActionExecutionForm({
         <div className={resultCard}>
           <div className={headerRow}>
             <StatusLight variant={lastResult.ok ? 'positive' : 'negative'}>
-              {lastResult.ok ? 'Succeeded' : 'Failed'}
+              {lastResult.ok ? t('operations.runner.succeeded') : t('operations.runner.failed')}
             </StatusLight>
             <div className={titleGroup}>
               <Badge variant="neutral" fillStyle="subtle">
-                {lastResult.outputs.length} output(s)
+                {t('operations.runner.outputsCount', { count: lastResult.outputs.length })}
               </Badge>
               {lastResult.notifications.length > 0 ? (
                 <Badge variant="informative" fillStyle="subtle">
-                  {lastResult.notifications.length} notice(s)
+                  {t('operations.runner.noticesCount', { count: lastResult.notifications.length })}
                 </Badge>
               ) : null}
             </div>
@@ -362,7 +376,7 @@ export function ActionExecutionForm({
 
           {lastResult.notifications.length > 0 ? (
             <InlineAlert variant="informative">
-              <Heading>Notifications</Heading>
+              <Heading>{t('operations.runner.notificationsHeading')}</Heading>
               <Content>
                 <ul className="lth-compact-list">
                   {lastResult.notifications.map((note) => (
@@ -375,14 +389,14 @@ export function ActionExecutionForm({
 
           {lastResult.result !== null && lastResult.result !== undefined ? (
             <div>
-              <h4 className={outputSectionHeading}>Result</h4>
+              <h4 className={outputSectionHeading}>{t('operations.runner.resultHeading')}</h4>
               <pre className="lth-json-pre">{JSON.stringify(lastResult.result, null, 2)}</pre>
             </div>
           ) : null}
 
           {lastResult.outputs.length > 0 ? (
             <div>
-              <h4 className={outputSectionHeading}>Outputs</h4>
+              <h4 className={outputSectionHeading}>{t('operations.runner.outputsHeading')}</h4>
               <pre className="lth-json-pre">{JSON.stringify(lastResult.outputs, null, 2)}</pre>
             </div>
           ) : null}
@@ -421,6 +435,7 @@ export function filterGroups(data: CapabilitiesResponse | undefined, search: str
 }
 
 function PaletteDialogContent() {
+  const { locale, t } = useHostI18n();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<SelectedAction | null>(null);
   const query = useCapabilitiesQuery(true);
@@ -428,7 +443,7 @@ function PaletteDialogContent() {
 
   return (
     <Dialog size="L" isDismissible data-react-aria-top-layer="true">
-      <Heading slot="title">Operations Palette</Heading>
+      <Heading slot="title">{t('operations.palette.title')}</Heading>
       <Content>
         <div className={paletteBody}>
           {selected ? (
@@ -440,8 +455,8 @@ function PaletteDialogContent() {
           ) : (
             <>
               <SearchField
-                aria-label="Search operations"
-                placeholder="Filter capabilities by group, action, or description..."
+                aria-label={t('operations.palette.searchAria')}
+                placeholder={t('operations.palette.searchPlaceholder')}
                 value={search}
                 onChange={setSearch}
                 autoFocus
@@ -450,17 +465,22 @@ function PaletteDialogContent() {
 
               {query.isLoading ? (
                 <div className={centerState}>
-                  <ProgressCircle aria-label="Loading operations" isIndeterminate />
-                  <Text>Loading capability catalog...</Text>
+                  <ProgressCircle
+                    aria-label={t('operations.palette.loadingAria')}
+                    isIndeterminate
+                  />
+                  <Text>{t('operations.palette.loadingText')}</Text>
                 </div>
               ) : query.isError ? (
                 <InlineAlert variant="negative">
-                  <Heading>Unable to load capabilities</Heading>
-                  <Content>{formatErrorMessage(query.error, 'Request failed.')}</Content>
+                  <Heading>{t('operations.loadFailedHeading')}</Heading>
+                  <Content>
+                    {formatHostError(query.error, t, t('common.requestFailed'), locale)}
+                  </Content>
                 </InlineAlert>
               ) : filtered.length === 0 ? (
                 <div className={centerState}>
-                  <Text>No matching operations found.</Text>
+                  <Text>{t('operations.palette.emptyMatches')}</Text>
                 </div>
               ) : (
                 <div className={listScroll}>
@@ -483,12 +503,13 @@ function PaletteDialogContent() {
                           <div className="lth-cap-item-badges">
                             {action.dataLossNotice ? (
                               <Badge variant="notice" fillStyle="subtle" size="S">
-                                Caution
+                                {t('common.caution')}
                               </Badge>
                             ) : null}
                             <Badge variant="neutral" fillStyle="subtle" size="S">
-                              {action.parameters.length} param
-                              {action.parameters.length === 1 ? '' : 's'}
+                              {t('operations.palette.paramCount', {
+                                count: action.parameters.length,
+                              })}
                             </Badge>
                           </div>
                         </button>

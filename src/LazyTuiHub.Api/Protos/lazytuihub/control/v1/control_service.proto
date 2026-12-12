@@ -251,6 +251,9 @@ message WebPageSummary {
   string entry_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Relative URI of the plugin stylesheet bundle, if present.
   string style_uri = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional BCP 47 locale-to-title overrides declared by the
+  // owning plugin.
+  map<string, string> localized_titles = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Compact summary of the primary host's cluster identity and peer count.
@@ -648,6 +651,9 @@ message DeclaredPageSummary {
   string icon = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Sort priority for navigation ordering.
   int32 order = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional BCP 47 locale-to-title overrides declared by the
+  // owning plugin.
+  map<string, string> localized_titles = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Runtime readiness status of a plugin-declared task.

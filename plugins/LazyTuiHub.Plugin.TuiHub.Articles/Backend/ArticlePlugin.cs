@@ -28,7 +28,14 @@ internal sealed class ArticlePlugin : IApplicationPlugin
             registration.Workflows.Add(workflow);
         registration.AddCapabilities<LocalArticleOperations>("articles");
         registration.Pages.Add(
-            new("reader", "Reader", "book", new(PluginProject.Id, "articles", AccessMode.Read), Order: 10)
+            new(
+                "reader",
+                "Reader",
+                "book",
+                new(PluginProject.Id, "articles", AccessMode.Read),
+                Order: 10,
+                LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "阅读" }
+            )
         );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<ArticleServiceEndpoint>();
     }

@@ -16,7 +16,9 @@ import FolderSearchIcon from '@react-spectrum/s2/icons/FolderSearch';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
+import type { GamesApi } from '../../api';
+import { formatScannerDescription, formatScannerName } from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import type { GamesOverview, ScanSummary } from '../../types';
 
 interface ScanDirectoryDialogProps {
@@ -39,6 +41,7 @@ const pathRowStyle = style({
 });
 
 export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDirectoryDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const scanners = overview?.scanners ?? [];
 
@@ -64,15 +67,15 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
       ]);
       context.notify({
         tone: result.unreadable.length > 0 ? 'notice' : 'positive',
-        title: `Scan complete (${result.foundCount} found)`,
+        title: t('games.scan.toastCompleteTitle', { count: result.foundCount }),
         description:
           result.unreadable.length > 0
-            ? `${result.unreadable.length} unreadable path(s) skipped.`
+            ? t('games.scan.toastSkippedDesc', { count: result.unreadable.length })
             : undefined,
       });
     },
     onError: (error) => {
-      setErrorMessage(getErrorMessage(error, 'Directory scan failed.'));
+      setErrorMessage(formatGamesError(error, t, t('games.scan.errorFallback')));
     },
   });
 
@@ -86,7 +89,7 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
         setSummary(null);
       }
     } catch (error) {
-      setErrorMessage(getErrorMessage(error, 'Could not open folder browser.'));
+      setErrorMessage(formatGamesError(error, t, t('games.scan.browseErrorFallback')));
     } finally {
       setIsBrowsing(false);
     }
@@ -96,11 +99,11 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
     event?.preventDefault();
     const trimmedRoot = rootPath.trim();
     if (!scanner) {
-      setErrorMessage('Select a scanner first.');
+      setErrorMessage(t('games.scan.selectScannerError'));
       return;
     }
     if (!trimmedRoot) {
-      setErrorMessage('Enter or browse for a local folder path.');
+      setErrorMessage(t('games.scan.enterPathError'));
       return;
     }
     setErrorMessage(null);
@@ -110,19 +113,18 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
 
   return (
     <Dialog size="M">
-      <Heading slot="title">Scan Local Directory</Heading>
+      <Heading slot="title">{t('games.scan.title')}</Heading>
       <Content>
         <form onSubmit={handleSubmit} className={formStackStyle}>
-          <Text>
-            Detect locally installed games on the host machine and attach their installation paths
-            and engine/store clues to your library.
-          </Text>
+          <Text>{t('games.scan.intro')}</Text>
 
           <Picker
-            label="Scanner"
+            label={t('games.scan.scannerLabel')}
             selectedKey={scanner}
             isDisabled={scanners.length === 0 || scanMutation.isPending}
-            description={selectedScannerInfo?.description}
+            description={
+              selectedScannerInfo ? formatScannerDescription(selectedScannerInfo, t) : undefined
+            }
             onSelectionChange={(key) => {
               if (key) {
                 setScanner(String(key));
@@ -132,15 +134,15 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
           >
             {scanners.map((item) => (
               <PickerItem key={item.id} id={item.id}>
-                {item.displayName}
+                {formatScannerName(item, t)}
               </PickerItem>
             ))}
           </Picker>
 
           <div className={pathRowStyle}>
             <TextField
-              label="Folder path"
-              placeholder="/path/to/games"
+              label={t('games.scan.pathLabel')}
+              placeholder={t('games.scan.pathPlaceholder')}
               isRequired
               value={rootPath}
               onChange={(next) => {
@@ -156,30 +158,27 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
               onPress={handleBrowse}
             >
               <FolderOpenIcon />
-              <Text>{isBrowsing ? 'Browsing…' : 'Browse…'}</Text>
+              <Text>{isBrowsing ? t('games.scan.browsing') : t('games.scan.browseButton')}</Text>
             </Button>
           </div>
 
           {errorMessage ? (
             <InlineAlert variant="negative">
-              <Heading>Scan failed</Heading>
+              <Heading>{t('games.scan.errorHeading')}</Heading>
               <Text>{errorMessage}</Text>
             </InlineAlert>
           ) : null}
 
           {summary ? (
             <InlineAlert variant={summary.unreadable.length > 0 ? 'notice' : 'positive'}>
-              <Heading>
-                Found {summary.foundCount} game{summary.foundCount === 1 ? '' : 's'}
-              </Heading>
+              <Heading>{t('games.scan.foundHeading', { count: summary.foundCount })}</Heading>
               <Content>
                 {summary.unreadable.length === 0 ? (
-                  <Text>All scanned subdirectories were read cleanly.</Text>
+                  <Text>{t('games.scan.allClean')}</Text>
                 ) : (
                   <div className="games-unreadable-list">
                     <Text>
-                      Skipped {summary.unreadable.length} unreadable path
-                      {summary.unreadable.length === 1 ? '' : 's'}:
+                      {t('games.scan.skippedPaths', { count: summary.unreadable.length })}
                     </Text>
                     <ul className="games-mono-list">
                       {summary.unreadable.map((path) => (
@@ -197,7 +196,7 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
       </Content>
       <ButtonGroup>
         <Button variant="secondary" onPress={onClose}>
-          {summary ? 'Done' : 'Cancel'}
+          {summary ? t('games.common.done') : t('games.common.cancel')}
         </Button>
         <Button
           variant="accent"
@@ -205,7 +204,9 @@ export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDir
           onPress={() => handleSubmit()}
         >
           <FolderSearchIcon />
-          <Text>{scanMutation.isPending ? 'Scanning…' : 'Start Scan'}</Text>
+          <Text>
+            {scanMutation.isPending ? t('games.scan.scanning') : t('games.scan.startButton')}
+          </Text>
         </Button>
       </ButtonGroup>
     </Dialog>

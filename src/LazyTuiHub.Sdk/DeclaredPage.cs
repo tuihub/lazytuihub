@@ -7,5 +7,6 @@ public sealed record DeclaredPage(
     string Title,
     string? Icon = null,
     AccountResourceAccess? RequiredReadResource = null,
-    int Order = 0
+    int Order = 0,
+    IReadOnlyDictionary<string, string>? LocalizedTitles = null
 );

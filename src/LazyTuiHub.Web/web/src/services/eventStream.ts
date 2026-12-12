@@ -76,7 +76,7 @@ class WebEventStreamManager {
         this.stop();
         const { authToken } = useShellStore.getState();
         if (authToken) {
-          useShellStore.getState().clearSession('Session expired while connected to event stream.');
+          useShellStore.getState().clearSession('session_expired');
         }
         return;
       }

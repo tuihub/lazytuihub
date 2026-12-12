@@ -24,6 +24,7 @@ import More from '@react-spectrum/s2/icons/More';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import type { Key } from 'react';
+import { formatReaderError, useReaderI18n } from '../i18n';
 import { isSameScope, useReaderStore } from '../store';
 import type { Feed, ReaderScope, SourceEntry } from '../types';
 
@@ -165,6 +166,7 @@ export function SourcesPane({
   onRefreshFeed,
   onCopyFeedUrl,
 }: SourcesPaneProps) {
+  const { t } = useReaderI18n();
   const scope = useReaderStore((state) => state.scope);
   const setScope = useReaderStore((state) => state.setScope);
   const setDialog = useReaderStore((state) => state.setDialog);
@@ -204,21 +206,21 @@ export function SourcesPane({
   }[] = [
     {
       id: 'unread',
-      label: 'Unread',
+      label: t('reader.scope.unread'),
       scope: { kind: 'unread' },
       count: totals.unread,
       icon: <Email />,
     },
     {
       id: 'today',
-      label: 'Today',
+      label: t('reader.scope.today'),
       scope: { kind: 'today' },
       count: totals.today,
       icon: <CalendarDay />,
     },
     {
       id: 'all',
-      label: 'All articles',
+      label: t('reader.scope.all'),
       scope: { kind: 'all' },
       count: totals.all,
       icon: <ListBulleted />,
@@ -226,18 +228,23 @@ export function SourcesPane({
   ];
 
   return (
-    <aside className={paneRoot} aria-label="Sources and smart views">
+    <aside className={paneRoot} aria-label={t('reader.sources.paneAria')}>
       <div className={paneHeader}>
-        <h2 className={paneTitle}>Reader</h2>
+        <h2 className={paneTitle}>{t('reader.sources.paneTitle')}</h2>
         {isDrawer && onCloseDrawer ? (
-          <ActionButton isQuiet size="S" aria-label="Close sources" onPress={onCloseDrawer}>
+          <ActionButton
+            isQuiet
+            size="S"
+            aria-label={t('reader.sources.closeAria')}
+            onPress={onCloseDrawer}
+          >
             <Close />
           </ActionButton>
         ) : null}
       </div>
 
       <div className={scrollBody}>
-        <nav className={sectionGroup} aria-label="Smart views">
+        <nav className={sectionGroup} aria-label={t('reader.sources.smartViewsAria')}>
           {smartViews.map((item) => {
             const active = isSameScope(scope, item.scope);
             return (
@@ -261,14 +268,14 @@ export function SourcesPane({
           })}
         </nav>
 
-        <section className={sectionGroup} aria-label="Subscriptions">
+        <section className={sectionGroup} aria-label={t('reader.sources.subscriptions')}>
           <div className={sectionHeaderRow}>
-            <span className={sectionLabel}>Subscriptions</span>
+            <span className={sectionLabel}>{t('reader.sources.subscriptions')}</span>
             {rssAvailable && canSubscribe ? (
               <ActionButton
                 isQuiet
                 size="XS"
-                aria-label="Add feed"
+                aria-label={t('reader.sources.addFeed')}
                 onPress={() => setDialog({ kind: 'add-feed' })}
               >
                 <Add />
@@ -279,16 +286,16 @@ export function SourcesPane({
           {!rssAvailable ? (
             <div className={style({ paddingX: 4, paddingY: 4 })}>
               <InlineAlert variant="informative" fillStyle="subtleFill">
-                <Heading>RSS inactive</Heading>
-                <Content>RSS plugin is inactive; existing articles remain readable.</Content>
+                <Heading>{t('reader.sources.rssInactiveHeading')}</Heading>
+                <Content>{t('reader.sources.rssInactiveBody')}</Content>
               </InlineAlert>
             </div>
           ) : isLoadingFeeds && subscribedSources.length === 0 ? (
-            <div className={mutedNotice}>Loading subscriptions…</div>
+            <div className={mutedNotice}>{t('reader.sources.loadingFeeds')}</div>
           ) : subscribedSources.length === 0 ? (
             <div className={emptySubsWrap}>
               <span className={style({ font: 'body-xs', color: 'neutral-subdued' })}>
-                No feeds yet.
+                {t('reader.sources.emptyFeeds')}
               </span>
               {canSubscribe ? (
                 <Button
@@ -297,7 +304,7 @@ export function SourcesPane({
                   onPress={() => setDialog({ kind: 'add-feed' })}
                 >
                   <Add />
-                  <Text>Add feed</Text>
+                  <Text>{t('reader.sources.addFeed')}</Text>
                 </Button>
               ) : null}
             </div>
@@ -305,7 +312,11 @@ export function SourcesPane({
             subscribedSources.map((entry) => {
               const entryScope: ReaderScope = { kind: 'source', source: entry.source };
               const active = isSameScope(scope, entryScope);
-              const errorMessage = feedErrors[entry.source];
+              const rawFeedError = feedErrors[entry.source];
+              const errorMessage =
+                rawFeedError !== undefined
+                  ? formatReaderError(rawFeedError, t, t('reader.error.fetchFeed'))
+                  : undefined;
               const isRefreshing = Boolean(refreshingFeeds[entry.source]);
               const feed = entry.feed;
 
@@ -321,7 +332,11 @@ export function SourcesPane({
                     >
                       <span className="lth-reader-nav-icon" aria-hidden="true">
                         {isRefreshing ? (
-                          <ProgressCircle size="S" isIndeterminate aria-label="Refreshing feed" />
+                          <ProgressCircle
+                            size="S"
+                            isIndeterminate
+                            aria-label={t('reader.sources.refreshingAria')}
+                          />
                         ) : errorMessage ? (
                           <span className="lth-reader-error-icon" title={errorMessage}>
                             <AlertTriangle />
@@ -341,7 +356,11 @@ export function SourcesPane({
                     {feed ? (
                       <div className="lth-reader-source-menu">
                         <MenuTrigger align="end">
-                          <ActionButton isQuiet size="XS" aria-label={`Actions for ${entry.label}`}>
+                          <ActionButton
+                            isQuiet
+                            size="XS"
+                            aria-label={t('reader.sources.actionsAria', { label: entry.label })}
+                          >
                             <More />
                           </ActionButton>
                           <Menu
@@ -354,19 +373,19 @@ export function SourcesPane({
                           >
                             <MenuItem id="refresh">
                               <Refresh />
-                              <Text>Refresh</Text>
+                              <Text>{t('reader.common.refresh')}</Text>
                             </MenuItem>
                             <MenuItem id="rename">
                               <Edit />
-                              <Text>Rename…</Text>
+                              <Text>{t('reader.sources.rename')}</Text>
                             </MenuItem>
                             <MenuItem id="copy">
                               <Copy />
-                              <Text>Copy Feed URL</Text>
+                              <Text>{t('reader.sources.copyUrl')}</Text>
                             </MenuItem>
                             <MenuItem id="unsubscribe">
                               <Delete />
-                              <Text>Unsubscribe…</Text>
+                              <Text>{t('reader.sources.unsubscribe')}</Text>
                             </MenuItem>
                           </Menu>
                         </MenuTrigger>
@@ -385,7 +404,7 @@ export function SourcesPane({
                         isDisabled={isRefreshing}
                         onPress={() => onRefreshFeed(entry.source)}
                       >
-                        Retry
+                        {t('reader.common.retry')}
                       </ActionButton>
                     </div>
                   ) : null}
@@ -396,9 +415,9 @@ export function SourcesPane({
         </section>
 
         {otherSources.length > 0 ? (
-          <section className={sectionGroup} aria-label="Other sources">
+          <section className={sectionGroup} aria-label={t('reader.sources.otherSources')}>
             <div className={sectionHeaderRow}>
-              <span className={sectionLabel}>Other sources</span>
+              <span className={sectionLabel}>{t('reader.sources.otherSources')}</span>
             </div>
             {otherSources.map((entry) => {
               const entryScope: ReaderScope = { kind: 'source', source: entry.source };

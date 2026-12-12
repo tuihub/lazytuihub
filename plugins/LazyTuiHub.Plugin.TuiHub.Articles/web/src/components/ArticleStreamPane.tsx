@@ -14,8 +14,8 @@ import MenuHamburger from '@react-spectrum/s2/icons/MenuHamburger';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { type RefObject, useEffect, useMemo, useRef } from 'react';
-import { formatApiError } from '../api';
 import { formatFullDateTime, formatRelativeTime, formatSourceFallbackLabel } from '../format';
+import { formatReaderError, useReaderI18n } from '../i18n';
 import { extractPlainExcerpt } from '../sanitize';
 import { useReaderStore } from '../store';
 import type { Article, Feed, LayoutMode, ReaderScope } from '../types';
@@ -182,10 +182,11 @@ interface ArticleRowProps {
 }
 
 function ArticleStreamRow({ article, sourceLabel, locale, isSelected, onSelect }: ArticleRowProps) {
+  const { t } = useReaderI18n();
   const excerpt = useMemo(() => extractPlainExcerpt(article.content, 200), [article.content]);
-  const relativeTime = formatRelativeTime(article.publishTime, locale);
-  const fullTime = formatFullDateTime(article.publishTime, locale);
-  const title = article.title.trim() || 'Untitled article';
+  const relativeTime = formatRelativeTime(article.publishTime, locale, t('reader.time.justNow'));
+  const fullTime = formatFullDateTime(article.publishTime, locale, t('reader.time.undated'));
+  const title = article.title.trim() || t('reader.detail.untitled');
 
   return (
     <button
@@ -249,6 +250,7 @@ export function ArticleStreamPane({
   onRetryList,
   onLoadMore,
 }: ArticleStreamPaneProps) {
+  const { t } = useReaderI18n();
   const scope = useReaderStore((state) => state.scope);
   const searchInput = useReaderStore((state) => state.searchInput);
   const appliedSearch = useReaderStore((state) => state.appliedSearch);
@@ -341,7 +343,11 @@ export function ArticleStreamPane({
     }
   }, [listContainerRef, selectedArticleName]);
 
-  const currentFeedError = scope.kind === 'source' ? feedErrors[scope.source] : undefined;
+  const currentFeedErrorRaw = scope.kind === 'source' ? feedErrors[scope.source] : undefined;
+  const currentFeedError =
+    currentFeedErrorRaw !== undefined
+      ? formatReaderError(currentFeedErrorRaw, t, t('reader.error.fetchFeed'))
+      : undefined;
   const isCurrentFeedRefreshing =
     scope.kind === 'source' ? Boolean(refreshingFeeds[scope.source]) : false;
 
@@ -349,8 +355,10 @@ export function ArticleStreamPane({
     if (appliedSearch.trim().length > 0) {
       return (
         <div className={centeredState}>
-          <h3 className={emptyHeading}>No matching articles</h3>
-          <p className={emptyBody}>No articles matched “{appliedSearch}” in this view.</p>
+          <h3 className={emptyHeading}>{t('reader.stream.emptySearchTitle')}</h3>
+          <p className={emptyBody}>
+            {t('reader.stream.emptySearchBody', { query: appliedSearch })}
+          </p>
           <Button
             variant="secondary"
             size="S"
@@ -359,7 +367,7 @@ export function ArticleStreamPane({
               listContainerRef.current?.focus();
             }}
           >
-            Clear search
+            {t('reader.stream.clearSearch')}
           </Button>
         </div>
       );
@@ -368,8 +376,8 @@ export function ArticleStreamPane({
     if (currentScope.kind === 'source' && isCurrentFeedRefreshing) {
       return (
         <div className={centeredState}>
-          <ProgressCircle isIndeterminate aria-label="Fetching feed" />
-          <p className={emptyBody}>Fetching entries from this subscription…</p>
+          <ProgressCircle isIndeterminate aria-label={t('reader.stream.fetchingFeedAria')} />
+          <p className={emptyBody}>{t('reader.stream.fetchingFeedText')}</p>
         </div>
       );
     }
@@ -377,11 +385,11 @@ export function ArticleStreamPane({
     if (currentScope.kind === 'source') {
       return (
         <div className={centeredState}>
-          <h3 className={emptyHeading}>No articles yet</h3>
+          <h3 className={emptyHeading}>{t('reader.stream.emptySourceTitle')}</h3>
           <p className={emptyBody}>
             {currentFeedError
-              ? 'This subscription has not fetched any entries yet.'
-              : 'No entries have been collected for this source.'}
+              ? t('reader.stream.emptySourceErrorBody')
+              : t('reader.stream.emptySourceBody')}
           </p>
           {selectedFeed?.canManage ? (
             <Button
@@ -391,7 +399,11 @@ export function ArticleStreamPane({
               onPress={() => onRetryFeed(selectedFeed.name)}
             >
               <Refresh />
-              <Text>{currentFeedError ? 'Retry refresh' : 'Refresh feed'}</Text>
+              <Text>
+                {currentFeedError
+                  ? t('reader.stream.retryRefresh')
+                  : t('reader.stream.refreshFeed')}
+              </Text>
             </Button>
           ) : null}
         </div>
@@ -401,18 +413,18 @@ export function ArticleStreamPane({
     if (totalLibraryCount === 0 && subscribedFeedCount === 0) {
       return (
         <div className={centeredState}>
-          <h3 className={emptyHeading}>Your reading desk is empty</h3>
+          <h3 className={emptyHeading}>{t('reader.stream.emptyDeskTitle')}</h3>
           <p className={emptyBody}>
             {rssAvailable && canSubscribe
-              ? 'Subscribe to an RSS or Atom feed to start collecting articles.'
+              ? t('reader.stream.emptyDeskBodyCanSubscribe')
               : rssAvailable
-                ? 'Articles collected in this workspace will appear here.'
-                : 'RSS plugin is inactive; existing articles remain readable when present.'}
+                ? t('reader.stream.emptyDeskBodyReadOnly')
+                : t('reader.stream.emptyDeskBodyRssInactive')}
           </p>
           {rssAvailable && canSubscribe ? (
             <Button variant="accent" onPress={() => setDialog({ kind: 'add-feed' })}>
               <Add />
-              <Text>Add first feed…</Text>
+              <Text>{t('reader.stream.addFirstFeed')}</Text>
             </Button>
           ) : null}
         </div>
@@ -422,10 +434,10 @@ export function ArticleStreamPane({
     if (currentScope.kind === 'unread') {
       return (
         <div className={centeredState}>
-          <h3 className={emptyHeading}>All caught up</h3>
-          <p className={emptyBody}>You have no unread articles right now.</p>
+          <h3 className={emptyHeading}>{t('reader.stream.emptyUnreadTitle')}</h3>
+          <p className={emptyBody}>{t('reader.stream.emptyUnreadBody')}</p>
           <Button variant="secondary" size="S" onPress={() => setScope({ kind: 'all' })}>
-            View all articles
+            {t('reader.stream.viewAll')}
           </Button>
         </div>
       );
@@ -434,12 +446,10 @@ export function ArticleStreamPane({
     if (currentScope.kind === 'today') {
       return (
         <div className={centeredState}>
-          <h3 className={emptyHeading}>Nothing published today</h3>
-          <p className={emptyBody}>
-            No articles with today’s publication date are in this workspace.
-          </p>
+          <h3 className={emptyHeading}>{t('reader.stream.emptyTodayTitle')}</h3>
+          <p className={emptyBody}>{t('reader.stream.emptyTodayBody')}</p>
           <Button variant="secondary" size="S" onPress={() => setScope({ kind: 'all' })}>
-            View all articles
+            {t('reader.stream.viewAll')}
           </Button>
         </div>
       );
@@ -447,8 +457,8 @@ export function ArticleStreamPane({
 
     return (
       <div className={centeredState}>
-        <h3 className={emptyHeading}>No articles</h3>
-        <p className={emptyBody}>Refresh a subscription to pull in the latest entries.</p>
+        <h3 className={emptyHeading}>{t('reader.stream.emptyAllTitle')}</h3>
+        <p className={emptyBody}>{t('reader.stream.emptyAllBody')}</p>
       </div>
     );
   };
@@ -456,14 +466,18 @@ export function ArticleStreamPane({
   return (
     <section
       className={layoutMode === 'narrow' ? narrowPaneRoot : paneRoot}
-      aria-label="Article list"
+      aria-label={t('reader.stream.regionAria')}
     >
       <header className={headerBar}>
         <div className={headerLeft}>
           <ActionButton
             isQuiet
             size="S"
-            aria-label={layoutMode === 'wide' ? 'Toggle sources sidebar' : 'Open sources'}
+            aria-label={
+              layoutMode === 'wide'
+                ? t('reader.stream.toggleSourcesAria')
+                : t('reader.stream.openSourcesAria')
+            }
             onPress={onToggleSources}
           >
             <MenuHamburger />
@@ -479,7 +493,11 @@ export function ArticleStreamPane({
         <ActionButton
           isQuiet
           size="S"
-          aria-label={selectedFeed?.canManage ? `Refresh ${scopeTitle}` : 'Refresh articles'}
+          aria-label={
+            selectedFeed?.canManage
+              ? t('reader.stream.refreshScopeAria', { scope: scopeTitle })
+              : t('reader.stream.refreshArticlesAria')
+          }
           isDisabled={isCurrentFeedRefreshing || (isFetching && !isFetchingNextPage)}
           onPress={onRefreshCurrent}
         >
@@ -490,8 +508,8 @@ export function ArticleStreamPane({
       <div className={searchBarWrap}>
         <SearchField
           ref={searchFieldRef}
-          aria-label="Search articles"
-          placeholder="Search articles…"
+          aria-label={t('reader.stream.searchAria')}
+          placeholder={t('reader.stream.searchPlaceholder')}
           size="M"
           styles={fullWidthSearch}
           value={searchInput}
@@ -518,7 +536,7 @@ export function ArticleStreamPane({
       {currentFeedError && scope.kind === 'source' ? (
         <div className={alertPad}>
           <InlineAlert variant="negative" fillStyle="subtleFill">
-            <Heading>Refresh failed</Heading>
+            <Heading>{t('reader.stream.refreshFailedHeading')}</Heading>
             <Content>
               <div className={style({ display: 'flex', flexDirection: 'column', gap: 8 })}>
                 <span>{currentFeedError}</span>
@@ -529,7 +547,7 @@ export function ArticleStreamPane({
                     isDisabled={isCurrentFeedRefreshing}
                     onPress={() => onRetryFeed(scope.source)}
                   >
-                    Retry
+                    {t('reader.common.retry')}
                   </Button>
                 </div>
               </div>
@@ -541,18 +559,18 @@ export function ArticleStreamPane({
       <div ref={listContainerRef} className={listScroll} tabIndex={-1}>
         {isLoading && articles.length === 0 ? (
           <div className={centeredState}>
-            <ProgressCircle isIndeterminate aria-label="Loading articles" />
+            <ProgressCircle isIndeterminate aria-label={t('reader.stream.loadingAria')} />
           </div>
         ) : isError && articles.length === 0 ? (
           <div className={alertPad}>
             <InlineAlert variant="negative">
-              <Heading>Could not load articles</Heading>
+              <Heading>{t('reader.stream.loadErrorHeading')}</Heading>
               <Content>
                 <div className={style({ display: 'flex', flexDirection: 'column', gap: 8 })}>
-                  <span>{formatApiError(error)}</span>
+                  <span>{formatReaderError(error, t)}</span>
                   <div>
                     <Button variant="secondary" size="S" onPress={onRetryList}>
-                      Retry
+                      {t('reader.common.retry')}
                     </Button>
                   </div>
                 </div>
@@ -569,7 +587,7 @@ export function ArticleStreamPane({
                 article={article}
                 sourceLabel={
                   sourceLabelMap.get(article.source) ??
-                  formatSourceFallbackLabel(article.source, article.uri)
+                  formatSourceFallbackLabel(article.source, t, article.uri)
                 }
                 locale={locale}
                 isSelected={article.name === selectedArticleName}
@@ -580,29 +598,33 @@ export function ArticleStreamPane({
             <div className={footerWrap}>
               {isFetchNextPageError ? (
                 <InlineAlert variant="negative" fillStyle="subtleFill">
-                  <Heading>Could not load more articles</Heading>
+                  <Heading>{t('reader.stream.loadMoreErrorHeading')}</Heading>
                   <Content>
                     <div className={style({ display: 'flex', flexDirection: 'column', gap: 8 })}>
-                      <span>{formatApiError(error)}</span>
+                      <span>{formatReaderError(error, t)}</span>
                       <div>
                         <Button variant="secondary" size="S" onPress={onLoadMore}>
-                          Retry
+                          {t('reader.common.retry')}
                         </Button>
                       </div>
                     </div>
                   </Content>
                 </InlineAlert>
               ) : isFetchingNextPage ? (
-                <ProgressCircle size="S" isIndeterminate aria-label="Loading more articles" />
+                <ProgressCircle
+                  size="S"
+                  isIndeterminate
+                  aria-label={t('reader.stream.loadingMoreAria')}
+                />
               ) : hasNextPage ? (
                 <>
                   <div ref={loadMoreSentinelRef} className="lth-reader-sentinel" />
                   <Button variant="secondary" size="S" onPress={onLoadMore}>
-                    Load more
+                    {t('reader.stream.loadMore')}
                   </Button>
                 </>
               ) : (
-                <span className={footerCaption}>End of list</span>
+                <span className={footerCaption}>{t('reader.stream.endOfList')}</span>
               )}
             </div>
           </div>

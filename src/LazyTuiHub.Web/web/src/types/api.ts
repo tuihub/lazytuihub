@@ -22,6 +22,7 @@ export interface WebPageSummary {
   pluginId: string;
   id: string;
   title: string;
+  localizedTitles: Record<string, string>;
   icon: string | null;
   order: number;
   entryUri: string | null;

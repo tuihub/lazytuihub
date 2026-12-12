@@ -5,10 +5,40 @@ import { create } from 'zustand';
 const STORAGE_KEYS = {
   colorScheme: 'lth:host:colorScheme',
   reducedMotion: 'lth:host:reducedMotion',
+  localePreference: 'lth:host:localePreference',
   sidebarCollapsed: 'lth:host:sidebarCollapsed',
   authToken: 'lth:host:authToken',
   selectedAccount: 'lth:host:selectedAccount',
 } as const;
+
+export type SupportedLocale = 'en-US' | 'zh-CN';
+export type LocalePreference = 'system' | SupportedLocale;
+export type AuthNoticeCode = 'session_expired' | 'signed_out' | null;
+
+export function resolveSystemLocale(): SupportedLocale {
+  const candidates =
+    typeof navigator !== 'undefined'
+      ? navigator.languages?.length
+        ? navigator.languages
+        : navigator.language
+          ? [navigator.language]
+          : []
+      : [];
+  for (const tag of candidates) {
+    const lower = tag.trim().toLowerCase();
+    if (lower.startsWith('zh')) {
+      return 'zh-CN';
+    }
+    if (lower.startsWith('en')) {
+      return 'en-US';
+    }
+  }
+  return 'en-US';
+}
+
+function resolveEffectiveLocale(preference: LocalePreference): SupportedLocale {
+  return preference === 'system' ? resolveSystemLocale() : preference;
+}
 
 function readStorage(key: string): string | null {
   try {
@@ -49,6 +79,16 @@ function initialReducedMotion(): boolean {
   return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
+function initialLocalePreference(): LocalePreference {
+  const saved = readStorage(STORAGE_KEYS.localePreference);
+  if (saved === 'system' || saved === 'en-US' || saved === 'zh-CN') {
+    return saved;
+  }
+  return 'system';
+}
+
+const initialLocalePref = initialLocalePreference();
+
 type SseConnectionState = 'connecting' | 'connected' | 'disconnected';
 
 interface DirectoryPromptRequest {
@@ -59,11 +99,13 @@ interface DirectoryPromptRequest {
 interface ShellState {
   colorScheme: ColorScheme;
   reducedMotion: boolean;
+  localePreference: LocalePreference;
+  locale: SupportedLocale;
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   authToken: string | null;
   selectedAccount: string | null;
-  authNotice: string | null;
+  authNotice: AuthNoticeCode;
   sseStatus: SseConnectionState;
   pageBadges: Record<string, number | null>;
   paletteOpen: boolean;
@@ -73,11 +115,13 @@ interface ShellState {
   setColorScheme(scheme: ColorScheme): void;
   toggleColorScheme(): void;
   setReducedMotion(enabled: boolean): void;
+  setLocalePreference(preference: LocalePreference): void;
+  refreshSystemLocale(): void;
   toggleSidebar(): void;
   setMobileNavOpen(open: boolean): void;
   setCredentials(token: string, selectedAccount?: string | null): void;
   setSelectedAccount(account: string | null): void;
-  clearSession(notice?: string | null): void;
+  clearSession(notice?: AuthNoticeCode): void;
   setSseStatus(status: SseConnectionState): void;
   setPageBadge(pluginId: string, pageId: string, count: number | null): void;
   setPaletteOpen(open: boolean): void;
@@ -94,6 +138,8 @@ export function pageBadgeKey(pluginId: string, pageId: string): string {
 export const useShellStore = create<ShellState>((set, get) => ({
   colorScheme: initialColorScheme(),
   reducedMotion: initialReducedMotion(),
+  localePreference: initialLocalePref,
+  locale: resolveEffectiveLocale(initialLocalePref),
   sidebarCollapsed: readStorage(STORAGE_KEYS.sidebarCollapsed) === 'true',
   mobileNavOpen: false,
   authToken: readStorage(STORAGE_KEYS.authToken),
@@ -119,6 +165,24 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setReducedMotion: (reducedMotion) => {
     writeStorage(STORAGE_KEYS.reducedMotion, String(reducedMotion));
     set({ reducedMotion });
+  },
+
+  setLocalePreference: (localePreference) => {
+    writeStorage(STORAGE_KEYS.localePreference, localePreference);
+    set({
+      localePreference,
+      locale: resolveEffectiveLocale(localePreference),
+    });
+  },
+
+  refreshSystemLocale: () => {
+    if (get().localePreference !== 'system') {
+      return;
+    }
+    const next = resolveSystemLocale();
+    if (next !== get().locale) {
+      set({ locale: next });
+    }
   },
 
   toggleSidebar: () => {

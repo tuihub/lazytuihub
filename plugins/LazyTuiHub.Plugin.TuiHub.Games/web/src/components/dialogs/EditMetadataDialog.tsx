@@ -20,8 +20,9 @@ import UndoIcon from '@react-spectrum/s2/icons/Undo';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../../api';
-import { DEFAULT_EDITABLE_FIELDS, getUpstreamField } from '../../format';
+import type { GamesApi } from '../../api';
+import { DEFAULT_EDITABLE_FIELDS, formatGameFieldLabel, getUpstreamField } from '../../format';
+import { formatGamesError, useGamesI18n } from '../../i18n';
 import type { GameDetail, GamesOverview } from '../../types';
 
 interface EditMetadataDialogProps {
@@ -73,6 +74,7 @@ export function EditMetadataDialog({
   gameId,
   onClose,
 }: EditMetadataDialogProps) {
+  const { t } = useGamesI18n();
   const queryClient = useQueryClient();
   const editableFields =
     overview?.editableFields && overview.editableFields.length > 0
@@ -103,10 +105,10 @@ export function EditMetadataDialog({
   const saveMutation = useMutation({
     mutationFn: async () => {
       const detail = detailQuery.data;
-      if (!detail) throw new Error('Game details are not loaded.');
+      if (!detail) throw new Error(t('games.edit.loadError'));
       const trimmedTitle = title.trim();
       if (!trimmedTitle) {
-        throw new Error('A game title is required.');
+        throw new Error(t('games.edit.titleRequired'));
       }
 
       const fieldsPayload: Record<string, string | null> = {};
@@ -145,14 +147,14 @@ export function EditMetadataDialog({
       ]);
       context.notify({
         tone: 'positive',
-        title: `Saved "${updated.entry.title}"`,
-        description: 'Metadata and personal overrides were updated.',
+        title: t('games.edit.toastSavedTitle', { title: updated.entry.title }),
+        description: t('games.edit.toastSavedDesc'),
       });
       onClose();
     },
     onError: (error) => {
       // Preserve every unsaved draft value on failure so user can correct and retry.
-      setSaveError(getErrorMessage(error, 'Failed to save metadata changes.'));
+      setSaveError(formatGamesError(error, t, t('games.edit.saveErrorFallback')));
     },
   });
 
@@ -210,24 +212,24 @@ export function EditMetadataDialog({
 
   return (
     <Dialog size="L">
-      <Heading slot="title">Edit Metadata</Heading>
+      <Heading slot="title">{t('games.edit.title')}</Heading>
       <Content>
         {detailQuery.isPending || !detail || initializedFor !== detail.entry.id ? (
           <div className="games-dialog-loading">
-            <ProgressCircle aria-label="Loading metadata" isIndeterminate size="S" />
-            <Text>Loading metadata…</Text>
+            <ProgressCircle aria-label={t('games.edit.loadingAria')} isIndeterminate size="S" />
+            <Text>{t('games.edit.loadingText')}</Text>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className={formStackStyle}>
             {saveError ? (
               <InlineAlert variant="negative">
-                <Heading>Could not save changes</Heading>
-                <Text>{saveError} Your unsaved edits have been preserved below.</Text>
+                <Heading>{t('games.edit.saveErrorHeading')}</Heading>
+                <Text>{t('games.edit.saveErrorPreserved', { message: saveError })}</Text>
               </InlineAlert>
             ) : null}
 
             <TextField
-              label="Primary title"
+              label={t('games.edit.primaryTitleLabel')}
               isRequired
               value={title}
               onChange={(next) => {
@@ -239,8 +241,8 @@ export function EditMetadataDialog({
             <div className="games-edit-categories">
               <div className={categoryInputRowStyle}>
                 <TextField
-                  label="Categories"
-                  placeholder="Add a category (e.g., RPG, Indie)"
+                  label={t('games.edit.categoriesLabel')}
+                  placeholder={t('games.edit.categoriesPlaceholder')}
                   value={categoryInput}
                   onChange={setCategoryInput}
                   onKeyDown={(event) => {
@@ -257,7 +259,7 @@ export function EditMetadataDialog({
                   onPress={() => addCategory(categoryInput)}
                 >
                   <AddIcon />
-                  <Text>Add</Text>
+                  <Text>{t('games.common.add')}</Text>
                 </Button>
               </div>
 
@@ -269,7 +271,7 @@ export function EditMetadataDialog({
                       <button
                         type="button"
                         className="games-removable-chip-btn"
-                        aria-label={`Remove category ${cat}`}
+                        aria-label={t('games.edit.removeCategoryAria', { category: cat })}
                         onClick={() => removeCategory(cat)}
                       >
                         <CloseIcon />
@@ -278,12 +280,12 @@ export function EditMetadataDialog({
                   ))}
                 </div>
               ) : (
-                <span className="games-field-hint">No categories assigned.</span>
+                <span className="games-field-hint">{t('games.edit.noCategories')}</span>
               )}
 
               {suggestedCategories.length > 0 ? (
                 <div className="games-suggested-cats">
-                  <span className="games-field-hint">Existing:</span>
+                  <span className="games-field-hint">{t('games.edit.existingCategories')}</span>
                   {suggestedCategories.slice(0, 8).map((cat) => (
                     <button
                       key={cat}
@@ -302,6 +304,7 @@ export function EditMetadataDialog({
 
             <div className="games-edit-fields-list">
               {editableFields.map((fieldName) => {
+                const fieldLabel = formatGameFieldLabel(fieldName, t);
                 const draft = fieldDrafts[fieldName] ?? { value: '', state: 'upstream' as const };
                 const upstream = getUpstreamField(detail.sources, fieldName);
                 const hadSavedOverride = Object.hasOwn(detail.overrides, fieldName);
@@ -311,15 +314,15 @@ export function EditMetadataDialog({
                 return (
                   <div key={fieldName} className="games-edit-field-row">
                     <div className="games-edit-field-header">
-                      <span className="games-edit-field-label">{fieldName}</span>
+                      <span className="games-edit-field-label">{fieldLabel}</span>
                       <div className="games-provenance-badges">
                         {draft.state === 'override' ? (
                           <Badge variant="notice" fillStyle="subtle" size="S">
-                            Personal override
+                            {t('games.edit.fieldOverrideBadge')}
                           </Badge>
                         ) : draft.state === 'restore' ? (
                           <Badge variant="informative" fillStyle="subtle" size="S">
-                            Will restore source
+                            {t('games.edit.fieldRestoreBadge')}
                           </Badge>
                         ) : upstream ? (
                           <Badge variant="neutral" fillStyle="subtle" size="S">
@@ -327,7 +330,7 @@ export function EditMetadataDialog({
                           </Badge>
                         ) : (
                           <Badge variant="neutral" fillStyle="outline" size="S">
-                            No upstream value
+                            {t('games.edit.fieldNoUpstreamBadge')}
                           </Badge>
                         )}
                         {canRestore ? (
@@ -337,7 +340,7 @@ export function EditMetadataDialog({
                             onPress={() => restoreFieldToSource(fieldName, detail)}
                           >
                             <UndoIcon />
-                            <Text>Restore source value</Text>
+                            <Text>{t('games.edit.restoreSourceValue')}</Text>
                           </ActionButton>
                         ) : null}
                       </div>
@@ -345,19 +348,23 @@ export function EditMetadataDialog({
 
                     {isMultiline ? (
                       <TextArea
-                        aria-label={fieldName}
+                        aria-label={fieldLabel}
                         value={draft.value}
                         placeholder={
-                          upstream ? upstream.value : `Enter ${fieldName.toLowerCase()}…`
+                          upstream
+                            ? upstream.value
+                            : t('games.edit.enterFieldPlaceholder', { field: fieldLabel })
                         }
                         onChange={(next) => updateFieldValue(fieldName, next, detail)}
                       />
                     ) : (
                       <TextField
-                        aria-label={fieldName}
+                        aria-label={fieldLabel}
                         value={draft.value}
                         placeholder={
-                          upstream ? upstream.value : `Enter ${fieldName.toLowerCase()}…`
+                          upstream
+                            ? upstream.value
+                            : t('games.edit.enterFieldPlaceholder', { field: fieldLabel })
                         }
                         onChange={(next) => updateFieldValue(fieldName, next, detail)}
                       />
@@ -365,7 +372,10 @@ export function EditMetadataDialog({
 
                     {upstream && (draft.state === 'override' || hadSavedOverride) ? (
                       <span className="games-field-hint">
-                        Upstream ({upstream.source}): {upstream.value}
+                        {t('games.edit.upstreamValue', {
+                          source: upstream.source,
+                          value: upstream.value,
+                        })}
                       </span>
                     ) : null}
                   </div>
@@ -377,14 +387,14 @@ export function EditMetadataDialog({
       </Content>
       <ButtonGroup>
         <Button variant="secondary" onPress={onClose}>
-          Cancel
+          {t('games.common.cancel')}
         </Button>
         <Button
           variant="accent"
           isDisabled={!detail || saveMutation.isPending || !title.trim()}
           onPress={() => handleSubmit()}
         >
-          {saveMutation.isPending ? 'Saving…' : 'Save Changes'}
+          {saveMutation.isPending ? t('games.edit.saving') : t('games.edit.saveButton')}
         </Button>
       </ButtonGroup>
     </Dialog>

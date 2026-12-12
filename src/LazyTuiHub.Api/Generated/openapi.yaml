@@ -1927,6 +1927,15 @@ components:
           type: integer
           description: Output only. Sort priority for navigation ordering.
           format: int32
+        localizedTitles:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: >-
+            Output only. Optional BCP 47 locale-to-title overrides declared by
+            the
+             owning plugin.
       description: Web UI page summary persisted in a plugin declaration.
     DeclaredTaskSummary:
       type: object
@@ -3942,6 +3951,15 @@ components:
           type: string
           description: Output only. Relative URI of the plugin stylesheet bundle, if
             present.
+        localizedTitles:
+          readOnly: true
+          type: object
+          additionalProperties:
+            type: string
+          description: >-
+            Output only. Optional BCP 47 locale-to-title overrides declared by
+            the
+             owning plugin.
       description: Navigation metadata and asset locations for a declared plugin Web
         UI page.
     WorkflowConnection:

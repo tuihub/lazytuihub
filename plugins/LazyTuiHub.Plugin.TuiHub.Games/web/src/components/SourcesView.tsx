@@ -20,8 +20,14 @@ import UserAddIcon from '@react-spectrum/s2/icons/UserAdd';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { type GamesApi, getErrorMessage } from '../api';
-import { extractOriginRootPath, formatProviderName, formatSyncTime } from '../format';
+import type { GamesApi } from '../api';
+import {
+  extractOriginRootPath,
+  formatProviderName,
+  formatScannerName,
+  formatSyncTime,
+} from '../format';
+import { formatGamesError, useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GameOriginView, GamesOverview } from '../types';
 
@@ -56,19 +62,18 @@ const sectionTitleStyle = style({
 });
 
 export function SourcesView({ api, context, overview, isRssActive }: SourcesViewProps) {
+  const { locale, t } = useGamesI18n();
   const queryClient = useQueryClient();
   const openDialog = useGamesStore((state) => state.openDialog);
   const selectConnection = useGamesStore((state) => state.selectConnection);
 
   const [pendingDisconnect, setPendingDisconnect] = useState<GameOriginView | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ error: unknown; fallback: string } | null>(null);
 
   const canManage = overview.permissions.canManageSources;
   const accountOrigins = overview.origins.filter((origin) => !origin.local);
   const folderOrigins = overview.origins.filter((origin) => origin.local);
-  const scannerNames = new Map(
-    overview.scanners.map((scanner) => [scanner.id, scanner.displayName]),
-  );
+  const scannersById = new Map(overview.scanners.map((scanner) => [scanner.id, scanner]));
 
   const invalidateLibrary = async () => {
     await Promise.all([
@@ -85,14 +90,19 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       await invalidateLibrary();
       context.notify({
         tone: 'positive',
-        title: `Synced ${origin.label}`,
-        description: `Updated ${result.syncedCount} library entries.`,
+        title: t('games.sources.syncSuccessTitle', { label: origin.label }),
+        description: t('games.sources.syncSuccessDesc', { count: result.syncedCount }),
       });
     },
     onError: (error) => {
-      const message = getErrorMessage(error, 'Failed to synchronize account.');
-      setActionError(message);
-      context.notify({ tone: 'negative', title: 'Sync failed', description: message });
+      const fallback = t('games.sources.syncFailedFallback');
+      const message = formatGamesError(error, t, fallback);
+      setActionError({ error, fallback });
+      context.notify({
+        tone: 'negative',
+        title: t('games.sources.syncFailedTitle'),
+        description: message,
+      });
     },
   });
 
@@ -102,14 +112,19 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
     onSuccess: (result, origin) => {
       context.notify({
         tone: 'positive',
-        title: `Following news for ${origin.label}`,
-        description: `Subscribed to ${result.followedCount} game news feeds in Reader.`,
+        title: t('games.sources.followNewsSuccessTitle', { label: origin.label }),
+        description: t('games.sources.followNewsSuccessDesc', { count: result.followedCount }),
       });
     },
     onError: (error) => {
-      const message = getErrorMessage(error, 'Failed to follow news feeds.');
-      setActionError(message);
-      context.notify({ tone: 'negative', title: 'Follow news failed', description: message });
+      const fallback = t('games.sources.followNewsFailedFallback');
+      const message = formatGamesError(error, t, fallback);
+      setActionError({ error, fallback });
+      context.notify({
+        tone: 'negative',
+        title: t('games.sources.followNewsFailedTitle'),
+        description: message,
+      });
     },
   });
 
@@ -122,17 +137,25 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       const unreadableCount = summary.unreadable.length;
       context.notify({
         tone: unreadableCount > 0 ? 'notice' : 'positive',
-        title: `Re-scanned ${origin.label}`,
+        title: t('games.sources.rescanSuccessTitle', { label: origin.label }),
         description:
           unreadableCount > 0
-            ? `Found ${summary.foundCount} games (${unreadableCount} unreadable paths skipped).`
-            : `Found ${summary.foundCount} games.`,
+            ? t('games.sources.rescanFoundSkippedDesc', {
+                count: summary.foundCount,
+                skipped: unreadableCount,
+              })
+            : t('games.sources.rescanFoundDesc', { count: summary.foundCount }),
       });
     },
     onError: (error) => {
-      const message = getErrorMessage(error, 'Folder scan failed.');
-      setActionError(message);
-      context.notify({ tone: 'negative', title: 'Re-scan failed', description: message });
+      const fallback = t('games.sources.rescanFailedFallback');
+      const message = formatGamesError(error, t, fallback);
+      setActionError({ error, fallback });
+      context.notify({
+        tone: 'negative',
+        title: t('games.sources.rescanFailedTitle'),
+        description: message,
+      });
     },
   });
 
@@ -144,14 +167,21 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       await invalidateLibrary();
       context.notify({
         tone: 'info',
-        title: origin.local ? `Removed ${origin.label}` : `Disconnected ${origin.label}`,
-        description: 'Existing library snapshot and metadata were preserved.',
+        title: origin.local
+          ? t('games.sources.toastRemovedTitle', { label: origin.label })
+          : t('games.sources.toastDisconnectedTitle', { label: origin.label }),
+        description: t('games.sources.toastDisconnectedDesc'),
       });
     },
     onError: (error) => {
-      const message = getErrorMessage(error, 'Failed to disconnect source.');
-      setActionError(message);
-      context.notify({ tone: 'negative', title: 'Disconnect failed', description: message });
+      const fallback = t('games.sources.disconnectFailedFallback');
+      const message = formatGamesError(error, t, fallback);
+      setActionError({ error, fallback });
+      context.notify({
+        tone: 'negative',
+        title: t('games.sources.disconnectFailedTitle'),
+        description: message,
+      });
     },
   });
 
@@ -166,11 +196,8 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
     <div className="games-sources-view">
       <div className={headerStyle}>
         <div>
-          <Heading level={2}>Sources &amp; Folders</Heading>
-          <Text>
-            Manage connected platform accounts, local installation scanners, and offline SQLite
-            metadata catalogs.
-          </Text>
+          <Heading level={2}>{t('games.sources.title')}</Heading>
+          <Text>{t('games.sources.subtitle')}</Text>
         </div>
         {canManage ? (
           <div className={actionRowStyle}>
@@ -180,7 +207,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
               onPress={() => openDialog({ type: 'connect-account' })}
             >
               <UserAddIcon />
-              <Text>Connect Account</Text>
+              <Text>{t('games.sources.connectButton')}</Text>
             </Button>
             <Button
               variant="secondary"
@@ -188,7 +215,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
               onPress={() => openDialog({ type: 'scan-directory' })}
             >
               <FolderSearchIcon />
-              <Text>Scan Folder</Text>
+              <Text>{t('games.sources.scanButton')}</Text>
             </Button>
           </div>
         ) : null}
@@ -196,15 +223,15 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
 
       {actionError ? (
         <InlineAlert variant="negative" styles={style({ marginBottom: 16 })}>
-          <Heading>Source action failed</Heading>
-          <Text>{actionError}</Text>
+          <Heading>{t('games.sources.actionFailedHeading')}</Heading>
+          <Text>{formatGamesError(actionError.error, t, actionError.fallback)}</Text>
         </InlineAlert>
       ) : null}
 
-      <section className="games-sources-section" aria-label="Connected accounts">
+      <section className="games-sources-section" aria-label={t('games.sources.accountsAria')}>
         <div className={sectionTitleStyle}>
           <CloudIcon />
-          <Heading level={3}>Connected Accounts</Heading>
+          <Heading level={3}>{t('games.sources.accountsHeading')}</Heading>
           <Badge variant="neutral" fillStyle="subtle">
             {accountOrigins.length}
           </Badge>
@@ -212,10 +239,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
 
         {accountOrigins.length === 0 ? (
           <div className="games-source-empty-card">
-            <Text>
-              No online accounts connected yet. Connect Steam, Bangumi, or VNDB to sync your owned
-              library and playtime.
-            </Text>
+            <Text>{t('games.sources.accountEmpty')}</Text>
             {canManage && overview.providers.length > 0 ? (
               <Button
                 variant="secondary"
@@ -223,7 +247,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                 onPress={() => openDialog({ type: 'connect-account' })}
               >
                 <UserAddIcon />
-                <Text>Connect Account</Text>
+                <Text>{t('games.sources.connectButton')}</Text>
               </Button>
             ) : null}
           </div>
@@ -236,19 +260,27 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                   <div className="games-source-card-main">
                     <div className="games-source-card-title-row">
                       <Badge variant="informative" fillStyle="subtle">
-                        {formatProviderName(origin.provider)}
+                        {formatProviderName(origin.provider, t)}
                       </Badge>
                       <span className="games-source-card-title">{origin.label}</span>
                       <StatusLight variant={origin.connected ? 'positive' : 'neutral'} size="S">
-                        {origin.connected ? 'Connected' : 'Disconnected (snapshot kept)'}
+                        {origin.connected
+                          ? t('games.sources.connected')
+                          : t('games.sources.disconnectedKept')}
                       </StatusLight>
                     </div>
                     <div className="games-source-card-meta">
                       <span className="games-mono">{origin.externalId}</span>
                       <span>·</span>
-                      <span className="games-tabular">{origin.gameCount} games</span>
+                      <span className="games-tabular">
+                        {t('games.sources.accountCount', { count: origin.gameCount })}
+                      </span>
                       <span>·</span>
-                      <span>Last sync: {formatSyncTime(origin.lastSyncTime, context.locale)}</span>
+                      <span>
+                        {t('games.sources.lastSync', {
+                          time: formatSyncTime(origin.lastSyncTime, locale, t),
+                        })}
+                      </span>
                     </div>
                   </div>
                   <div className={actionRowStyle}>
@@ -257,7 +289,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                       onPress={() => selectConnection(origin.id)}
                       isDisabled={isBusy}
                     >
-                      <Text>View Games</Text>
+                      <Text>{t('games.sources.viewGames')}</Text>
                     </ActionButton>
                     {canManage ? (
                       <ActionButton
@@ -266,7 +298,11 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => syncMutation.mutate(origin)}
                       >
                         <RefreshIcon />
-                        <Text>{isBusy && syncMutation.isPending ? 'Syncing…' : 'Sync'}</Text>
+                        <Text>
+                          {isBusy && syncMutation.isPending
+                            ? t('games.sources.syncing')
+                            : t('games.sources.syncAction')}
+                        </Text>
                       </ActionButton>
                     ) : null}
                     {origin.hasNews && isRssActive ? (
@@ -276,7 +312,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => followNewsMutation.mutate(origin)}
                       >
                         <GlobeGridIcon />
-                        <Text>Follow News</Text>
+                        <Text>{t('games.sources.followNewsAction')}</Text>
                       </ActionButton>
                     ) : null}
                     {canManage && origin.connected ? (
@@ -286,7 +322,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => setPendingDisconnect(origin)}
                       >
                         <DeleteIcon />
-                        <Text>Disconnect</Text>
+                        <Text>{t('games.sources.disconnectAction')}</Text>
                       </ActionButton>
                     ) : null}
                     {canManage && !origin.connected ? (
@@ -298,7 +334,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         }
                       >
                         <UserAddIcon />
-                        <Text>Reconnect</Text>
+                        <Text>{t('games.sources.reconnectAction')}</Text>
                       </ActionButton>
                     ) : null}
                   </div>
@@ -309,10 +345,10 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
         )}
       </section>
 
-      <section className="games-sources-section" aria-label="Scanned local folders">
+      <section className="games-sources-section" aria-label={t('games.sources.foldersAria')}>
         <div className={sectionTitleStyle}>
           <FolderSearchIcon />
-          <Heading level={3}>Scanned Folders</Heading>
+          <Heading level={3}>{t('games.sources.foldersHeading')}</Heading>
           <Badge variant="neutral" fillStyle="subtle">
             {folderOrigins.length}
           </Badge>
@@ -320,10 +356,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
 
         {folderOrigins.length === 0 ? (
           <div className="games-source-empty-card">
-            <Text>
-              No local folders scanned yet. Scan a local directory or Steam library to detect
-              installed games.
-            </Text>
+            <Text>{t('games.sources.folderEmpty')}</Text>
             {canManage && overview.scanners.length > 0 ? (
               <Button
                 variant="secondary"
@@ -331,7 +364,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                 onPress={() => openDialog({ type: 'scan-directory' })}
               >
                 <FolderSearchIcon />
-                <Text>Scan Folder</Text>
+                <Text>{t('games.sources.scanButton')}</Text>
               </Button>
             ) : null}
           </div>
@@ -340,24 +373,35 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
             {folderOrigins.map((origin) => {
               const isBusy = busyOriginId === origin.id;
               const rootPath = extractOriginRootPath(origin.externalId);
+              const scanner = scannersById.get(origin.provider);
               return (
                 <article key={origin.id} className="games-source-card">
                   <div className="games-source-card-main">
                     <div className="games-source-card-title-row">
                       <Badge variant="neutral" fillStyle="subtle">
-                        {scannerNames.get(origin.provider) ?? formatProviderName(origin.provider)}
+                        {scanner
+                          ? formatScannerName(scanner, t)
+                          : formatProviderName(origin.provider, t)}
                       </Badge>
                       <span className="games-source-card-title">{origin.label}</span>
                       <StatusLight variant={origin.connected ? 'positive' : 'neutral'} size="S">
-                        {origin.connected ? 'Active' : 'Removed (snapshot kept)'}
+                        {origin.connected
+                          ? t('games.sources.active')
+                          : t('games.sources.removedKept')}
                       </StatusLight>
                     </div>
                     <div className="games-source-card-meta">
                       <span className="games-mono">{rootPath}</span>
                       <span>·</span>
-                      <span className="games-tabular">{origin.gameCount} games</span>
+                      <span className="games-tabular">
+                        {t('games.sources.accountCount', { count: origin.gameCount })}
+                      </span>
                       <span>·</span>
-                      <span>Last scan: {formatSyncTime(origin.lastSyncTime, context.locale)}</span>
+                      <span>
+                        {t('games.sources.lastScan', {
+                          time: formatSyncTime(origin.lastSyncTime, locale, t),
+                        })}
+                      </span>
                     </div>
                   </div>
                   <div className={actionRowStyle}>
@@ -366,7 +410,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                       onPress={() => selectConnection(origin.id)}
                       isDisabled={isBusy}
                     >
-                      <Text>View Games</Text>
+                      <Text>{t('games.sources.viewGames')}</Text>
                     </ActionButton>
                     {canManage ? (
                       <ActionButton
@@ -375,7 +419,11 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => rescanMutation.mutate(origin)}
                       >
                         <RefreshIcon />
-                        <Text>{isBusy && rescanMutation.isPending ? 'Scanning…' : 'Re-scan'}</Text>
+                        <Text>
+                          {isBusy && rescanMutation.isPending
+                            ? t('games.sources.scanning')
+                            : t('games.sources.rescanAction')}
+                        </Text>
                       </ActionButton>
                     ) : null}
                     {origin.hasNews && isRssActive ? (
@@ -385,7 +433,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => followNewsMutation.mutate(origin)}
                       >
                         <GlobeGridIcon />
-                        <Text>Follow News</Text>
+                        <Text>{t('games.sources.followNewsAction')}</Text>
                       </ActionButton>
                     ) : null}
                     {canManage && origin.connected ? (
@@ -395,7 +443,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                         onPress={() => setPendingDisconnect(origin)}
                       >
                         <DeleteIcon />
-                        <Text>Remove</Text>
+                        <Text>{t('games.sources.removeAction')}</Text>
                       </ActionButton>
                     ) : null}
                   </div>
@@ -406,10 +454,10 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
         )}
       </section>
 
-      <section className="games-sources-section" aria-label="Offline SQLite catalogs">
+      <section className="games-sources-section" aria-label={t('games.sources.offlineAria')}>
         <div className={sectionTitleStyle}>
           <DataIcon />
-          <Heading level={3}>Offline SQLite Catalogs</Heading>
+          <Heading level={3}>{t('games.sources.offlineHeading')}</Heading>
           <Badge variant="neutral" fillStyle="subtle">
             {overview.offlineCatalogs.filter((item) => item.available).length} /{' '}
             {overview.offlineCatalogs.length}
@@ -418,7 +466,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
 
         {overview.offlineCatalogs.length === 0 ? (
           <div className="games-source-empty-card">
-            <Text>No offline catalog providers are active in this workspace.</Text>
+            <Text>{t('games.sources.offlineEmpty')}</Text>
           </div>
         ) : (
           <div className="games-source-list">
@@ -427,10 +475,12 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                 <div className="games-source-card-main">
                   <div className="games-source-card-title-row">
                     <span className="games-source-card-title">
-                      {formatProviderName(catalog.providerId)}
+                      {formatProviderName(catalog.providerId, t)}
                     </span>
                     <StatusLight variant={catalog.available ? 'positive' : 'notice'} size="S">
-                      {catalog.available ? 'Available' : 'Database file not found'}
+                      {catalog.available
+                        ? t('games.sources.available')
+                        : t('games.sources.dbMissing')}
                     </StatusLight>
                   </div>
                   <div className="games-source-card-meta">
@@ -449,17 +499,21 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
             variant="warning"
             title={
               pendingDisconnect.local
-                ? `Remove "${pendingDisconnect.label}"?`
-                : `Disconnect "${pendingDisconnect.label}"?`
+                ? t('games.sources.removeTitle', { label: pendingDisconnect.label })
+                : t('games.sources.disconnectTitle', { label: pendingDisconnect.label })
             }
-            primaryActionLabel={pendingDisconnect.local ? 'Remove' : 'Disconnect'}
-            cancelLabel="Cancel"
+            primaryActionLabel={
+              pendingDisconnect.local
+                ? t('games.sources.removeAction')
+                : t('games.sources.disconnectAction')
+            }
+            cancelLabel={t('games.common.cancel')}
             onCancel={() => setPendingDisconnect(null)}
             onPrimaryAction={() => disconnectMutation.mutate(pendingDisconnect)}
           >
             {pendingDisconnect.local
-              ? 'This disables automatic tracking for this folder while keeping your existing game library snapshot and manual edits intact.'
-              : 'Stored account credentials will be cleared, while your existing synced game snapshot, playtime history, and manual edits stay preserved.'}
+              ? t('games.sources.removeBody')
+              : t('games.sources.disconnectBody')}
           </AlertDialog>
         ) : null}
       </DialogContainer>

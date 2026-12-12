@@ -17,8 +17,8 @@ import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import WebPage from '@react-spectrum/s2/icons/WebPage';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useEffect, useRef } from 'react';
-import { formatApiError } from '../api';
 import { extractHost, formatFullDateTime, formatSourceFallbackLabel } from '../format';
+import { formatReaderError, useReaderI18n } from '../i18n';
 import { isSafeExternalUrl, sanitizeArticleToFragment } from '../sanitize';
 import type { Article, LayoutMode } from '../types';
 
@@ -167,6 +167,7 @@ export function ArticleDetailPane({
   onToggleRead,
   onRetry,
 }: ArticleDetailPaneProps) {
+  const { t } = useReaderI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const proseContainerRef = useRef<HTMLDivElement | null>(null);
   const previousArticleNameRef = useRef<string | null>(null);
@@ -204,7 +205,9 @@ export function ArticleDetailPane({
       const fallback = container.ownerDocument.createElement('span');
       fallback.className = 'lth-reader-broken-image';
       const alt = img.getAttribute('alt')?.trim();
-      fallback.textContent = alt ? `Image unavailable: ${alt}` : 'Image unavailable';
+      fallback.textContent = alt
+        ? t('reader.detail.imageUnavailableWithAlt', { alt })
+        : t('reader.detail.imageUnavailable');
       img.replaceWith(fallback);
     };
 
@@ -221,22 +224,23 @@ export function ArticleDetailPane({
       }
       container.replaceChildren();
     };
-  }, [articleName, articleContent, articleUri]);
+  }, [articleName, articleContent, articleUri, t]);
 
   const safeOriginalUrl = isSafeExternalUrl(article?.uri);
   const originalHost = extractHost(safeOriginalUrl ?? undefined);
   const sourceLabel = article
-    ? (sourceLabelMap.get(article.source) ?? formatSourceFallbackLabel(article.source, article.uri))
+    ? (sourceLabelMap.get(article.source) ??
+      formatSourceFallbackLabel(article.source, t, article.uri))
     : '';
 
   return (
-    <main className={paneRoot} aria-label="Article reader">
+    <main className={paneRoot} aria-label={t('reader.detail.regionAria')}>
       <header className={toolbar}>
         <div className={toolbarGroup}>
           {layoutMode === 'narrow' ? (
             <ActionButton isQuiet size="S" onPress={onBack}>
               <ChevronLeft />
-              <Text>Articles</Text>
+              <Text>{t('reader.detail.articlesBack')}</Text>
             </ActionButton>
           ) : null}
         </div>
@@ -250,7 +254,9 @@ export function ArticleDetailPane({
                 onPress={() => onToggleRead(article)}
               >
                 {article.read ? <Circle /> : <CheckmarkCircle />}
-                <Text>{article.read ? 'Mark as unread' : 'Mark as read'}</Text>
+                <Text>
+                  {article.read ? t('reader.detail.markAsUnread') : t('reader.detail.markAsRead')}
+                </Text>
               </ActionButton>
 
               {safeOriginalUrl ? (
@@ -263,7 +269,7 @@ export function ArticleDetailPane({
                   rel="noopener noreferrer"
                 >
                   <OpenIn />
-                  <Text>Open original</Text>
+                  <Text>{t('reader.detail.openOriginal')}</Text>
                 </LinkButton>
               ) : null}
             </>
@@ -277,22 +283,19 @@ export function ArticleDetailPane({
             <span className="lth-reader-empty-icon" aria-hidden="true">
               <WebPage />
             </span>
-            <h3 className={emptyTitle}>Select an article to read</h3>
-            <p className={emptyHint}>
-              Use ↑ / ↓ or J / K to move through articles, M to toggle read state, and ⌘/Ctrl+F to
-              search.
-            </p>
+            <h3 className={emptyTitle}>{t('reader.detail.emptyTitle')}</h3>
+            <p className={emptyHint}>{t('reader.detail.emptyHint')}</p>
           </div>
         ) : isError && !article ? (
           <div className={layoutMode === 'narrow' ? narrowReadingColumn : readingColumn}>
             <InlineAlert variant="negative">
-              <Heading>Could not open article</Heading>
+              <Heading>{t('reader.detail.loadErrorHeading')}</Heading>
               <Content>
                 <div className={style({ display: 'flex', flexDirection: 'column', gap: 8 })}>
-                  <span>{formatApiError(error)}</span>
+                  <span>{formatReaderError(error, t)}</span>
                   <div>
                     <Button variant="secondary" size="S" onPress={onRetry}>
-                      Retry
+                      {t('reader.common.retry')}
                     </Button>
                   </div>
                 </div>
@@ -301,7 +304,7 @@ export function ArticleDetailPane({
           </div>
         ) : !article ? (
           <div className={centeredEmpty}>
-            <ProgressCircle isIndeterminate aria-label="Loading article" />
+            <ProgressCircle isIndeterminate aria-label={t('reader.detail.loadingAria')} />
           </div>
         ) : (
           <article className={layoutMode === 'narrow' ? narrowReadingColumn : readingColumn}>
@@ -310,17 +313,23 @@ export function ArticleDetailPane({
                 <span>{sourceLabel}</span>
                 <span aria-hidden="true">·</span>
                 <time dateTime={article.publishTime}>
-                  {formatFullDateTime(article.publishTime, locale)}
+                  {formatFullDateTime(article.publishTime, locale, t('reader.time.undated'))}
                 </time>
                 <Badge variant={article.read ? 'neutral' : 'informative'}>
-                  {article.read ? 'Read' : 'Unread'}
+                  {article.read ? t('reader.detail.readBadge') : t('reader.detail.unreadBadge')}
                 </Badge>
                 {isLoading ? (
-                  <ProgressCircle size="S" isIndeterminate aria-label="Syncing article" />
+                  <ProgressCircle
+                    size="S"
+                    isIndeterminate
+                    aria-label={t('reader.detail.syncingAria')}
+                  />
                 ) : null}
               </div>
 
-              <h1 className={articleHeadline}>{article.title.trim() || 'Untitled article'}</h1>
+              <h1 className={articleHeadline}>
+                {article.title.trim() || t('reader.detail.untitled')}
+              </h1>
 
               {safeOriginalUrl && originalHost ? (
                 <a
@@ -341,7 +350,7 @@ export function ArticleDetailPane({
               <div ref={proseContainerRef} className="lth-reader-prose" />
             ) : (
               <div className={emptyBodyNotice}>
-                <span>This entry has no body content stored locally.</span>
+                <span>{t('reader.detail.emptyBody')}</span>
                 {safeOriginalUrl ? (
                   <LinkButton
                     variant="secondary"
@@ -351,7 +360,11 @@ export function ArticleDetailPane({
                     rel="noopener noreferrer"
                   >
                     <OpenIn />
-                    <Text>Read on {originalHost || 'original site'}</Text>
+                    <Text>
+                      {originalHost
+                        ? t('reader.detail.readOnHost', { host: originalHost })
+                        : t('reader.detail.readOnOriginal')}
+                    </Text>
                   </LinkButton>
                 ) : null}
               </div>

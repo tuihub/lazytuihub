@@ -3,7 +3,7 @@ import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import macros from 'unplugin-parcel-macros';
 
-export const supportedLocales = ['en-US', 'zh-CN', 'ja-JP'];
+export const supportedLocales = ['en-US', 'zh-CN'];
 
 const adobeFontsModulePattern =
   /[/\\]@react-spectrum[/\\]s2[/\\]dist[/\\]private[/\\]Fonts\.(?:mjs|cjs)$/;

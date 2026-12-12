@@ -4,6 +4,7 @@ import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
 import Delete from '@react-spectrum/s2/icons/Delete';
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { useState } from 'react';
+import { useHostI18n } from '../i18n';
 import type {
   WorkflowNodeDescriptor,
   WorkflowPlannedNode,
@@ -37,6 +38,7 @@ function shortTypeName(fullType: string): string {
 }
 
 export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNode>) {
+  const { t } = useHostI18n();
   const [settingsExpanded, setSettingsExpanded] = useState(
     () => data.settingsText.trim() !== '{}' && data.settingsText.trim().length > 0,
   );
@@ -46,7 +48,10 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
   const inputs = data.descriptor ? data.descriptor.inputs : data.fallbackInputs;
   const outputs = data.descriptor ? data.descriptor.outputs : data.fallbackOutputs;
   const ownerLabel =
-    data.descriptor?.ownerPlugin ?? data.pluginId ?? data.descriptor?.module ?? 'unregistered';
+    data.descriptor?.ownerPlugin ??
+    data.pluginId ??
+    data.descriptor?.module ??
+    t('workflows.node.unregistered');
 
   return (
     <div
@@ -57,7 +62,11 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           <StatusLight
             size="S"
             variant={hasProblems ? 'negative' : 'positive'}
-            aria-label={hasProblems ? 'Unavailable or has problem' : 'Available'}
+            aria-label={
+              hasProblems
+                ? t('workflows.node.statusProblemAria')
+                : t('workflows.node.statusAvailableAria')
+            }
           />
           <div className="lth-wf-node-titles">
             <div className="lth-wf-node-id" title={data.nodeId}>
@@ -73,7 +82,7 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           <ActionButton
             size="XS"
             isQuiet
-            aria-label={`Remove node ${data.nodeId}`}
+            aria-label={t('workflows.node.removeAria', { nodeId: data.nodeId })}
             onPress={() => data.onDeleteNode(data.nodeId)}
           >
             <Delete />
@@ -92,14 +101,14 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
         ) : null}
         {data.descriptor?.requiredResource ? (
           <Badge variant="notice" fillStyle="subtle" size="S">
-            req: {data.descriptor.requiredResource}
+            {t('workflows.node.requiredPrefix', { resource: data.descriptor.requiredResource })}
           </Badge>
         ) : null}
       </div>
 
       {hasProblems ? (
         <div className="lth-wf-node-problems">
-          {!isAvailable ? <div>Missing plugin or unregistered node type.</div> : null}
+          {!isAvailable ? <div>{t('workflows.node.missingDescriptor')}</div> : null}
           {data.problems.map((problem) => (
             <div key={`${problem.nodeId ?? ''}:${problem.nodeType ?? ''}:${problem.reason}`}>
               {problem.reason}
@@ -157,9 +166,9 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           onClick={() => setSettingsExpanded((open) => !open)}
         >
           {settingsExpanded ? <ChevronDown /> : <ChevronRight />}
-          <span>Settings JSON</span>
+          <span>{t('workflows.node.settingsJson')}</span>
           {data.settingsError ? (
-            <span className="lth-wf-settings-error-dot">Invalid JSON</span>
+            <span className="lth-wf-settings-error-dot">{t('workflows.node.invalidJson')}</span>
           ) : null}
         </button>
 
@@ -167,7 +176,7 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           <div className="lth-wf-settings-body nodrag nowheel">
             <textarea
               className="lth-wf-settings-textarea nodrag nowheel"
-              aria-label={`Settings JSON for ${data.nodeId}`}
+              aria-label={t('workflows.node.settingsAria', { nodeId: data.nodeId })}
               value={data.settingsText}
               onChange={(event) => data.onSettingsTextChange(data.nodeId, event.target.value)}
               spellCheck={false}

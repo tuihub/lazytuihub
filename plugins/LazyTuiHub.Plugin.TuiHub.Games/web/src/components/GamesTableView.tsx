@@ -10,7 +10,8 @@ import {
   TableView,
 } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { formatDateTime, formatPlaytime, formatProviderName } from '../format';
+import { formatDateTime, formatPlaytime, formatProviderName, formatShelfSummary } from '../format';
+import { useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GameShelfItem, GamesOverview } from '../types';
 import { CoverArt } from './CoverArt';
@@ -36,6 +37,7 @@ function getStatusVariant(item: GameShelfItem): 'positive' | 'informative' | 'no
 }
 
 export function GamesTableView({ items, overview, locale, isFiltered }: GamesTableViewProps) {
+  const { t } = useGamesI18n();
   const selectedGameId = useGamesStore((state) => state.selectedGameId);
   const selectGame = useGamesStore((state) => state.selectGame);
 
@@ -56,7 +58,7 @@ export function GamesTableView({ items, overview, locale, isFiltered }: GamesTab
   return (
     <div className="games-table-wrap">
       <TableView
-        aria-label="Game library table"
+        aria-label={t('games.table.ariaLabel')}
         selectionMode="single"
         selectionStyle="highlight"
         density="regular"
@@ -67,19 +69,19 @@ export function GamesTableView({ items, overview, locale, isFiltered }: GamesTab
       >
         <TableHeader>
           <Column id="title" isRowHeader defaultWidth="3fr" minWidth={220}>
-            Title
+            {t('games.table.colTitle')}
           </Column>
           <Column id="sources" defaultWidth="1.4fr" minWidth={120}>
-            Sources
+            {t('games.table.colSources')}
           </Column>
           <Column id="status" defaultWidth="1.4fr" minWidth={140}>
-            Scope / Status
+            {t('games.table.colStatus')}
           </Column>
           <Column id="playtime" align="end" width={104}>
-            Playtime
+            {t('games.table.colPlaytime')}
           </Column>
           <Column id="lastPlayed" align="end" width={132}>
-            Last Played
+            {t('games.table.colLastPlayed')}
           </Column>
         </TableHeader>
         <TableBody items={items}>
@@ -111,24 +113,24 @@ export function GamesTableView({ items, overview, locale, isFiltered }: GamesTab
                     <div className="games-chip-row">
                       {item.providers.map((provider) => (
                         <Badge key={provider} variant="neutral" fillStyle="subtle" size="S">
-                          {formatProviderName(provider)}
+                          {formatProviderName(provider, t)}
                         </Badge>
                       ))}
                     </div>
                   ) : (
                     <Badge variant="notice" fillStyle="subtle" size="S">
-                      Needs match
+                      {t('games.grid.pillNeedsMatch')}
                     </Badge>
                   )}
                 </Cell>
                 <Cell>
                   <StatusLight variant={getStatusVariant(item)} size="S">
-                    {item.summary}
+                    {formatShelfSummary(item, t)}
                   </StatusLight>
                 </Cell>
                 <Cell align="end">
                   <span className="games-tabular games-table-playtime">
-                    {formatPlaytime(item.totalMinutes)}
+                    {formatPlaytime(item.totalMinutes, t)}
                   </span>
                 </Cell>
                 <Cell align="end">

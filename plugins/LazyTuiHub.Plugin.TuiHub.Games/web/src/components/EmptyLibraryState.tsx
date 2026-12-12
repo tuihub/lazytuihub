@@ -10,6 +10,7 @@ import AddIcon from '@react-spectrum/s2/icons/Add';
 import FolderSearchIcon from '@react-spectrum/s2/icons/FolderSearch';
 import UserAddIcon from '@react-spectrum/s2/icons/UserAdd';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { useGamesI18n } from '../i18n';
 import { useGamesStore } from '../store';
 import type { GamesOverview } from '../types';
 
@@ -27,6 +28,7 @@ const containerStyle = style({
 });
 
 export function EmptyLibraryState({ overview, isFiltered }: EmptyLibraryStateProps) {
+  const { t } = useGamesI18n();
   const openDialog = useGamesStore((state) => state.openDialog);
   const clearFilters = useGamesStore((state) => state.clearFilters);
 
@@ -39,14 +41,11 @@ export function EmptyLibraryState({ overview, isFiltered }: EmptyLibraryStatePro
     return (
       <div className={containerStyle}>
         <IllustratedMessage size="M">
-          <Heading>No matching games</Heading>
-          <Content>
-            No games match the current scope, source, or filter criteria. Adjust your filters or
-            clear them to browse the full library.
-          </Content>
+          <Heading>{t('games.empty.filteredTitle')}</Heading>
+          <Content>{t('games.empty.filteredBody')}</Content>
           <ButtonGroup>
             <Button variant="secondary" onPress={clearFilters}>
-              Clear filters
+              {t('games.toolbar.clearFilters')}
             </Button>
           </ButtonGroup>
         </IllustratedMessage>
@@ -57,28 +56,25 @@ export function EmptyLibraryState({ overview, isFiltered }: EmptyLibraryStatePro
   return (
     <div className={containerStyle}>
       <IllustratedMessage size="M">
-        <Heading>Your game library is empty</Heading>
-        <Content>
-          Connect an online account, scan a local games folder, or add a game manually to start
-          building your library.
-        </Content>
+        <Heading>{t('games.empty.libraryTitle')}</Heading>
+        <Content>{t('games.empty.libraryBody')}</Content>
         <ButtonGroup>
           {canManageSources && hasProviders ? (
             <Button variant="accent" onPress={() => openDialog({ type: 'connect-account' })}>
               <UserAddIcon />
-              <Text>Connect Account</Text>
+              <Text>{t('games.toolbar.connectAccount')}</Text>
             </Button>
           ) : null}
           {canManageSources && hasScanners ? (
             <Button variant="secondary" onPress={() => openDialog({ type: 'scan-directory' })}>
               <FolderSearchIcon />
-              <Text>Scan Local Folder</Text>
+              <Text>{t('games.toolbar.scanFolder')}</Text>
             </Button>
           ) : null}
           {canAdd ? (
             <Button variant="secondary" onPress={() => openDialog({ type: 'add-game' })}>
               <AddIcon />
-              <Text>Add Game</Text>
+              <Text>{t('games.toolbar.addGame')}</Text>
             </Button>
           ) : null}
         </ButtonGroup>

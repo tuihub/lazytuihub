@@ -29,7 +29,14 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.DataTypes.Add("games.game");
         registration.AddCapabilities<GameOperations>(Group);
         registration.Pages.Add(
-            new("games", "Games", "gamepad", new(PluginProject.Id, Group, AccessMode.Read), Order: 20)
+            new(
+                "games",
+                "Games",
+                "gamepad",
+                new(PluginProject.Id, Group, AccessMode.Read),
+                Order: 20,
+                LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "游戏库" }
+            )
         );
         registration.FilesystemBrowsePermissions.Add(
             new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
