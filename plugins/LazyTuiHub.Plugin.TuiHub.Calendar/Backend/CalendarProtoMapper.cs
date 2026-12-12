@@ -73,14 +73,11 @@ internal static class CalendarProtoMapper
             Location = record.Location,
             Uri = record.Uri,
             AllDay = record.AllDay,
+            Approximate = record.Approximate,
             TimeZone = record.TimeZone,
             RecurrenceRule = record.RecurrenceRule,
             Confirmation = ToProtoConfirmation(record.Confirmation),
             Priority = record.Priority,
-            SemanticKind = ToProtoSemanticKind(record.SemanticKind),
-            Importance = ToProtoImportance(record.Importance),
-            Badge = record.Badge,
-            OwnerPluginId = record.OwnerPluginId,
             ReadOnly = readOnly,
             CreateTime = Timestamp.FromDateTimeOffset(record.CreatedAt),
             UpdateTime = Timestamp.FromDateTimeOffset(record.UpdatedAt),
@@ -96,17 +93,6 @@ internal static class CalendarProtoMapper
         foreach (var ex in record.ExceptionTimes)
             proto.ExceptionTimes.Add(Timestamp.FromDateTimeOffset(ex));
         proto.Categories.AddRange(record.Categories);
-        if (record.Target is { } target)
-        {
-            proto.TargetReference = new EventTargetReference
-            {
-                DataType = target.DataType,
-                Key = target.Key,
-                RouteUri = target.RouteUri,
-            };
-        }
-        foreach (var (key, value) in record.Attributes)
-            proto.Attributes[key] = value;
         return proto;
     }
 
@@ -124,78 +110,26 @@ internal static class CalendarProtoMapper
             Uri = occ.Event.Uri,
             CalendarColor = occ.Calendar.Color,
             AllDay = occ.Event.AllDay,
+            Approximate = occ.Event.Approximate,
             StartTime = Timestamp.FromDateTimeOffset(occ.StartTime),
             EndTime = Timestamp.FromDateTimeOffset(occ.EndTime),
             StartDate = ToProtoDate(occ.StartDate),
             EndDate = ToProtoDate(occ.EndDate),
             Confirmation = ToProtoConfirmation(occ.Event.Confirmation),
             Priority = occ.Event.Priority,
-            SemanticKind = ToProtoSemanticKind(occ.Event.SemanticKind),
-            Importance = ToProtoImportance(occ.Event.Importance),
-            Badge = occ.Event.Badge,
-            OwnerPluginId = occ.Event.OwnerPluginId,
             ReadOnly = readOnly,
             Recurring = occ.Recurring,
         };
         proto.Categories.AddRange(occ.Event.Categories);
-        if (occ.Event.Target is { } target)
-        {
-            proto.TargetReference = new EventTargetReference
-            {
-                DataType = target.DataType,
-                Key = target.Key,
-                RouteUri = target.RouteUri,
-            };
-        }
-        foreach (var (key, value) in occ.Event.Attributes)
-            proto.Attributes[key] = value;
         return proto;
     }
 
-    public static SummarizeChronicleResponse ToProto(ChronicleSummaryResult summary, CalendarStore store)
-    {
-        var response = new SummarizeChronicleResponse
-        {
-            Totals = new ChronicleTotals
-            {
-                TotalCount = summary.TotalCount,
-                ScheduleCount = summary.ScheduleCount,
-                RecordCount = summary.RecordCount,
-                MilestoneCount = summary.MilestoneCount,
-                LowImportanceCount = summary.LowCount,
-                NormalImportanceCount = summary.NormalCount,
-                HighImportanceCount = summary.HighCount,
-                LandmarkImportanceCount = summary.LandmarkCount,
-            },
-            Truncated = summary.Truncated,
-        };
-        foreach (var bucket in summary.DayBuckets)
-        {
-            response.DayBuckets.Add(
-                new ChronicleDayBucket
-                {
-                    Date = ToProtoDate(bucket.Date),
-                    ScheduleCount = bucket.ScheduleCount,
-                    RecordCount = bucket.RecordCount,
-                    MilestoneCount = bucket.MilestoneCount,
-                    HighestImportance = ToProtoImportance(bucket.HighestImportance),
-                }
-            );
-        }
-        foreach (var highlight in summary.Highlights)
-            response.Highlights.Add(ToProto(highlight, store));
-        return response;
-    }
-
-    public static PluginCalendarEventDraft ToDraft(ProtoEvent ev, string fallbackTimeZone = "UTC")
-    {
-        PluginEventTarget? target = ev.TargetReference is not null
-            ? new(ev.TargetReference.DataType, ev.TargetReference.Key, ev.TargetReference.RouteUri)
-            : null;
-        return new(
+    public static PluginCalendarEventDraft ToDraft(ProtoEvent ev, string fallbackTimeZone = "UTC") =>
+        new(
             Uid: ev.IcalUid,
             Summary: ev.Summary,
             AllDay: ev.AllDay,
+            Approximate: ev.Approximate,
             StartTime: ev.StartTime?.ToDateTimeOffset(),
             EndTime: ev.EndTime?.ToDateTimeOffset(),
             StartDate: FromProtoDate(ev.StartDate),
@@ -209,21 +143,15 @@ internal static class CalendarProtoMapper
             RecurrenceId: ev.RecurrenceId,
             Confirmation: FromProtoConfirmation(ev.Confirmation),
             Categories: ev.Categories.ToArray(),
-            Priority: ev.Priority,
-            SemanticKind: FromProtoSemanticKind(ev.SemanticKind),
-            Importance: FromProtoImportance(ev.Importance),
-            Badge: ev.Badge,
-            Target: target,
-            Attributes: ev.Attributes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-            OwnerPluginId: ev.OwnerPluginId
+            Priority: ev.Priority
         );
-    }
 
     public static PluginCalendarEventDraft ToDraft(CalendarEventRecord record) =>
         new(
             Uid: record.IcalUid,
             Summary: record.Summary,
             AllDay: record.AllDay,
+            Approximate: record.Approximate,
             StartTime: record.StartTime,
             EndTime: record.EndTime,
             StartDate: record.StartDate,
@@ -237,13 +165,7 @@ internal static class CalendarProtoMapper
             RecurrenceId: record.RecurrenceId,
             Confirmation: record.Confirmation,
             Categories: record.Categories,
-            Priority: record.Priority,
-            SemanticKind: record.SemanticKind,
-            Importance: record.Importance,
-            Badge: record.Badge,
-            Target: record.Target,
-            Attributes: record.Attributes,
-            OwnerPluginId: record.OwnerPluginId
+            Priority: record.Priority
         );
 
     public static Date ToProtoDate(DateOnly value) =>
@@ -286,41 +208,5 @@ internal static class CalendarProtoMapper
             EventConfirmation.Tentative => CalendarEventConfirmation.Tentative,
             EventConfirmation.Cancelled => CalendarEventConfirmation.Cancelled,
             _ => CalendarEventConfirmation.Confirmed,
-        };
-
-    public static EventSemanticKind ToProtoSemanticKind(CalendarEventKind value) =>
-        value switch
-        {
-            CalendarEventKind.Record => EventSemanticKind.Record,
-            CalendarEventKind.Milestone => EventSemanticKind.Milestone,
-            _ => EventSemanticKind.Schedule,
-        };
-
-    public static CalendarEventKind FromProtoSemanticKind(EventSemanticKind value) =>
-        value switch
-        {
-            EventSemanticKind.Record => CalendarEventKind.Record,
-            EventSemanticKind.Milestone => CalendarEventKind.Milestone,
-            _ => CalendarEventKind.Schedule,
-        };
-
-    public static EventImportance ToProtoImportance(CalendarEventImportance value) =>
-        value switch
-        {
-            CalendarEventImportance.Low => EventImportance.Low,
-            CalendarEventImportance.Normal => EventImportance.Normal,
-            CalendarEventImportance.High => EventImportance.High,
-            CalendarEventImportance.Landmark => EventImportance.Landmark,
-            _ => EventImportance.Unspecified,
-        };
-
-    public static CalendarEventImportance FromProtoImportance(EventImportance value) =>
-        value switch
-        {
-            EventImportance.Low => CalendarEventImportance.Low,
-            EventImportance.Normal => CalendarEventImportance.Normal,
-            EventImportance.High => CalendarEventImportance.High,
-            EventImportance.Landmark => CalendarEventImportance.Landmark,
-            _ => CalendarEventImportance.Unspecified,
         };
 }

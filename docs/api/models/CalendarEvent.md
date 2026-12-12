@@ -2,8 +2,7 @@
 
 **Type:** `object`
 
-A standard RFC 5545 calendar event (`VEVENT`) augmented with LazyTuiHub
-semantic classification, importance, and cross-plugin reference metadata.
+A standard RFC 5545 calendar event (`VEVENT`).
 
 - **`summary` (required)**: `string`
 
@@ -11,16 +10,11 @@ semantic classification, importance, and cross-plugin reference metadata.
 - **`allDay`**: `boolean`
 
   Optional. Whether this event uses floating all-day `VALUE=DATE` bounds (`start_date` and `end_date`).
-- **`attributes`**: `object`
+- **`approximate`**: `boolean`
 
-  Optional. Flat string metadata pairs preserved across `.ics` export and import as `X-LAZYTUIHUB-ATTR-*`.
-
-  **Additional properties:**
-
-  `string`
-- **`badge`**: `string`
-
-  Optional. Short icon or badge token rendered alongside the event in UI views.
+  Optional. Whether `start_time` and `end_time` represent approximate rather than exact bounds.
+  Ignored when `all_day` is true. Retained locally in the workspace without altering stored
+  intervals or RFC 5545 iCalendar / CalDAV payloads.
 - **`categories`**: `array of string`
 
   Optional. Category tags corresponding to RFC 5545 `CATEGORIES`.
@@ -50,22 +44,15 @@ semantic classification, importance, and cross-plugin reference metadata.
 
   Optional. RFC 5545 `UID` identifying this event across imports and syncs.
   Generated automatically when omitted on creation.
-- **`importance`**: `string`, format: `enum`, possible values: `"EVENT_IMPORTANCE_UNSPECIFIED", "LOW", "NORMAL", "HIGH", "LANDMARK"`
-
-  Optional. Importance tier bidirectionally mapped to RFC 5545 `priority`.
 - **`location`**: `string`
 
   Optional. Physical or virtual venue corresponding to RFC 5545 `LOCATION`.
 - **`name`**: `string`
 
   Identifier. The event resource name, `calendars/{calendar}/events/{calendar_event}`.
-- **`ownerPluginId`**: `string`, readOnly
-
-  Output only. Identifier of the plugin that produced this event, if any.
 - **`priority`**: `integer`, format: `int32`
 
   Optional. RFC 5545 `PRIORITY` (`0` undefined, `1` highest through `9` lowest).
-  Automatically aligned with `importance` when one is omitted.
 - **`readOnly`**: `boolean`, readOnly
 
   Output only. Whether direct user modification or deletion of this event is blocked.
@@ -75,18 +62,12 @@ semantic classification, importance, and cross-plugin reference metadata.
 - **`recurrenceRule`**: `string`
 
   Optional. RFC 5545 `RRULE` expression without a leading `RRULE:` prefix.
-- **`semanticKind`**: `string`, format: `enum`, possible values: `"EVENT_SEMANTIC_KIND_UNSPECIFIED", "SCHEDULE", "RECORD", "MILESTONE"`
-
-  Optional. Business semantic role of this entry. Defaults to `SCHEDULE`.
 - **`startDate`**: `string`, format: `date`
 
   Optional. Floating civil start date when `all_day` is true.
 - **`startTime`**: `string`, format: `date-time`
 
   Optional. Event start instant for timed events (`all_day` is false).
-- **`targetReference`**: [EventTargetReference](../models/EventTargetReference.md)
-
-  Optional. Reference linking this event back to a plugin domain object.
 - **`timeZone`**: `string`
 
   Optional. IANA time zone identifier associated with `start_time` and recurrence expansion.
@@ -103,6 +84,7 @@ semantic classification, importance, and cross-plugin reference metadata.
 {
   "name": "",
   "icalUid": "",
+  "recurrenceId": "",
   "summary": "",
   "description": "",
   "location": "",
@@ -122,17 +104,9 @@ semantic classification, importance, and cross-plugin reference metadata.
     ""
   ],
   "priority": 1,
-  "semanticKind": "EVENT_SEMANTIC_KIND_UNSPECIFIED",
-  "importance": "EVENT_IMPORTANCE_UNSPECIFIED",
-  "badge": "",
-  "ownerPluginId": "",
-  "targetReference": {},
-  "attributes": {
-    "additionalProperty": ""
-  },
   "readOnly": true,
   "createTime": "2000-01-01T00:00:00.000Z",
   "updateTime": "2000-01-01T00:00:00.000Z",
-  "recurrenceId": ""
+  "approximate": true
 }
 ```

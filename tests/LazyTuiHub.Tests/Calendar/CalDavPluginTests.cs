@@ -201,7 +201,11 @@ public sealed class CalDavPluginTests
                     CalendarEvent = new()
                     {
                         IcalUid = "local-push-1",
-                        Summary = "CalDAV Pushed Milestone",
+                        Summary = "CalDAV Pushed Event",
+                        Approximate = true,
+                        Description = "Two-way sync verification",
+                        Location = "Desk",
+                        Uri = "https://example.com/caldav-event",
                         StartTime = Timestamp.FromDateTimeOffset(
                             new DateTimeOffset(2026, 12, 10, 15, 0, 0, TimeSpan.Zero)
                         ),
@@ -209,10 +213,8 @@ public sealed class CalDavPluginTests
                             new DateTimeOffset(2026, 12, 10, 16, 0, 0, TimeSpan.Zero)
                         ),
                         RecurrenceRule = "FREQ=DAILY;COUNT=2",
-                        SemanticKind = EventSemanticKind.Milestone,
-                        Importance = EventImportance.High,
-                        Badge = "star",
-                        Attributes = { ["origin"] = "lazytuihub" },
+                        Categories = { "Sync", "CalDAV" },
+                        Priority = 3,
                     },
                 },
                 Token
@@ -220,8 +222,9 @@ public sealed class CalDavPluginTests
             Assert.True(personal.Items.TryGetValue("local-push-1.ics", out var remoteCreated));
             Assert.Contains("RRULE:FREQ=DAILY;COUNT=2", remoteCreated.Ics, StringComparison.Ordinal);
             Assert.Contains("PRIORITY:3", remoteCreated.Ics, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-KIND:MILESTONE", remoteCreated.Ics, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-BADGE:star", remoteCreated.Ics, StringComparison.Ordinal);
+            Assert.Contains("LOCATION:Desk", remoteCreated.Ics, StringComparison.Ordinal);
+            Assert.Contains("CATEGORIES:Sync,CalDAV", remoteCreated.Ics, StringComparison.Ordinal);
+            Assert.DoesNotContain("X-LAZYTUIHUB-", remoteCreated.Ics, StringComparison.OrdinalIgnoreCase);
 
             // Successful update with matching If-Match ETag
             var updated = await remote.UpdateCalendarEventAsync(
@@ -260,6 +263,7 @@ public sealed class CalDavPluginTests
             // Sync reconciles new ETag, then DeleteCalendarEvent removes remotely & locally
             personal.Ctag = "ctag-v4";
             await remote.RefreshCalendarAsync(new() { Name = personalCal.Name }, Token);
+            Assert.True((await remote.GetCalendarEventAsync(new() { Name = created.Name }, Token)).Approximate);
             await remote.DeleteCalendarEventAsync(new() { Name = created.Name }, Token);
             Assert.False(personal.Items.ContainsKey("local-push-1.ics"));
 

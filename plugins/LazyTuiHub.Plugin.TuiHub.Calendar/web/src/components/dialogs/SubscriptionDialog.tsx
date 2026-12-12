@@ -47,7 +47,6 @@ export function SubscriptionDialog({ api, context, onClose }: SubscriptionDialog
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] }),
       queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] }),
-      queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] }),
     ]);
   };
 

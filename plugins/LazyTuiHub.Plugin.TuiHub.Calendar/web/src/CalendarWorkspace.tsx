@@ -1,32 +1,40 @@
 import type { ColorScheme, PluginMountContext } from '@lazytuihub/plugin-contract';
 import { Content, Heading, InlineAlert, ProgressCircle, Text } from '@react-spectrum/s2';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCalendarApi } from './api';
 import { CalendarInspector } from './components/CalendarInspector';
 import { CalendarSidebar } from './components/CalendarSidebar';
+import { CalendarStageViewport } from './components/CalendarStageViewport';
 import { CalendarToolbar } from './components/CalendarToolbar';
-import { DayView } from './components/DayView';
 import { CalendarDialogs } from './components/dialogs/CalendarDialogs';
-import { MonthView } from './components/MonthView';
-import { WeekView } from './components/WeekView';
-import { YearView } from './components/YearView';
 import {
-  addDaysToKey,
-  civilToKey,
-  computeQueryRange,
+  computeYearWindowRange,
   getLocalTimeZone,
-  minImportanceForFilter,
-  semanticKindsForFilter,
+  indexOccurrencesByDate,
+  keyToCivil,
   triggerFileDownload,
 } from './dateUtils';
 import { formatCalendarError, resolveCalendarDisplayName, useCalendarI18n } from './i18n';
 import { useCalendarStore } from './store';
-import type { CalDavConnectionInfo, CalendarInfo } from './types';
+import type { CalDavConnectionInfo, CalendarInfo, CalendarLayoutMode } from './types';
 
 interface CalendarWorkspaceProps {
   readonly context: PluginMountContext;
   readonly colorScheme: ColorScheme;
+}
+
+const WIDE_BREAKPOINT_PX = 1040;
+const MEDIUM_BREAKPOINT_PX = 680;
+
+function layoutModeForWidth(width: number): CalendarLayoutMode {
+  if (width >= WIDE_BREAKPOINT_PX) {
+    return 'wide';
+  }
+  if (width >= MEDIUM_BREAKPOINT_PX) {
+    return 'medium';
+  }
+  return 'mobile';
 }
 
 export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspaceProps) {
@@ -34,30 +42,56 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const queryClient = useQueryClient();
   const api = useMemo(() => createCalendarApi(context.api), [context.api]);
   const viewerTimeZone = useMemo(() => getLocalTimeZone(), []);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
+  const layoutMode = useCalendarStore((s) => s.layoutMode);
   const viewMode = useCalendarStore((s) => s.viewMode);
   const anchorDateKey = useCalendarStore((s) => s.anchorDateKey);
-  const selectedDateKey = useCalendarStore((s) => s.selectedDateKey);
-  const semanticFilter = useCalendarStore((s) => s.semanticFilter);
-  const importanceFilter = useCalendarStore((s) => s.importanceFilter);
   const searchQuery = useCalendarStore((s) => s.searchQuery);
   const sidebarOpen = useCalendarStore((s) => s.sidebarOpen);
   const inspectorOpen = useCalendarStore((s) => s.inspectorOpen);
+  const overlaySidebarOpen = useCalendarStore((s) => s.overlaySidebarOpen);
+  const overlayInspectorOpen = useCalendarStore((s) => s.overlayInspectorOpen);
   const activeDialog = useCalendarStore((s) => s.activeDialog);
 
+  const setLayoutMode = useCalendarStore((s) => s.setLayoutMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
   const goToToday = useCalendarStore((s) => s.goToToday);
   const stepPeriod = useCalendarStore((s) => s.stepPeriod);
+  const closeOverlays = useCalendarStore((s) => s.closeOverlays);
   const openDialog = useCalendarStore((s) => s.openDialog);
 
   const [busyCalendarName, setBusyCalendarName] = useState<string | null>(null);
   const [busyConnectionName, setBusyConnectionName] = useState<string | null>(null);
 
+  // Measure container width with ResizeObserver for responsive breakpoints.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) {
+      return;
+    }
+    const updateWidth = (width: number) => {
+      if (width > 0) {
+        setLayoutMode(layoutModeForWidth(width));
+      }
+    };
+    updateWidth(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        updateWidth(entry.contentRect.width);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [setLayoutMode]);
+
   const invalidateCalendarQueries = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] });
     void queryClient.invalidateQueries({ queryKey: ['calendar-connections'] });
     void queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] });
-    void queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] });
     void queryClient.invalidateQueries({ queryKey: ['calendar-event'] });
   }, [queryClient]);
 
@@ -96,94 +130,35 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     return map;
   }, [calendars]);
 
-  const range = useMemo(
-    () => computeQueryRange(anchorDateKey, viewMode),
-    [anchorDateKey, viewMode],
-  );
-  const semanticKinds = useMemo(() => semanticKindsForFilter(semanticFilter), [semanticFilter]);
-  const minImportance = useMemo(() => minImportanceForFilter(importanceFilter), [importanceFilter]);
+  // Query one padded year window (`[Jan 1 - 7d, Dec 31 + 14d]`) with `keepPreviousData`
+  // so Day <-> Week <-> Month <-> Year switching needs 0 network round-trips and 0 spinner flashes.
+  const anchorYear = keyToCivil(anchorDateKey).year;
+  const yearRange = useMemo(() => computeYearWindowRange(anchorYear), [anchorYear]);
 
   const occurrencesQuery = useQuery({
-    queryKey: [
-      'calendar-occurrences',
-      range.startIso,
-      range.endIso,
-      viewerTimeZone,
-      semanticFilter,
-      importanceFilter,
-      searchQuery.trim(),
-    ],
+    queryKey: ['calendar-occurrences', anchorYear, viewerTimeZone, searchQuery.trim()],
     queryFn: ({ signal }) =>
       api.queryOccurrences(
         {
-          rangeStartTime: range.startIso,
-          rangeEndTime: range.endIso,
+          rangeStartTime: yearRange.startIso,
+          rangeEndTime: yearRange.endIso,
           viewerTimeZone,
-          semanticKinds,
-          minImportance,
           query: searchQuery,
         },
         signal,
       ),
-    enabled: viewMode !== 'year',
-  });
-
-  const chronicleQuery = useQuery({
-    queryKey: [
-      'calendar-chronicle',
-      range.startIso,
-      range.endIso,
-      viewerTimeZone,
-      semanticFilter,
-      importanceFilter,
-      searchQuery.trim(),
-    ],
-    queryFn: ({ signal }) =>
-      api.summarizeChronicle(
-        {
-          rangeStartTime: range.startIso,
-          rangeEndTime: range.endIso,
-          viewerTimeZone,
-          semanticKinds,
-          minImportance,
-          query: searchQuery,
-          highlightLimit: 300,
-        },
-        signal,
-      ),
-    enabled: viewMode === 'year',
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   });
 
   const occurrences = occurrencesQuery.data?.occurrences ?? [];
-  const truncated =
-    viewMode === 'year'
-      ? Boolean(chronicleQuery.data?.truncated)
-      : Boolean(occurrencesQuery.data?.truncated);
+  const truncated = Boolean(occurrencesQuery.data?.truncated);
 
-  // Activity dots for the sidebar mini-month derived from active data.
-  const activeDateDots = useMemo(() => {
-    const dots = new Set<string>();
-    if (viewMode === 'year') {
-      for (const bucket of chronicleQuery.data?.dayBuckets ?? []) {
-        if (bucket.totalCount > 0) {
-          dots.add(bucket.dateKey);
-        }
-      }
-    } else {
-      for (const occ of occurrences) {
-        let cursor = civilToKey(occ.startDate);
-        const endKey = civilToKey(occ.endDate);
-        dots.add(cursor);
-        let guard = 0;
-        while (endKey > cursor && guard < 42) {
-          dots.add(cursor);
-          cursor = addDaysToKey(cursor, 1);
-          guard += 1;
-        }
-      }
-    }
-    return dots;
-  }, [viewMode, occurrences, chronicleQuery.data]);
+  const occurrencesByDate = useMemo(
+    () => indexOccurrencesByDate(occurrences, yearRange),
+    [occurrences, yearRange],
+  );
+  const activeDateDots = useMemo(() => new Set(occurrencesByDate.keys()), [occurrencesByDate]);
 
   const openCreateEvent = useCallback(
     (dateKey?: string, hour?: number) => {
@@ -192,12 +167,27 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
       }
       openDialog({
         type: 'create-event',
-        initialDateKey: dateKey ?? selectedDateKey,
+        initialDateKey: dateKey ?? anchorDateKey,
         initialHour: hour,
       });
     },
-    [canWrite, openDialog, selectedDateKey],
+    [canWrite, openDialog, anchorDateKey],
   );
+
+  // Dismiss overlay sidebar/inspector drawers on Escape when no modal dialog is active.
+  useEffect(() => {
+    if (layoutMode === 'wide' || (!overlaySidebarOpen && !overlayInspectorOpen) || activeDialog) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeOverlays();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [layoutMode, overlaySidebarOpen, overlayInspectorOpen, activeDialog, closeOverlays]);
 
   // Register foreground keyboard shortcuts.
   useEffect(() => {
@@ -354,22 +344,36 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     [api, context, invalidateCalendarQueries, t],
   );
 
-  const activeQueryError =
-    calendarsQuery.error ?? (viewMode === 'year' ? chronicleQuery.error : occurrencesQuery.error);
+  const activeQueryError = calendarsQuery.error ?? occurrencesQuery.error;
   const isInitialLoading =
-    calendarsQuery.isLoading ||
-    (viewMode === 'year' ? chronicleQuery.isLoading : occurrencesQuery.isLoading);
+    calendarsQuery.isLoading || (occurrencesQuery.isLoading && !occurrencesQuery.data);
+
+  const isWide = layoutMode === 'wide';
+  const showSidebar = isWide ? sidebarOpen : overlaySidebarOpen;
+  const showInspector = isWide ? inspectorOpen : overlayInspectorOpen;
+  const hasOverlayOpen = !isWide && (overlaySidebarOpen || overlayInspectorOpen);
 
   return (
     <div
+      ref={rootRef}
       className="lth-calendar-root"
+      data-layout={layoutMode}
       data-color-scheme={colorScheme}
       data-reduced-motion={context.reducedMotion ? 'true' : 'false'}
     >
       <CalendarToolbar canWrite={canWrite} onNewEvent={() => openCreateEvent()} />
 
       <div className="lth-cal-body">
-        {sidebarOpen ? (
+        {hasOverlayOpen ? (
+          <button
+            type="button"
+            className="lth-cal-overlay-backdrop"
+            aria-label={t('calendar.common.close')}
+            onClick={closeOverlays}
+          />
+        ) : null}
+
+        {showSidebar ? (
           <CalendarSidebar
             calendars={calendars}
             connections={connections}
@@ -377,6 +381,8 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
             activeDateDots={activeDateDots}
             busyCalendarName={busyCalendarName}
             busyConnectionName={busyConnectionName}
+            isOverlay={!isWide}
+            onCloseOverlay={closeOverlays}
             onToggleVisibility={(cal) => toggleVisibilityMutation.mutate(cal)}
             onRefreshCalendar={(cal) => void handleRefreshCalendar(cal)}
             onExportIcs={(cal) => void handleExportIcs(cal)}
@@ -407,39 +413,28 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
               <ProgressCircle isIndeterminate aria-label={t('calendar.common.loading')} />
               <Text>{t('calendar.common.loading')}</Text>
             </div>
-          ) : viewMode === 'day' ? (
-            <DayView
-              dateKey={anchorDateKey}
-              occurrences={occurrences}
-              canWrite={canWrite}
-              onCreateAtHour={(dayKey, hour) => openCreateEvent(dayKey, hour)}
-            />
-          ) : viewMode === 'week' ? (
-            <WeekView
-              anchorDateKey={anchorDateKey}
-              occurrences={occurrences}
-              canWrite={canWrite}
-              onCreateAtHour={(dayKey, hour) => openCreateEvent(dayKey, hour)}
-            />
-          ) : viewMode === 'month' ? (
-            <MonthView anchorDateKey={anchorDateKey} occurrences={occurrences} />
           ) : (
-            <YearView
+            <CalendarStageViewport
+              viewMode={viewMode}
               anchorDateKey={anchorDateKey}
-              summary={chronicleQuery.data}
+              reducedMotion={context.reducedMotion}
+              onSwipePeriod={stepPeriod}
+              layoutMode={layoutMode}
+              canWrite={canWrite}
+              occurrencesByDate={occurrencesByDate}
               calendarsByName={calendarsByName}
+              onCreate={openCreateEvent}
             />
           )}
         </main>
 
-        {inspectorOpen ? (
+        {showInspector ? (
           <CalendarInspector
             api={api}
             context={context}
             calendarsByName={calendarsByName}
-            occurrences={
-              viewMode === 'year' ? (chronicleQuery.data?.highlights ?? []) : occurrences
-            }
+            occurrencesByDate={occurrencesByDate}
+            layoutMode={layoutMode}
             canWrite={canWrite}
             onCreateForDay={(dayKey) => openCreateEvent(dayKey)}
           />

@@ -58,7 +58,6 @@ export function ConnectCalDavDialog({ api, context, onClose }: ConnectCalDavDial
         queryClient.invalidateQueries({ queryKey: ['calendar-connections'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] }),
-        queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] }),
       ]);
       context.notify({
         tone: 'positive',
@@ -231,7 +230,6 @@ export function DisconnectCalDavDialog({
         queryClient.invalidateQueries({ queryKey: ['calendar-connections'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] }),
-        queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] }),
       ]);
       context.notify({
         tone: 'info',

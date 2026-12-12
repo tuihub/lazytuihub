@@ -169,7 +169,7 @@ internal sealed partial class CalendarStore
     )
     {
         var prepared = upserts
-            .Select(item => (item.RemoteHref, item.RemoteEtag, Draft: PrepareDraft(item.Draft)))
+            .Select(item => (item.RemoteHref, item.RemoteEtag, Draft: PrepareIcsDraft(item.Draft)))
             .ToArray();
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
 

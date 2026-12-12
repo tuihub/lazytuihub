@@ -9,25 +9,10 @@ export type CalDavAuthMode = 'CAL_DAV_AUTH_MODE_BASIC' | 'CAL_DAV_AUTH_MODE_BEAR
 
 export type EventConfirmation = 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED';
 
-export type EventSemanticKind = 'SCHEDULE' | 'RECORD' | 'MILESTONE';
-
-export type EventImportance =
-  | 'EVENT_IMPORTANCE_UNSPECIFIED'
-  | 'LOW'
-  | 'NORMAL'
-  | 'HIGH'
-  | 'LANDMARK';
-
 export interface CivilDate {
   readonly year: number;
   readonly month: number;
   readonly day: number;
-}
-
-export interface EventTargetReference {
-  readonly dataType: string;
-  readonly key: string;
-  readonly routeUri: string;
 }
 
 export interface CalendarInfo {
@@ -77,6 +62,7 @@ export interface CalendarEventDetail {
   readonly location: string;
   readonly uri: string;
   readonly allDay: boolean;
+  readonly approximate: boolean;
   readonly startTime: string | null;
   readonly endTime: string | null;
   readonly startDate: CivilDate | null;
@@ -87,12 +73,6 @@ export interface CalendarEventDetail {
   readonly confirmation: EventConfirmation;
   readonly categories: readonly string[];
   readonly priority: number;
-  readonly semanticKind: EventSemanticKind;
-  readonly importance: EventImportance;
-  readonly badge: string;
-  readonly ownerPluginId: string;
-  readonly targetReference: EventTargetReference | null;
-  readonly attributes: Readonly<Record<string, string>>;
   readonly readOnly: boolean;
   readonly createTime: string | null;
   readonly updateTime: string | null;
@@ -109,6 +89,7 @@ export interface CalendarOccurrenceItem {
   readonly uri: string;
   readonly calendarColor: string;
   readonly allDay: boolean;
+  readonly approximate: boolean;
   readonly startTime: string;
   readonly endTime: string;
   readonly startDate: CivilDate;
@@ -116,49 +97,13 @@ export interface CalendarOccurrenceItem {
   readonly confirmation: EventConfirmation;
   readonly categories: readonly string[];
   readonly priority: number;
-  readonly semanticKind: EventSemanticKind;
-  readonly importance: EventImportance;
-  readonly badge: string;
-  readonly ownerPluginId: string;
-  readonly targetReference: EventTargetReference | null;
-  readonly attributes: Readonly<Record<string, string>>;
   readonly readOnly: boolean;
   readonly recurring: boolean;
 }
 
-export interface ChronicleDayBucketItem {
-  readonly date: CivilDate;
-  readonly dateKey: string;
-  readonly scheduleCount: number;
-  readonly recordCount: number;
-  readonly milestoneCount: number;
-  readonly totalCount: number;
-  readonly highestImportance: EventImportance;
-}
-
-export interface ChronicleTotalsSummary {
-  readonly totalCount: number;
-  readonly scheduleCount: number;
-  readonly recordCount: number;
-  readonly milestoneCount: number;
-  readonly lowImportanceCount: number;
-  readonly normalImportanceCount: number;
-  readonly highImportanceCount: number;
-  readonly landmarkImportanceCount: number;
-}
-
-export interface ChronicleSummaryData {
-  readonly dayBuckets: readonly ChronicleDayBucketItem[];
-  readonly totals: ChronicleTotalsSummary;
-  readonly highlights: readonly CalendarOccurrenceItem[];
-  readonly truncated: boolean;
-}
-
 export type CalendarViewMode = 'day' | 'week' | 'month' | 'year';
 
-export type SemanticFilterMode = 'all' | 'schedules' | 'chronicle';
-
-export type ImportanceFilterMode = 'all' | 'NORMAL' | 'HIGH' | 'LANDMARK';
+export type CalendarLayoutMode = 'wide' | 'medium' | 'mobile';
 
 export type ActiveCalendarDialog =
   | { readonly type: 'create-calendar' }
@@ -182,6 +127,7 @@ export interface CalendarEventWriteInput {
   readonly location: string;
   readonly uri: string;
   readonly allDay: boolean;
+  readonly approximate: boolean;
   readonly startTime?: string;
   readonly endTime?: string;
   readonly startDate?: CivilDate;
@@ -190,7 +136,5 @@ export interface CalendarEventWriteInput {
   readonly recurrenceRule: string;
   readonly confirmation: EventConfirmation;
   readonly categories: readonly string[];
-  readonly semanticKind: EventSemanticKind;
-  readonly importance: EventImportance;
-  readonly badge: string;
+  readonly priority: number;
 }

@@ -12,15 +12,6 @@ internal static class IcsCodec
 {
     public const int MaxPayloadBytes = 8 * 1024 * 1024;
     private const string ProductId = "-//TuiHub//LazyTuiHub Calendar//EN";
-    private const string PropKind = "X-LAZYTUIHUB-KIND";
-    private const string PropImportance = "X-LAZYTUIHUB-IMPORTANCE";
-    private const string PropBadge = "X-LAZYTUIHUB-BADGE";
-    private const string PropPlugin = "X-LAZYTUIHUB-PLUGIN";
-    private const string PropTargetType = "X-LAZYTUIHUB-TARGET-TYPE";
-    private const string PropTargetKey = "X-LAZYTUIHUB-TARGET-KEY";
-    private const string PropTargetRoute = "X-LAZYTUIHUB-TARGET-ROUTE";
-    private const string PropAttrPrefix = "X-LAZYTUIHUB-ATTR-";
-    private const string ParamAttrKey = "X-KEY";
     private const string InvalidIcsReason = "INVALID_ICS_CONTENT";
     private const string PayloadTooLargeReason = "ICS_PAYLOAD_TOO_LARGE";
 
@@ -126,10 +117,7 @@ internal static class IcsCodec
 
         var exceptions = ev.ExceptionDates.GetAllDates().Select(ex => ToUtcOffset(ex, eventTimeZone)).ToArray();
 
-        var rawPriority = Math.Clamp(ev.Priority, CalendarSemantics.MinPriority, CalendarSemantics.MaxPriority);
-        var semanticKind = ParseSemanticKind(ReadProperty(ev, PropKind));
-        var rawImportance = ParseImportance(ReadProperty(ev, PropImportance));
-        var (importance, priority) = CalendarSemantics.NormalizeImportanceAndPriority(rawImportance, rawPriority);
+        var priority = Math.Clamp(ev.Priority, CalendarSemantics.MinPriority, CalendarSemantics.MaxPriority);
 
         return new(
             Uid: string.IsNullOrWhiteSpace(ev.Uid) ? Guid.NewGuid().ToString("D") : ev.Uid.Trim(),
@@ -151,13 +139,7 @@ internal static class IcsCodec
                 .Select(c => c.Trim())
                 .Distinct(StringComparer.Ordinal)
                 .ToArray(),
-            Priority: priority,
-            SemanticKind: semanticKind,
-            Importance: importance,
-            Badge: ReadProperty(ev, PropBadge),
-            Target: ParseTargetReference(ev),
-            Attributes: ParseExtendedAttributes(ev),
-            OwnerPluginId: ReadProperty(ev, PropPlugin)
+            Priority: priority
         );
     }
 
@@ -210,35 +192,6 @@ internal static class IcsCodec
         return startTime;
     }
 
-    private static PluginEventTarget? ParseTargetReference(IcalEvent ev)
-    {
-        var targetType = ReadProperty(ev, PropTargetType);
-        var targetKey = ReadProperty(ev, PropTargetKey);
-        var targetRoute = ReadProperty(ev, PropTargetRoute);
-        return
-            !string.IsNullOrEmpty(targetType) || !string.IsNullOrEmpty(targetKey) || !string.IsNullOrEmpty(targetRoute)
-            ? new(targetType, targetKey, targetRoute)
-            : null;
-    }
-
-    private static Dictionary<string, string> ParseExtendedAttributes(IcalEvent ev)
-    {
-        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (
-            var property in ev.Properties.Where(p =>
-                p.Name is not null && p.Name.StartsWith(PropAttrPrefix, StringComparison.OrdinalIgnoreCase)
-            )
-        )
-        {
-            var key = property.Parameters.Get(ParamAttrKey);
-            if (string.IsNullOrWhiteSpace(key))
-                key = property.Name[PropAttrPrefix.Length..].ToLowerInvariant();
-            if (!string.IsNullOrEmpty(key))
-                attributes[key] = property.Value?.ToString() ?? string.Empty;
-        }
-        return attributes;
-    }
-
     private static IcalEvent BuildIcalEvent(CalendarEventRecord record)
     {
         var ev = new IcalEvent
@@ -252,7 +205,6 @@ internal static class IcsCodec
 
         ApplyStandardFields(ev, record);
         ApplyRecurrenceFields(ev, record);
-        ApplyExtendedFields(ev, record);
         return ev;
     }
 
@@ -295,35 +247,6 @@ internal static class IcsCodec
                     : ToCalDateTime(ex, record.TimeZone)
             );
             ev.ExceptionDates.AddRange(list);
-        }
-    }
-
-    private static void ApplyExtendedFields(IcalEvent ev, CalendarEventRecord record)
-    {
-        ev.AddProperty(PropKind, FormatSemanticKind(record.SemanticKind));
-        if (record.Importance != CalendarEventImportance.Unspecified)
-            ev.AddProperty(PropImportance, FormatImportance(record.Importance));
-        if (!string.IsNullOrEmpty(record.Badge))
-            ev.AddProperty(PropBadge, record.Badge);
-        if (!string.IsNullOrEmpty(record.OwnerPluginId))
-            ev.AddProperty(PropPlugin, record.OwnerPluginId);
-
-        if (record.Target is { } target)
-        {
-            if (!string.IsNullOrEmpty(target.DataType))
-                ev.AddProperty(PropTargetType, target.DataType);
-            if (!string.IsNullOrEmpty(target.Key))
-                ev.AddProperty(PropTargetKey, target.Key);
-            if (!string.IsNullOrEmpty(target.RouteUri))
-                ev.AddProperty(PropTargetRoute, target.RouteUri);
-        }
-
-        foreach (var (key, value) in record.Attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            var propName = PropAttrPrefix + SanitizeAttrPropertySuffix(key);
-            var property = new CalendarProperty(propName, value);
-            property.AddParameter(ParamAttrKey, key);
-            ev.Properties.Add(property);
         }
     }
 
@@ -414,7 +337,7 @@ internal static class IcsCodec
         return new RecurrenceIdentifier(new CalDateTime(raw));
     }
 
-    private static string ReadProperty(ICalendarPropertyListContainer container, string name) =>
+    private static string ReadProperty(IcalCalendar container, string name) =>
         container.Properties.Get<string>(name)?.Trim() ?? string.Empty;
 
     private static CalendarEventConfirmation ParseConfirmation(string? status) =>
@@ -432,48 +355,4 @@ internal static class IcsCodec
             CalendarEventConfirmation.Cancelled => "CANCELLED",
             _ => "CONFIRMED",
         };
-
-    private static CalendarEventKind ParseSemanticKind(string value) =>
-        value.ToUpperInvariant() switch
-        {
-            "RECORD" => CalendarEventKind.Record,
-            "MILESTONE" => CalendarEventKind.Milestone,
-            _ => CalendarEventKind.Schedule,
-        };
-
-    private static string FormatSemanticKind(CalendarEventKind kind) =>
-        kind switch
-        {
-            CalendarEventKind.Record => "RECORD",
-            CalendarEventKind.Milestone => "MILESTONE",
-            _ => "SCHEDULE",
-        };
-
-    private static CalendarEventImportance ParseImportance(string value) =>
-        value.ToUpperInvariant() switch
-        {
-            "LOW" => CalendarEventImportance.Low,
-            "NORMAL" => CalendarEventImportance.Normal,
-            "HIGH" => CalendarEventImportance.High,
-            "LANDMARK" => CalendarEventImportance.Landmark,
-            _ => CalendarEventImportance.Unspecified,
-        };
-
-    private static string FormatImportance(CalendarEventImportance importance) =>
-        importance switch
-        {
-            CalendarEventImportance.Low => "LOW",
-            CalendarEventImportance.Normal => "NORMAL",
-            CalendarEventImportance.High => "HIGH",
-            CalendarEventImportance.Landmark => "LANDMARK",
-            _ => string.Empty,
-        };
-
-    private static string SanitizeAttrPropertySuffix(string key)
-    {
-        var builder = new StringBuilder(key.Length);
-        foreach (var ch in key)
-            builder.Append(char.IsLetterOrDigit(ch) || ch == '-' ? char.ToUpperInvariant(ch) : '-');
-        return builder.Length == 0 ? "VALUE" : builder.ToString();
-    }
 }

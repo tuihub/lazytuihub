@@ -5,8 +5,7 @@
 - **Operation ID:** `CalendarService_ImportCalendarIcs`
 - **Tags:** CalendarService
 
-Imports RFC 5545 `.ics` content into a local calendar, preserving standard
-`VEVENT` fields and `X-LAZYTUIHUB-*` semantic extensions.
+Imports standard RFC 5545 `.ics` `VEVENT` entries into a local calendar.
 
 ## Effective servers
 

@@ -106,8 +106,9 @@ internal sealed class CalendarOperations(ICalendarApi api)
         CancellationToken token,
         string endIso = "",
         bool allDay = false,
-        string semanticKind = "SCHEDULE",
-        string importance = "",
+        bool approximate = false,
+        int priority = 0,
+        string location = "",
         string recurrenceRule = "",
         string timeZone = "UTC"
     )
@@ -116,10 +117,11 @@ internal sealed class CalendarOperations(ICalendarApi api)
         {
             Summary = summary,
             AllDay = allDay,
+            Approximate = !allDay && approximate,
             TimeZone = timeZone,
+            Location = location,
             RecurrenceRule = recurrenceRule,
-            SemanticKind = ParseKind(semanticKind),
-            Importance = ParseImportance(importance),
+            Priority = priority,
         };
         if (allDay)
         {
@@ -224,22 +226,4 @@ internal sealed class CalendarOperations(ICalendarApi api)
         CancellationToken token,
         bool deleteCalendars = false
     ) => api.DisconnectCalDavConnectionAsync(new() { Name = name, DeleteCalendars = deleteCalendars }, token);
-
-    private static EventSemanticKind ParseKind(string value) =>
-        value.Trim().ToUpperInvariant() switch
-        {
-            "RECORD" => EventSemanticKind.Record,
-            "MILESTONE" => EventSemanticKind.Milestone,
-            _ => EventSemanticKind.Schedule,
-        };
-
-    private static EventImportance ParseImportance(string value) =>
-        value.Trim().ToUpperInvariant() switch
-        {
-            "LOW" => EventImportance.Low,
-            "NORMAL" => EventImportance.Normal,
-            "HIGH" => EventImportance.High,
-            "LANDMARK" => EventImportance.Landmark,
-            _ => EventImportance.Unspecified,
-        };
 }

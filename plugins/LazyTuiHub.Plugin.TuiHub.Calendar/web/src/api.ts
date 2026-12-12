@@ -7,25 +7,14 @@ import type {
   CalendarInfo,
   CalendarOccurrenceItem,
   CalendarSourceKind,
-  ChronicleDayBucketItem,
-  ChronicleSummaryData,
   CivilDate,
   EventConfirmation,
-  EventImportance,
-  EventSemanticKind,
-  EventTargetReference,
 } from './types';
 
 interface RawCivilDate {
   year?: number;
   month?: number;
   day?: number;
-}
-
-interface RawTargetReference {
-  dataType?: string;
-  key?: string;
-  routeUri?: string;
 }
 
 interface RawCalendar {
@@ -71,6 +60,7 @@ interface RawCalendarEvent {
   location?: string;
   uri?: string;
   allDay?: boolean;
+  approximate?: boolean;
   startTime?: string;
   endTime?: string;
   startDate?: RawCivilDate;
@@ -81,12 +71,6 @@ interface RawCalendarEvent {
   confirmation?: string | number;
   categories?: string[];
   priority?: number;
-  semanticKind?: string | number;
-  importance?: string | number;
-  badge?: string;
-  ownerPluginId?: string;
-  targetReference?: RawTargetReference;
-  attributes?: Record<string, string>;
   readOnly?: boolean;
   createTime?: string;
   updateTime?: string;
@@ -102,6 +86,7 @@ interface RawCalendarOccurrence {
   uri?: string;
   calendarColor?: string;
   allDay?: boolean;
+  approximate?: boolean;
   startTime?: string;
   endTime?: string;
   startDate?: RawCivilDate;
@@ -109,33 +94,8 @@ interface RawCalendarOccurrence {
   confirmation?: string | number;
   categories?: string[];
   priority?: number;
-  semanticKind?: string | number;
-  importance?: string | number;
-  badge?: string;
-  ownerPluginId?: string;
-  targetReference?: RawTargetReference;
-  attributes?: Record<string, string>;
   readOnly?: boolean;
   recurring?: boolean;
-}
-
-interface RawChronicleDayBucket {
-  date?: RawCivilDate;
-  scheduleCount?: number;
-  recordCount?: number;
-  milestoneCount?: number;
-  highestImportance?: string | number;
-}
-
-interface RawChronicleTotals {
-  totalCount?: number;
-  scheduleCount?: number;
-  recordCount?: number;
-  milestoneCount?: number;
-  lowImportanceCount?: number;
-  normalImportanceCount?: number;
-  highImportanceCount?: number;
-  landmarkImportanceCount?: number;
 }
 
 export function extractResourceId(resourceName: string): string {
@@ -205,35 +165,6 @@ function normalizeConfirmation(raw: string | number | undefined): EventConfirmat
   return 'CONFIRMED';
 }
 
-function normalizeSemanticKind(raw: string | number | undefined): EventSemanticKind {
-  if (raw === 'RECORD' || raw === 2) {
-    return 'RECORD';
-  }
-  if (raw === 'MILESTONE' || raw === 3) {
-    return 'MILESTONE';
-  }
-  return 'SCHEDULE';
-}
-
-function normalizeImportance(raw: string | number | undefined): EventImportance {
-  switch (raw) {
-    case 'LOW':
-    case 1:
-      return 'LOW';
-    case 'NORMAL':
-    case 2:
-      return 'NORMAL';
-    case 'HIGH':
-    case 3:
-      return 'HIGH';
-    case 'LANDMARK':
-    case 4:
-      return 'LANDMARK';
-    default:
-      return 'EVENT_IMPORTANCE_UNSPECIFIED';
-  }
-}
-
 function normalizeCivilDate(raw: RawCivilDate | undefined): CivilDate | null {
   if (!raw?.year || !raw.month || !raw.day) {
     return null;
@@ -263,21 +194,6 @@ function normalizeStringRecord(raw: Record<string, string> | undefined): Record<
     }
   }
   return result;
-}
-
-function normalizeTargetReference(
-  raw: RawTargetReference | undefined,
-): EventTargetReference | null {
-  if (!raw) {
-    return null;
-  }
-  const dataType = raw.dataType ?? '';
-  const key = raw.key ?? '';
-  const routeUri = raw.routeUri ?? '';
-  if (!dataType && !key && !routeUri) {
-    return null;
-  }
-  return { dataType, key, routeUri };
 }
 
 function normalizeCalendar(raw: RawCalendar | undefined): CalendarInfo {
@@ -335,6 +251,7 @@ function normalizeCalendarEvent(raw: RawCalendarEvent | undefined): CalendarEven
     location: raw?.location ?? '',
     uri: raw?.uri ?? '',
     allDay: Boolean(raw?.allDay),
+    approximate: Boolean(raw?.approximate),
     startTime: raw?.startTime || null,
     endTime: raw?.endTime || null,
     startDate: normalizeCivilDate(raw?.startDate),
@@ -345,12 +262,6 @@ function normalizeCalendarEvent(raw: RawCalendarEvent | undefined): CalendarEven
     confirmation: normalizeConfirmation(raw?.confirmation),
     categories: Array.isArray(raw?.categories) ? [...raw.categories] : [],
     priority: Number(raw?.priority ?? 0),
-    semanticKind: normalizeSemanticKind(raw?.semanticKind),
-    importance: normalizeImportance(raw?.importance),
-    badge: raw?.badge ?? '',
-    ownerPluginId: raw?.ownerPluginId ?? '',
-    targetReference: normalizeTargetReference(raw?.targetReference),
-    attributes: normalizeStringRecord(raw?.attributes),
     readOnly: Boolean(raw?.readOnly),
     createTime: raw?.createTime || null,
     updateTime: raw?.updateTime || null,
@@ -391,6 +302,7 @@ function normalizeOccurrence(raw: RawCalendarOccurrence | undefined): CalendarOc
     uri: raw?.uri ?? '',
     calendarColor: raw?.calendarColor || '#2563eb',
     allDay: Boolean(raw?.allDay),
+    approximate: Boolean(raw?.approximate),
     startTime,
     endTime,
     startDate,
@@ -398,33 +310,8 @@ function normalizeOccurrence(raw: RawCalendarOccurrence | undefined): CalendarOc
     confirmation: normalizeConfirmation(raw?.confirmation),
     categories: Array.isArray(raw?.categories) ? [...raw.categories] : [],
     priority: Number(raw?.priority ?? 0),
-    semanticKind: normalizeSemanticKind(raw?.semanticKind),
-    importance: normalizeImportance(raw?.importance),
-    badge: raw?.badge ?? '',
-    ownerPluginId: raw?.ownerPluginId ?? '',
-    targetReference: normalizeTargetReference(raw?.targetReference),
-    attributes: normalizeStringRecord(raw?.attributes),
     readOnly: Boolean(raw?.readOnly),
     recurring: Boolean(raw?.recurring),
-  };
-}
-
-function normalizeDayBucket(raw: RawChronicleDayBucket | undefined): ChronicleDayBucketItem | null {
-  const date = normalizeCivilDate(raw?.date);
-  if (!date) {
-    return null;
-  }
-  const scheduleCount = Number(raw?.scheduleCount ?? 0);
-  const recordCount = Number(raw?.recordCount ?? 0);
-  const milestoneCount = Number(raw?.milestoneCount ?? 0);
-  return {
-    date,
-    dateKey: formatDateKey(date),
-    scheduleCount,
-    recordCount,
-    milestoneCount,
-    totalCount: scheduleCount + recordCount + milestoneCount,
-    highestImportance: normalizeImportance(raw?.highestImportance),
   };
 }
 
@@ -443,13 +330,12 @@ function buildEventPayload(input: CalendarEventWriteInput, name?: string): Recor
     location: input.location,
     uri: input.uri,
     allDay: input.allDay,
+    approximate: input.approximate,
     timeZone: input.timeZone,
     recurrenceRule: input.recurrenceRule,
     confirmation: input.confirmation,
     categories: [...input.categories],
-    semanticKind: input.semanticKind,
-    importance: input.importance,
-    badge: input.badge,
+    priority: input.priority,
   };
   if (name) {
     payload.name = name;
@@ -698,20 +584,31 @@ export function createCalendarApi(client: PluginApiClient) {
         'location',
         'uri',
         'all_day',
+        'approximate',
         input.allDay ? 'start_date' : 'start_time',
         input.allDay ? 'end_date' : 'end_time',
         'time_zone',
         'recurrence_rule',
         'confirmation',
         'categories',
-        'semantic_kind',
-        'importance',
-        'badge',
+        'priority',
       ];
       const params = new URLSearchParams({ updateMask: mask.join(',') });
       const raw = await client.fetchJson<RawCalendarEvent>(
         `v1/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?${params.toString()}`,
         jsonRequest('PATCH', buildEventPayload(input, eventName)),
+      );
+      return normalizeCalendarEvent(raw);
+    },
+
+    async confirmEvent(eventName: string): Promise<CalendarEventDetail> {
+      const parts = eventName.split('/').filter(Boolean);
+      const calendarId = parts[1] ?? '';
+      const eventId = parts[3] ?? '';
+      const params = new URLSearchParams({ updateMask: 'confirmation' });
+      const raw = await client.fetchJson<RawCalendarEvent>(
+        `v1/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?${params.toString()}`,
+        jsonRequest('PATCH', { name: eventName, confirmation: 'CONFIRMED' }),
       );
       return normalizeCalendarEvent(raw);
     },
@@ -731,8 +628,6 @@ export function createCalendarApi(client: PluginApiClient) {
         rangeStartTime: string;
         rangeEndTime: string;
         viewerTimeZone: string;
-        semanticKinds?: readonly EventSemanticKind[];
-        minImportance?: EventImportance;
         query?: string;
       },
       signal?: AbortSignal,
@@ -742,12 +637,6 @@ export function createCalendarApi(client: PluginApiClient) {
         rangeEndTime: input.rangeEndTime,
         viewerTimeZone: input.viewerTimeZone,
       };
-      if (input.semanticKinds && input.semanticKinds.length > 0) {
-        body.semanticKinds = [...input.semanticKinds];
-      }
-      if (input.minImportance && input.minImportance !== 'EVENT_IMPORTANCE_UNSPECIFIED') {
-        body.minImportance = input.minImportance;
-      }
       if (input.query?.trim()) {
         body.query = input.query.trim();
       }
@@ -757,65 +646,6 @@ export function createCalendarApi(client: PluginApiClient) {
       }>('v1/occurrences:query', jsonRequest('POST', body, signal));
       return {
         occurrences: (raw?.occurrences ?? []).map(normalizeOccurrence),
-        truncated: Boolean(raw?.truncated),
-      };
-    },
-
-    async summarizeChronicle(
-      input: {
-        rangeStartTime: string;
-        rangeEndTime: string;
-        viewerTimeZone: string;
-        semanticKinds?: readonly EventSemanticKind[];
-        minImportance?: EventImportance;
-        query?: string;
-        highlightLimit?: number;
-      },
-      signal?: AbortSignal,
-    ): Promise<ChronicleSummaryData> {
-      const body: Record<string, unknown> = {
-        rangeStartTime: input.rangeStartTime,
-        rangeEndTime: input.rangeEndTime,
-        viewerTimeZone: input.viewerTimeZone,
-        highlightLimit: input.highlightLimit ?? 300,
-      };
-      if (input.semanticKinds && input.semanticKinds.length > 0) {
-        body.semanticKinds = [...input.semanticKinds];
-      }
-      if (input.minImportance && input.minImportance !== 'EVENT_IMPORTANCE_UNSPECIFIED') {
-        body.minImportance = input.minImportance;
-      }
-      if (input.query?.trim()) {
-        body.query = input.query.trim();
-      }
-      const raw = await client.fetchJson<{
-        dayBuckets?: RawChronicleDayBucket[];
-        totals?: RawChronicleTotals;
-        highlights?: RawCalendarOccurrence[];
-        truncated?: boolean;
-      }>('v1/chronicle:summarize', jsonRequest('POST', body, signal));
-
-      const dayBuckets: ChronicleDayBucketItem[] = [];
-      for (const bucket of raw?.dayBuckets ?? []) {
-        const normalized = normalizeDayBucket(bucket);
-        if (normalized) {
-          dayBuckets.push(normalized);
-        }
-      }
-
-      return {
-        dayBuckets,
-        totals: {
-          totalCount: Number(raw?.totals?.totalCount ?? 0),
-          scheduleCount: Number(raw?.totals?.scheduleCount ?? 0),
-          recordCount: Number(raw?.totals?.recordCount ?? 0),
-          milestoneCount: Number(raw?.totals?.milestoneCount ?? 0),
-          lowImportanceCount: Number(raw?.totals?.lowImportanceCount ?? 0),
-          normalImportanceCount: Number(raw?.totals?.normalImportanceCount ?? 0),
-          highImportanceCount: Number(raw?.totals?.highImportanceCount ?? 0),
-          landmarkImportanceCount: Number(raw?.totals?.landmarkImportanceCount ?? 0),
-        },
-        highlights: (raw?.highlights ?? []).map(normalizeOccurrence),
         truncated: Boolean(raw?.truncated),
       };
     },

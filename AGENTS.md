@@ -57,6 +57,6 @@ mise -E production run release [rid]    # Self-contained JIT .local/release/<rid
 | Auth, URI ACL & coordination | [account identity](.agents/notes/2026-11-19-mvp-account-identity.en.md) · [coordination](.agents/notes/2026-11-19-mvp-coordination.en.md) |
 | Web UI, Spectrum 2 & review | [MVP Web frontend](.agents/notes/2026-12-11-mvp-web-frontend.en.md) · [Web toolchain & lint](.agents/notes/2026-12-12-web-toolchain-and-lint.en.md) |
 | Games library & providers | [MVP Games](.agents/notes/2026-11-23-mvp-games.en.md) |
-| Calendar & plugin chronicle | [MVP Calendar](.agents/notes/2026-12-12-mvp-calendar.en.md) |
+| Calendar, CalDAV & plugin ledger | [MVP Calendar](.agents/notes/2026-12-12-mvp-calendar.en.md) |
 | CLI, `[Capability]` & Win7 | [CLI & Win7](.agents/notes/2026-11-23-mvp-win7-cli.en.md) |
 | .NET delivery, C# lint & CI | [.NET delivery](.agents/notes/2026-12-12-dotnet-toolchain-delivery.en.md) · [C# lint](.agents/notes/2026-11-15-csharp-lint.en.md) · [GitHub CI](.agents/notes/2026-11-16-github-ci.en.md) |

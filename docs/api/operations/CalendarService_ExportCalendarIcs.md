@@ -5,8 +5,7 @@
 - **Operation ID:** `CalendarService_ExportCalendarIcs`
 - **Tags:** CalendarService
 
-Exports a calendar and its events as an RFC 5545 `.ics` document including
-`PRIORITY` and `X-LAZYTUIHUB-*` extension properties.
+Exports a calendar and its events as a standard RFC 5545 `.ics` document.
 
 ## Effective servers
 

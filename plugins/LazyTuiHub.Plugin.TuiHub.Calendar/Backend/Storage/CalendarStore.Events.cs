@@ -10,10 +10,9 @@ internal sealed partial class CalendarStore
 {
     private const string EventSelectColumns = """
         id, account_id, calendar_id, ical_uid, recurrence_id, summary, description,
-        location, uri, all_day, start_utc, end_utc, start_date, end_date, time_zone,
+        location, uri, all_day, approximate, start_utc, end_utc, start_date, end_date, time_zone,
         recurrence_rule, exception_times_json, confirmation, categories_json, priority,
-        semantic_kind, importance, badge, owner_plugin_id, target_data_type, target_key,
-        target_route_uri, attributes_json, remote_href, remote_etag, created_utc, updated_utc
+        remote_href, remote_etag, created_utc, updated_utc
         """;
 
     public CalendarEventRecord CreateEvent(
@@ -194,7 +193,7 @@ internal sealed partial class CalendarStore
         bool replaceExisting
     )
     {
-        var preparedEvents = parsed.Events.Select(PrepareDraft).ToArray();
+        var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
         return submissions.Write(database, (connection, transaction) =>
         {
             var account = access.Account;
@@ -213,8 +212,7 @@ internal sealed partial class CalendarStore
                 account,
                 calendarId,
                 preparedEvents,
-                pruneMissing: replaceExisting,
-                overrideOwnerPluginId: null
+                pruneMissing: replaceExisting
             );
             var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
             var (objects, relations) = BuildEventChangeMetadata(refreshed, savedEvents);
@@ -228,7 +226,7 @@ internal sealed partial class CalendarStore
 
     public SubscriptionApplyResult ApplySubscriptionSnapshot(string calendarId, ParsedIcsCalendar parsed)
     {
-        var preparedEvents = parsed.Events.Select(PrepareDraft).ToArray();
+        var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
         return submissions.Write(database, (connection, transaction) =>
         {
             var account = access.Account;
@@ -276,8 +274,7 @@ internal sealed partial class CalendarStore
                 account,
                 calendarId,
                 preparedEvents,
-                pruneMissing: true,
-                overrideOwnerPluginId: null
+                pruneMissing: true
             );
             var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
             var (objects, relations) = BuildEventChangeMetadata(refreshed, savedEvents);
@@ -346,8 +343,7 @@ internal sealed partial class CalendarStore
                 account,
                 calendar.Id,
                 preparedEvents,
-                pruneMissing: batch.PruneMissingEvents,
-                overrideOwnerPluginId: batch.Calendar.OwnerPluginId.Trim()
+                pruneMissing: batch.PruneMissingEvents
             );
             var now = DateTimeOffset.UtcNow;
             using (var touch = connection.CreateCommand())
@@ -511,8 +507,7 @@ internal sealed partial class CalendarStore
         string account,
         string calendarId,
         PreparedEventDraft[] drafts,
-        bool pruneMissing,
-        string? overrideOwnerPluginId
+        bool pruneMissing
     )
     {
         var existingByKey = LoadEventKeysByUid(connection, transaction, account, calendarId);
@@ -522,9 +517,8 @@ internal sealed partial class CalendarStore
         var imported = 0;
         var updated = 0;
 
-        foreach (var raw in drafts)
+        foreach (var draft in drafts)
         {
-            var draft = overrideOwnerPluginId is not null ? raw with { OwnerPluginId = overrideOwnerPluginId } : raw;
             var key = (draft.IcalUid, draft.RecurrenceId);
             if (existingByKey.TryGetValue(key, out var existingId))
             {
@@ -617,18 +611,14 @@ internal sealed partial class CalendarStore
         cmd.CommandText = $"""
             INSERT INTO {eventsTable} (
                 id, account_id, calendar_id, ical_uid, recurrence_id, summary, description,
-                location, uri, all_day, start_utc, end_utc, start_date, end_date, time_zone,
+                location, uri, all_day, approximate, start_utc, end_utc, start_date, end_date, time_zone,
                 recurrence_rule, exception_times_json, confirmation, categories_json, priority,
-                semantic_kind, importance, badge, owner_plugin_id, target_data_type, target_key,
-                target_route_uri, attributes_json, remote_href, remote_etag, request_id,
-                created_utc, updated_utc
+                remote_href, remote_etag, request_id, created_utc, updated_utc
             ) VALUES (
                 $id, $account, $calendarId, $uid, $recId, $summary, $desc,
-                $location, $uri, $allDay, $startUtc, $endUtc, $startDate, $endDate, $tz,
+                $location, $uri, $allDay, COALESCE($approximate, 0), $startUtc, $endUtc, $startDate, $endDate, $tz,
                 $rrule, $exTimes, $confirm, $categories, $priority,
-                $kind, $importance, $badge, $pluginId, $targetType, $targetKey,
-                $targetRoute, $attrs, $href, $etag, $request,
-                $now, $now
+                $href, $etag, $request, $now, $now
             )
             """;
         BindEventFields(cmd, draft);
@@ -677,6 +667,7 @@ internal sealed partial class CalendarStore
                 location = $location,
                 uri = $uri,
                 all_day = $allDay,
+                approximate = COALESCE($approximate, approximate),
                 start_utc = $startUtc,
                 end_utc = $endUtc,
                 start_date = $startDate,
@@ -687,14 +678,6 @@ internal sealed partial class CalendarStore
                 confirmation = $confirm,
                 categories_json = $categories,
                 priority = $priority,
-                semantic_kind = $kind,
-                importance = $importance,
-                badge = $badge,
-                owner_plugin_id = $pluginId,
-                target_data_type = $targetType,
-                target_key = $targetKey,
-                target_route_uri = $targetRoute,
-                attributes_json = $attrs,
                 remote_href = COALESCE($href, remote_href),
                 remote_etag = COALESCE($etag, remote_etag),
                 updated_utc = $now
@@ -719,6 +702,7 @@ internal sealed partial class CalendarStore
         cmd.AddValue("$location", draft.Location);
         cmd.AddValue("$uri", draft.Uri);
         cmd.AddValue("$allDay", draft.AllDay ? 1 : 0);
+        cmd.AddValue("$approximate", draft.Approximate is { } approx ? Convert.ToInt32(approx) : DBNull.Value);
         cmd.AddValue("$startUtc", draft.StartTime is { } s ? FormatUtc(s) : DBNull.Value);
         cmd.AddValue("$endUtc", draft.EndTime is { } e ? FormatUtc(e) : DBNull.Value);
         cmd.AddValue("$startDate", draft.StartDate is { } sd ? CalendarSemantics.FormatIsoDate(sd) : DBNull.Value);
@@ -729,14 +713,6 @@ internal sealed partial class CalendarStore
         cmd.AddValue("$confirm", (int)draft.Confirmation);
         cmd.AddValue("$categories", JsonSerializer.Serialize(draft.Categories, JsonOptions));
         cmd.AddValue("$priority", draft.Priority);
-        cmd.AddValue("$kind", (int)draft.SemanticKind);
-        cmd.AddValue("$importance", (int)draft.Importance);
-        cmd.AddValue("$badge", draft.Badge);
-        cmd.AddValue("$pluginId", draft.OwnerPluginId);
-        cmd.AddValue("$targetType", draft.Target?.DataType ?? string.Empty);
-        cmd.AddValue("$targetKey", draft.Target?.Key ?? string.Empty);
-        cmd.AddValue("$targetRoute", draft.Target?.RouteUri ?? string.Empty);
-        cmd.AddValue("$attrs", JsonSerializer.Serialize(draft.Attributes, JsonOptions));
     }
 
     private CalendarEventRecord? ReadEventByIdCore(
@@ -794,17 +770,8 @@ internal sealed partial class CalendarStore
         return list;
     }
 
-    private static CalendarEventRecord ReadEventRow(DbDataReader reader)
-    {
-        var targetType = ReadString(reader, "target_data_type");
-        var targetKey = ReadString(reader, "target_key");
-        var targetRoute = ReadString(reader, "target_route_uri");
-        PluginEventTarget? target =
-            !string.IsNullOrEmpty(targetType) || !string.IsNullOrEmpty(targetKey) || !string.IsNullOrEmpty(targetRoute)
-                ? new(targetType, targetKey, targetRoute)
-                : null;
-
-        return new(
+    private static CalendarEventRecord ReadEventRow(DbDataReader reader) =>
+        new(
             Id: ReadString(reader, "id"),
             AccountId: ReadString(reader, "account_id"),
             CalendarId: ReadString(reader, "calendar_id"),
@@ -815,6 +782,7 @@ internal sealed partial class CalendarStore
             Location: ReadString(reader, "location"),
             Uri: ReadString(reader, "uri"),
             AllDay: ReadInt(reader, "all_day") != 0,
+            Approximate: ReadInt(reader, "approximate") != 0,
             StartTime: ReadNullableUtc(reader, "start_utc"),
             EndTime: ReadNullableUtc(reader, "end_utc"),
             StartDate: ReadNullableDate(reader, "start_date"),
@@ -825,18 +793,11 @@ internal sealed partial class CalendarStore
             Confirmation: (CalendarEventConfirmation)ReadInt(reader, "confirmation"),
             Categories: DeserializeStringList(ReadString(reader, "categories_json")),
             Priority: ReadInt(reader, "priority"),
-            SemanticKind: (CalendarEventKind)ReadInt(reader, "semantic_kind"),
-            Importance: (CalendarEventImportance)ReadInt(reader, "importance"),
-            Badge: ReadString(reader, "badge"),
-            OwnerPluginId: ReadString(reader, "owner_plugin_id"),
-            Target: target,
-            Attributes: DeserializeMap(ReadString(reader, "attributes_json")),
             RemoteHref: ReadString(reader, "remote_href"),
             RemoteEtag: ReadString(reader, "remote_etag"),
             CreatedAt: ParseUtc(ReadString(reader, "created_utc")),
             UpdatedAt: ParseUtc(ReadString(reader, "updated_utc"))
         );
-    }
 
     private static (List<DataReference> Objects, List<DataRelation> Relations) BuildEventChangeMetadata(
         CalendarRecord calendar,
@@ -845,16 +806,10 @@ internal sealed partial class CalendarStore
     {
         var objects = new List<DataReference>(events.Count + 1) { calendar.Reference };
         var relations = new List<DataRelation>(events.Count);
-        foreach (var ev in events)
+        foreach (var evRef in events.Select(ev => ev.Reference))
         {
-            objects.Add(ev.Reference);
-            relations.Add(new(calendar.Reference, ev.Reference, "contains"));
-            if (ev.Target is { DataType.Length: > 0, Key.Length: > 0 } target)
-            {
-                var targetRef = new DataReference(target.DataType, target.Key, calendar.AccountId);
-                objects.Add(targetRef);
-                relations.Add(new(ev.Reference, targetRef, "references"));
-            }
+            objects.Add(evRef);
+            relations.Add(new(calendar.Reference, evRef, "contains"));
         }
         return (objects, relations);
     }
@@ -867,6 +822,13 @@ internal sealed partial class CalendarStore
             throw CalendarException.InvalidArgument("MISSING_CALENDAR_KEY", "external_calendar_key is required.");
         if (string.IsNullOrWhiteSpace(spec.DisplayName))
             throw CalendarException.InvalidArgument("MISSING_DISPLAY_NAME", "display_name is required.");
+    }
+
+    // iCalendar carries no precision hint. Keep the workspace value on a timed event refresh.
+    private static PreparedEventDraft PrepareIcsDraft(PluginCalendarEventDraft draft)
+    {
+        var prepared = PrepareDraft(draft);
+        return prepared with { Approximate = prepared.AllDay ? false : null };
     }
 
     private static PreparedEventDraft PrepareDraft(PluginCalendarEventDraft draft)
@@ -884,17 +846,13 @@ internal sealed partial class CalendarStore
         );
         var timeZone = CalendarSemantics.NormalizeTimeZoneId(draft.TimeZone);
         var rrule = CalendarSemantics.ValidateRecurrenceRule(draft.RecurrenceRule);
-        var (importance, priority) = CalendarSemantics.NormalizeImportanceAndPriority(draft.Importance, draft.Priority);
-        var kind = Enum.IsDefined(draft.SemanticKind) ? draft.SemanticKind : CalendarEventKind.Schedule;
+        var priority = CalendarSemantics.ValidatePriority(draft.Priority);
         var confirm = Enum.IsDefined(draft.Confirmation) ? draft.Confirmation : CalendarEventConfirmation.Confirmed;
         var categories = (draft.Categories ?? [])
             .Where(c => !string.IsNullOrWhiteSpace(c))
             .Select(c => c.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var attributes = draft.Attributes is null
-            ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : new Dictionary<string, string>(draft.Attributes, StringComparer.Ordinal);
         var exceptions = (draft.ExceptionTimes ?? []).Select(t => t.ToUniversalTime()).ToArray();
 
         return new(
@@ -905,6 +863,7 @@ internal sealed partial class CalendarStore
             Location: draft.Location ?? string.Empty,
             Uri: draft.Uri?.Trim() ?? string.Empty,
             AllDay: allDay,
+            Approximate: !allDay && draft.Approximate,
             StartTime: startTime,
             EndTime: endTime,
             StartDate: startDate,
@@ -914,13 +873,7 @@ internal sealed partial class CalendarStore
             ExceptionTimes: exceptions,
             Confirmation: confirm,
             Categories: categories,
-            Priority: priority,
-            SemanticKind: kind,
-            Importance: importance,
-            Badge: draft.Badge?.Trim() ?? string.Empty,
-            OwnerPluginId: draft.OwnerPluginId?.Trim() ?? string.Empty,
-            Target: draft.Target,
-            Attributes: attributes
+            Priority: priority
         );
     }
 
@@ -932,6 +885,7 @@ internal sealed partial class CalendarStore
         string Location,
         string Uri,
         bool AllDay,
+        bool? Approximate,
         DateTimeOffset? StartTime,
         DateTimeOffset? EndTime,
         DateOnly? StartDate,
@@ -941,12 +895,6 @@ internal sealed partial class CalendarStore
         IReadOnlyList<DateTimeOffset> ExceptionTimes,
         CalendarEventConfirmation Confirmation,
         IReadOnlyList<string> Categories,
-        int Priority,
-        CalendarEventKind SemanticKind,
-        CalendarEventImportance Importance,
-        string Badge,
-        string OwnerPluginId,
-        PluginEventTarget? Target,
-        IReadOnlyDictionary<string, string> Attributes
+        int Priority
     );
 }

@@ -1,12 +1,4 @@
-import type {
-  CalendarOccurrenceItem,
-  CalendarViewMode,
-  CivilDate,
-  EventImportance,
-  EventSemanticKind,
-  ImportanceFilterMode,
-  SemanticFilterMode,
-} from './types';
+import type { CalendarOccurrenceItem, CalendarViewMode, CivilDate } from './types';
 
 export const CALENDAR_COLORS = [
   '#2563eb',
@@ -34,6 +26,7 @@ export const COMMON_TIME_ZONES = [
 ] as const;
 
 export const HOUR_HEIGHT_PX = 56;
+export const DEFAULT_TIMELINE_SCROLL_TOP = 7.5 * HOUR_HEIGHT_PX;
 export const HOURS_IN_DAY = Array.from({ length: 24 }, (_, index) => index);
 
 export function getLocalTimeZone(): string {
@@ -46,8 +39,7 @@ export function getLocalTimeZone(): string {
 }
 
 export function todayDateKey(): string {
-  const now = new Date();
-  return dateToKey(now);
+  return dateToKey(new Date());
 }
 
 export function dateToKey(date: Date): string {
@@ -138,6 +130,34 @@ export function getMonthGridDateKeys(year: number, monthIndex: number): string[]
   });
 }
 
+export function periodKeyFor(viewMode: CalendarViewMode, anchorDateKey: string): string {
+  switch (viewMode) {
+    case 'day':
+      return anchorDateKey;
+    case 'week':
+      return startOfWeekKey(anchorDateKey);
+    case 'month':
+      return anchorDateKey.slice(0, 7);
+    case 'year':
+      return anchorDateKey.slice(0, 4);
+  }
+}
+
+/**
+ * Padded year window `[Jan 1 - 7d, Dec 31 + 14d]` so switching Day/Week/Month/Year
+ * and stepping periods inside the same year hits one warm query cache synchronously.
+ */
+export function computeYearWindowRange(year: number) {
+  const start = new Date(year, 0, 1 - 7, 0, 0, 0, 0);
+  const end = new Date(year, 11, 31 + 15, 0, 0, 0, 0);
+  return {
+    startKey: dateToKey(start),
+    endKey: dateToKey(end),
+    startIso: start.toISOString(),
+    endIso: end.toISOString(),
+  };
+}
+
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 export interface WeekdayLabel {
@@ -157,44 +177,21 @@ export function getWeekdayLabels(
   }));
 }
 
-export function computeQueryRange(
-  anchorDateKey: string,
-  viewMode: CalendarViewMode,
-): { startIso: string; endIso: string } {
-  const { year, month } = keyToCivil(anchorDateKey);
-  let start: Date;
-  let end: Date;
-
-  if (viewMode === 'day') {
-    start = keyToLocalDate(anchorDateKey);
-    end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-  } else if (viewMode === 'week') {
-    const monday = keyToLocalDate(startOfWeekKey(anchorDateKey));
-    start = monday;
-    end = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
-  } else if (viewMode === 'month') {
-    const gridKeys = getMonthGridDateKeys(year, month - 1);
-    start = keyToLocalDate(gridKeys[0]);
-    const last = keyToLocalDate(gridKeys[gridKeys.length - 1]);
-    end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
-  } else {
-    start = new Date(year, 0, 1, 0, 0, 0, 0);
-    end = new Date(year + 1, 0, 1, 0, 0, 0, 0);
-  }
-
-  return {
-    startIso: start.toISOString(),
-    endIso: end.toISOString(),
-  };
-}
-
 export function formatRangeHeading(
   anchorDateKey: string,
   viewMode: CalendarViewMode,
   locale: string,
+  compact = false,
 ): string {
   const anchor = keyToLocalDate(anchorDateKey);
   if (viewMode === 'day') {
+    if (compact) {
+      return new Intl.DateTimeFormat(locale, {
+        month: 'short',
+        day: 'numeric',
+        weekday: 'short',
+      }).format(anchor);
+    }
     return new Intl.DateTimeFormat(locale, {
       weekday: 'long',
       year: 'numeric',
@@ -206,24 +203,16 @@ export function formatRangeHeading(
     const weekKeys = getWeekDateKeys(anchorDateKey);
     const first = keyToLocalDate(weekKeys[0]);
     const last = keyToLocalDate(weekKeys[6]);
-    const sameMonth =
-      first.getFullYear() === last.getFullYear() && first.getMonth() === last.getMonth();
-    const startFmt = new Intl.DateTimeFormat(locale, {
+    return new Intl.DateTimeFormat(locale, {
       month: 'short',
       day: 'numeric',
-      year: first.getFullYear() !== last.getFullYear() ? 'numeric' : undefined,
-    }).format(first);
-    const endFmt = new Intl.DateTimeFormat(locale, {
-      month: sameMonth ? undefined : 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }).format(last);
-    return `${startFmt} – ${endFmt}`;
+      year: compact && first.getFullYear() === last.getFullYear() ? undefined : 'numeric',
+    }).formatRange(first, last);
   }
   if (viewMode === 'month') {
     return new Intl.DateTimeFormat(locale, {
       year: 'numeric',
-      month: 'long',
+      month: compact ? 'short' : 'long',
     }).format(anchor);
   }
   return new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(anchor);
@@ -275,47 +264,6 @@ export function formatTimestampRelative(iso: string | null, locale: string): str
   }).format(parsed);
 }
 
-export function semanticKindsForFilter(mode: SemanticFilterMode): EventSemanticKind[] | undefined {
-  if (mode === 'schedules') {
-    return ['SCHEDULE'];
-  }
-  if (mode === 'chronicle') {
-    return ['RECORD', 'MILESTONE'];
-  }
-  return undefined;
-}
-
-export function minImportanceForFilter(mode: ImportanceFilterMode): EventImportance | undefined {
-  if (mode === 'all') {
-    return undefined;
-  }
-  return mode;
-}
-
-export function importanceRank(importance: EventImportance): number {
-  switch (importance) {
-    case 'LANDMARK':
-      return 4;
-    case 'HIGH':
-      return 3;
-    case 'NORMAL':
-      return 2;
-    case 'LOW':
-      return 1;
-    default:
-      return 0;
-  }
-}
-
-export function occurrenceIntersectsDate(occ: CalendarOccurrenceItem, dateKey: string): boolean {
-  const startKey = civilToKey(occ.startDate);
-  const endKey = civilToKey(occ.endDate);
-  if (endKey > startKey) {
-    return dateKey >= startKey && dateKey < endKey;
-  }
-  return dateKey === startKey;
-}
-
 export function isMultiDayOccurrence(occ: CalendarOccurrenceItem): boolean {
   const startKey = civilToKey(occ.startDate);
   const endKey = civilToKey(occ.endDate);
@@ -331,25 +279,51 @@ export function compareOccurrencesForCell(
   if (leftAllDay !== rightAllDay) {
     return rightAllDay - leftAllDay;
   }
-  const impDiff = importanceRank(right.importance) - importanceRank(left.importance);
-  if (impDiff !== 0) {
-    return impDiff;
-  }
-  const leftMilestone = left.semanticKind === 'MILESTONE' ? 1 : 0;
-  const rightMilestone = right.semanticKind === 'MILESTONE' ? 1 : 0;
-  if (leftMilestone !== rightMilestone) {
-    return rightMilestone - leftMilestone;
-  }
   if (left.startTime !== right.startTime) {
     return left.startTime.localeCompare(right.startTime);
   }
+  const leftPri = left.priority > 0 ? left.priority : 10;
+  const rightPri = right.priority > 0 ? right.priority : 10;
+  if (leftPri !== rightPri) {
+    return leftPri - rightPri;
+  }
   return left.summary.localeCompare(right.summary);
+}
+
+/**
+ * Indexes occurrences by viewer-local `YYYY-MM-DD` date key for O(1) day/week/month/year lookups.
+ */
+export function indexOccurrencesByDate(
+  occurrences: readonly CalendarOccurrenceItem[],
+  range: ReturnType<typeof computeYearWindowRange>,
+): ReadonlyMap<string, readonly CalendarOccurrenceItem[]> {
+  const map = new Map<string, CalendarOccurrenceItem[]>();
+  for (const occ of occurrences) {
+    let cursor = civilToKey(occ.startDate);
+    const endKey = civilToKey(occ.endDate);
+    if (cursor < range.startKey) cursor = range.startKey;
+    while (cursor < endKey && cursor < range.endKey) {
+      const bucket = map.get(cursor);
+      if (bucket) {
+        bucket.push(occ);
+      } else {
+        map.set(cursor, [occ]);
+      }
+      cursor = addDaysToKey(cursor, 1);
+    }
+  }
+  for (const list of map.values()) {
+    list.sort(compareOccurrencesForCell);
+  }
+  return map;
 }
 
 export interface PackedTimelineItem {
   readonly occurrence: CalendarOccurrenceItem;
   readonly startMinute: number;
   readonly endMinute: number;
+  readonly startsHere: boolean;
+  readonly endsHere: boolean;
   readonly column: number;
   readonly columnCount: number;
 }
@@ -362,51 +336,42 @@ export function packTimedOccurrencesForDay(
   dateKey: string,
 ): PackedTimelineItem[] {
   const dayStart = keyToLocalDate(dateKey).getTime();
-  const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+  const dayEnd = keyToLocalDate(addDaysToKey(dateKey, 1)).getTime();
+  const clockMinute = (instant: number) => {
+    const time = new Date(instant);
+    return time.getHours() * 60 + time.getMinutes() + time.getSeconds() / 60;
+  };
 
-  interface Segment {
-    occ: CalendarOccurrenceItem;
-    startMin: number;
-    endMin: number;
-  }
-
+  type Segment = Omit<PackedTimelineItem, 'column' | 'columnCount'>;
+  // Reserve room for short labels without shifting the recorded time boundaries.
+  const packingEnd = (seg: Segment) => Math.max(seg.startMinute + 28, seg.endMinute);
   const segments: Segment[] = [];
   for (const occ of occurrences) {
-    if (occ.allDay || !occ.startTime) {
-      continue;
-    }
-    const rawStart = new Date(occ.startTime).getTime();
-    const rawEnd = occ.endTime ? new Date(occ.endTime).getTime() : rawStart;
-    if (Number.isNaN(rawStart) || Number.isNaN(rawEnd)) {
-      continue;
-    }
-    const clippedStart = Math.max(rawStart, dayStart);
-    const clippedEnd = Math.min(Math.max(rawEnd, rawStart), dayEnd);
-    if (clippedStart >= dayEnd || (clippedEnd <= dayStart && rawStart < dayStart)) {
-      continue;
-    }
-    if (rawEnd < dayStart || rawStart >= dayEnd) {
-      continue;
-    }
-    const startMin = Math.max(0, Math.floor((clippedStart - dayStart) / 60_000));
-    const endMin = Math.min(
-      24 * 60,
-      Math.max(startMin + 28, Math.ceil((clippedEnd - dayStart) / 60_000)),
-    );
-    segments.push({ occ, startMin, endMin });
+    if (occ.allDay || !occ.startTime) continue;
+    const start = Date.parse(occ.startTime);
+    const end = occ.endTime ? Date.parse(occ.endTime) : start;
+    if (Number.isNaN(start) || Number.isNaN(end)) continue;
+    if (start >= dayEnd || (end <= dayStart && start < dayStart)) continue;
+    const startMinute = start < dayStart ? 0 : clockMinute(start);
+    segments.push({
+      occurrence: occ,
+      startMinute,
+      endMinute: end >= dayEnd ? 1440 : Math.max(startMinute, clockMinute(end)),
+      startsHere: start >= dayStart,
+      endsHere: end <= dayEnd,
+    });
   }
 
   segments.sort((a, b) => {
-    if (a.startMin !== b.startMin) {
-      return a.startMin - b.startMin;
+    if (a.startMinute !== b.startMinute) {
+      return a.startMinute - b.startMinute;
     }
-    if (b.endMin !== a.endMin) {
-      return b.endMin - a.endMin;
+    if (b.endMinute !== a.endMinute) {
+      return b.endMinute - a.endMinute;
     }
-    return a.occ.summary.localeCompare(b.occ.summary);
+    return a.occurrence.summary.localeCompare(b.occurrence.summary);
   });
 
-  // Partition into overlap clusters so columnCount is tight per cluster.
   const packed: PackedTimelineItem[] = [];
   let cluster: Segment[] = [];
   let clusterEnd = -1;
@@ -420,24 +385,22 @@ export function packTimedOccurrencesForDay(
     for (const seg of cluster) {
       let placed = -1;
       for (let col = 0; col < colEnds.length; col += 1) {
-        if (colEnds[col] <= seg.startMin) {
+        if (colEnds[col] <= seg.startMinute) {
           placed = col;
-          colEnds[col] = seg.endMin;
+          colEnds[col] = packingEnd(seg);
           break;
         }
       }
       if (placed === -1) {
         placed = colEnds.length;
-        colEnds.push(seg.endMin);
+        colEnds.push(packingEnd(seg));
       }
       assigned.push({ seg, col: placed });
     }
     const totalCols = Math.max(1, colEnds.length);
     for (const item of assigned) {
       packed.push({
-        occurrence: item.seg.occ,
-        startMinute: item.seg.startMin,
-        endMinute: item.seg.endMin,
+        ...item.seg,
         column: item.col,
         columnCount: totalCols,
       });
@@ -447,11 +410,11 @@ export function packTimedOccurrencesForDay(
   };
 
   for (const seg of segments) {
-    if (cluster.length > 0 && seg.startMin >= clusterEnd) {
+    if (cluster.length > 0 && seg.startMinute >= clusterEnd) {
       flushCluster();
     }
     cluster.push(seg);
-    clusterEnd = Math.max(clusterEnd, seg.endMin);
+    clusterEnd = Math.max(clusterEnd, packingEnd(seg));
   }
   flushCluster();
 
@@ -472,48 +435,6 @@ export function getSafeExternalUrl(raw: string | null | undefined): string | nul
   } catch {
     return null;
   }
-}
-
-export function getSafeInternalRoute(raw: string | null | undefined): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('://')) {
-    return trimmed;
-  }
-  return null;
-}
-
-export function toLocalDateInputValue(iso: string | null, fallbackDateKey: string): string {
-  if (!iso) {
-    return fallbackDateKey;
-  }
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return fallbackDateKey;
-  }
-  return dateToKey(parsed);
-}
-
-export function toLocalTimeInputValue(iso: string | null, fallbackTime = '09:00'): string {
-  if (!iso) {
-    return fallbackTime;
-  }
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return fallbackTime;
-  }
-  const hh = String(parsed.getHours()).padStart(2, '0');
-  const mm = String(parsed.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
-
-export function combineLocalDateAndTimeToIso(dateStr: string, timeStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const [hh, mm] = timeStr.split(':').map(Number);
-  const dt = new Date(y || 2026, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0);
-  return dt.toISOString();
 }
 
 export type RecurrencePreset = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';

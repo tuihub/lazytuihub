@@ -124,20 +124,7 @@ message CalDavConnection {
   bool can_manage = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// A link from a calendar event back to a domain object owned by another plugin.
-message EventTargetReference {
-  // Optional. Data type identifier registered by the producing plugin (for example `games.game`).
-  string data_type = 1 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Stable object key within the producing plugin's data type.
-  string key = 2 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Relative Web UI route URI to inspect the referenced object.
-  string route_uri = 3 [(google.api.field_behavior) = OPTIONAL];
-}
-
-// A standard RFC 5545 calendar event (`VEVENT`) augmented with LazyTuiHub
-// semantic classification, importance, and cross-plugin reference metadata.
+// A standard RFC 5545 calendar event (`VEVENT`).
 message CalendarEvent {
   option (google.api.resource) = {
     type: "lazytuihub.tuihub.org/CalendarEvent"
@@ -153,81 +140,67 @@ message CalendarEvent {
   // Generated automatically when omitted on creation.
   string ical_uid = 2 [(google.api.field_behavior) = OPTIONAL];
 
+  // Optional. RFC 5545 `RECURRENCE-ID` token when this event overrides one instance of a recurring series.
+  string recurrence_id = 3 [(google.api.field_behavior) = OPTIONAL];
+
   // Required. Short event title corresponding to RFC 5545 `SUMMARY`.
-  string summary = 3 [(google.api.field_behavior) = REQUIRED];
+  string summary = 4 [(google.api.field_behavior) = REQUIRED];
 
   // Optional. Detailed notes corresponding to RFC 5545 `DESCRIPTION`.
-  string description = 4 [(google.api.field_behavior) = OPTIONAL];
+  string description = 5 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Physical or virtual venue corresponding to RFC 5545 `LOCATION`.
-  string location = 5 [(google.api.field_behavior) = OPTIONAL];
+  string location = 6 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Associated link corresponding to RFC 5545 `URL`.
-  string uri = 6 [(google.api.field_behavior) = OPTIONAL];
+  string uri = 7 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Whether this event uses floating all-day `VALUE=DATE` bounds (`start_date` and `end_date`).
-  bool all_day = 7 [(google.api.field_behavior) = OPTIONAL];
+  bool all_day = 8 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Event start instant for timed events (`all_day` is false).
-  google.protobuf.Timestamp start_time = 8 [(google.api.field_behavior) = OPTIONAL];
+  google.protobuf.Timestamp start_time = 9 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Event end instant for timed events (`all_day` is false).
-  google.protobuf.Timestamp end_time = 9 [(google.api.field_behavior) = OPTIONAL];
+  google.protobuf.Timestamp end_time = 10 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Floating civil start date when `all_day` is true.
-  google.type.Date start_date = 10 [(google.api.field_behavior) = OPTIONAL];
+  google.type.Date start_date = 11 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Exclusive floating civil end date when `all_day` is true.
-  google.type.Date end_date = 11 [(google.api.field_behavior) = OPTIONAL];
+  google.type.Date end_date = 12 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. IANA time zone identifier associated with `start_time` and recurrence expansion.
-  string time_zone = 12 [(google.api.field_behavior) = OPTIONAL];
+  string time_zone = 13 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. RFC 5545 `RRULE` expression without a leading `RRULE:` prefix.
-  string recurrence_rule = 13 [(google.api.field_behavior) = OPTIONAL];
+  string recurrence_rule = 14 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Excluded recurrence start instants corresponding to RFC 5545 `EXDATE`.
-  repeated google.protobuf.Timestamp exception_times = 14 [(google.api.field_behavior) = OPTIONAL];
+  repeated google.protobuf.Timestamp exception_times = 15 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. RFC 5545 event confirmation (`STATUS`: `CONFIRMED`, `TENTATIVE`, or `CANCELLED`). Defaults to `CONFIRMED`.
-  EventConfirmation confirmation = 15 [(google.api.field_behavior) = OPTIONAL];
+  EventConfirmation confirmation = 16 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. Category tags corresponding to RFC 5545 `CATEGORIES`.
-  repeated string categories = 16 [(google.api.field_behavior) = OPTIONAL];
+  repeated string categories = 17 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. RFC 5545 `PRIORITY` (`0` undefined, `1` highest through `9` lowest).
-  // Automatically aligned with `importance` when one is omitted.
-  int32 priority = 17 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Business semantic role of this entry. Defaults to `SCHEDULE`.
-  EventSemanticKind semantic_kind = 18 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Importance tier bidirectionally mapped to RFC 5545 `priority`.
-  EventImportance importance = 19 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Short icon or badge token rendered alongside the event in UI views.
-  string badge = 20 [(google.api.field_behavior) = OPTIONAL];
-
-  // Output only. Identifier of the plugin that produced this event, if any.
-  string owner_plugin_id = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. Reference linking this event back to a plugin domain object.
-  EventTargetReference target_reference = 22 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Flat string metadata pairs preserved across `.ics` export and import as `X-LAZYTUIHUB-ATTR-*`.
-  map<string, string> attributes = 23 [(google.api.field_behavior) = OPTIONAL];
+  int32 priority = 18 [(google.api.field_behavior) = OPTIONAL];
 
   // Output only. Whether direct user modification or deletion of this event is blocked.
-  bool read_only = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool read_only = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Creation timestamp recorded by the workspace.
-  google.protobuf.Timestamp create_time = 25 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Output only. Last modification timestamp recorded by the workspace.
-  google.protobuf.Timestamp update_time = 26 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp update_time = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Optional. RFC 5545 `RECURRENCE-ID` token when this event overrides one instance of a recurring series.
-  string recurrence_id = 27 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether `start_time` and `end_time` represent approximate rather than exact bounds.
+  // Ignored when `all_day` is true. Retained locally in the workspace without altering stored
+  // intervals or RFC 5545 iCalendar / CalDAV payloads.
+  bool approximate = 22 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A concrete occurrence of a calendar event expanded into a requested time window.
@@ -280,74 +253,14 @@ message CalendarOccurrence {
   // RFC 5545 priority (`0..9`).
   int32 priority = 16;
 
-  // Event semantic classification.
-  EventSemanticKind semantic_kind = 17;
-
-  // Event importance tier.
-  EventImportance importance = 18;
-
-  // Short icon or badge token.
-  string badge = 19;
-
-  // Producing plugin identifier, when populated by a plugin.
-  string owner_plugin_id = 20;
-
-  // Optional link back to a domain object owned by another plugin.
-  EventTargetReference target_reference = 21;
-
-  // Flat metadata attributes attached to the event.
-  map<string, string> attributes = 22;
-
   // Whether the underlying event is read-only to direct user editing.
-  bool read_only = 23;
+  bool read_only = 17;
 
   // Whether this occurrence was expanded from a recurring rule (`RRULE`).
-  bool recurring = 24;
-}
+  bool recurring = 18;
 
-// Per-day aggregated activity counts for year heatmaps and chronicle summaries.
-message ChronicleDayBucket {
-  // Viewer-local civil calendar date.
-  google.type.Date date = 1;
-
-  // Number of `SCHEDULE` occurrences intersecting this date.
-  int32 schedule_count = 2;
-
-  // Number of `RECORD` occurrences intersecting this date.
-  int32 record_count = 3;
-
-  // Number of `MILESTONE` occurrences intersecting this date.
-  int32 milestone_count = 4;
-
-  // Highest importance tier among occurrences on this date.
-  EventImportance highest_importance = 5;
-}
-
-// Aggregated occurrence counts across a chronicle query range.
-message ChronicleTotals {
-  // Total expanded occurrences matching the filter.
-  int32 total_count = 1;
-
-  // Total `SCHEDULE` occurrences.
-  int32 schedule_count = 2;
-
-  // Total `RECORD` occurrences.
-  int32 record_count = 3;
-
-  // Total `MILESTONE` occurrences.
-  int32 milestone_count = 4;
-
-  // Total occurrences with `LOW` importance.
-  int32 low_importance_count = 5;
-
-  // Total occurrences with `NORMAL` importance.
-  int32 normal_importance_count = 6;
-
-  // Total occurrences with `HIGH` importance.
-  int32 high_importance_count = 7;
-
-  // Total occurrences with `LANDMARK` importance.
-  int32 landmark_importance_count = 8;
+  // Whether both times are approximate. The reported interval stays unchanged.
+  bool approximate = 19;
 }
 
 // How a calendar container is managed and populated.
@@ -393,37 +306,4 @@ enum EventConfirmation {
 
   // Cancelled event (`STATUS:CANCELLED`).
   CANCELLED = 3;
-}
-
-// Orthogonal business semantic classification of a calendar event.
-enum EventSemanticKind {
-  // Default unspecified kind; normalized to `SCHEDULE`.
-  EVENT_SEMANTIC_KIND_UNSPECIFIED = 0;
-
-  // Standard planned appointment, deadline, or subscription event.
-  SCHEDULE = 1;
-
-  // Retrospective duration or activity session record (for example a play or study session).
-  RECORD = 2;
-
-  // Achievement, release, anniversary, or discrete chronicle landmark.
-  MILESTONE = 3;
-}
-
-// Importance tier bidirectionally mapped to RFC 5545 `PRIORITY` (`0..9`).
-enum EventImportance {
-  // Unspecified importance (`PRIORITY:0`).
-  EVENT_IMPORTANCE_UNSPECIFIED = 0;
-
-  // Low importance (`PRIORITY` 7 through 9, canonical `7`).
-  LOW = 1;
-
-  // Normal importance (`PRIORITY` 5 through 6, canonical `5`).
-  NORMAL = 2;
-
-  // High importance (`PRIORITY` 2 through 4, canonical `3`).
-  HIGH = 3;
-
-  // Landmark importance (`PRIORITY` 1, canonical `1`).
-  LANDMARK = 4;
 }

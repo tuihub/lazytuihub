@@ -3,6 +3,7 @@ import AddIcon from '@react-spectrum/s2/icons/Add';
 import AlertTriangleIcon from '@react-spectrum/s2/icons/AlertTriangle';
 import ChevronLeftIcon from '@react-spectrum/s2/icons/ChevronLeft';
 import ChevronRightIcon from '@react-spectrum/s2/icons/ChevronRight';
+import CloseIcon from '@react-spectrum/s2/icons/Close';
 import CloudIcon from '@react-spectrum/s2/icons/Cloud';
 import CloudStateDisconnectedIcon from '@react-spectrum/s2/icons/CloudStateDisconnected';
 import DeleteIcon from '@react-spectrum/s2/icons/Delete';
@@ -33,6 +34,8 @@ interface CalendarSidebarProps {
   readonly activeDateDots: ReadonlySet<string>;
   readonly busyCalendarName: string | null;
   readonly busyConnectionName: string | null;
+  readonly isOverlay: boolean;
+  readonly onCloseOverlay: () => void;
   readonly onToggleVisibility: (calendar: CalendarInfo) => void;
   readonly onRefreshCalendar: (calendar: CalendarInfo) => void;
   readonly onExportIcs: (calendar: CalendarInfo) => void;
@@ -59,26 +62,24 @@ export function CalendarSidebar({
   activeDateDots,
   busyCalendarName,
   busyConnectionName,
+  isOverlay,
+  onCloseOverlay,
   onToggleVisibility,
   onRefreshCalendar,
   onExportIcs,
   onSyncConnection,
 }: CalendarSidebarProps) {
   const { locale, t } = useCalendarI18n();
+  const layoutMode = useCalendarStore((s) => s.layoutMode);
   const anchorDateKey = useCalendarStore((s) => s.anchorDateKey);
-  const selectedDateKey = useCalendarStore((s) => s.selectedDateKey);
   const selectDate = useCalendarStore((s) => s.selectDate);
   const openDialog = useCalendarStore((s) => s.openDialog);
 
   const [miniMonthKey, setMiniMonthKey] = useState(anchorDateKey);
 
   useEffect(() => {
-    const anchor = keyToCivil(anchorDateKey);
-    const mini = keyToCivil(miniMonthKey);
-    if (anchor.year !== mini.year || anchor.month !== mini.month) {
-      setMiniMonthKey(anchorDateKey);
-    }
-  }, [anchorDateKey, miniMonthKey]);
+    setMiniMonthKey(anchorDateKey);
+  }, [anchorDateKey]);
 
   const miniCivil = keyToCivil(miniMonthKey);
   const miniHeading = useMemo(
@@ -239,7 +240,24 @@ export function CalendarSidebar({
   };
 
   return (
-    <aside className="lth-cal-sidebar" aria-label={t('calendar.sidebar.ariaLabel')}>
+    <aside
+      className={`lth-cal-sidebar${isOverlay ? ' is-overlay' : ''}`}
+      aria-label={t('calendar.sidebar.ariaLabel')}
+    >
+      {isOverlay ? (
+        <div className="lth-cal-drawer-top">
+          <span className="lth-cal-inspector-kicker">{t('calendar.sidebar.ariaLabel')}</span>
+          <ActionButton
+            isQuiet
+            size="XS"
+            aria-label={t('calendar.sidebar.closeAria')}
+            onPress={onCloseOverlay}
+          >
+            <CloseIcon />
+          </ActionButton>
+        </div>
+      ) : null}
+
       <div className="lth-cal-mini-month">
         <div className="lth-cal-mini-header">
           <span className="lth-cal-mini-title">{miniHeading}</span>
@@ -276,14 +294,19 @@ export function CalendarSidebar({
             const cell = keyToCivil(cellKey);
             const inMonth = cell.month === miniCivil.month;
             const isToday = cellKey === todayKey;
-            const isSelected = cellKey === selectedDateKey;
+            const isSelected = cellKey === anchorDateKey;
             const hasActivity = activeDateDots.has(cellKey);
             return (
               <button
                 key={cellKey}
                 type="button"
                 className={`lth-cal-mini-day lth-cal-tabular${inMonth ? '' : ' is-outside'}${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-                onClick={() => selectDate(cellKey)}
+                onClick={() => {
+                  selectDate(cellKey, false);
+                  if (layoutMode === 'mobile') {
+                    onCloseOverlay();
+                  }
+                }}
               >
                 <span>{cell.day}</span>
                 {hasActivity ? <span className="lth-cal-mini-dot" aria-hidden="true" /> : null}
@@ -445,7 +468,7 @@ export function CalendarSidebar({
           )}
         </section>
 
-        {/* 4. Plugin Footprints (PLUGIN) */}
+        {/* 4. Plugin Calendars (PLUGIN) */}
         <section className="lth-cal-layer-section">
           <div className="lth-cal-section-header">
             <span className="lth-cal-section-title">{t('calendar.sidebar.sectionPlugins')}</span>

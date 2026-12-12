@@ -56,9 +56,6 @@ namespace LazyTuiHub.Plugin.TuiHub.Calendar.Api
         public override Task<QueryOccurrencesResponse> QueryOccurrences(QueryOccurrencesRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.QueryOccurrencesAsync(request, context.CancellationToken);
 
-        public override Task<SummarizeChronicleResponse> SummarizeChronicle(SummarizeChronicleRequest request, global::Grpc.Core.ServerCallContext context) =>
-            application.SummarizeChronicleAsync(request, context.CancellationToken);
-
         public override Task<SyncPluginCalendarResponse> SyncPluginCalendar(SyncPluginCalendarRequest request, global::Grpc.Core.ServerCallContext context) =>
             application.SyncPluginCalendarAsync(request, context.CancellationToken);
 

@@ -7,16 +7,9 @@ A concrete occurrence of a calendar event expanded into a requested time window.
 - **`allDay`**: `boolean`
 
   Whether this occurrence represents a floating all-day span.
-- **`attributes`**: `object`
+- **`approximate`**: `boolean`
 
-  Flat metadata attributes attached to the event.
-
-  **Additional properties:**
-
-  `string`
-- **`badge`**: `string`
-
-  Short icon or badge token.
+  Whether both times are approximate. The reported interval stays unchanged.
 - **`calendar`**: `string`
 
   Resource name of the owning calendar, `calendars/{calendar}`.
@@ -44,15 +37,9 @@ A concrete occurrence of a calendar event expanded into a requested time window.
 - **`icalUid`**: `string`
 
   RFC 5545 event UID.
-- **`importance`**: `string`, format: `enum`, possible values: `"EVENT_IMPORTANCE_UNSPECIFIED", "LOW", "NORMAL", "HIGH", "LANDMARK"`
-
-  Event importance tier.
 - **`location`**: `string`
 
   Event location.
-- **`ownerPluginId`**: `string`
-
-  Producing plugin identifier, when populated by a plugin.
 - **`priority`**: `integer`, format: `int32`
 
   RFC 5545 priority (`0..9`).
@@ -62,9 +49,6 @@ A concrete occurrence of a calendar event expanded into a requested time window.
 - **`recurring`**: `boolean`
 
   Whether this occurrence was expanded from a recurring rule (`RRULE`).
-- **`semanticKind`**: `string`, format: `enum`, possible values: `"EVENT_SEMANTIC_KIND_UNSPECIFIED", "SCHEDULE", "RECORD", "MILESTONE"`
-
-  Event semantic classification.
 - **`startDate`**: `string`, format: `date`
 
   Floating civil start date for all-day events, or viewer-local start date.
@@ -74,9 +58,6 @@ A concrete occurrence of a calendar event expanded into a requested time window.
 - **`summary`**: `string`
 
   Event summary.
-- **`targetReference`**: [EventTargetReference](../models/EventTargetReference.md)
-
-  Optional link back to a domain object owned by another plugin.
 - **`uri`**: `string`
 
   Event link URI.
@@ -103,15 +84,8 @@ A concrete occurrence of a calendar event expanded into a requested time window.
     ""
   ],
   "priority": 1,
-  "semanticKind": "EVENT_SEMANTIC_KIND_UNSPECIFIED",
-  "importance": "EVENT_IMPORTANCE_UNSPECIFIED",
-  "badge": "",
-  "ownerPluginId": "",
-  "targetReference": {},
-  "attributes": {
-    "additionalProperty": ""
-  },
   "readOnly": true,
-  "recurring": true
+  "recurring": true,
+  "approximate": true
 }
 ```

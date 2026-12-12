@@ -28,12 +28,11 @@ export function CalendarDialogs({ api, context, calendars }: CalendarDialogsProp
   const deleteCalendarMutation = useMutation({
     mutationFn: (calendar: CalendarInfo) => api.deleteCalendar(calendar.name, true),
     onSuccess: async () => {
-      selectOccurrence(null, false);
+      selectOccurrence(null);
       closeDialog();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] }),
-        queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] }),
       ]);
       context.notify({
         tone: 'positive',

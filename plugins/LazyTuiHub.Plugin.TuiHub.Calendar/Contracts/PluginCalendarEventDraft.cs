@@ -18,10 +18,5 @@ public sealed record PluginCalendarEventDraft(
     CalendarEventConfirmation Confirmation = CalendarEventConfirmation.Confirmed,
     IReadOnlyList<string>? Categories = null,
     int Priority = 0,
-    CalendarEventKind SemanticKind = CalendarEventKind.Schedule,
-    CalendarEventImportance Importance = CalendarEventImportance.Unspecified,
-    string Badge = "",
-    PluginEventTarget? Target = null,
-    IReadOnlyDictionary<string, string>? Attributes = null,
-    string OwnerPluginId = ""
+    bool Approximate = false
 );

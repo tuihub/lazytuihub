@@ -7,13 +7,6 @@ internal static class CalendarSemantics
 {
     public const int MinPriority = 0;
     public const int MaxPriority = 9;
-    private const int LandmarkPriority = 1;
-    private const int HighPriorityMin = 2;
-    private const int HighPriorityCanonical = 3;
-    private const int HighPriorityMax = 4;
-    private const int NormalPriorityMin = 5;
-    private const int NormalPriorityMax = 6;
-    private const int LowPriorityMin = 7;
     private const int RgbaHexLength = 9;
     private const int RgbHexLength = 7;
     private const int MaxDstGapMinutes = 180;
@@ -22,42 +15,12 @@ internal static class CalendarSemantics
     private const int MaximumRequestUuidVariant = 11;
     private const string InvalidTimeRangeReason = "INVALID_TIME_RANGE";
 
-    public static (CalendarEventImportance Importance, int Priority) NormalizeImportanceAndPriority(
-        CalendarEventImportance importance,
-        int priority
-    )
+    public static int ValidatePriority(int priority)
     {
         if (priority is < MinPriority or > MaxPriority)
             throw CalendarException.InvalidArgument("INVALID_PRIORITY", "RFC 5545 priority must be between 0 and 9.");
-
-        if (importance != CalendarEventImportance.Unspecified && priority == MinPriority)
-            return (importance, CanonicalPriority(importance));
-
-        if (importance == CalendarEventImportance.Unspecified && priority is >= LandmarkPriority and <= MaxPriority)
-            return (ImportanceFromPriority(priority), priority);
-
-        return (importance, priority);
+        return priority;
     }
-
-    public static int CanonicalPriority(CalendarEventImportance importance) =>
-        importance switch
-        {
-            CalendarEventImportance.Landmark => LandmarkPriority,
-            CalendarEventImportance.High => HighPriorityCanonical,
-            CalendarEventImportance.Normal => NormalPriorityMin,
-            CalendarEventImportance.Low => LowPriorityMin,
-            _ => MinPriority,
-        };
-
-    public static CalendarEventImportance ImportanceFromPriority(int priority) =>
-        priority switch
-        {
-            LandmarkPriority => CalendarEventImportance.Landmark,
-            >= HighPriorityMin and <= HighPriorityMax => CalendarEventImportance.High,
-            >= NormalPriorityMin and <= NormalPriorityMax => CalendarEventImportance.Normal,
-            >= LowPriorityMin and <= MaxPriority => CalendarEventImportance.Low,
-            _ => CalendarEventImportance.Unspecified,
-        };
 
     public static Uri NormalizeSubscriptionUri(string? raw)
     {

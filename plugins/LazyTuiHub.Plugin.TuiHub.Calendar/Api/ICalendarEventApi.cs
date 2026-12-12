@@ -29,8 +29,4 @@ public interface ICalendarEventApi
         QueryOccurrencesRequest request,
         CancellationToken cancellationToken = default
     );
-    Task<SummarizeChronicleResponse> SummarizeChronicleAsync(
-        SummarizeChronicleRequest request,
-        CancellationToken cancellationToken = default
-    );
 }

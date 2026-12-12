@@ -286,6 +286,9 @@ importers:
 
   plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web:
     dependencies:
+      '@internationalized/date':
+        specifier: 3.12.4
+        version: 3.12.4
       '@react-spectrum/s2':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

@@ -78,10 +78,6 @@ internal static class OccurrenceExpander
 
     private static bool MatchesEventFilter(CalendarEventRecord ev, OccurrenceQueryOptions options)
     {
-        if (options.SemanticKinds.Count > 0 && !options.SemanticKinds.Contains(ev.SemanticKind))
-            return false;
-        if (options.MinImportance != CalendarEventImportance.Unspecified && ev.Importance < options.MinImportance)
-            return false;
         if (!string.IsNullOrWhiteSpace(options.Query))
         {
             var term = options.Query.Trim();

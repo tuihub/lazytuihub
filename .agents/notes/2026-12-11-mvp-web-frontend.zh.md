@@ -54,7 +54,7 @@ category: architecture
   - **宿主外壳（`src/LazyTuiHub.Web/web`）**：登录门禁、带动态 `DeclaredPage` 与 `setPageBadge` 的可折叠侧栏、节点监控（`/nodes`）、按需加载 `@xyflow/react` 工作流画布（`/workflows`）、全局 `Cmd/Ctrl+K` 操作面板与 `/operations`、`DirectoryBrowserDialog`，以及统一设置（`/settings`：外观、账户与授权、无损插件管理、存储与 DAO）。
   - **Reader（`plugins/LazyTuiHub.Plugin.TuiHub.Articles/web`）**：调用 Articles（`/api/plugins/lazytuihub.plugin.tuihub.articles/v1/*`）及激活时的 RSS（`/api/plugins/lazytuihub.plugin.tuihub.rss/v1/*`）；容器响应三栏阅读台、未读视图标读后保持当前文章继续可读的显式非自动已读语义，以及基于原生 `DOMParser` 白名单的 HTML 净化（零 `dangerouslySetInnerHTML`、脚本、内联样式、iframe、表单或不安全协议）。
   - **Games（`plugins/LazyTuiHub.Plugin.TuiHub.Games/web`）**：调用 `GamesService`（`/api/plugins/lazytuihub.plugin.tuihub.games/v1/*`）；范围／来源导航与 `needsMatch` 角标、Sources & Folders、2:3 海报网格 + Spectrum `TableView`、防过期异步检查器及全部六个弹窗（[Games Note](2026-11-23-mvp-games.zh.md)）。
-  - **Calendar（`plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web`）**：调用 `CalendarService`（`/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*`）；交互式迷你月历与四组图层（本地、CalDAV、订阅、插件足迹）、日／周／月／年视图含 12 月热力图与年度足迹编年史、语义与重要度筛选、右侧详情栏及全部 Spectrum 2 弹窗（[Calendar Note](2026-12-12-mvp-calendar.zh.md)）。
+  - **Calendar（`plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web`）**：调用 `CalendarService`（`/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*`）；纯标准 RFC 5545 事件模型、交互式迷你月历与四组图层（本地、CalDAV、订阅、插件日历）、共享年度缓存、日期定位、日周时间轴和月年网格、桌面／平板／移动端响应式抽屉与详情底部面板（含移动端月视图点状网格与当日日程列表）及全部 Spectrum 2 弹窗（[Calendar Note](2026-12-12-mvp-calendar.zh.md)）。
 
 ## 验证清单与开放范围
 
@@ -68,7 +68,7 @@ category: architecture
 - **设置（`/settings`）**：外观与语言持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及 DAO 保留暂停／恢复／清理。
 - **Reader**：宽／中／窄三栏响应、侧栏未读角标、订阅新增／重命名／刷新／退订（首抓失败可重试；退订保留文章）、停用 RSS 优雅降级、显式非自动已读、安全 HTML 渲染及在输入／IME 下避让的快捷键（`M`、`j`/`k`、`Mod+F`、`Escape`）。
 - **Games**：范围／来源导航与 `needsMatch` 角标、Sources & Folders、长标题／缺图 2:3 海报对齐、`TableView` 右对齐 `tabular-nums`、防过期异步检查器与逐字段来源／一键恢复，以及全部六个弹窗（含 `DirectoryBrowserDialog` 在 `ScanDirectoryDialog` 之上正常交互）。
-- **Calendar**：侧栏 `<Calendar />` 图标与双语标题、本地日历与重复／里程碑事件在日／周／月／年四视图下的增删改、CalDAV 发现与双向 `PUT` 同步、`.ics` 订阅刷新与导入导出、插件足迹与年视图热力图／编年史的实时 SSE 联动、语义与重要度筛选及快捷键（`T`、`D`/`W`/`M`/`Y`、`ArrowLeft`/`ArrowRight`、`N`）。
+- **Calendar**：侧栏 `<Calendar />` 图标与双语标题、纯标准 RFC 5545 本地与重复事件在日／周／月／年四视图下的增删改与日期和日程定位（含快速连续切换、减少动态效果和跨日实例）、CalDAV 发现与双向 `PUT` 同步、`.ics` 订阅刷新与导入导出、插件日历实时 SSE 联动、`390px` 移动端适配（零横向溢出、侧边抽屉、月视图当日日程列表、详情底部面板、弹窗适配）、触摸横滑及快捷键（`T`、`D`/`W`/`M`/`Y`、`ArrowLeft`/`ArrowRight`、`N`）。
 - **明暗主题、CJK 输入法与无障碍**：双配色核对、键盘焦点流转、弹窗焦点约束、真实中／日文输入法组合（候选回车不误触发搜索或快捷键）与读屏导航。
 
 汇报时须如实列出实际浏览器、操作系统、配色模式、已测流程及任何失败或局部复跑范围。

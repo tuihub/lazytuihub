@@ -1,61 +1,198 @@
-import {
-  ActionButton,
-  Button,
-  Picker,
-  PickerItem,
-  SearchField,
-  SegmentedControl,
-  SegmentedControlItem,
-  Text,
-  ToggleButton,
-} from '@react-spectrum/s2';
+import { ActionButton, Button, SearchField, Text, ToggleButton } from '@react-spectrum/s2';
 import AddIcon from '@react-spectrum/s2/icons/Add';
 import ChevronLeftIcon from '@react-spectrum/s2/icons/ChevronLeft';
 import ChevronRightIcon from '@react-spectrum/s2/icons/ChevronRight';
 import LayoutIcon from '@react-spectrum/s2/icons/Layout';
 import ListBulletedIcon from '@react-spectrum/s2/icons/ListBulleted';
+import SearchIcon from '@react-spectrum/s2/icons/Search';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { type KeyboardEvent, useState } from 'react';
 import { formatRangeHeading } from '../dateUtils';
 import { useCalendarI18n } from '../i18n';
 import { useCalendarStore } from '../store';
-import type { CalendarViewMode, ImportanceFilterMode, SemanticFilterMode } from '../types';
+import type { CalendarViewMode } from '../types';
 
 interface CalendarToolbarProps {
   readonly canWrite: boolean;
   readonly onNewEvent: () => void;
 }
 
-const searchStyle = style({
-  width: 210,
-  minWidth: 150,
+const VIEW_MODES: readonly CalendarViewMode[] = ['day', 'week', 'month', 'year'];
+
+const desktopSearchStyle = style({
+  width: 200,
+  minWidth: 140,
   flexShrink: 1,
 });
 
-const filterPickerStyle = style({
-  width: 164,
-  flexShrink: 0,
+const mobileSearchStyle = style({
+  width: 'full',
 });
 
 export function CalendarToolbar({ canWrite, onNewEvent }: CalendarToolbarProps) {
   const { locale, t } = useCalendarI18n();
+  const layoutMode = useCalendarStore((s) => s.layoutMode);
   const viewMode = useCalendarStore((s) => s.viewMode);
   const anchorDateKey = useCalendarStore((s) => s.anchorDateKey);
-  const semanticFilter = useCalendarStore((s) => s.semanticFilter);
-  const importanceFilter = useCalendarStore((s) => s.importanceFilter);
   const searchQuery = useCalendarStore((s) => s.searchQuery);
   const sidebarOpen = useCalendarStore((s) => s.sidebarOpen);
   const inspectorOpen = useCalendarStore((s) => s.inspectorOpen);
+  const overlaySidebarOpen = useCalendarStore((s) => s.overlaySidebarOpen);
+  const overlayInspectorOpen = useCalendarStore((s) => s.overlayInspectorOpen);
 
   const setViewMode = useCalendarStore((s) => s.setViewMode);
   const goToToday = useCalendarStore((s) => s.goToToday);
   const stepPeriod = useCalendarStore((s) => s.stepPeriod);
-  const setSemanticFilter = useCalendarStore((s) => s.setSemanticFilter);
-  const setImportanceFilter = useCalendarStore((s) => s.setImportanceFilter);
   const setSearchQuery = useCalendarStore((s) => s.setSearchQuery);
   const toggleSidebar = useCalendarStore((s) => s.toggleSidebar);
   const setInspectorOpen = useCalendarStore((s) => s.setInspectorOpen);
 
-  const rangeHeading = formatRangeHeading(anchorDateKey, viewMode, locale);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  const isMobile = layoutMode === 'mobile';
+  const isSidebarActive = layoutMode === 'wide' ? sidebarOpen : overlaySidebarOpen;
+  const isInspectorActive = layoutMode === 'wide' ? inspectorOpen : overlayInspectorOpen;
+  const rangeHeading = formatRangeHeading(anchorDateKey, viewMode, locale, isMobile);
+  const activeViewIndex = Math.max(0, VIEW_MODES.indexOf(viewMode));
+  const showMobileSearch = mobileSearchOpen || searchQuery.trim().length > 0;
+
+  const viewLabel = (mode: CalendarViewMode): string => {
+    switch (mode) {
+      case 'day':
+        return t('calendar.toolbar.viewDay');
+      case 'week':
+        return t('calendar.toolbar.viewWeek');
+      case 'month':
+        return t('calendar.toolbar.viewMonth');
+      case 'year':
+        return t('calendar.toolbar.viewYear');
+    }
+  };
+
+  const handleSwitcherKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const nextIdx = (activeViewIndex + delta + VIEW_MODES.length) % VIEW_MODES.length;
+    setViewMode(VIEW_MODES[nextIdx]);
+    event.currentTarget
+      .querySelector<HTMLButtonElement>(`[data-cal-view-tab="${VIEW_MODES[nextIdx]}"]`)
+      ?.focus();
+  };
+
+  const renderViewSwitcher = (fullWidth: boolean) => (
+    <div
+      role="tablist"
+      aria-label={t('calendar.toolbar.viewSwitcherAria')}
+      className={`lth-cal-view-switcher${fullWidth ? ' is-full-width' : ''}`}
+      style={{ '--active-view-index': activeViewIndex } as React.CSSProperties}
+      onKeyDown={handleSwitcherKeyDown}
+    >
+      <span className="lth-cal-view-thumb" aria-hidden="true" />
+      {VIEW_MODES.map((mode) => {
+        const selected = viewMode === mode;
+        return (
+          <button
+            key={mode}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            data-cal-view-tab={mode}
+            className={`lth-cal-view-tab${selected ? ' is-selected' : ''}`}
+            onClick={() => setViewMode(mode)}
+          >
+            {viewLabel(mode)}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <section className="lth-cal-toolbar is-mobile" aria-label={t('calendar.toolbar.ariaLabel')}>
+        <div className="lth-cal-toolbar-mobile-top">
+          <ActionButton
+            isQuiet
+            size="S"
+            aria-label={t('calendar.toolbar.toggleSidebar')}
+            aria-pressed={isSidebarActive}
+            onPress={toggleSidebar}
+          >
+            <ListBulletedIcon />
+          </ActionButton>
+
+          <h1 className="lth-cal-range-heading lth-cal-tabular">{rangeHeading}</h1>
+
+          <div className="lth-cal-mobile-quick-nav">
+            <ActionButton
+              isQuiet
+              size="S"
+              aria-label={t('calendar.toolbar.prevPeriod')}
+              onPress={() => stepPeriod(-1)}
+            >
+              <ChevronLeftIcon />
+            </ActionButton>
+            <button type="button" className="lth-cal-today-pill" onClick={goToToday}>
+              {t('calendar.toolbar.today')}
+            </button>
+            <ActionButton
+              isQuiet
+              size="S"
+              aria-label={t('calendar.toolbar.nextPeriod')}
+              onPress={() => stepPeriod(1)}
+            >
+              <ChevronRightIcon />
+            </ActionButton>
+            <ActionButton
+              isQuiet
+              size="S"
+              aria-label={t('calendar.toolbar.toggleSearch')}
+              aria-pressed={showMobileSearch}
+              onPress={() => {
+                if (showMobileSearch && searchQuery.trim().length > 0) {
+                  setSearchQuery('');
+                  setMobileSearchOpen(false);
+                } else {
+                  setMobileSearchOpen((prev) => !prev);
+                }
+              }}
+            >
+              <SearchIcon />
+            </ActionButton>
+            {canWrite ? (
+              <ActionButton
+                size="S"
+                aria-label={t('calendar.toolbar.newEvent')}
+                onPress={onNewEvent}
+              >
+                <AddIcon />
+              </ActionButton>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="lth-cal-toolbar-mobile-switcher">{renderViewSwitcher(true)}</div>
+
+        {showMobileSearch ? (
+          <div className="lth-cal-toolbar-mobile-search">
+            <SearchField
+              aria-label={t('calendar.toolbar.searchAria')}
+              placeholder={t('calendar.toolbar.searchPlaceholder')}
+              size="S"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              styles={mobileSearchStyle}
+            />
+          </div>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <section className="lth-cal-toolbar" aria-label={t('calendar.toolbar.ariaLabel')}>
@@ -65,7 +202,7 @@ export function CalendarToolbar({ canWrite, onNewEvent }: CalendarToolbarProps) 
             isQuiet
             size="S"
             aria-label={t('calendar.toolbar.toggleSidebar')}
-            aria-pressed={sidebarOpen}
+            aria-pressed={isSidebarActive}
             onPress={toggleSidebar}
           >
             <ListBulletedIcon />
@@ -98,18 +235,16 @@ export function CalendarToolbar({ canWrite, onNewEvent }: CalendarToolbarProps) 
         </div>
 
         <div className="lth-cal-toolbar-actions">
-          <SegmentedControl
-            aria-label={t('calendar.toolbar.viewSwitcherAria')}
-            selectedKey={viewMode}
-            onSelectionChange={(key) => setViewMode(String(key) as CalendarViewMode)}
-          >
-            <SegmentedControlItem id="day">{t('calendar.toolbar.viewDay')}</SegmentedControlItem>
-            <SegmentedControlItem id="week">{t('calendar.toolbar.viewWeek')}</SegmentedControlItem>
-            <SegmentedControlItem id="month">
-              {t('calendar.toolbar.viewMonth')}
-            </SegmentedControlItem>
-            <SegmentedControlItem id="year">{t('calendar.toolbar.viewYear')}</SegmentedControlItem>
-          </SegmentedControl>
+          <SearchField
+            aria-label={t('calendar.toolbar.searchAria')}
+            placeholder={t('calendar.toolbar.searchPlaceholder')}
+            size="S"
+            value={searchQuery}
+            onChange={setSearchQuery}
+            styles={desktopSearchStyle}
+          />
+
+          {renderViewSwitcher(false)}
 
           {canWrite ? (
             <Button variant="accent" size="S" onPress={onNewEvent}>
@@ -120,7 +255,7 @@ export function CalendarToolbar({ canWrite, onNewEvent }: CalendarToolbarProps) 
 
           <ToggleButton
             size="S"
-            isSelected={inspectorOpen}
+            isSelected={isInspectorActive}
             onChange={setInspectorOpen}
             aria-label={t('calendar.toolbar.toggleInspector')}
           >
@@ -128,50 +263,6 @@ export function CalendarToolbar({ canWrite, onNewEvent }: CalendarToolbarProps) 
             <Text>{t('calendar.toolbar.inspector')}</Text>
           </ToggleButton>
         </div>
-      </div>
-
-      <div className="lth-cal-toolbar-filters">
-        <SearchField
-          aria-label={t('calendar.toolbar.searchAria')}
-          placeholder={t('calendar.toolbar.searchPlaceholder')}
-          size="S"
-          value={searchQuery}
-          onChange={setSearchQuery}
-          styles={searchStyle}
-        />
-
-        <Picker
-          aria-label={t('calendar.toolbar.semanticFilterAria')}
-          size="S"
-          selectedKey={semanticFilter}
-          onSelectionChange={(key) => {
-            if (key) {
-              setSemanticFilter(String(key) as SemanticFilterMode);
-            }
-          }}
-          styles={filterPickerStyle}
-        >
-          <PickerItem id="all">{t('calendar.toolbar.semanticAll')}</PickerItem>
-          <PickerItem id="schedules">{t('calendar.toolbar.semanticSchedules')}</PickerItem>
-          <PickerItem id="chronicle">{t('calendar.toolbar.semanticChronicle')}</PickerItem>
-        </Picker>
-
-        <Picker
-          aria-label={t('calendar.toolbar.importanceFilterAria')}
-          size="S"
-          selectedKey={importanceFilter}
-          onSelectionChange={(key) => {
-            if (key) {
-              setImportanceFilter(String(key) as ImportanceFilterMode);
-            }
-          }}
-          styles={filterPickerStyle}
-        >
-          <PickerItem id="all">{t('calendar.toolbar.importanceAll')}</PickerItem>
-          <PickerItem id="NORMAL">{t('calendar.toolbar.importanceNormal')}</PickerItem>
-          <PickerItem id="HIGH">{t('calendar.toolbar.importanceHigh')}</PickerItem>
-          <PickerItem id="LANDMARK">{t('calendar.toolbar.importanceLandmark')}</PickerItem>
-        </Picker>
       </div>
     </section>
   );

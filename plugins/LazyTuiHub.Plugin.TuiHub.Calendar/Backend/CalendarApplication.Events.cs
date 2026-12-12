@@ -16,6 +16,7 @@ internal sealed partial class CalendarApplication
         "location",
         "uri",
         "all_day",
+        "approximate",
         "start_time",
         "end_time",
         "start_date",
@@ -26,11 +27,6 @@ internal sealed partial class CalendarApplication
         "confirmation",
         "categories",
         "priority",
-        "semantic_kind",
-        "importance",
-        "badge",
-        "target_reference",
-        "attributes",
     };
 
     public Task<ProtoEvent> CreateCalendarEventAsync(
@@ -167,8 +163,6 @@ internal sealed partial class CalendarApplication
                 request.RangeEndTime,
                 request.ViewerTimeZone,
                 request.Calendars,
-                request.SemanticKinds,
-                request.MinImportance,
                 request.Query,
                 request.IncludeHiddenCalendars
             );
@@ -176,27 +170,6 @@ internal sealed partial class CalendarApplication
             var response = new QueryOccurrencesResponse { Truncated = expanded.Truncated };
             response.Occurrences.AddRange(expanded.Occurrences.Select(occ => CalendarProtoMapper.ToProto(occ, store)));
             return Task.FromResult(response);
-        });
-
-    public Task<SummarizeChronicleResponse> SummarizeChronicleAsync(
-        SummarizeChronicleRequest request,
-        CancellationToken cancellationToken = default
-    ) =>
-        RunAsync(() =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var (calendarsById, events, options) = LoadQueryInputs(
-                request.RangeStartTime,
-                request.RangeEndTime,
-                request.ViewerTimeZone,
-                request.Calendars,
-                request.SemanticKinds,
-                request.MinImportance,
-                request.Query,
-                request.IncludeHiddenCalendars
-            );
-            var summary = ChronicleAggregator.Summarize(calendarsById, events, options, request.HighlightLimit);
-            return Task.FromResult(CalendarProtoMapper.ToProto(summary, store));
         });
 
     public Task<SyncPluginCalendarResponse> SyncPluginCalendarAsync(
@@ -270,8 +243,6 @@ internal sealed partial class CalendarApplication
         Timestamp? rangeEnd,
         string viewerTimeZone,
         RepeatedField<string> requestedCalendars,
-        RepeatedField<EventSemanticKind> semanticKinds,
-        EventImportance minImportance,
         string query,
         bool includeHidden
     )
@@ -303,18 +274,11 @@ internal sealed partial class CalendarApplication
             selected = readable.Where(c => includeHidden || c.Visible).ToDictionary(c => c.Id, StringComparer.Ordinal);
         }
 
-        var kinds = semanticKinds
-            .Where(k => k != EventSemanticKind.Unspecified)
-            .Select(CalendarProtoMapper.FromProtoSemanticKind)
-            .ToHashSet();
-
         var events = store.ListEventsForCalendars(selected.Keys);
         var options = new OccurrenceQueryOptions(
             start,
             end,
             string.IsNullOrWhiteSpace(viewerTimeZone) ? "UTC" : viewerTimeZone,
-            kinds,
-            CalendarProtoMapper.FromProtoImportance(minImportance),
             query ?? string.Empty
         );
         return (selected, events, options);
@@ -334,15 +298,9 @@ internal sealed partial class CalendarApplication
         var draft = CalendarProtoMapper.ToDraft(current);
         var incoming = CalendarProtoMapper.ToDraft(input, current.TimeZone);
         if (all)
-            return incoming with
-            {
-                Uid = draft.Uid,
-                RecurrenceId = draft.RecurrenceId,
-                OwnerPluginId = draft.OwnerPluginId,
-            };
+            return incoming with { Uid = draft.Uid, RecurrenceId = draft.RecurrenceId };
 
-        var (nextImportance, nextPriority) = MergeImportanceAndPriority(draft, incoming, paths);
-        var merged = draft with { Importance = nextImportance, Priority = nextPriority };
+        var merged = draft;
         foreach (var path in paths)
             merged = ApplySingleEventField(merged, incoming, path);
         return merged;
@@ -362,6 +320,7 @@ internal sealed partial class CalendarApplication
         path switch
         {
             "all_day" => current with { AllDay = incoming.AllDay },
+            "approximate" => current with { Approximate = incoming.Approximate },
             "start_time" => current with { StartTime = incoming.StartTime },
             "end_time" => current with { EndTime = incoming.EndTime },
             "start_date" => current with { StartDate = incoming.StartDate },
@@ -385,29 +344,9 @@ internal sealed partial class CalendarApplication
             "uri" => current with { Uri = incoming.Uri },
             "confirmation" => current with { Confirmation = incoming.Confirmation },
             "categories" => current with { Categories = incoming.Categories },
-            "semantic_kind" => current with { SemanticKind = incoming.SemanticKind },
-            "badge" => current with { Badge = incoming.Badge },
-            "target_reference" => current with { Target = incoming.Target },
-            "attributes" => current with { Attributes = incoming.Attributes },
+            "priority" => current with { Priority = incoming.Priority },
             _ => null,
         };
-
-    private static (CalendarEventImportance Importance, int Priority) MergeImportanceAndPriority(
-        PluginCalendarEventDraft draft,
-        PluginCalendarEventDraft incoming,
-        HashSet<string> paths
-    )
-    {
-        var hasImportance = paths.Contains("importance");
-        var hasPriority = paths.Contains("priority");
-        var nextImportance = hasImportance ? incoming.Importance : draft.Importance;
-        var nextPriority = hasPriority ? incoming.Priority : draft.Priority;
-        if (hasImportance && !hasPriority)
-            nextPriority = 0;
-        else if (hasPriority && !hasImportance)
-            nextImportance = CalendarEventImportance.Unspecified;
-        return (nextImportance, nextPriority);
-    }
 
     private static void ValidateEventUpdateMask(HashSet<string> paths)
     {
@@ -437,7 +376,7 @@ internal sealed partial class CalendarApplication
         );
         var timeZone = CalendarSemantics.NormalizeTimeZoneId(draft.TimeZone);
         var rrule = CalendarSemantics.ValidateRecurrenceRule(draft.RecurrenceRule);
-        var (importance, priority) = CalendarSemantics.NormalizeImportanceAndPriority(draft.Importance, draft.Priority);
+        var priority = CalendarSemantics.ValidatePriority(draft.Priority);
         var now = DateTimeOffset.UtcNow;
 
         return new(
@@ -451,6 +390,7 @@ internal sealed partial class CalendarApplication
             Location: draft.Location ?? string.Empty,
             Uri: draft.Uri?.Trim() ?? string.Empty,
             AllDay: allDay,
+            Approximate: !allDay && draft.Approximate,
             StartTime: startTime,
             EndTime: endTime,
             StartDate: startDate,
@@ -461,12 +401,6 @@ internal sealed partial class CalendarApplication
             Confirmation: draft.Confirmation,
             Categories: draft.Categories ?? [],
             Priority: priority,
-            SemanticKind: draft.SemanticKind,
-            Importance: importance,
-            Badge: draft.Badge?.Trim() ?? string.Empty,
-            OwnerPluginId: draft.OwnerPluginId?.Trim() ?? string.Empty,
-            Target: draft.Target,
-            Attributes: draft.Attributes ?? new Dictionary<string, string>(StringComparer.Ordinal),
             RemoteHref: existing?.RemoteHref ?? string.Empty,
             RemoteEtag: existing?.RemoteEtag ?? string.Empty,
             CreatedAt: existing?.CreatedAt ?? now,

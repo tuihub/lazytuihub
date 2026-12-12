@@ -29,7 +29,7 @@ public sealed class CalendarPluginTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task LocalCrudPriorityMappingRecurrenceAllDayTimezonesAndChronicle()
+    public async Task LocalCrudPriorityRecurrenceAllDayTimezonesAndDeletion()
     {
         using var workspace = new PluginWorkspace();
         await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
@@ -59,64 +59,76 @@ public sealed class CalendarPluginTests
             Assert.True(calendar.CanEditEvents);
             Assert.True(calendar.Visible);
 
-            // Importance -> Priority mapping
-            var landmark = await remote.CreateCalendarEventAsync(
+            // Standard RFC 5545 fields & priority (0..9)
+            var highPriority = await remote.CreateCalendarEventAsync(
                 new()
                 {
                     Parent = calendar.Name,
                     CalendarEvent = new()
                     {
-                        IcalUid = "milestone-1@tuihub",
+                        IcalUid = "priority-1@tuihub",
                         Summary = "Launch v1.0",
+                        Approximate = true,
+                        Description = "Production release checklist",
+                        Location = "Room A",
+                        Uri = "https://example.com/launch",
                         StartTime = Timestamp.FromDateTimeOffset(
                             new DateTimeOffset(2026, 7, 10, 9, 0, 0, TimeSpan.Zero)
                         ),
                         EndTime = Timestamp.FromDateTimeOffset(
                             new DateTimeOffset(2026, 7, 10, 10, 0, 0, TimeSpan.Zero)
                         ),
-                        SemanticKind = EventSemanticKind.Milestone,
-                        Importance = EventImportance.Landmark,
-                        Badge = "trophy",
+                        Confirmation = EventConfirmation.Tentative,
+                        Categories = { "Release", "Engineering" },
+                        Priority = 1,
                     },
                 },
                 Token
             );
-            Assert.Equal(1, landmark.Priority);
-            Assert.Equal(EventImportance.Landmark, landmark.Importance);
+            Assert.Equal(1, highPriority.Priority);
+            Assert.Equal(EventConfirmation.Tentative, highPriority.Confirmation);
+            Assert.Equal("Room A", highPriority.Location);
+            Assert.Equal("https://example.com/launch", highPriority.Uri);
+            Assert.Equal(["Release", "Engineering"], highPriority.Categories);
 
-            // Priority -> Importance mapping
-            var fromPriority = await remote.CreateCalendarEventAsync(
+            // Invalid priority outside 0..9 rejected with INVALID_PRIORITY
+            var badPriority = await Assert.ThrowsAsync<CalendarApiException>(() =>
+                remote.CreateCalendarEventAsync(
+                    new()
+                    {
+                        Parent = calendar.Name,
+                        CalendarEvent = new()
+                        {
+                            Summary = "Out of Range Priority",
+                            StartTime = Timestamp.FromDateTimeOffset(
+                                new DateTimeOffset(2026, 7, 11, 2, 0, 0, TimeSpan.Zero)
+                            ),
+                            Priority = 10,
+                        },
+                    },
+                    Token
+                )
+            );
+            Assert.Equal((int)HttpStatusCode.BadRequest, badPriority.StatusCode);
+            AssertErrorReason(badPriority.Response, "INVALID_PRIORITY");
+
+            // Update priority and confirmation via UpdateMask
+            var updatedEvent = await remote.UpdateCalendarEventAsync(
                 new()
                 {
-                    Parent = calendar.Name,
                     CalendarEvent = new()
                     {
-                        IcalUid = "record-1@tuihub",
-                        Summary = "Deep work session",
-                        StartTime = Timestamp.FromDateTimeOffset(
-                            new DateTimeOffset(2026, 7, 11, 2, 0, 0, TimeSpan.Zero)
-                        ),
-                        EndTime = Timestamp.FromDateTimeOffset(new DateTimeOffset(2026, 7, 11, 4, 0, 0, TimeSpan.Zero)),
-                        SemanticKind = EventSemanticKind.Record,
-                        Priority = 2,
+                        Name = highPriority.Name,
+                        Priority = 7,
+                        Confirmation = EventConfirmation.Confirmed,
                     },
+                    UpdateMask = new() { Paths = { "priority", "confirmation" } },
                 },
                 Token
             );
-            Assert.Equal(EventImportance.High, fromPriority.Importance);
-            Assert.Equal(2, fromPriority.Priority);
-
-            // Update only importance via UpdateMask re-derives priority
-            var downgraded = await remote.UpdateCalendarEventAsync(
-                new()
-                {
-                    CalendarEvent = new() { Name = fromPriority.Name, Importance = EventImportance.Low },
-                    UpdateMask = new() { Paths = { "importance" } },
-                },
-                Token
-            );
-            Assert.Equal(EventImportance.Low, downgraded.Importance);
-            Assert.Equal(7, downgraded.Priority);
+            Assert.Equal(7, updatedEvent.Priority);
+            Assert.True(updatedEvent.Approximate);
+            Assert.Equal(EventConfirmation.Confirmed, updatedEvent.Confirmation);
 
             // Invalid RRULE rejected with INVALID_RECURRENCE_RULE
             var badRule = await Assert.ThrowsAsync<CalendarApiException>(() =>
@@ -164,8 +176,8 @@ public sealed class CalendarPluginTests
                 Token
             );
 
-            // Floating all-day event on 2026-07-15
-            await remote.CreateCalendarEventAsync(
+            // Floating all-day event on 2026-07-15 (approximate is ignored for all-day events)
+            var holiday = await remote.CreateCalendarEventAsync(
                 new()
                 {
                     Parent = calendar.Name,
@@ -174,6 +186,7 @@ public sealed class CalendarPluginTests
                         IcalUid = "holiday@tuihub",
                         Summary = "Summer Festival",
                         AllDay = true,
+                        Approximate = true,
                         StartDate = new Date
                         {
                             Year = 2026,
@@ -186,12 +199,12 @@ public sealed class CalendarPluginTests
                             Month = 7,
                             Day = 16,
                         },
-                        SemanticKind = EventSemanticKind.Milestone,
-                        Importance = EventImportance.High,
+                        Priority = 3,
                     },
                 },
                 Token
             );
+            Assert.False(holiday.Approximate);
 
             // Verify zero +/-1 day shift across Asia/Shanghai (+08:00) and America/New_York (-04:00)
             foreach (var tz in new[] { "Asia/Shanghai", "America/New_York" })
@@ -247,10 +260,11 @@ public sealed class CalendarPluginTests
                     CalendarSemantics.ResolveTimeZoneStrict(tz)
                 );
                 Assert.Equal(expectedMidnight, festival.StartTime.ToDateTimeOffset());
+                Assert.Equal(4, occResp.Occurrences.Count);
             }
 
-            // Chronicle aggregation
-            var chronicle = await remote.SummarizeChronicleAsync(
+            // Text query filter matches summary, location, description, and categories
+            var queryFiltered = await remote.QueryOccurrencesAsync(
                 new()
                 {
                     RangeStartTime = Timestamp.FromDateTimeOffset(
@@ -260,18 +274,42 @@ public sealed class CalendarPluginTests
                         new DateTimeOffset(2026, 7, 31, 0, 0, 0, TimeSpan.Zero)
                     ),
                     ViewerTimeZone = "UTC",
+                    Query = "Room A",
                 },
                 Token
             );
-            Assert.Equal(5, chronicle.Totals.TotalCount);
-            Assert.Equal(2, chronicle.Totals.ScheduleCount);
-            Assert.Equal(1, chronicle.Totals.RecordCount);
-            Assert.Equal(2, chronicle.Totals.MilestoneCount);
-            Assert.Equal(1, chronicle.Totals.LandmarkImportanceCount);
-            Assert.Equal(3, chronicle.Highlights.Count);
-            Assert.Contains(chronicle.DayBuckets, b =>
-                b.Date.Day == 10 && b.HighestImportance == EventImportance.Landmark
+            var launch = Assert.Single(queryFiltered.Occurrences, o => o.IcalUid == "priority-1@tuihub");
+            Assert.True(launch.Approximate);
+            Assert.Equal(highPriority.StartTime, launch.StartTime);
+            Assert.Equal(highPriority.EndTime, launch.EndTime);
+
+            // Converting an approximate timed event to all-day clears approximate even when unmasked
+            var convertedAllDay = await remote.UpdateCalendarEventAsync(
+                new()
+                {
+                    CalendarEvent = new()
+                    {
+                        Name = highPriority.Name,
+                        AllDay = true,
+                        StartDate = new Date
+                        {
+                            Year = 2026,
+                            Month = 7,
+                            Day = 10,
+                        },
+                        EndDate = new Date
+                        {
+                            Year = 2026,
+                            Month = 7,
+                            Day = 11,
+                        },
+                    },
+                    UpdateMask = new() { Paths = { "all_day", "start_date", "end_date" } },
+                },
+                Token
             );
+            Assert.True(convertedAllDay.AllDay);
+            Assert.False(convertedAllDay.Approximate);
 
             // Delete without force fails on non-empty calendar; with force succeeds
             var nonEmpty = await Assert.ThrowsAsync<CalendarApiException>(() =>
@@ -430,7 +468,7 @@ public sealed class CalendarPluginTests
     }
 
     [Fact]
-    public async Task IcsExportAndReimportPreservesStandardAndExtendedSemantics()
+    public async Task IcsExportAndReimportPreservesPureStandardRfc5545Fields()
     {
         using var workspace = new PluginWorkspace();
         await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
@@ -452,11 +490,12 @@ public sealed class CalendarPluginTests
                     Parent = source.Name,
                     CalendarEvent = new()
                     {
-                        IcalUid = "chronicle-roundtrip@tuihub",
-                        Summary = "Finished Elden Ring",
-                        Description = "100% achievements unlocked",
-                        Location = "Lands Between",
-                        Uri = "https://example.com/elden-ring",
+                        IcalUid = "rfc5545-roundtrip@tuihub",
+                        Summary = "Annual Design Review",
+                        Approximate = true,
+                        Description = "Architecture and roadmap review",
+                        Location = "Conference Room B",
+                        Uri = "https://example.com/design-review",
                         StartTime = Timestamp.FromDateTimeOffset(
                             new DateTimeOffset(2026, 9, 1, 18, 0, 0, TimeSpan.Zero)
                         ),
@@ -466,28 +505,56 @@ public sealed class CalendarPluginTests
                         {
                             Timestamp.FromDateTimeOffset(new DateTimeOffset(2027, 9, 1, 18, 0, 0, TimeSpan.Zero)),
                         },
-                        Categories = { "Gaming", "Achievement" },
-                        SemanticKind = EventSemanticKind.Milestone,
-                        Importance = EventImportance.Landmark,
-                        Badge = "trophy",
-                        TargetReference = new()
+                        Confirmation = EventConfirmation.Tentative,
+                        Categories = { "Engineering", "Planning" },
+                        Priority = 1,
+                    },
+                },
+                Token
+            );
+
+            await api.CreateCalendarEventAsync(
+                new()
+                {
+                    Parent = source.Name,
+                    CalendarEvent = new()
+                    {
+                        IcalUid = "rfc5545-allday@tuihub",
+                        Summary = "Company Offsite",
+                        AllDay = true,
+                        StartDate = new Date
                         {
-                            DataType = "games.game",
-                            Key = "game-42",
-                            RouteUri = "/plugins/lazytuihub.plugin.tuihub.games/games/game-42",
+                            Year = 2026,
+                            Month = 9,
+                            Day = 10,
                         },
-                        Attributes = { ["platform"] = "Steam", ["playtimeHours"] = "128" },
+                        EndDate = new Date
+                        {
+                            Year = 2026,
+                            Month = 9,
+                            Day = 12,
+                        },
                     },
                 },
                 Token
             );
 
             var exported = await api.ExportCalendarIcsAsync(new() { Name = source.Name }, Token);
+            Assert.Contains("SUMMARY:Annual Design Review", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains(
+                "DESCRIPTION:Architecture and roadmap review",
+                exported.IcsContent,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("LOCATION:Conference Room B", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("URL:https://example.com/design-review", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("CATEGORIES:Engineering,Planning", exported.IcsContent, StringComparison.Ordinal);
             Assert.Contains("PRIORITY:1", exported.IcsContent, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-KIND:MILESTONE", exported.IcsContent, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-IMPORTANCE:LANDMARK", exported.IcsContent, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-BADGE:trophy", exported.IcsContent, StringComparison.Ordinal);
-            Assert.Contains("X-LAZYTUIHUB-TARGET-TYPE:games.game", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("STATUS:TENTATIVE", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("RRULE:FREQ=YEARLY;COUNT=2", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("EXDATE:", exported.IcsContent, StringComparison.Ordinal);
+            Assert.Contains("VALUE=DATE:20260910", exported.IcsContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("X-LAZYTUIHUB-", exported.IcsContent, StringComparison.OrdinalIgnoreCase);
 
             var target = await api.CreateCalendarAsync(
                 new()
@@ -500,24 +567,67 @@ public sealed class CalendarPluginTests
                 new() { Name = target.Name, IcsContent = exported.IcsContent },
                 Token
             );
-            Assert.Equal(1, imported.ImportedEventCount);
+            Assert.Equal(2, imported.ImportedEventCount);
 
-            var restored = Assert.Single(
-                (await api.ListCalendarEventsAsync(new() { Parent = target.Name }, Token)).CalendarEvents
-            );
-            Assert.Equal("chronicle-roundtrip@tuihub", restored.IcalUid);
-            Assert.Equal("Finished Elden Ring", restored.Summary);
+            var restoredEvents = (
+                await api.ListCalendarEventsAsync(new() { Parent = target.Name }, Token)
+            ).CalendarEvents;
+            var restored = Assert.Single(restoredEvents, e => e.IcalUid == "rfc5545-roundtrip@tuihub");
+            Assert.Equal("Annual Design Review", restored.Summary);
+            Assert.Equal("Architecture and roadmap review", restored.Description);
+            Assert.Equal("Conference Room B", restored.Location);
+            Assert.Equal("https://example.com/design-review", restored.Uri);
             Assert.Equal("FREQ=YEARLY;COUNT=2", restored.RecurrenceRule);
             Assert.Single(restored.ExceptionTimes);
+            Assert.Equal(EventConfirmation.Tentative, restored.Confirmation);
+            Assert.Equal(["Engineering", "Planning"], restored.Categories);
             Assert.Equal(1, restored.Priority);
-            Assert.Equal(EventSemanticKind.Milestone, restored.SemanticKind);
-            Assert.Equal(EventImportance.Landmark, restored.Importance);
-            Assert.Equal("trophy", restored.Badge);
-            Assert.Equal("games.game", restored.TargetReference.DataType);
-            Assert.Equal("game-42", restored.TargetReference.Key);
-            Assert.Equal("/plugins/lazytuihub.plugin.tuihub.games/games/game-42", restored.TargetReference.RouteUri);
-            Assert.Equal("Steam", restored.Attributes["platform"]);
-            Assert.Equal("128", restored.Attributes["playtimeHours"]);
+            Assert.False(restored.Approximate);
+
+            // Re-importing standard .ics onto an approximate timed event preserves the local approximate flag
+            var markedApproximate = await api.UpdateCalendarEventAsync(
+                new()
+                {
+                    CalendarEvent = new() { Name = restored.Name, Approximate = true },
+                    UpdateMask = new() { Paths = { "approximate" } },
+                },
+                Token
+            );
+            Assert.True(markedApproximate.Approximate);
+            var reimportedIcs = exported.IcsContent.Replace(
+                "SUMMARY:Annual Design Review",
+                "SUMMARY:Annual Design Review v2",
+                StringComparison.Ordinal
+            );
+            var reimported = await api.ImportCalendarIcsAsync(
+                new() { Name = target.Name, IcsContent = reimportedIcs },
+                Token
+            );
+            Assert.Equal(2, reimported.UpdatedEventCount);
+            var refreshed = await api.GetCalendarEventAsync(new() { Name = restored.Name }, Token);
+            Assert.Equal("Annual Design Review v2", refreshed.Summary);
+            Assert.True(refreshed.Approximate);
+
+            var restoredAllDay = Assert.Single(restoredEvents, e => e.IcalUid == "rfc5545-allday@tuihub");
+            Assert.True(restoredAllDay.AllDay);
+            Assert.Equal(
+                new Date
+                {
+                    Year = 2026,
+                    Month = 9,
+                    Day = 10,
+                },
+                restoredAllDay.StartDate
+            );
+            Assert.Equal(
+                new Date
+                {
+                    Year = 2026,
+                    Month = 9,
+                    Day = 12,
+                },
+                restoredAllDay.EndDate
+            );
 
             // Invalid ICS and oversized ICS checks
             var invalid = await Assert.ThrowsAsync<RpcException>(() =>
@@ -572,10 +682,9 @@ public sealed class CalendarPluginTests
                             Summary: "Session One",
                             StartTime: new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero),
                             EndTime: new DateTimeOffset(2026, 10, 1, 11, 0, 0, TimeSpan.Zero),
-                            SemanticKind: CalendarEventKind.Record,
-                            Importance: CalendarEventImportance.Normal,
-                            Badge: "clock",
-                            Target: new("tracker.session", "s-1", "/plugins/example/sessions/s-1")
+                            Description: "Tracked activity entry",
+                            Categories: ["Activity"],
+                            Priority: 5
                         ),
                     ]
                 );
@@ -648,8 +757,7 @@ public sealed class CalendarPluginTests
                                 Summary: "Workflow Session Two",
                                 StartTime: new DateTimeOffset(2026, 10, 2, 14, 0, 0, TimeSpan.Zero),
                                 EndTime: new DateTimeOffset(2026, 10, 2, 15, 0, 0, TimeSpan.Zero),
-                                SemanticKind: CalendarEventKind.Record,
-                                Importance: CalendarEventImportance.High
+                                Priority: 3
                             ),
                         ]
                     ),
@@ -676,8 +784,7 @@ public sealed class CalendarPluginTests
                                 EndTime = Timestamp.FromDateTimeOffset(
                                     new DateTimeOffset(2026, 10, 3, 10, 0, 0, TimeSpan.Zero)
                                 ),
-                                SemanticKind = EventSemanticKind.Milestone,
-                                Importance = EventImportance.Landmark,
+                                Priority = 1,
                             },
                         },
                     },

@@ -17,19 +17,9 @@ Request for QueryOccurrences.
 - **`includeHiddenCalendars`**: `boolean`
 
   Optional. When true and `calendars` is empty, also includes hidden calendars (`visible = false`).
-- **`minImportance`**: `string`, format: `enum`, possible values: `"EVENT_IMPORTANCE_UNSPECIFIED", "LOW", "NORMAL", "HIGH", "LANDMARK"`
-
-  Optional. Minimum importance tier (`LOW` through `LANDMARK`) required to match.
 - **`query`**: `string`
 
   Optional. Case-insensitive text filter matched against summary, description, location, and categories.
-- **`semanticKinds`**: `array`
-
-  Optional. Restricts results to occurrences matching any listed semantic kind.
-
-  **Items:**
-
-  `string`, format: `enum`, possible values: `"EVENT_SEMANTIC_KIND_UNSPECIFIED", "SCHEDULE", "RECORD", "MILESTONE"`
 - **`viewerTimeZone`**: `string`
 
   Optional. Viewer IANA time zone identifier used for floating all-day dates. Defaults to `UTC`.
@@ -44,10 +34,6 @@ Request for QueryOccurrences.
   "calendars": [
     ""
   ],
-  "semanticKinds": [
-    "EVENT_SEMANTIC_KIND_UNSPECIFIED"
-  ],
-  "minImportance": "EVENT_IMPORTANCE_UNSPECIFIED",
   "query": "",
   "includeHiddenCalendars": true
 }

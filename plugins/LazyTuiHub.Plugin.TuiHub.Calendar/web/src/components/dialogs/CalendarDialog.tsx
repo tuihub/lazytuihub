@@ -77,7 +77,6 @@ export function CalendarDialog({ api, context, calendar, onClose }: CalendarDial
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['calendar-calendars'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-occurrences'] }),
-        queryClient.invalidateQueries({ queryKey: ['calendar-chronicle'] }),
       ]);
       context.notify({
         tone: 'positive',

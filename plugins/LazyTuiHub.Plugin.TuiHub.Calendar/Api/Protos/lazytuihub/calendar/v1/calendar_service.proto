@@ -18,8 +18,8 @@ option java_multiple_files = true;
 option java_outer_classname = "CalendarServiceProto";
 option java_package = "io.github.tuihub.lazytuihub.calendar.v1";
 
-// Manages local calendars, RFC 5545 `.ics` subscriptions, cross-plugin event
-// ledgers, occurrence expansion, and chronicle summaries.
+// Manages local calendars, RFC 5545 `.ics` subscriptions, CalDAV accounts,
+// cross-plugin calendar ledgers, and occurrence expansion.
 service CalendarService {
   // Checks which workspace-level calendar permissions the current account holds.
   rpc CheckCalendarAccess(CheckCalendarAccessRequest) returns (CheckCalendarAccessResponse) {
@@ -101,8 +101,7 @@ service CalendarService {
     option (google.api.method_signature) = "name";
   }
 
-  // Imports RFC 5545 `.ics` content into a local calendar, preserving standard
-  // `VEVENT` fields and `X-LAZYTUIHUB-*` semantic extensions.
+  // Imports standard RFC 5545 `.ics` `VEVENT` entries into a local calendar.
   rpc ImportCalendarIcs(ImportCalendarIcsRequest) returns (ImportCalendarIcsResponse) {
     option (google.api.http) = {
       post: "/v1/{name=calendars/*}:importIcs"
@@ -111,8 +110,7 @@ service CalendarService {
     option (google.api.method_signature) = "name,ics_content";
   }
 
-  // Exports a calendar and its events as an RFC 5545 `.ics` document including
-  // `PRIORITY` and `X-LAZYTUIHUB-*` extension properties.
+  // Exports a calendar and its events as a standard RFC 5545 `.ics` document.
   rpc ExportCalendarIcs(ExportCalendarIcsRequest) returns (ExportCalendarIcsResponse) {
     option (google.api.http) = {
       get: "/v1/{name=calendars/*}:exportIcs"
@@ -170,15 +168,6 @@ service CalendarService {
   rpc QueryOccurrences(QueryOccurrencesRequest) returns (QueryOccurrencesResponse) {
     option (google.api.http) = {
       post: "/v1/occurrences:query"
-      body: "*"
-    };
-  }
-
-  // Aggregates per-day activity buckets, semantic and importance totals, and
-  // highlighted chronicle entries over a requested date range.
-  rpc SummarizeChronicle(SummarizeChronicleRequest) returns (SummarizeChronicleResponse) {
-    option (google.api.http) = {
-      post: "/v1/chronicle:summarize"
       body: "*"
     };
   }
@@ -508,17 +497,11 @@ message QueryOccurrencesRequest {
     (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
   ];
 
-  // Optional. Restricts results to occurrences matching any listed semantic kind.
-  repeated EventSemanticKind semantic_kinds = 5 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Minimum importance tier (`LOW` through `LANDMARK`) required to match.
-  EventImportance min_importance = 6 [(google.api.field_behavior) = OPTIONAL];
-
   // Optional. Case-insensitive text filter matched against summary, description, location, and categories.
-  string query = 7 [(google.api.field_behavior) = OPTIONAL];
+  string query = 5 [(google.api.field_behavior) = OPTIONAL];
 
   // Optional. When true and `calendars` is empty, also includes hidden calendars (`visible = false`).
-  bool include_hidden_calendars = 8 [(google.api.field_behavior) = OPTIONAL];
+  bool include_hidden_calendars = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response for QueryOccurrences.
@@ -528,54 +511,6 @@ message QueryOccurrencesResponse {
 
   // Whether expansion hit the 5,000 occurrence safety cap and truncated remaining results.
   bool truncated = 2;
-}
-
-// Request for SummarizeChronicle.
-message SummarizeChronicleRequest {
-  // Required. Inclusive chronicle window start instant.
-  google.protobuf.Timestamp range_start_time = 1 [(google.api.field_behavior) = REQUIRED];
-
-  // Required. Exclusive chronicle window end instant.
-  google.protobuf.Timestamp range_end_time = 2 [(google.api.field_behavior) = REQUIRED];
-
-  // Optional. Viewer IANA time zone identifier used for day bucketing. Defaults to `UTC`.
-  string viewer_time_zone = 3 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Calendar resource names (`calendars/{calendar}`) to include.
-  repeated string calendars = 4 [
-    (google.api.field_behavior) = OPTIONAL,
-    (google.api.resource_reference).type = "lazytuihub.tuihub.org/Calendar"
-  ];
-
-  // Optional. Restricts aggregation to occurrences matching any listed semantic kind.
-  repeated EventSemanticKind semantic_kinds = 5 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Minimum importance tier required to include an occurrence.
-  EventImportance min_importance = 6 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Case-insensitive text filter matched against summary, description, location, and categories.
-  string query = 7 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. When true and `calendars` is empty, also includes hidden calendars.
-  bool include_hidden_calendars = 8 [(google.api.field_behavior) = OPTIONAL];
-
-  // Optional. Maximum number of highlighted milestone and record occurrences to return. Defaults to 200.
-  int32 highlight_limit = 9 [(google.api.field_behavior) = OPTIONAL];
-}
-
-// Response for SummarizeChronicle.
-message SummarizeChronicleResponse {
-  // Non-empty per-day activity buckets sorted by ascending `date`.
-  repeated ChronicleDayBucket day_buckets = 1;
-
-  // Aggregated counts across the requested range.
-  ChronicleTotals totals = 2;
-
-  // Highlighted milestone and record occurrences sorted newest first.
-  repeated CalendarOccurrence highlights = 3;
-
-  // Whether underlying occurrence expansion hit the 5,000 occurrence safety cap.
-  bool truncated = 4;
 }
 
 // Request for SyncPluginCalendar.
