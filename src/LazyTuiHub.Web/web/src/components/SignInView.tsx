@@ -14,7 +14,7 @@ import BrightnessContrast from '@react-spectrum/s2/icons/BrightnessContrast';
 import Lock from '@react-spectrum/s2/icons/Lock';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { type FormEvent, useState } from 'react';
-import { ApiError, authenticateUser } from '../services/apiClient';
+import { authenticateUser, formatErrorMessage } from '../services/apiClient';
 import { notifyHost, useShellStore } from '../state/shellStore';
 
 interface SignInViewProps {
@@ -120,13 +120,9 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
       });
       onAuthenticated();
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorMessage(error.message);
-      } else if (error instanceof Error) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage('Sign-in failed. Verify your credentials and try again.');
-      }
+      setErrorMessage(
+        formatErrorMessage(error, 'Sign-in failed. Verify your credentials and try again.'),
+      );
     } finally {
       setSubmitting(false);
     }

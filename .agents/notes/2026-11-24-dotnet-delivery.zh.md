@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-12-dotnet-delivery.zh.md
 category: repository
 ---
 # .NET 工具链与产品交付

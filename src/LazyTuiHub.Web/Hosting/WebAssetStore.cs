@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Security.Cryptography;
+using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Configuration;
 
@@ -8,14 +9,18 @@ namespace LazyTuiHub.Web.Hosting;
 
 internal sealed class WebAssetStore
 {
-    private const string ResourcePrefix = "LazyTuiHub.WebShell/";
-    private readonly Assembly assembly = typeof(WebAssetStore).Assembly;
-    private readonly ConcurrentDictionary<string, string> embeddedEtags = new(StringComparer.Ordinal);
+    private const string ShellResourcePrefix = "LazyTuiHub.WebShell/";
+    private const string PluginResourcePrefix = "LazyTuiHub.WebUi/";
+    private readonly Assembly shellAssembly = typeof(WebAssetStore).Assembly;
+    private readonly PluginRuntime plugins;
+    private readonly ConcurrentDictionary<string, string> shellEtags = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string PluginId, string Resource), string> pluginEtags = new();
     private readonly FileExtensionContentTypeProvider contentTypes = CreateContentTypes();
     private readonly string? devRoot;
 
-    public WebAssetStore(IConfiguration configuration)
+    public WebAssetStore(IConfiguration configuration, PluginRuntime plugins)
     {
+        this.plugins = plugins;
         var configured = configuration["LAZYTUIHUB_WEB_DEV_ROOT"];
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -36,10 +41,32 @@ internal sealed class WebAssetStore
             return false;
         if (devRoot is not null)
             return TryOpenPhysical(normalized, out stream, out etag);
-        var resource = ResourcePrefix + normalized;
+        var resource = ShellResourcePrefix + normalized;
+        if (shellAssembly.GetManifestResourceInfo(resource) is null)
+            return false;
+        etag = shellEtags.GetOrAdd(resource, key => ComputeEmbeddedEtag(shellAssembly, key));
+        stream = shellAssembly.GetManifestResourceStream(resource);
+        return stream is not null;
+    }
+
+    public bool HasPluginAsset(string pluginId, string relativePath) =>
+        plugins.TryGetActiveAssembly(pluginId, out var assembly)
+        && NormalizePath(relativePath) is { } normalized
+        && assembly.GetManifestResourceInfo(PluginResourcePrefix + normalized) is not null;
+
+    public bool TryOpenPluginAsset(string pluginId, string relativePath, out Stream? stream, out string etag)
+    {
+        stream = null;
+        etag = string.Empty;
+        if (
+            !plugins.TryGetActiveAssembly(pluginId, out var assembly)
+            || NormalizePath(relativePath) is not { } normalized
+        )
+            return false;
+        var resource = PluginResourcePrefix + normalized;
         if (assembly.GetManifestResourceInfo(resource) is null)
             return false;
-        etag = embeddedEtags.GetOrAdd(resource, ComputeEmbeddedEtag);
+        etag = pluginEtags.GetOrAdd((pluginId, resource), key => ComputeEmbeddedEtag(assembly, key.Resource));
         stream = assembly.GetManifestResourceStream(resource);
         return stream is not null;
     }
@@ -58,10 +85,10 @@ internal sealed class WebAssetStore
         return true;
     }
 
-    private string ComputeEmbeddedEtag(string resource)
+    private static string ComputeEmbeddedEtag(Assembly assembly, string resource)
     {
         using var stream = assembly.GetManifestResourceStream(resource)
-            ?? throw new FileNotFoundException("Embedded web shell asset not found.", resource);
+            ?? throw new FileNotFoundException("Embedded web asset not found.", resource);
         return FormatEtag(SHA256.HashData(stream));
     }
 

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles.Api;
 
-public static class ArticleFilters
+internal static class ArticleFilters
 {
     public static string ForSource(string? source, string filter = "")
     {

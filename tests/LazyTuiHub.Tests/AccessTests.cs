@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using LazyTuiHub.Api.Access.V1;
 using LazyTuiHub.Api.Rss.V1;
@@ -10,7 +9,6 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 using LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
-using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -30,7 +28,7 @@ public sealed class AccessTests
     public async Task ScopedAccessControlsDataAndRemoteDevicePlacement()
     {
         using var workspace = new PluginWorkspace();
-        using var certificate = LocalCertificate();
+        using var certificate = TestTls.CreateLocalCertificate();
         var certificateFile = Path.Combine(workspace.DirectoryPath, "loopback.pfx");
         var password = Guid.NewGuid().ToString("N");
         var peerSecret = Guid.NewGuid().ToString("N");
@@ -65,10 +63,17 @@ public sealed class AccessTests
         ]);
         await primary.StartAsync(Token);
         var endpoint = new Uri(primary.Urls.Single());
-        using (var remote = new RemoteWorkspace(endpoint.AbsoluteUri, null, null, TrustedFixture(certificate)))
+        using (
+            var remote = new RemoteWorkspace(
+                endpoint.AbsoluteUri,
+                null,
+                null,
+                TestTls.CreateTrustedHandler(certificate)
+            )
+        )
         {
             var remoteServices = new ServiceCollection();
-            remote.Configure(remoteServices, workspace.Plugins, FrontendKind.Cli, Assert.Fail);
+            remote.Configure(remoteServices, workspace.Plugins, Assert.Fail);
             using var provider = remoteServices.BuildServiceProvider();
             var feeds = provider.GetRequiredService<FeedOperations>();
             var actions = provider.GetRequiredService<LazyTuiHub.Interaction.CapabilityCatalog>().Get("access").Actions;
@@ -78,8 +83,8 @@ public sealed class AccessTests
             await actions.Single(a => a.Name == "logout").InvokeAsync(_ => null, _ => string.Empty, output, Token);
             await RssStatusAsync(HttpStatusCode.Unauthorized, () => feeds.Feeds(Token));
         }
-        using var admin = Client(endpoint, certificate);
-        using var reader = Client(endpoint, certificate);
+        using var admin = TestTls.CreateClient(endpoint, certificate);
+        using var reader = TestTls.CreateClient(endpoint, certificate);
         var adminSession = await AuthenticateUserAsync(admin, Admin, password);
         await AdminAsync(
             workspace,
@@ -219,21 +224,4 @@ public sealed class AccessTests
         app.MapGet("/feed", () => Results.Text(RssFixture.FeedXml, "application/rss+xml"));
         return app;
     }
-
-    private static X509Certificate2 LocalCertificate()
-    {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddIpAddress(IPAddress.Loopback);
-        request.CertificateExtensions.Add(names.Build());
-        var now = DateTimeOffset.UtcNow;
-        return request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
-    }
-
-    private static HttpClientHandler TrustedFixture(X509Certificate2 certificate) =>
-        new() { ServerCertificateCustomValidationCallback = (_, remote, _, _) => certificate.Equals(remote) };
-
-    private static HttpClient Client(Uri endpoint, X509Certificate2 certificate) =>
-        new(TrustedFixture(certificate)) { BaseAddress = endpoint };
 }

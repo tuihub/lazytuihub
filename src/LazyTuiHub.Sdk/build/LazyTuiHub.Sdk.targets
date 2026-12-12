@@ -1,7 +1,4 @@
 <Project>
-  <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);web/node_modules/**;web/dist/**</DefaultItemExcludes>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(PluginVersion)' != ''">
     <Version>$(PluginVersion)</Version>
     <PackageVersion>$(PluginVersion)</PackageVersion>

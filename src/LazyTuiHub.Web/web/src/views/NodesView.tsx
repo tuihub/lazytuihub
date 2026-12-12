@@ -22,8 +22,7 @@ import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { ApiError, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
 import type { NodesResponse, PeerNodeStatus } from '../types/api';
 
 const pageContainer = style({
@@ -219,8 +218,6 @@ function PeerDetailCard({ peer }: { peer: PeerNodeStatus }) {
 }
 
 export function NodesView() {
-  const [selectedEndpoint, setSelectedEndpoint] = useState<string | null>(null);
-
   const nodesQuery = useQuery({
     queryKey: ['host-nodes'],
     queryFn: () => hostFetchJson<NodesResponse>('/api/web/nodes'),
@@ -231,8 +228,6 @@ export function NodesView() {
   const data = nodesQuery.data;
   const onlinePeers = data ? data.peers.filter((peer) => peer.online).length : 0;
   const offlinePeers = data ? data.peers.length - onlinePeers : 0;
-  const selectedPeer =
-    data?.peers.find((peer) => peer.endpoint === selectedEndpoint) ?? data?.peers[0] ?? null;
 
   return (
     <div className="lth-scroll-page">
@@ -283,11 +278,7 @@ export function NodesView() {
           <InlineAlert variant="negative">
             <Heading>Unable to inspect cluster nodes</Heading>
             <Content>
-              {nodesQuery.error instanceof ApiError
-                ? nodesQuery.error.message
-                : nodesQuery.error instanceof Error
-                  ? nodesQuery.error.message
-                  : 'Cluster topology probe failed.'}
+              {formatErrorMessage(nodesQuery.error, 'Cluster topology probe failed.')}
             </Content>
           </InlineAlert>
         ) : data ? (
@@ -372,22 +363,7 @@ export function NodesView() {
                 </InlineAlert>
               ) : (
                 <>
-                  <TableView
-                    aria-label="Peer worker nodes"
-                    selectionMode="single"
-                    selectionStyle="highlight"
-                    selectedKeys={selectedPeer ? new Set([selectedPeer.endpoint]) : new Set()}
-                    onSelectionChange={(keys) => {
-                      if (keys === 'all') {
-                        return;
-                      }
-                      const first = keys.values().next().value;
-                      if (typeof first === 'string') {
-                        setSelectedEndpoint(first);
-                      }
-                    }}
-                    styles={style({ width: 'full' })}
-                  >
+                  <TableView aria-label="Peer worker nodes" styles={style({ width: 'full' })}>
                     <TableHeader>
                       <Column id="id" isRowHeader>
                         Node ID

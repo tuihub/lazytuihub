@@ -95,8 +95,7 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
     enabled: section === 'library',
   });
 
-  const isRssActive =
-    context.activePluginIds.length === 0 || context.activePluginIds.includes(RSS_PLUGIN_ID);
+  const isRssActive = context.activePluginIds.includes(RSS_PLUGIN_ID);
 
   useEffect(() => {
     if (!overviewQuery.data) return;
@@ -167,15 +166,11 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
 
   const overview = overviewQuery.data;
   const shelfItems = shelfQuery.data ?? [];
-  const isFiltered = Boolean(
-    query.trim() ||
-      category ||
-      provider ||
-      connectionId ||
-      scope !== 'All' ||
-      (overview && overview.scopeCounts.all > 0),
+  const hasLibraryGames = (overview?.scopeCounts.all ?? 0) > 0;
+  const hasActiveFilters = Boolean(
+    query.trim() || category || provider || connectionId || scope !== 'All',
   );
-  const showEmptyLibrary = !isFiltered && (overview?.scopeCounts.all ?? 0) === 0;
+  const isFiltered = hasActiveFilters || hasLibraryGames;
   const isRefreshing = overviewQuery.isFetching || shelfQuery.isFetching;
 
   return (
@@ -256,17 +251,13 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
                   </div>
                 </div>
               ) : viewMode === 'grid' ? (
-                <PosterGrid
-                  items={shelfItems}
-                  overview={overview}
-                  isFiltered={!showEmptyLibrary && isFiltered}
-                />
+                <PosterGrid items={shelfItems} overview={overview} isFiltered={isFiltered} />
               ) : (
                 <GamesTableView
                   items={shelfItems}
                   overview={overview}
                   locale={context.locale}
-                  isFiltered={!showEmptyLibrary && isFiltered}
+                  isFiltered={isFiltered}
                 />
               )}
             </div>
@@ -294,8 +285,6 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
             api={api}
             context={context}
             overview={overview}
-            defaultScanner={activeDialog.defaultScanner}
-            defaultRoot={activeDialog.defaultRoot}
             onClose={closeDialog}
           />
         ) : activeDialog?.type === 'identify-game' ? (

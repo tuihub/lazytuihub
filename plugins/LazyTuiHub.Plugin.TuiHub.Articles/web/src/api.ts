@@ -13,54 +13,7 @@ import type {
 export const RSS_PLUGIN_ID = 'lazytuihub.plugin.tuihub.rss';
 export const ARTICLES_PAGE_SIZE = 30;
 
-interface RawArticle {
-  name?: string;
-  title?: string;
-  uri?: string;
-  content?: string;
-  publishTime?: string;
-  read?: boolean;
-  source?: string;
-  canChangeReadState?: boolean;
-}
-
-interface RawArticleSourceCount {
-  source?: string;
-  articleCount?: number;
-  unreadCount?: number;
-}
-
-interface RawSummarizeResponse {
-  sourceCounts?: RawArticleSourceCount[];
-}
-
-interface RawListArticlesResponse {
-  articles?: RawArticle[];
-  totalSize?: number;
-  nextPageToken?: string;
-}
-
-interface RawFeed {
-  name?: string;
-  uri?: string;
-  displayName?: string;
-  canManage?: boolean;
-}
-
-interface RawListFeedsResponse {
-  feeds?: RawFeed[];
-  nextPageToken?: string;
-}
-
-interface RawCheckFeedAccessResponse {
-  canSubscribe?: boolean;
-}
-
-interface RawRefreshFeedResponse {
-  processedArticleCount?: number;
-}
-
-function normalizeArticle(raw: RawArticle): Article {
+function normalizeArticle(raw: Partial<Article>): Article {
   return {
     name: raw.name ?? '',
     title: raw.title ?? '',
@@ -73,7 +26,7 @@ function normalizeArticle(raw: RawArticle): Article {
   };
 }
 
-function normalizeFeed(raw: RawFeed): Feed {
+function normalizeFeed(raw: Partial<Feed>): Feed {
   return {
     name: raw.name ?? '',
     uri: raw.uri ?? '',
@@ -89,17 +42,11 @@ function encodeResourcePath(prefix: 'articles' | 'feeds', name: string): string 
 }
 
 export function createUuidV4(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
+  if (typeof globalThis.crypto.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();
   }
   const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
-    }
-  }
+  globalThis.crypto.getRandomValues(bytes);
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -146,66 +93,20 @@ export function buildArticleFilter(
   return predicates.join(' AND ');
 }
 
-function tryParseJsonMessage(text: string): string | null {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith('{')) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(trimmed) as { message?: unknown; error?: { message?: unknown } };
-    if (typeof parsed.message === 'string' && parsed.message.trim().length > 0) {
-      return parsed.message.trim();
-    }
-    if (typeof parsed.error?.message === 'string' && parsed.error.message.trim().length > 0) {
-      return parsed.error.message.trim();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export function formatApiError(error: unknown, fallback = 'Request failed.'): string {
-  if (error instanceof Error) {
-    const parsed = tryParseJsonMessage(error.message);
-    if (parsed) {
-      return parsed;
-    }
-    const jsonStart = error.message.indexOf('{');
-    if (jsonStart >= 0) {
-      const embedded = tryParseJsonMessage(error.message.slice(jsonStart));
-      if (embedded) {
-        return embedded;
-      }
-    }
-    return error.message.trim() || fallback;
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message.trim();
   }
   if (typeof error === 'string' && error.trim().length > 0) {
-    return tryParseJsonMessage(error) ?? error.trim();
+    return error.trim();
   }
   return fallback;
 }
 
-async function readResponseError(response: Response): Promise<Error> {
-  let detail = `HTTP ${response.status}`;
-  try {
-    const text = await response.text();
-    const parsed = tryParseJsonMessage(text);
-    if (parsed) {
-      detail = parsed;
-    } else if (text.trim().length > 0) {
-      detail = text.trim();
-    }
-  } catch {
-    // Keep HTTP status fallback when response text cannot be read.
-  }
-  const error = new Error(detail) as Error & { status?: number };
-  error.status = response.status;
-  return error;
-}
-
 export async function summarizeArticles(api: PluginApiClient): Promise<SummarizeArticlesResponse> {
-  const raw = await api.fetchJson<RawSummarizeResponse>('/v1/articles:summarize');
+  const raw = await api.fetchJson<{ sourceCounts?: Partial<ArticleSourceCount>[] }>(
+    '/v1/articles:summarize',
+  );
   const sourceCounts: ArticleSourceCount[] = (raw.sourceCounts ?? []).map((entry) => ({
     source: entry.source ?? '',
     articleCount: Number(entry.articleCount ?? 0),
@@ -230,7 +131,11 @@ export async function listArticles(
   }
   const query = params.toString();
   const url = query.length > 0 ? `/v1/articles?${query}` : '/v1/articles';
-  const raw = await api.fetchJson<RawListArticlesResponse>(url);
+  const raw = await api.fetchJson<{
+    articles?: Partial<Article>[];
+    totalSize?: number;
+    nextPageToken?: string;
+  }>(url);
   return {
     articles: (raw.articles ?? []).map(normalizeArticle),
     totalSize: Number(raw.totalSize ?? 0),
@@ -239,7 +144,7 @@ export async function listArticles(
 }
 
 export async function getArticle(api: PluginApiClient, name: string): Promise<Article> {
-  const raw = await api.fetchJson<RawArticle>(encodeResourcePath('articles', name));
+  const raw = await api.fetchJson<Partial<Article>>(encodeResourcePath('articles', name));
   return normalizeArticle(raw);
 }
 
@@ -249,31 +154,35 @@ export async function setArticleReadState(
   read: boolean,
 ): Promise<Article> {
   const action = read ? ':markRead' : ':markUnread';
-  const raw = await api.fetchJson<RawArticle>(`${encodeResourcePath('articles', name)}${action}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
+  const raw = await api.fetchJson<Partial<Article>>(
+    `${encodeResourcePath('articles', name)}${action}`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: '{}',
     },
-    body: '{}',
-  });
+  );
   return normalizeArticle(raw);
 }
 
 export async function checkFeedAccess(
   api: PluginApiClient,
 ): Promise<CheckFeedAccessResponse & { available: boolean }> {
-  const response = await api.fetch('/v1/feeds:checkFeedAccess', {
-    headers: { Accept: 'application/json' },
-  });
-  if (response.status === 404 || response.status === 501) {
-    return { available: false, canSubscribe: false };
+  try {
+    const raw = await api.fetchJson<Partial<CheckFeedAccessResponse>>('/v1/feeds:checkFeedAccess', {
+      headers: { Accept: 'application/json' },
+    });
+    return { available: true, canSubscribe: Boolean(raw.canSubscribe) };
+  } catch (error) {
+    const status =
+      typeof error === 'object' && error !== null && 'status' in error
+        ? (error as { status?: unknown }).status
+        : undefined;
+    if (status === 404 || status === 501) {
+      return { available: false, canSubscribe: false };
+    }
+    throw error;
   }
-  if (!response.ok) {
-    throw await readResponseError(response);
-  }
-  const raw = (await response.json()) as RawCheckFeedAccessResponse;
-  return { available: true, canSubscribe: Boolean(raw.canSubscribe) };
 }
 
 export async function listAllFeeds(api: PluginApiClient): Promise<Feed[]> {
@@ -284,7 +193,9 @@ export async function listAllFeeds(api: PluginApiClient): Promise<Feed[]> {
     if (pageToken) {
       params.set('pageToken', pageToken);
     }
-    const raw = await api.fetchJson<RawListFeedsResponse>(`/v1/feeds?${params.toString()}`);
+    const raw = await api.fetchJson<{ feeds?: Partial<Feed>[]; nextPageToken?: string }>(
+      `/v1/feeds?${params.toString()}`,
+    );
     for (const item of raw.feeds ?? []) {
       feeds.push(normalizeFeed(item));
     }
@@ -307,12 +218,9 @@ export async function createFeed(
   if (trimmedName.length > 0) {
     body.displayName = trimmedName;
   }
-  const raw = await api.fetchJson<RawFeed>(`/v1/feeds?${params.toString()}`, {
+  const raw = await api.fetchJson<Partial<Feed>>(`/v1/feeds?${params.toString()}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
+    headers: { Accept: 'application/json' },
     body: JSON.stringify(body),
   });
   return normalizeFeed(raw);
@@ -322,14 +230,11 @@ export async function refreshFeed(
   api: PluginApiClient,
   name: string,
 ): Promise<RefreshFeedResponse> {
-  const raw = await api.fetchJson<RawRefreshFeedResponse>(
+  const raw = await api.fetchJson<Partial<RefreshFeedResponse>>(
     `${encodeResourcePath('feeds', name)}:refresh`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
       body: '{}',
     },
   );
@@ -343,14 +248,11 @@ export async function renameFeed(
   name: string,
   displayName: string,
 ): Promise<Feed> {
-  const raw = await api.fetchJson<RawFeed>(
+  const raw = await api.fetchJson<Partial<Feed>>(
     `${encodeResourcePath('feeds', name)}?updateMask=display_name`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
       body: JSON.stringify({ displayName: displayName.trim() }),
     },
   );
@@ -358,11 +260,8 @@ export async function renameFeed(
 }
 
 export async function deleteFeed(api: PluginApiClient, name: string): Promise<void> {
-  const response = await api.fetch(encodeResourcePath('feeds', name), {
+  await api.fetchJson<void>(encodeResourcePath('feeds', name), {
     method: 'DELETE',
     headers: { Accept: 'application/json' },
   });
-  if (!response.ok) {
-    throw await readResponseError(response);
-  }
 }

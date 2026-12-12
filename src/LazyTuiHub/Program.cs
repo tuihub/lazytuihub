@@ -1,6 +1,8 @@
+using System.Data.Common;
+using Grpc.Core;
 using LazyTuiHub.Cli;
-using LazyTuiHub.Commands;
-using LazyTuiHub.Examples;
+using LazyTuiHub.Framework;
+using LazyTuiHub.Interaction;
 using Microsoft.Extensions.Options;
 
 namespace LazyTuiHub;
@@ -23,11 +25,6 @@ public static class Program
 
     private static async Task RunAsync(string[] args)
     {
-        if (args.Contains("--workflow-demo", StringComparer.Ordinal))
-        {
-            await WorkflowDemo.RunAsync();
-            return;
-        }
         var cli = args.Contains("--cli", StringComparer.Ordinal);
         if (cli)
         {
@@ -56,15 +53,40 @@ public static class Program
         }
         if (cli || options["command"] is not null)
         {
-            Environment.ExitCode = await CapabilityConsole.UntilCancelledAsync(token =>
-                CommandRunner.RunAsync(args, token)
-            );
+            Environment.ExitCode = await CapabilityConsole.UntilCancelledAsync(token => RunLocalCliAsync(args, token));
             return;
         }
         await using var app = ApplicationHost.Create(args);
-        if (app.Configuration.GetValue<bool>("demo"))
-            await GreetingDemo.RunAsync(app);
-        else
-            await app.RunAsync();
+        await app.RunAsync();
+    }
+
+    private static async Task<int> RunLocalCliAsync(string[] args, CancellationToken token)
+    {
+        try
+        {
+            using var host = ApplicationHost.CreateCli(args);
+            return await CapabilityConsole.RunAsync(
+                host.Services.GetRequiredService<CapabilityCatalog>(),
+                host.Services.GetRequiredService<IConfiguration>(),
+                token
+            );
+        }
+        catch (Exception error)
+            when (error
+                    is PipelineExecutionException
+                        or DbException
+                        or RpcException
+                        or ArgumentException
+                        or InvalidOperationException
+                        or KeyNotFoundException
+                        or System.Text.Json.JsonException
+                        or HttpRequestException
+                        or FormatException
+                        or IOException
+            )
+        {
+            await Console.Error.WriteLineAsync(error.Message.AsMemory(), CancellationToken.None);
+            return 1;
+        }
     }
 }

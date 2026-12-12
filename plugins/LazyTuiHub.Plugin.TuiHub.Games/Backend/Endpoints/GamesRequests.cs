@@ -13,11 +13,9 @@ internal static class GamesRequests
     public sealed record LinkCatalog(string Provider, string SourceId);
 
     public sealed record PatchFields(
-        string? Field = null,
-        string? Value = null,
-        Dictionary<string, string?>? Fields = null,
         string? Title = null,
-        string[]? Categories = null
+        IReadOnlyList<string>? Categories = null,
+        IReadOnlyDictionary<string, string?>? Fields = null
     );
 
     public sealed record AssignObservation(string Connection, string Evidence, string GameId);

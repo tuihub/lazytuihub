@@ -1,13 +1,11 @@
-:root {
+.lth-reader-desk {
   --s2-font-family-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC",
     "Microsoft YaHei UI", sans-serif;
   --s2-font-family-serif: Georgia, "Songti SC", serif;
   --lazytuihub-font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-}
 
-.lth-reader-desk {
   --lth-surface-hover: rgba(0, 0, 0, 0.045);
   --lth-surface-selected: rgba(20, 115, 230, 0.11);
   --lth-surface-selected-border: rgba(20, 115, 230, 0.28);

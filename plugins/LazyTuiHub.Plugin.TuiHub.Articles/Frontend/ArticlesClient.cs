@@ -9,10 +9,7 @@ internal sealed class ArticlesClient : IPluginFrontend
 {
     public void Configure(PluginServices registration)
     {
-        if (registration.Remote)
-        {
-            registration.Services.AddTransient<IArticleApi, ArticleHttpClient>();
-            registration.AddCapabilities<ArticleOperations>("articles");
-        }
+        registration.Services.AddTransient<IArticleApi, ArticleHttpClient>();
+        registration.AddCapabilities<ArticleOperations>("articles");
     }
 }

@@ -323,15 +323,6 @@ export function sanitizeArticleToFragment(
 }
 
 /**
- * Sanitizes untrusted article HTML into a clean HTML string (useful for tests or inspection).
- */
-export function sanitizeArticleHtml(rawContent: string, baseUrl?: string): string {
-  const outputDoc = document.implementation.createHTMLDocument('');
-  outputDoc.body.appendChild(sanitizeArticleToFragment(rawContent, baseUrl, outputDoc));
-  return outputDoc.body.innerHTML;
-}
-
-/**
  * Extracts a clean plain-text excerpt from untrusted HTML for the article stream preview.
  */
 export function extractPlainExcerpt(rawContent: string, maxLength = 220): string {

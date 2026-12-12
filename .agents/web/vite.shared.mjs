@@ -9,6 +9,19 @@ const adobeFontsModulePattern =
   /[/\\]@react-spectrum[/\\]s2[/\\]dist[/\\]private[/\\]Fonts\.(?:mjs|cjs)$/;
 const adobeFontFacesPattern =
   /[/\\]@react-spectrum[/\\]s2[/\\]dist[/\\]private[/\\]font-faces(?:\.css|_css\.(?:mjs|cjs))$/;
+const reactCompilerRuntimePattern = /[/\\]react-compiler-runtime[/\\]/;
+
+export function filterKnownRolldownWarnings(warning, warn) {
+  const sourceId = warning.id ?? warning.loc?.file ?? '';
+  if (
+    warning.code === 'MODULE_LEVEL_DIRECTIVE' &&
+    warning.message?.includes('"use no memo"') &&
+    reactCompilerRuntimePattern.test(sourceId)
+  ) {
+    return;
+  }
+  warn(warning);
+}
 
 /**
  * Strips @react-spectrum/s2's built-in Adobe Clean Typekit loader and @font-face rules

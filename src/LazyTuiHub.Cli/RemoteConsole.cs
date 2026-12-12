@@ -1,7 +1,6 @@
 using Grpc.Core;
 using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
-using LazyTuiHub.Plugins;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,7 +26,6 @@ public static class RemoteConsole
             remote.Configure(
                 services,
                 config["plugin-directory"] ?? Path.Combine(AppContext.BaseDirectory, "plugins"),
-                FrontendKind.Cli,
                 Console.Error.WriteLine
             );
             await using var provider = services.BuildServiceProvider();

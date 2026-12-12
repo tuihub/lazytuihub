@@ -1,5 +1,14 @@
 import type { GameAvailability, GameDetail, GameMetadata, GameShelfItem } from './types';
 
+export const DEFAULT_EDITABLE_FIELDS = [
+  'Released',
+  'Developers',
+  'Publishers',
+  'Other title',
+  'Cover',
+  'Description',
+] as const;
+
 const PROVIDER_LABELS: Record<string, string> = {
   steam: 'Steam',
   bangumi: 'Bangumi',
@@ -8,34 +17,11 @@ const PROVIDER_LABELS: Record<string, string> = {
   folder: 'Folder',
 };
 
-const SCANNER_LABELS: Record<string, { label: string; description: string }> = {
-  discover: {
-    label: 'Auto-discover (recursive)',
-    description: 'Recursively scans folders and detects game engines, manifests, and executables.',
-  },
-  folder: {
-    label: 'Organized folder',
-    description: 'Treats each top-level subfolder inside the directory as an installed game.',
-  },
-  steam: {
-    label: 'Steam library',
-    description: 'Reads Steam library folders and appmanifest_*.acf installation manifests.',
-  },
-};
-
 export function formatProviderName(id: string): string {
   const mapped = PROVIDER_LABELS[id.toLowerCase()];
   if (mapped) return mapped;
   if (!id) return '';
   return id.charAt(0).toUpperCase() + id.slice(1);
-}
-
-export function formatScannerLabel(id: string): string {
-  return SCANNER_LABELS[id.toLowerCase()]?.label ?? formatProviderName(id);
-}
-
-export function formatScannerDescription(id: string): string {
-  return SCANNER_LABELS[id.toLowerCase()]?.description ?? `Scan installations using ${id}.`;
 }
 
 export function formatPlaytime(minutes: number | null | undefined): string {

@@ -26,21 +26,28 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
-import { ApiError, hostFetchJson } from '../services/apiClient';
+import { ApiError, formatErrorMessage, hostFetchJson } from '../services/apiClient';
 import { webEventStream } from '../services/eventStream';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
 import { formatShortcutLabel, shortcutDispatcher } from '../services/shortcuts';
 import { pageBadgeKey, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse, WebPageSummary, WebStatusResponse } from '../types/api';
-import { NodesView } from '../views/NodesView';
-import { SettingsView } from '../views/SettingsView';
 import { DirectoryBrowserDialog } from './DirectoryBrowserDialog';
-import { OperationsPalette, OperationsView } from './OperationsRunner';
+import { OperationsPalette } from './OperationsRunner';
 import { PluginHostView } from './PluginHostView';
 import { SignInView } from './SignInView';
 
+const LazyNodesView = lazy(() =>
+  import('../views/NodesView').then((mod) => ({ default: mod.NodesView })),
+);
 const LazyWorkflowsView = lazy(() =>
   import('../views/WorkflowsView').then((mod) => ({ default: mod.WorkflowsView })),
+);
+const LazyOperationsView = lazy(() =>
+  import('../views/OperationsView').then((mod) => ({ default: mod.OperationsView })),
+);
+const LazySettingsView = lazy(() =>
+  import('../views/SettingsView').then((mod) => ({ default: mod.SettingsView })),
 );
 
 const fullCenter = style({
@@ -218,9 +225,7 @@ export function AppShell() {
           <InlineAlert variant="negative">
             <Heading>Workspace unreachable</Heading>
             <Content>
-              {statusQuery.error instanceof Error
-                ? statusQuery.error.message
-                : 'Unable to contact LazyTuiHub host.'}
+              {formatErrorMessage(statusQuery.error, 'Unable to contact LazyTuiHub host.')}
             </Content>
           </InlineAlert>
           <div className={recoveryActions}>
@@ -259,12 +264,10 @@ export function AppShell() {
   }
 
   if (bootstrapQuery.isError || !bootstrap) {
-    const errorMessage =
-      bootstrapQuery.error instanceof ApiError
-        ? bootstrapQuery.error.message
-        : bootstrapQuery.error instanceof Error
-          ? bootstrapQuery.error.message
-          : 'Failed to load workspace bootstrap.';
+    const errorMessage = formatErrorMessage(
+      bootstrapQuery.error,
+      'Failed to load workspace bootstrap.',
+    );
     return (
       <div className={fullCenter}>
         <div className={recoveryBox}>
@@ -347,29 +350,18 @@ export function AppShell() {
         aria-label="Workspace navigation"
       >
         <div className="lth-sidebar-header">
-          {!sidebarCollapsed ? (
-            <button
-              type="button"
-              className="lth-brand-button"
-              onClick={() => navigateTo(defaultRouteFor(bootstrap))}
-            >
-              <span className="lth-brand-mark" aria-hidden="true">
-                LT
-              </span>
-              <span className="lth-brand-title">LazyTuiHub</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="lth-brand-button is-compact"
-              title="LazyTuiHub"
-              onClick={() => navigateTo(defaultRouteFor(bootstrap))}
-            >
-              <span className="lth-brand-mark" aria-hidden="true">
-                LT
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="lth-brand-button"
+            title={sidebarCollapsed ? 'LazyTuiHub' : undefined}
+            aria-label={sidebarCollapsed ? 'LazyTuiHub' : undefined}
+            onClick={() => navigateTo(defaultRouteFor(bootstrap))}
+          >
+            <span className="lth-brand-mark" aria-hidden="true">
+              LT
+            </span>
+            {!sidebarCollapsed ? <span className="lth-brand-title">LazyTuiHub</span> : null}
+          </button>
 
           <div className="lth-sidebar-collapse-desktop">
             <ActionButton
@@ -613,7 +605,18 @@ export function AppShell() {
             )
           ) : null}
 
-          {route.kind === 'nodes' ? <NodesView /> : null}
+          {route.kind === 'nodes' ? (
+            <Suspense
+              fallback={
+                <div className={fullCenter}>
+                  <ProgressCircle aria-label="Loading cluster nodes" isIndeterminate />
+                  <Text>Loading cluster nodes...</Text>
+                </div>
+              }
+            >
+              <LazyNodesView />
+            </Suspense>
+          ) : null}
           {route.kind === 'workflows' ? (
             <Suspense
               fallback={
@@ -626,9 +629,29 @@ export function AppShell() {
               <LazyWorkflowsView clusterId={bootstrap.cluster.id} />
             </Suspense>
           ) : null}
-          {route.kind === 'operations' ? <OperationsView /> : null}
+          {route.kind === 'operations' ? (
+            <Suspense
+              fallback={
+                <div className={fullCenter}>
+                  <ProgressCircle aria-label="Loading operations" isIndeterminate />
+                  <Text>Loading operations...</Text>
+                </div>
+              }
+            >
+              <LazyOperationsView />
+            </Suspense>
+          ) : null}
           {route.kind === 'settings' ? (
-            <SettingsView bootstrap={bootstrap} initialTab={route.tab} />
+            <Suspense
+              fallback={
+                <div className={fullCenter}>
+                  <ProgressCircle aria-label="Loading settings" isIndeterminate />
+                  <Text>Loading settings...</Text>
+                </div>
+              }
+            >
+              <LazySettingsView bootstrap={bootstrap} initialTab={route.tab} />
+            </Suspense>
           ) : null}
         </main>
       </div>

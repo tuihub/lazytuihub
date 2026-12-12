@@ -20,7 +20,7 @@ import { extractPlainExcerpt } from '../sanitize';
 import { useReaderStore } from '../store';
 import type { Article, Feed, LayoutMode, ReaderScope } from '../types';
 
-export interface ArticleStreamPaneProps {
+interface ArticleStreamPaneProps {
   layoutMode: LayoutMode;
   locale: string;
   scopeTitle: string;
@@ -39,7 +39,6 @@ export interface ArticleStreamPaneProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
-  fetchNextPageError: unknown;
   searchFieldRef: RefObject<TextFieldRef<HTMLInputElement> | null>;
   listContainerRef: RefObject<HTMLDivElement | null>;
   onToggleSources: () => void;
@@ -242,7 +241,6 @@ export function ArticleStreamPane({
   hasNextPage,
   isFetchingNextPage,
   isFetchNextPageError,
-  fetchNextPageError,
   searchFieldRef,
   listContainerRef,
   onToggleSources,
@@ -585,7 +583,7 @@ export function ArticleStreamPane({
                   <Heading>Could not load more articles</Heading>
                   <Content>
                     <div className={style({ display: 'flex', flexDirection: 'column', gap: 8 })}>
-                      <span>{formatApiError(fetchNextPageError)}</span>
+                      <span>{formatApiError(error)}</span>
                       <div>
                         <Button variant="secondary" size="S" onPress={onLoadMore}>
                           Retry

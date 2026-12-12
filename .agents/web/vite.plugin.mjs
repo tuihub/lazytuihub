@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-import { createWebPlugins } from './vite.shared.mjs';
+import { createWebPlugins, filterKnownRolldownWarnings } from './vite.shared.mjs';
 
 export default defineConfig({
   root: process.cwd(),
@@ -21,6 +21,7 @@ export default defineConfig({
       cssFileName: 'style',
     },
     rolldownOptions: {
+      onwarn: filterKnownRolldownWarnings,
       output: {
         codeSplitting: false,
       },

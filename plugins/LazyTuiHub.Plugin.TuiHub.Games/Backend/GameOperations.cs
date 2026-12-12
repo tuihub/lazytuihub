@@ -1,30 +1,15 @@
-using System.Text.Json;
 using LazyTuiHub.Interaction;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
-internal sealed class GameOperations(
-    GameLibrary library,
-    GameConnections accounts,
-    GameCuration curation,
-    IEnumerable<IGameNewsProvider> newsProviders
-)
+internal sealed class GameOperations(GameLibrary library, GameConnections accounts, GameCuration curation)
 {
-    public bool CanAdd => library.CanAddGames;
-    public bool CanViewSources => library.CanReadConnections;
-    public bool CanManageSources => library.CanManageConnections;
-
-    public bool CanEdit(string game) => library.CanEditGame(game);
-
-    public IReadOnlyList<GameAccountProvider> Platforms => accounts.Providers;
-    public IReadOnlyList<IInstallationScanner> InstallationScanners => accounts.Scanners;
-
     [Capability("List installed providers and installation scanners.")]
     public object Providers() =>
         new
         {
-            Platforms = Platforms.Select(p => new { p.Id, p.UsesToken }),
-            Scanners = InstallationScanners.Select(s => s.Id),
+            Platforms = accounts.Providers.Select(p => new { p.Id, p.UsesToken }),
+            Scanners = accounts.Scanners.Select(s => s.Id),
         };
 
     [Capability("List game entries.")]
@@ -40,81 +25,27 @@ internal sealed class GameOperations(
         string scope = "All",
         string sort = "Title",
         string? connection = null
-    ) => FilterShelf(library.Shelf(connection), query, category, provider, scope, sort).ToArray();
-
-    public static IEnumerable<GameShelfItem> FilterShelf(
-        IEnumerable<GameShelfItem> shelf,
-        string query,
-        string? category,
-        string? provider,
-        string scope,
-        string sort = "Title"
-    )
-    {
-        var matches = shelf.Where(i =>
-            (
-                i.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || i.Aliases.Any(a => a.Contains(query, StringComparison.OrdinalIgnoreCase))
-            )
-            && (category is null || i.Categories.Contains(category, StringComparer.Ordinal))
-            && (provider is null || i.Providers.Contains(provider, StringComparer.Ordinal))
-            && InScope(i, scope)
-        );
-
-        return sort switch
-        {
-            "Title" => matches,
-            "Recently played" => matches.OrderByDescending(i => i.LastPlayed),
-            "Most played" => matches.OrderByDescending(i => i.TotalMinutes),
-            _ => throw new ArgumentException($"Unknown library sort '{sort}'.", nameof(sort)),
-        };
-    }
-
-    private static bool InScope(GameShelfItem i, string scope) =>
-        scope switch
-        {
-            "Installed" => i.Installations > 0,
-            "Online" => i.Accounts > 0,
-            "Needs match" => i.NeedsMatch,
-            "All" => true,
-            _ => throw new ArgumentException($"Unknown shelf scope '{scope}'.", nameof(scope)),
-        };
+    ) => library.FilteredShelf(query, category, provider, scope, sort, connection);
 
     [Capability("Inspect account and folder connections.")]
     public IReadOnlyList<GameOrigin> Connections() => library.Origins();
 
-    public IReadOnlyDictionary<string, int> ConnectionCounts() => library.OriginCounts();
-
     [Capability("Connect a platform account. Token-based providers prompt for a personal token.")]
-    public async Task<GameOrigin> Bind(
+    public Task<GameOrigin> Bind(
         string provider,
         SecretInput personalToken,
         InteractionOutput output,
         CancellationToken token
     )
     {
-        var platform = Platforms.FirstOrDefault(p => p.Id.Equals(provider, StringComparison.Ordinal))
+        var platform = accounts.Providers.FirstOrDefault(p => p.Id.Equals(provider, StringComparison.Ordinal))
             ?? throw new ArgumentException($"Unknown provider '{provider}'.", nameof(provider));
-        var origin = await accounts.BindAsync(
+        return accounts.BindAsync(
             provider,
             platform.UsesToken ? personalToken.Read() : string.Empty,
             uri => output.Notify(uri.AbsoluteUri),
             token
         );
-        if (!platform.SyncOnConnect)
-            return origin;
-        try
-        {
-            await accounts.SyncAsync(origin.Id, token);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            throw new InvalidOperationException(
-                $"Account {origin.ExternalId} connected. Library sync failed: {error.Message} Retry Sync for {origin.Id}.",
-                error
-            );
-        }
-        return library.Origins().Single(item => item.Id.Equals(origin.Id, StringComparison.Ordinal));
     }
 
     [Capability("Synchronize a connected account.")]
@@ -154,63 +85,13 @@ internal sealed class GameOperations(
     public GameEntry Split(string connection, string evidence, string title) =>
         library.Split(connection, evidence, title);
 
-    private IEnumerable<(IGameNewsProvider Provider, CatalogKey Key)> NewsTargets(GameDetails detail) =>
-        from key in detail
-            .Availability.Select(a => new CatalogKey(a.Provider, a.SourceId))
-            .Concat(detail.Sources.Select(s => new CatalogKey(s.Provider, s.ExternalId)))
-            .Distinct()
-        from provider in newsProviders
-        where provider.Available && provider.Id.Equals(key.Provider, StringComparison.Ordinal)
-        select (provider, key);
-
-    public bool HasNews(GameDetails detail) => NewsTargets(detail).Any();
-
-    public bool HasNews(GameOrigin origin) =>
-        origin.LastSync is not null
-        && (
-            HasNewsProvider(origin.Provider)
-            || origin.Provider is "discover"
-                && library.SourceTitles(origin.Id).Keys.Any(key => HasNewsProvider(key.Provider))
-        );
-
-    private bool HasNewsProvider(string provider) =>
-        newsProviders.Any(p => p.Available && p.Id.Equals(provider, StringComparison.Ordinal));
-
     [Capability("Follow this game's official news in Reader and refresh its articles.")]
-    public async Task<IReadOnlyList<string>> FollowNews(string game, CancellationToken token)
-    {
-        var detail = library.Show(game);
-        var targets = NewsTargets(detail).ToArray();
-        if (targets.Length == 0)
-            throw new InvalidOperationException(
-                "No active news source for this game. Enable the provider, RSS and Articles."
-            );
-        var feeds = new List<string>();
-        foreach (var (provider, key) in targets)
-            feeds.Add(await provider.FollowAsync(key.Id, detail.Entry.Title, true, token));
-        return feeds;
-    }
+    public Task<IReadOnlyList<string>> FollowNews(string game, CancellationToken token) =>
+        curation.FollowNewsAsync(game, token);
 
     [Capability("Follow news for all currently visible games in a selected account or installation source.")]
-    public async Task<int> FollowLibraryNews(string connection, CancellationToken token, bool refresh = true)
-    {
-        var origin = library.Origins().Single(o => o.Id.Equals(connection, StringComparison.Ordinal));
-        var targets = library.SourceTitles(origin.Id);
-        var count = 0;
-        foreach (var (key, title) in targets)
-        {
-            var provider = newsProviders.FirstOrDefault(p =>
-                p.Available && p.Id.Equals(key.Provider, StringComparison.Ordinal)
-            );
-            if (provider is null)
-                continue;
-            await provider.FollowAsync(key.Id, title, refresh, token);
-            count++;
-        }
-        if (count == 0 && !HasNewsProvider(origin.Provider))
-            throw new InvalidOperationException("No games from an active news provider in this source.");
-        return count;
-    }
+    public Task<int> FollowLibraryNews(string connection, CancellationToken token, bool refresh = true) =>
+        curation.FollowLibraryNewsAsync(connection, token, refresh);
 
     [Capability("Create a game.")]
     public GameEntry Add(string title) => library.Add(title);
@@ -226,18 +107,11 @@ internal sealed class GameOperations(
         string? removeCategory = null
     ) => library.Edit(game, title, addCategory, removeCategory);
 
-    [Capability("Save the title, categories (JSON array) and field overrides (JSON object) together.")]
-    public void EditInfo(string game, string title, string[] categories, IReadOnlyDictionary<string, string?> fields) =>
-        library.EditInfo(new(game, title, categories), fields);
-
     [Capability("Record a play session with an ISO start and a duration.")]
     public void LogSession(string game, string device, DateTimeOffset start, TimeSpan duration) =>
         library.LogSession(game, new(device, start, duration));
 
     [Capability("Find matching source IDs in the bundled game ID dataset.")]
-    public static async Task<JsonElement[]> Matches(string provider, string sourceId, CancellationToken token)
-    {
-        await using var input = GameDatasets.OpenIdList();
-        return await GameIdDataset.FindAsync(input, provider, sourceId, token);
-    }
+    public static Task<CatalogKey[][]> Matches(string provider, string sourceId, CancellationToken token) =>
+        Task.Run(() => GameIdIndex.Bundled.Rows(provider, sourceId), token);
 }

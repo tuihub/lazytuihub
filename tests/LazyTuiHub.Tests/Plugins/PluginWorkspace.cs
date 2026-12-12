@@ -8,20 +8,29 @@ namespace LazyTuiHub.Tests;
 
 internal sealed class PluginWorkspace : IDisposable
 {
+    private readonly Lazy<string> plugins;
     public string DirectoryPath { get; } =
         Path.Combine(Path.GetTempPath(), $"lazytuihub-plugin-test-{Guid.NewGuid():N}");
-    public string Plugins => Path.Combine(DirectoryPath, "plugins");
+    public string Plugins => plugins.Value;
     public string Database => Path.Combine(DirectoryPath, "workspace.db");
 
     public PluginWorkspace()
     {
+        Directory.CreateDirectory(DirectoryPath);
+        plugins = new(CopyPlugins);
+    }
+
+    private string CopyPlugins()
+    {
+        var targetRoot = Path.Combine(DirectoryPath, "plugins");
         var source = Path.Combine(AppContext.BaseDirectory, "plugins");
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(Plugins, Path.GetRelativePath(source, file));
+            var target = Path.Combine(targetRoot, Path.GetRelativePath(source, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
+        return targetRoot;
     }
 
     public PluginSpec[] ReadPlugins() => PluginManifest.Read(Plugins, Assert.Fail).ToArray();
@@ -77,5 +86,9 @@ internal sealed class PluginWorkspace : IDisposable
     public async Task<T> JsonAsync<T>(string command, string action, params string[] arguments) =>
         JsonSerializer.Deserialize<T>(await SuccessAsync(command, action, arguments), PipelineStore.JsonOptions)!;
 
-    public void Dispose() => Directory.Delete(DirectoryPath, recursive: true);
+    public void Dispose()
+    {
+        if (Directory.Exists(DirectoryPath))
+            Directory.Delete(DirectoryPath, recursive: true);
+    }
 }

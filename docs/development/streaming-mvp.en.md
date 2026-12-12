@@ -8,7 +8,7 @@ The RSS reader uses SQLite and exercises typed streaming and synchronized ports,
 
 Interaction uses the embedded Web workspace UI, CLI, in-process APIs, and generated HTTP clients. Plugins define workflows for operations such as feed refresh. During plugin development you can inspect or edit a graph visually in `/workflows` or as JSON. Use a fresh workspace when switching between incompatible prototype schemas or graph definitions, including those predating the separate Articles plugin.
 
-The [Web workspace guide](desktop-mvp.en.md) covers the embedded pure Web UI, real RSS/SQLite operations, workflow canvas, and plugin availability. The [UI comparison guide](ui-comparison.en.md) retains the earlier independent experiments.
+The [Web workspace guide](web-workspace.en.md) covers the embedded pure Web UI, real RSS/SQLite operations, workflow canvas, and plugin availability.
 
 ## Framework and business
 
@@ -21,7 +21,7 @@ The [Web workspace guide](desktop-mvp.en.md) covers the embedded pure Web UI, re
 | [Plugins](../../src/LazyTuiHub.Plugins/) | Trusted DLL composition, retained declarations/intent, workflow management, and task/hook invocation. |
 | [DAO toolkit](../../src/LazyTuiHub.Dao/) | Backend-neutral contracts, access requirements/capabilities, and namespaced table targets. |
 | [SQLite provider](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) | Required storage plugin supplying common JSON records/TTL, SQLite FTS5, native connections, and delegated cleanup. |
-| [Core plugin](../../plugins/LazyTuiHub.Plugin.TuiHub.Core/Backend/) | Required distribution plugin for greetings and built-in node registration. |
+| [Core plugin](../../plugins/LazyTuiHub.Plugin.TuiHub.Core/) | Required distribution plugin for greetings, timer, and HTTP fetch node registration. |
 | [RSS plugin](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/) | Subscriptions, scheduled fetching, fetch observations, and RSS/Atom parsing. |
 | [Articles](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/) | Article ingestion from any source, storage, FTS5 search, read state and reading API. |
 | [Game library and providers](../../.agents/notes/2026-11-23-mvp-games.en.md) | Personal games, categories and sessions, with Steam, Bangumi and VNDB lookup and import workflows. |
@@ -37,7 +37,7 @@ To connect another source, emit [ArticleDraft](../../plugins/LazyTuiHub.Plugin.T
 
 Reference `LazyTuiHub.Sdk` directly when building a plugin with NuGet. The package supplies the registration contracts and imports the build targets that generate the embedded manifest and embed optional `web/dist/**/*` bundles (`LazyTuiHub.WebUi/*`) into the plugin DLL.
 
-Name the project at each plugin root using the full dotted PascalCase ID, including the publisher. The .NET SDK uses the project name for AssemblyName and RootNamespace by default. Place plugin-owned types under that namespace. For example, the Games plugin exposes LazyTuiHub.Plugin.TuiHub.Games.GameEntry. Reference entry types through `$(RootNamespace)` in the project. Declare PluginId, Title, optional PluginVersion and each PluginEntryPoint (`Server`, `Client`, `ClientCli`) in the [project file](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj). Server registers backend services, pages, and HTTP endpoints; Client registers shared client operations; and ClientCli registers CLI-specific interactions. The host selects distribution members with BundledPlugin. The build generates the embedded manifest and distribution index. Code obtains its identity from the registration context or generated PluginProject.Id. PackageId independently sets the NuGet name. [Plugin Note](../../.agents/notes/2026-11-17-mvp-plugins.en.md)
+Name the project at each plugin root using the full dotted PascalCase ID, including the publisher. The .NET SDK uses the project name for AssemblyName and RootNamespace by default. Place plugin-owned types under that namespace. For example, the Games plugin exposes LazyTuiHub.Plugin.TuiHub.Games.GameEntry. Reference entry types through `$(RootNamespace)` in the project. Declare PluginId, Title, optional PluginVersion and each PluginEntryPoint (`Server`, `Client`) in the [project file](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj). Server registers backend services, pages, HTTP endpoints, filesystem browse permissions, and tasks; Client registers shared client operations and CLI interactions. The host selects distribution members with BundledPlugin. The build generates the embedded manifest and distribution index. Code obtains its identity from the registration context or generated PluginProject.Id. PackageId independently sets the NuGet name. [Plugin Note](../../.agents/notes/2026-11-17-mvp-plugins.en.md)
 
 A report can reference article operations and offer game statistics when Games is available. Rebuilding resolves the article project's current PluginId. A PackageReference with PluginRelation reads the plugin identity shipped in its NuGet package. Use PluginReference for a runtime relationship by ID when there is no compiler reference.
 
@@ -78,7 +78,7 @@ StreamInput contains the port and DataPacket. Streaming data becomes readable pr
 
 A node reads the key from `SynchronizedInput.MessageKey` and the complete group from the read-only `Values` dictionary. Writers supply the key. The framework queues values by key and port and delivers a group when it can take one value from each port. A key can form successive groups without deduplication. Different keys advance as their groups become ready. Plugins define how rounds from different producers relate.
 
-Synchronization establishes grouped visibility and declared dependencies, not physically simultaneous arrival or timing relative to stream data. Nodes own configuration application, state, and side effects. An async event loop can replace local configuration after reading a complete group and use a snapshot for subsequent stream processing. See the executable [mixed-input example](../../src/LazyTuiHub/Examples/WorkflowDemo.cs).
+Synchronization establishes grouped visibility and declared dependencies, not physically simultaneous arrival or timing relative to stream data. Nodes own configuration application, state, and side effects. An async event loop can replace local configuration after reading a complete group and use a snapshot for subsequent stream processing. See the executable [mixed-input example](../../tests/RssDemo/WorkflowDemo.cs).
 
 Each node has a bounded ingress with bufferCapacity defaulting to 16. Full queues wait; sequential fan-out lets slow branches backpressure upstream. Incomplete synchronized values move to a separate in-memory table without a current count/byte budget or disk spill. Bounded ingress therefore does not bound total memory. HTTP fetch buffers a full response; XML parsing and SQLite have their own costs.
 

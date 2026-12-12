@@ -67,7 +67,7 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
   const savedListScrollTopRef = useRef<number>(0);
 
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() =>
-    typeof window !== 'undefined' ? computeLayoutMode(window.innerWidth) : 'wide',
+    computeLayoutMode(window.innerWidth),
   );
 
   // Measure the actual plugin mount container width so breakpoints track the
@@ -363,7 +363,6 @@ export function ReaderApp({ context }: { context: PluginMountContext }) {
             hasNextPage={Boolean(data.articlesQuery.hasNextPage)}
             isFetchingNextPage={data.articlesQuery.isFetchingNextPage}
             isFetchNextPageError={data.articlesQuery.isFetchNextPageError}
-            fetchNextPageError={data.articlesQuery.error}
             searchFieldRef={searchFieldRef}
             listContainerRef={listContainerRef}
             onToggleSources={handleToggleSources}

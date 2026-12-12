@@ -48,6 +48,4 @@ public sealed class Capability
         await task.ConfigureAwait(false);
         return method.ReturnType.GetProperty("Result")?.GetValue(task);
     }
-
-    public override string ToString() => $"{Group.Name} · {Name}";
 }

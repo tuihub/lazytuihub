@@ -36,7 +36,7 @@ internal static class HostComposition
     public static PluginRuntime Configure(
         IServiceCollection services,
         IConfiguration configuration,
-        FrontendKind frontend = FrontendKind.None
+        bool attachCliSession = false
     )
     {
         var database = new SqliteDatabase(WorkspacePath(configuration));
@@ -66,7 +66,7 @@ internal static class HostComposition
         if (authority is not null)
             services.AddSingleton(authority);
         AccessPrincipal? principal = null;
-        if (frontend != FrontendKind.None && authority is not null)
+        if (attachCliSession && authority is not null)
         {
             var session = new ClientSession(configuration["Access:Session"]);
             void SetPrincipal()
@@ -92,8 +92,7 @@ internal static class HostComposition
             configuration,
             PluginDirectory(configuration),
             new ResourceAccess(singleAccount: !enabled, sessionPrincipal: () => Volatile.Read(ref principal)),
-            Operations.WorkspaceCapabilities.Groups,
-            frontend
+            Operations.WorkspaceCapabilities.Groups
         );
         try
         {

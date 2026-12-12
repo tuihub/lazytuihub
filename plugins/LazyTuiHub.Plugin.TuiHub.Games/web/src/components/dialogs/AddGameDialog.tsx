@@ -1,6 +1,5 @@
 import type { PluginMountContext } from '@lazytuihub/plugin-contract';
 import {
-  Badge,
   Button,
   ButtonGroup,
   Content,
@@ -28,7 +27,7 @@ import { type GamesApi, getErrorMessage } from '../../api';
 import { formatProviderName } from '../../format';
 import { useGamesStore } from '../../store';
 import type { GameMetadata, GamesOverview } from '../../types';
-import { CoverArt } from '../CoverArt';
+import { CatalogResultRow } from './CatalogResultRow';
 
 interface AddGameDialogProps {
   readonly api: GamesApi;
@@ -65,7 +64,6 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
   const [catalogResults, setCatalogResults] = useState<readonly GameMetadata[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [importingId, setImportingId] = useState<string | null>(null);
 
   const refreshLibrary = async (gameId: string) => {
     await Promise.all([
@@ -106,25 +104,26 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
   });
 
   const importMutation = useMutation({
-    mutationFn: ({ prov, sourceId }: { prov: string; sourceId: string }) => {
-      setImportingId(sourceId);
-      setCatalogError(null);
-      return api.importCatalog(prov, sourceId);
-    },
-    onSuccess: async (entry) => {
+    mutationFn: ({ prov, sourceId }: { prov: string; sourceId: string }) =>
+      api.importCatalog(prov, sourceId),
+    onMutate: () => setCatalogError(null),
+    onSuccess: async (entry, { prov }) => {
       await refreshLibrary(entry.id);
       context.notify({
         tone: 'positive',
         title: `Imported "${entry.title}"`,
-        description: `Linked metadata from ${formatProviderName(provider)}.`,
+        description: `Linked metadata from ${formatProviderName(prov)}.`,
       });
       onClose();
     },
     onError: (error) => {
       setCatalogError(getErrorMessage(error, 'Failed to import catalog entry.'));
     },
-    onSettled: () => setImportingId(null),
   });
+
+  const importingId = importMutation.isPending
+    ? (importMutation.variables?.sourceId ?? null)
+    : null;
 
   const handleManualSubmit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -247,46 +246,27 @@ export function AddGameDialog({ api, context, overview, onClose }: AddGameDialog
                 <ul className="games-catalog-results" aria-label="Catalog search results">
                   {catalogResults.map((item) => {
                     const isImporting = importingId === item.externalId;
-                    const devLine = item.developers?.join(', ');
                     return (
-                      <li
+                      <CatalogResultRow
                         key={`${item.provider}:${item.externalId}`}
-                        className="games-catalog-result-row"
-                      >
-                        <CoverArt
-                          src={item.imageUrl}
-                          title={item.title}
-                          compact
-                          className="games-catalog-thumb"
-                        />
-                        <div className="games-catalog-result-info">
-                          <div className="games-catalog-result-title">{item.title}</div>
-                          {item.alternativeTitle && item.alternativeTitle !== item.title ? (
-                            <div className="games-catalog-result-alt">{item.alternativeTitle}</div>
-                          ) : null}
-                          <div className="games-catalog-result-meta">
-                            <Badge variant="neutral" fillStyle="subtle" size="S">
-                              {item.externalId}
-                            </Badge>
-                            {item.releaseDate ? <span>{item.releaseDate}</span> : null}
-                            {devLine ? <span>{devLine}</span> : null}
-                          </div>
-                        </div>
-                        <Button
-                          size="S"
-                          variant="accent"
-                          isDisabled={importMutation.isPending}
-                          onPress={() =>
-                            importMutation.mutate({
-                              prov: item.provider,
-                              sourceId: item.externalId,
-                            })
-                          }
-                        >
-                          <DownloadIcon />
-                          <Text>{isImporting ? 'Importing…' : 'Import'}</Text>
-                        </Button>
-                      </li>
+                        item={item}
+                        action={
+                          <Button
+                            size="S"
+                            variant="accent"
+                            isDisabled={importMutation.isPending}
+                            onPress={() =>
+                              importMutation.mutate({
+                                prov: item.provider,
+                                sourceId: item.externalId,
+                              })
+                            }
+                          >
+                            <DownloadIcon />
+                            <Text>{isImporting ? 'Importing…' : 'Import'}</Text>
+                          </Button>
+                        }
+                      />
                     );
                   })}
                 </ul>

@@ -2,25 +2,23 @@
 status: proposed
 category: architecture
 ---
-# 原生 UI 评估与恢复 Avalonia
+# 原生 UI 评估与框架可用性结论
 
 [English](2026-12-07-mvp-native-ui-evaluation.en.md) | 中文
 
 ## 决定
 
-*（后续更新：本文记录的 Avalonia 恢复方案及被否决的 [Avalonia Universal UI 提案](2026-12-08-mvp-avalonia-universal-ui.zh.md)已由 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)取代。下文对原生 UI 撤回的实证记录与框架可用性结论依然有效。）*
+本次评估在确认普通插件工作无法在所提供的抽象层完成推理与排障后，撤回了产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层以及对应 Gallery。其专属 Swift 工具链与检查已在[退役产品原生 UI 工具链](2026-12-07-native-ui-tooling-retirement.zh.md)中移除。评估当时曾短暂恢复 Avalonia 桌面端（并在被否决的 [Avalonia Universal UI 提案](2026-12-08-mvp-avalonia-universal-ui.zh.md)中进一步展开），随后已被 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)与 [Web UI 工具链](2026-12-12-web-ui-tooling.zh.md)取代。现行产品前端见 [Web 工作区指南](../../docs/development/web-workspace.zh.md)。
 
-在本次评估当时，项目决定恢复 Avalonia 作为产品 UI 基座，同时撤回产品 SwiftUI/AppKit 宿主、macOS 绑定项目、不依赖渲染器的 Universal 组件与会话层以及对应 Gallery。相关专属产品工具链与检查先经[退役产品原生 UI 工具链](2026-12-07-native-ui-tooling-retirement.zh.md)移除（现已由 [Web UI 工具链](2026-12-11-web-ui-tooling.zh.md)接续）。保留仍有用途的独立官方视觉样板和早期框架比较，它们是开发参照，不是第二套产品前端。[Web 工作区指南](../../docs/development/desktop-mvp.zh.md)
-
-MVP 不承诺兼容被撤回的 UI 契约。本次决定针对 LazyTuiHub 是否应将这层抽象作为公共底座长期维护，不声称 C# 无法与 SwiftUI 互操作，也不声称原生控件无法运行。
+MVP 不承诺兼容被撤回的 UI 契约。本次评估针对的是 LazyTuiHub 是否应将这层跨渲染器原生抽象作为公共底座长期维护，不声称 C# 无法与 SwiftUI 互操作，也不声称原生控件无法运行。
 
 ## 实际证据
 
-已提交的原生桌面与 Gallery 可在 Git 修订 `a08a4e4` 及其历史中查阅；后续绑定和页面组合实验还留下以下证据。时间统一采用 Asia/Shanghai。[执行记录摘录](attachments/2026-12-07-native-ui/execution-excerpts.txt)
+已提交的原生桌面与 Gallery 保留在 Git [修订 `a08a4e4`](https://github.com/tuihub/lazytuihub/tree/a08a4e4) 及其历史中；后续绑定和页面组合实验还留下以下证据（原始执行摘录与当时截图保留在 [修订 `5949a35`](https://github.com/tuihub/lazytuihub/tree/5949a35/.agents/notes/attachments/2026-12-07-native-ui)）。时间统一采用 Asia/Shanghai。
 
 | 观察 | 可支持的结论 |
 | --- | --- |
-| 首次搜索区域已进入页面，但没有输入控件。初始 nil 值生成 `EmptyView`，附着的任务未完成首次挂载，换为真实等待视图后修正该路径。[当时截图](attachments/2026-12-07-native-ui/search-region-mount.png) | 这是 SwiftUI 挂载和生命周期错误，不是字符串 getter 或 setter 失败。 |
+| 首次搜索区域已进入页面，但没有输入控件。初始 nil 值生成 `EmptyView`，附着的任务未完成首次挂载，换为真实等待视图后修正该路径。 | 这是 SwiftUI 挂载和生命周期错误，不是字符串 getter 或 setter 失败。 |
 | 12 月 3 日 02:00 左右，三次挂载回调返回同一非零原生对象。真实编辑、插件结果变化、输入控件身份和焦点通过，随后在 Grid 四列检查失败。 | C# 与原生共享文本、局部结果重建在该场景已经工作，之后的布局失败不是绑定失败证据。 |
 | 后一次无障碍记录同时包含值为 `gAm` 的 `AXTextField Search items` 和 `AXUnknown Gamma`。 | 输入值与结果均已变化，需要修正的是无障碍角色，不能算作另一次绑定失败。 |
 | 12 月 7 日 23:20，进程在 `objc_retain` 发生 `EXC_BAD_ACCESS`，调用来自 `CompactToolbarSearch.ToolbarObserver.attach(_:)`。排查定位到工具栏重建时，旧搜索框与布局约束的生命周期交错。 | 文本绑定工作后，原生对象和视图生命周期仍需单独整合。此崩溃本身不能证明 SwiftUI 或 Avalonia 有缺陷。 |
@@ -32,16 +30,10 @@ MVP 不承诺兼容被撤回的 UI 契约。本次决定针对 LazyTuiHub 是否
 
 一个由输入驱动结果变化的简单区域，需要同时理解 C# 声明与构建函数、共享会话状态、原生绑定与观察、SwiftUI 挂载、AppKit 编辑与焦点、布局序列化和无障碍投影。各层局部检查可以通过，组合行为仍可能在其他层失败。随着控件覆盖和平台数量增加，框架还要替普通插件作者持续维持这些语义的一致性。
 
-这是未来的维护负担：所有权、取消、实时状态、视图身份、平台特例和诊断仍由项目承担，不是为了保留之前投入 Avalonia 的工作，也不是为了避免重写这次原型。维护者能够逐层调试并修好演示，不代表已经提供足够好用的公共能力。[框架可用性标准](2026-12-07-framework-usability.zh.md) 要求使用者能在受支持的抽象层使用、推断并开始定位所承诺的能力。
-
-Avalonia 让插件作者直接使用已有的控件、绑定、样式、布局和工具模型。LazyTuiHub 仍负责实际集成与应用行为；选择 Avalonia 不等于认证每个控件、平台、主题和未来用法。
+这是未来的维护负担：所有权、取消、实时状态、视图身份、平台特例和诊断仍由项目承担，与沉没投入或原型重写成本无关。维护者能够逐层调试并修好演示，不代表已经提供足够好用的公共能力。[框架可用性标准](2026-12-07-framework-usability.zh.md)要求使用者能在受支持的抽象层使用、推断并开始定位所承诺的能力。
 
 ## 保留的体验目标与取舍
 
-保留有价值的产品目标：清楚的内容层次、响应式阅读和游戏浏览、可见错误、稳定条目标识、失败后仍可编辑的草稿、明确的焦点返回和可理解的插件可用状态。原生设计图继续作为参照。恢复后的桌面不声称已经复现原生实验的全部功能、快捷键、Sheet 或窗口生命周期。
+不依赖具体渲染器的产品目标继续保留：清楚的内容层次、响应式阅读和游戏浏览、可见错误、稳定条目标识、失败后仍可编辑的草稿、明确的焦点返回和可理解的插件可用状态。原生材质、文字渲染、辅助功能与输入法都必须按选定实现提供实证，不能凭截图或局部演示假设成立；应诚实审阅差异，不把原生等价当成每个普通插件页面的先决条件。
 
-Avalonia 主题绘制控件，不承诺与 AppKit/SwiftUI 等价。原生材质、系统工具栏和搜索行为、菜单集成、文字渲染、辅助功能及输入法，需要按具体实现提供证据。现行桌面指南描述实际行为和剩余边界。诚实检查差异，不把原生等价当成每个普通插件页面的先决条件。[设计系统评估](2026-11-18-mvp-design-systems.zh.md)
-
-订阅重命名、退订而保留已存文章、按来源统计未读、标记未读，以及按权限查询账户，都有独立于渲染器的业务价值，继续保留业务／API 入口；这不代表每项操作都有专用的 Avalonia 控件。数据集准备、工作区路径和测试计时也保留各自用途。只服务原生 Games 徽章的投影和无业务调用的展示包装随唯一消费者退役。
-
-在 Avalonia 阶段曾通过独立 `gallery:ui`（保留在 `622bc9f`）提供跨平台组件手册；随后转向 Adobe Spectrum 2 与原生 DOM 插件挂载契约，不再需要项目自维组件图册。[组件决定](2026-12-01-mvp-ui-components.zh.md)
+订阅重命名、退订而保留已存文章、按来源统计未读、标记未读、按权限查询账户、数据集准备与显式工作区路径均因独立于渲染器的业务和运行价值而保留；只服务原生 Games 徽章的投影和无业务调用的展示包装随唯一消费者退役。现行产品 UI 直接建立在标准浏览器平台与框架无关的原生 DOM 插件挂载契约之上，详见 [MVP 内嵌纯 Web 前端](2026-12-11-mvp-web-frontend.zh.md)。

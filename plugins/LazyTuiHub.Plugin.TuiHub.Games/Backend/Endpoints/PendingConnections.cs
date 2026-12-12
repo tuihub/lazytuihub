@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using LazyTuiHub.Framework;
-using LazyTuiHub.Interaction;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -11,7 +10,7 @@ internal sealed class PendingConnections : IDisposable
     private readonly ConcurrentDictionary<string, PendingSignIn> pending = new(StringComparer.Ordinal);
 
     public async Task<ConnectionAttempt> StartAsync(
-        GameOperations operations,
+        GameConnections connections,
         ResourceAccess access,
         string provider,
         string personalToken,
@@ -21,7 +20,7 @@ internal sealed class PendingConnections : IDisposable
         PruneExpired();
         var entry = new PendingSignIn(access.Account, DateTimeOffset.UtcNow);
         var browser = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var task = entry.Start(operations, provider, personalToken, browser);
+        var task = entry.Start(connections, provider, personalToken, browser);
         _ = TrackCompletionAsync(entry, task);
 
         Task winner;
@@ -108,7 +107,7 @@ internal sealed class PendingConnections : IDisposable
         public DateTimeOffset CreatedAt { get; } = createdAt;
 
         public Task<GameOrigin> Start(
-            GameOperations operations,
+            GameConnections connections,
             string provider,
             string personalToken,
             TaskCompletionSource<Uri> browser
@@ -116,13 +115,7 @@ internal sealed class PendingConnections : IDisposable
         {
             var token = cts.Token;
             return Task.Run(
-                () =>
-                    operations.Bind(
-                        provider,
-                        new SecretInput(() => personalToken),
-                        new InteractionOutput(_ => { }, uri => browser.TrySetResult(new Uri(uri))),
-                        token
-                    ),
+                () => connections.BindAsync(provider, personalToken, uri => browser.TrySetResult(uri), token),
                 CancellationToken.None
             );
         }
@@ -151,14 +144,7 @@ internal sealed class PendingConnections : IDisposable
             {
                 if (disposed)
                     return;
-                try
-                {
-                    cts.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Already disposed.
-                }
+                cts.Cancel();
             }
         }
 

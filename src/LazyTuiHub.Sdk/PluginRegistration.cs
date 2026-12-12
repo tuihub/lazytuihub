@@ -17,7 +17,7 @@ public sealed class PluginRegistration : PluginServices
         string workspaceDirectory,
         DaoRegistry daos
     )
-        : base(id, false)
+        : base(id)
     {
         Settings = settings;
         Configuration = configuration;
@@ -40,6 +40,8 @@ public sealed class PluginRegistration : PluginServices
     public ICollection<string> DataTypes { get; } = [];
     public ICollection<PipelineDefinition> Workflows { get; } = [];
     public ICollection<PluginTask> Tasks { get; } = [];
+    public ICollection<DeclaredPage> Pages { get; } = [];
+    public ICollection<AccountResourceAccess> FilesystemBrowsePermissions { get; } = [];
     public Action<NodeRegistration, IServiceProvider>? RegisterNodes { get; set; }
     public Action<IEndpointRouteBuilder>? MapEndpoints { get; set; }
     public PluginHooks Hooks { get; set; } = new();

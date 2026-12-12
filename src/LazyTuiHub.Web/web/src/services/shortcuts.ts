@@ -17,9 +17,6 @@ interface RegisteredShortcut {
 }
 
 function detectMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
   const platform =
     (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
     navigator.platform ??
@@ -27,7 +24,7 @@ function detectMacPlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
-export const isMacPlatform = detectMacPlatform();
+const isMacPlatform = detectMacPlatform();
 
 export function formatShortcutLabel(combo: string): string {
   const parts = combo.split('+').map((part) => part.trim());
@@ -153,7 +150,7 @@ class ShortcutDispatcher {
   private initialized = false;
 
   attach(): void {
-    if (this.initialized || typeof window === 'undefined') {
+    if (this.initialized) {
       return;
     }
     this.initialized = true;

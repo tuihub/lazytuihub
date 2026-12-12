@@ -502,6 +502,53 @@ internal sealed partial class GameLibrary
             .ToArray();
     }
 
+    internal IReadOnlyList<GameShelfItem> FilteredShelf(
+        string query = "",
+        string? category = null,
+        string? provider = null,
+        string scope = "All",
+        string sort = "Title",
+        string? connection = null
+    ) => FilterShelf(Shelf(connection), query, category, provider, scope, sort).ToArray();
+
+    private static IEnumerable<GameShelfItem> FilterShelf(
+        IEnumerable<GameShelfItem> shelf,
+        string query,
+        string? category,
+        string? provider,
+        string scope,
+        string sort
+    )
+    {
+        var matches = shelf.Where(item =>
+            (
+                item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.Aliases.Any(alias => alias.Contains(query, StringComparison.OrdinalIgnoreCase))
+            )
+            && (category is null || item.Categories.Contains(category, StringComparer.Ordinal))
+            && (provider is null || item.Providers.Contains(provider, StringComparer.Ordinal))
+            && InScope(item, scope)
+        );
+
+        return sort switch
+        {
+            "Title" => matches,
+            "Recently played" => matches.OrderByDescending(item => item.LastPlayed),
+            "Most played" => matches.OrderByDescending(item => item.TotalMinutes),
+            _ => throw new ArgumentException($"Unknown library sort '{sort}'.", nameof(sort)),
+        };
+    }
+
+    private static bool InScope(GameShelfItem item, string scope) =>
+        scope switch
+        {
+            "Installed" => item.Installations > 0,
+            "Online" => item.Accounts > 0,
+            "Needs match" => item.NeedsMatch,
+            "All" => true,
+            _ => throw new ArgumentException($"Unknown shelf scope '{scope}'.", nameof(scope)),
+        };
+
     private List<GameAvailability> Availability(DbConnection db, DbTransaction tx, string id)
     {
         var list = new List<GameAvailability>();

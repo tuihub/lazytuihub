@@ -21,8 +21,8 @@ From the checkout, this command starts the locally published host and embedded W
 | Package | Entry point |
 | --- | --- |
 | Host (`host/` on Windows, Linux, and macOS) | Run the executable in `host/` to serve the HTTP API and embedded Web UI (open the listening URL in a modern browser), pass `--cli` for interactive local commands, or pass `--worker=true` to run as a headless worker node without mapping the Web UI. Keep the adjacent `plugins/` directory; each UI-bearing plugin embeds its own Web assets in its `.dll`. No macOS `.app` wrapper, product Swift build, or .NET macOS workload is required; platform signing and notarization are separate distribution steps. |
-| Remote CLI (`cli/`) | Run the executable in `cli/` with `--endpoint https://SERVER`. Keep its adjacent `plugins/` directory. The CLI loads the `Client` and `ClientCli` entry points; the remote host runs the backend. |
+| Remote CLI (`cli/`) | Run the executable in `cli/` with `--endpoint https://SERVER`. Keep its adjacent `plugins/` directory. The CLI loads the `Client` entry point; the remote host runs the backend. |
 
-Available entry points do not establish that every RID has passed end-to-end runtime and browser review. Consult the [Web workspace guide](desktop-mvp.en.md) and [UI verification guide](desktop-ui-review.en.md) for current verification boundaries.
+Available entry points do not establish that every RID has passed end-to-end runtime and browser review. Consult the [Web workspace guide](web-workspace.en.md) and [UI verification guide](web-ui-review.en.md) for current verification boundaries.
 
-A runtime security update reaches users when the maintainer republishes the packages with the updated SDK. See the [delivery decision](../../.agents/notes/2026-11-24-dotnet-delivery.en.md), the [Web UI tooling Note](../../.agents/notes/2026-12-11-web-ui-tooling.en.md), and the [Windows 7 prerequisites](../../.agents/notes/2026-11-23-mvp-win7-cli.en.md).
+A runtime security update reaches users when the maintainer republishes the packages with the updated SDK. See the [delivery decision](../../.agents/notes/2026-12-12-dotnet-delivery.en.md), the [Web UI tooling Note](../../.agents/notes/2026-12-12-web-ui-tooling.en.md), and the [Windows 7 prerequisites](../../.agents/notes/2026-11-23-mvp-win7-cli.en.md).

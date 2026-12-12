@@ -1,6 +1,5 @@
-using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
@@ -9,11 +8,10 @@ using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugins;
 
-public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
+public sealed class PluginRuntime : IDisposable, IPluginAvailability
 {
     private const string Present = "present";
     private const string Blocked = "blocked";
@@ -23,22 +21,17 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     public IEnumerable<CapabilityGroup> Capabilities => capabilities.Values;
     private readonly PluginAssemblies assemblies;
     private readonly Dictionary<string, Assembly> pluginAssemblies = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<(string PluginId, string Resource), string> webAssetEtags = new();
     private readonly Dictionary<string, PluginView> observations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginRegistration> configured = new(StringComparer.Ordinal);
     private readonly HashSet<string> active = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<(string Plugin, string Task), string> taskStates = new();
     private readonly IConfiguration configuration;
     private readonly BusinessStorage storage;
     private readonly ResourceAccess access;
     private readonly SqliteDatabase workspace;
     public DaoRegistry Daos { get; } = new();
     public RetentionRuntime Retention { get; }
+    public PluginTaskRunner Tasks { get; }
     private readonly string directory;
-    private readonly FrontendKind frontend;
-    private readonly Dictionary<string, (PluginEntryPointKind Kind, PluginServices Registration)[]> frontends = new(
-        StringComparer.Ordinal
-    );
     public WorkflowRuntime Workflows { get; }
     public string? DiscoveryError { get; private set; }
 
@@ -47,11 +40,9 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         IConfiguration configuration,
         string directory,
         ResourceAccess? resourceAccess = null,
-        IReadOnlyCollection<string>? hostGroups = null,
-        FrontendKind frontend = FrontendKind.None
+        IReadOnlyCollection<string>? hostGroups = null
     )
     {
-        this.frontend = frontend;
         this.hostGroups = hostGroups ?? [];
         this.configuration = configuration;
         this.directory = Path.GetFullPath(directory);
@@ -61,6 +52,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         storage = new(database);
         access = resourceAccess ?? new(singleAccount: true);
         Workflows = new(database, RetainedOwner, access);
+        Tasks = new(this);
         assemblies = new();
     }
 
@@ -143,14 +135,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             var assembly = assemblies.LoadAssembly(path);
             if (spec.EntryPoints.Server is { } server)
                 assemblies.Load<IApplicationPlugin>(path, server).Configure(registration);
-            var entries = FrontendEntryPoints.Load(assemblies, directory, spec, frontend, false).ToArray();
-            foreach (var (_, entry) in entries)
-            {
-                foreach (var service in entry.Services)
-                    registration.Services.Add(service);
-            }
             ValidateServiceRegistrations(spec.Id, registration.Services);
-            frontends.Add(spec.Id, entries);
             _ = registration.Daos.Requirements.ToDictionary(requirement => requirement.Name, StringComparer.Ordinal);
             catalog.Contributions(registration);
             foreach (var service in registration.Services)
@@ -261,15 +246,11 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         var endpoints = routes is null ? null : new PluginEndpoints(routes);
         if (endpoints is not null)
             registration.MapEndpoints?.Invoke(endpoints);
-        var contributions = registration
-            .Capabilities.Concat(frontends[id].SelectMany(entry => entry.Registration.Capabilities))
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        ValidateContributions(registration, contributions.Keys);
-        var groups = contributions.Values.Select(create => create(services)).ToArray();
+        ValidateContributions(registration, registration.Capabilities.Keys);
+        var groups = registration.Capabilities.Values.Select(create => create(services)).ToArray();
         Workflows.Register(id, nodes);
         Retention.Observe(registration);
         catalog.Declare(id, Declaration(registration, nodes));
-        catalog.RecordFrontends(observations[id].Saved.Spec, frontends[id]);
         endpoints?.Commit();
         Daos.Publish(id, registration.DaoServices);
         foreach (var group in groups)
@@ -331,37 +312,31 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             .ToArray();
 
     public IEnumerable<(string Owner, DeclaredPage Page)> ActivePages =>
-        active
-            .Order(StringComparer.Ordinal)
-            .SelectMany(id =>
-                configured[id]
-                    .Pages.Concat(frontends[id].SelectMany(entry => entry.Registration.Pages))
-                    .Select(page => (id, page))
-            );
+        active.Order(StringComparer.Ordinal).SelectMany(id => configured[id].Pages.Select(page => (id, page)));
 
     public bool IsActive(string id) => active.Contains(id);
 
-    public bool HasWebAsset(string pluginId, string relativePath) =>
-        IsActive(pluginId)
-        && pluginAssemblies.TryGetValue(pluginId, out var assembly)
-        && NormalizeWebAssetResource(relativePath) is { } resource
-        && assembly.GetManifestResourceInfo(resource) is not null;
-
-    public bool TryOpenWebAsset(string pluginId, string relativePath, out Stream? stream, out string etag)
+    public bool TryGetActiveAssembly(string pluginId, [NotNullWhen(true)] out Assembly? assembly)
     {
-        stream = null;
-        etag = string.Empty;
-        if (
-            !IsActive(pluginId)
-            || !pluginAssemblies.TryGetValue(pluginId, out var assembly)
-            || NormalizeWebAssetResource(relativePath) is not { } resource
-            || assembly.GetManifestResourceInfo(resource) is null
-        )
-            return false;
-        etag = webAssetEtags.GetOrAdd((pluginId, resource), key => ComputeResourceEtag(assembly, key.Resource));
-        stream = assembly.GetManifestResourceStream(resource);
-        return stream is not null;
+        if (IsActive(pluginId) && pluginAssemblies.TryGetValue(pluginId, out assembly))
+            return true;
+        assembly = null;
+        return false;
     }
+
+    public bool AllowsFilesystemBrowse(ResourceAccess resourceAccess) =>
+        active.Any(id =>
+            configured[id]
+                .FilesystemBrowsePermissions.Any(permission =>
+                    resourceAccess.Allows(permission.UriFor(resourceAccess.Account), permission.Mode)
+                )
+        );
+
+    internal IEnumerable<(string PluginId, PluginTask Task)> ActiveTasks =>
+        active.SelectMany(id => configured[id].Tasks.Select(task => (id, task)));
+
+    internal PluginTask GetActiveTask(string pluginId, string taskId) =>
+        configured[pluginId].Tasks.Single(item => string.Equals(item.Id, taskId, StringComparison.Ordinal));
 
     private static void ValidateServiceRegistrations(string pluginId, IServiceCollection registrations)
     {
@@ -377,31 +352,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         }
     }
 
-    private static string ComputeResourceEtag(Assembly assembly, string resource)
-    {
-        using var stream = assembly.GetManifestResourceStream(resource)
-            ?? throw new FileNotFoundException("Embedded plugin web asset not found.", resource);
-        return $"\"{Convert.ToHexString(SHA256.HashData(stream))}\"";
-    }
-
-    private static string? NormalizeWebAssetResource(string relativePath)
-    {
-        if (string.IsNullOrWhiteSpace(relativePath))
-            return null;
-        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
-        if (normalized.Length == 0)
-            return null;
-        var segments = normalized.Split('/');
-        if (segments.Any(segment => segment is "" or "." or ".." || segment.Any(char.IsControl)))
-            return null;
-        return "LazyTuiHub.WebUi/" + string.Join('/', segments);
-    }
-
-    public void SetEnabled(string id, bool enabled)
-    {
-        access.Require(ResourceUri.SystemControl("operations"), AccessMode.Write);
-        catalog.SetEnabled(id, enabled);
-    }
+    public void SetEnabled(string id, bool enabled) => catalog.SetEnabled(id, enabled);
 
     public void SetSettings(string id, JsonElement settings) => catalog.SetSettings(id, settings);
 
@@ -433,87 +384,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             throw new InvalidOperationException($"Plugin '{id}' does not provide a {operation} hook.");
         await hook(services, token);
     }
-
-    public async Task<IReadOnlyList<PluginTaskView>> TasksAsync(CancellationToken token)
-    {
-        var result = new List<PluginTaskView>();
-        foreach (var plugin in List())
-        {
-            var id = plugin.Saved.Spec.Id;
-            foreach (var task in plugin.Saved.Declaration.Tasks)
-            {
-                var problem = active.Contains(id) ? null : plugin.Reason ?? plugin.Activation;
-                problem ??= await TaskProblemAsync(task, token);
-                var state = problem is null ? taskStates.GetValueOrDefault((id, task.Id)) ?? "ready" : "unavailable";
-                result.Add(new(id, task, state, problem));
-            }
-        }
-        return result;
-    }
-
-    private async Task<string?> TaskProblemAsync(DeclaredTask task, CancellationToken token)
-    {
-        foreach (var name in task.Workflows)
-        {
-            try
-            {
-                var description = await Workflows.DescribeAsync(Workflows.Get(name), token);
-                if (description.Problems is [var issue, ..])
-                    return $"{issue.NodeType} (plugin {issue.PluginId ?? "unknown"}): {issue.Reason}";
-            }
-            catch (KeyNotFoundException error)
-            {
-                return error.Message;
-            }
-        }
-        return null;
-    }
-
-    internal void MarkUnstartedTasksStopped()
-    {
-        foreach (var id in active)
-        {
-            foreach (var task in configured[id].Tasks)
-                taskStates.TryAdd((id, task.Id), "stopped");
-        }
-    }
-
-    internal async Task RunTasksAsync(IServiceProvider services, CancellationToken token)
-    {
-        var runnable = (await TasksAsync(token))
-            .Where(task => string.Equals(task.State, "ready", StringComparison.Ordinal))
-            .ToArray();
-        await Task.WhenAll(
-            runnable.Select(async task =>
-            {
-                taskStates[(task.PluginId, task.Declaration.Id)] = "running";
-                try
-                {
-                    var implementation = configured[task.PluginId]
-                        .Tasks.Single(item => string.Equals(item.Id, task.Declaration.Id, StringComparison.Ordinal));
-                    await implementation.Run(services, token);
-                    taskStates[(task.PluginId, task.Declaration.Id)] = "completed";
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    taskStates[(task.PluginId, task.Declaration.Id)] = "stopped";
-                }
-                catch (Exception error)
-                {
-                    taskStates[(task.PluginId, task.Declaration.Id)] = $"failed: {error.Message}";
-                    LogTaskFailure(
-                        services.GetRequiredService<ILogger<PluginRuntime>>(),
-                        task.PluginId,
-                        task.Declaration.Id,
-                        error
-                    );
-                }
-            })
-        );
-    }
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Plugin {PluginId} task {TaskId} failed.")]
-    private static partial void LogTaskFailure(ILogger logger, string pluginId, string taskId, Exception exception);
 
     private bool IsMaintenanceTarget(string id) =>
         string.Equals(configuration["command"], "plugins", StringComparison.Ordinal)

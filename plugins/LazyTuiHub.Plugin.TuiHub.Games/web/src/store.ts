@@ -11,7 +11,7 @@ const STORAGE_SORT = 'sort';
 const VALID_VIEW_MODES: ReadonlySet<string> = new Set(['grid', 'table']);
 const VALID_SORTS: ReadonlySet<string> = new Set(['Title', 'Recently played', 'Most played']);
 
-export interface GamesState {
+interface GamesState {
   section: MainSection;
   scope: ShelfScope;
   connectionId: string | null;

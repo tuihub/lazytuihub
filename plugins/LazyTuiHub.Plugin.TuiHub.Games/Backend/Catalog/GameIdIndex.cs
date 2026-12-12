@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
@@ -9,9 +10,10 @@ internal sealed class GameIdIndex(Func<Stream> open)
 
     internal (CatalogKey[] Candidates, bool Unique) Match(CatalogKey key)
     {
+        var normalized = NormalizeKey(key.Provider, key.Id);
         var index = rows.Value;
-        if (!index.TryGetValue(key, out var found))
-            return ([key], true);
+        if (!index.TryGetValue(normalized, out var found))
+            return ([normalized], true);
         var candidates = found.SelectMany(row => row).Distinct().ToArray();
         return (
             candidates,
@@ -22,6 +24,19 @@ internal sealed class GameIdIndex(Func<Stream> open)
         );
     }
 
+    internal CatalogKey[][] Rows(string provider, string sourceId) =>
+        rows.Value.TryGetValue(NormalizeKey(provider, sourceId), out var found) ? found.ToArray() : [];
+
+    internal static CatalogKey NormalizeKey(string provider, string id)
+    {
+        if (
+            provider.Equals("vndb", StringComparison.Ordinal)
+            && ulong.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+        )
+            id = "v" + id;
+        return new(provider, id);
+    }
+
     private static Dictionary<CatalogKey, List<CatalogKey[]>> Build(Func<Stream> open)
     {
         using var input = open();
@@ -29,7 +44,7 @@ internal sealed class GameIdIndex(Func<Stream> open)
         var index = new Dictionary<CatalogKey, List<CatalogKey[]>>();
         foreach (var row in data.RootElement.GetProperty("entries").EnumerateArray())
         {
-            var keys = GameCuration.RowKeys(row).Distinct().ToArray();
+            var keys = RowKeys(row).Distinct().ToArray();
             foreach (var source in keys)
             {
                 if (!index.TryGetValue(source, out var entries))
@@ -38,5 +53,28 @@ internal sealed class GameIdIndex(Func<Stream> open)
             }
         }
         return index;
+    }
+
+    private static IEnumerable<CatalogKey> RowKeys(JsonElement row)
+    {
+        foreach (var field in row.EnumerateObject())
+        {
+            if (field.Name is not ("steam" or "vndb" or "bangumi"))
+                continue;
+            var values =
+                field.Value.ValueKind == JsonValueKind.Array ? field.Value.EnumerateArray().ToArray() : [field.Value];
+            foreach (var value in values)
+            {
+                var id = value.ValueKind switch
+                {
+                    JsonValueKind.String => value.GetString(),
+                    JsonValueKind.Number => value.GetRawText(),
+                    _ => null,
+                };
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                yield return NormalizeKey(field.Name, id);
+            }
+        }
     }
 }

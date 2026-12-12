@@ -16,10 +16,10 @@ dotnet_diagnostic.IDE0055.severity = none
 MA0051.maximum_lines_per_method = 100
 MA0051.maximum_statements_per_method = 50
 
-[*.axaml.cs]
-dotnet_diagnostic.MA0182.severity = none
-
 [*.{json,slnx,csproj,props,targets,xml}]
+indent_size = 2
+
+[*.{ts,tsx,js,mjs,cjs,css,html,yaml,yml}]
 indent_size = 2
 
 [*.md]

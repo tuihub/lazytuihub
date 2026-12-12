@@ -6,13 +6,6 @@ namespace LazyTuiHub.Plugins;
 
 public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess access)
 {
-    [Capability("List saved workflow definitions.")]
-    public IReadOnlyList<PipelineDefinition> Saved()
-    {
-        access.Require(ResourceUri.SystemControl("operations"), AccessMode.Write);
-        return workflows.List();
-    }
-
     [Capability("Inspect readiness and planning problems for a workflow.")]
     public Task<WorkflowDescription> Describe(string pipelineName, CancellationToken token)
     {

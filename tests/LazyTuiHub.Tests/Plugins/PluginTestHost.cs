@@ -17,8 +17,7 @@ internal static class PluginTestHost
         Dictionary<string, string?>? configuration = null,
         ResourceAccess? access = null,
         Action<IServiceCollection>? configure = null,
-        IReadOnlyList<PluginSpec>? specs = null,
-        FrontendKind frontend = FrontendKind.None
+        IReadOnlyList<PluginSpec>? specs = null
     )
     {
         var builder = WebApplication.CreateBuilder();
@@ -32,8 +31,7 @@ internal static class PluginTestHost
             new SqliteDatabase(database),
             builder.Configuration,
             directory ?? Path.Combine(AppContext.BaseDirectory, "plugins"),
-            access,
-            frontend: frontend
+            access
         );
         if (specs is null)
             plugins.Configure(builder.Services);

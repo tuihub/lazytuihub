@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="AngleSharp" Version="1.11.1" />
     <ProjectReference Include="../../src/LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
+    <ProjectReference Include="../../src/LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
   </ItemGroup>
   <Import Project="../../src/LazyTuiHub.Api/ProtoContracts.props" />

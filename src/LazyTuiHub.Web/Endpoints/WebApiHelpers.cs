@@ -70,10 +70,6 @@ internal static class WebApiHelpers
                 StatusCodes.Status503ServiceUnavailable
             ),
             InvalidOperationException => Json(new { error = error.Message }, StatusCodes.Status409Conflict),
-            PipelineExecutionException => Json(
-                new { error = error.GetBaseException().Message },
-                StatusCodes.Status500InternalServerError
-            ),
             _ => Json(new { error = error.GetBaseException().Message }, StatusCodes.Status500InternalServerError),
         };
 }

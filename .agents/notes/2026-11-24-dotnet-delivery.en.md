@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-12-dotnet-delivery.en.md
 category: repository
 ---
 # .NET toolchain and product delivery

@@ -20,7 +20,7 @@ run = "pnpm exec jscpd"
 hide = true
 description = "Check web linting, formatting, types, and production bundles"
 depends = ["check:files", "build:web"]
-run = ["pnpm exec biome check .agents/web src/LazyTuiHub.Web/web/src plugins", "pnpm exec tsc --noEmit"]
+run = ["pnpm exec biome check", "pnpm exec tsc --noEmit"]
 
 ["check:files"]
 hide = true

@@ -21,12 +21,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { type GamesApi, getErrorMessage } from '../api';
-import {
-  extractOriginRootPath,
-  formatProviderName,
-  formatScannerLabel,
-  formatSyncTime,
-} from '../format';
+import { extractOriginRootPath, formatProviderName, formatSyncTime } from '../format';
 import { useGamesStore } from '../store';
 import type { GameOriginView, GamesOverview } from '../types';
 
@@ -66,12 +61,12 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
   const selectConnection = useGamesStore((state) => state.selectConnection);
 
   const [pendingDisconnect, setPendingDisconnect] = useState<GameOriginView | null>(null);
-  const [busyOriginId, setBusyOriginId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const canManage = overview.permissions.canManageSources;
   const accountOrigins = overview.origins.filter((origin) => !origin.local);
   const folderOrigins = overview.origins.filter((origin) => origin.local);
+  const scannerNames = new Map(overview.scanners.map((scanner) => [scanner.id, scanner.name]));
 
   const invalidateLibrary = async () => {
     await Promise.all([
@@ -82,11 +77,8 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
   };
 
   const syncMutation = useMutation({
-    mutationFn: async (origin: GameOriginView) => {
-      setActionError(null);
-      setBusyOriginId(origin.id);
-      return api.syncConnection(origin.id);
-    },
+    mutationFn: (origin: GameOriginView) => api.syncConnection(origin.id),
+    onMutate: () => setActionError(null),
     onSuccess: async (result, origin) => {
       await invalidateLibrary();
       context.notify({
@@ -100,15 +92,11 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       setActionError(message);
       context.notify({ tone: 'negative', title: 'Sync failed', description: message });
     },
-    onSettled: () => setBusyOriginId(null),
   });
 
   const followNewsMutation = useMutation({
-    mutationFn: async (origin: GameOriginView) => {
-      setActionError(null);
-      setBusyOriginId(origin.id);
-      return api.followLibraryNews(origin.id, true);
-    },
+    mutationFn: (origin: GameOriginView) => api.followLibraryNews(origin.id, true),
+    onMutate: () => setActionError(null),
     onSuccess: (result, origin) => {
       context.notify({
         tone: 'positive',
@@ -121,16 +109,12 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       setActionError(message);
       context.notify({ tone: 'negative', title: 'Follow news failed', description: message });
     },
-    onSettled: () => setBusyOriginId(null),
   });
 
   const rescanMutation = useMutation({
-    mutationFn: async (origin: GameOriginView) => {
-      setActionError(null);
-      setBusyOriginId(origin.id);
-      const root = extractOriginRootPath(origin.externalId);
-      return api.scanDirectory(origin.provider, root);
-    },
+    mutationFn: (origin: GameOriginView) =>
+      api.scanDirectory(origin.provider, extractOriginRootPath(origin.externalId)),
+    onMutate: () => setActionError(null),
     onSuccess: async (summary, origin) => {
       await invalidateLibrary();
       const unreadableCount = summary.unreadable.length;
@@ -148,15 +132,11 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       setActionError(message);
       context.notify({ tone: 'negative', title: 'Re-scan failed', description: message });
     },
-    onSettled: () => setBusyOriginId(null),
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: async (origin: GameOriginView) => {
-      setActionError(null);
-      setBusyOriginId(origin.id);
-      return api.disconnectConnection(origin.id);
-    },
+    mutationFn: (origin: GameOriginView) => api.disconnectConnection(origin.id),
+    onMutate: () => setActionError(null),
     onSuccess: async (_result, origin) => {
       setPendingDisconnect(null);
       await invalidateLibrary();
@@ -171,8 +151,14 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
       setActionError(message);
       context.notify({ tone: 'negative', title: 'Disconnect failed', description: message });
     },
-    onSettled: () => setBusyOriginId(null),
   });
+
+  const busyOriginId =
+    (syncMutation.isPending && syncMutation.variables?.id) ||
+    (followNewsMutation.isPending && followNewsMutation.variables?.id) ||
+    (rescanMutation.isPending && rescanMutation.variables?.id) ||
+    (disconnectMutation.isPending && disconnectMutation.variables?.id) ||
+    null;
 
   return (
     <div className="games-sources-view">
@@ -357,7 +343,7 @@ export function SourcesView({ api, context, overview, isRssActive }: SourcesView
                   <div className="games-source-card-main">
                     <div className="games-source-card-title-row">
                       <Badge variant="neutral" fillStyle="subtle">
-                        {formatScannerLabel(origin.provider)}
+                        {scannerNames.get(origin.provider) ?? formatProviderName(origin.provider)}
                       </Badge>
                       <span className="games-source-card-title">{origin.label}</span>
                       <StatusLight variant={origin.connected ? 'positive' : 'neutral'} size="S">

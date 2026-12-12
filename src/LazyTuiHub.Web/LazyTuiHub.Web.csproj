@@ -10,7 +10,6 @@
     <ProjectReference Include="../LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />
     <ProjectReference Include="../LazyTuiHub.Plugins/LazyTuiHub.Plugins.csproj" />
     <ProjectReference Include="../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
-    <InternalsVisibleTo Include="LazyTuiHub.Tests" />
   </ItemGroup>
   <Target Name="ValidateHostWebAssets" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and ('$(_IsPublishing)' == 'true' or '$(RequireWebAssets)' == 'true')">
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/web/dist/index.html')"

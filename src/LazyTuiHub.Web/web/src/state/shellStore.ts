@@ -35,13 +35,7 @@ function initialColorScheme(): ColorScheme {
   if (saved === 'light' || saved === 'dark') {
     return saved;
   }
-  if (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches
-  ) {
-    return 'dark';
-  }
-  return 'light';
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
 function initialReducedMotion(): boolean {
@@ -52,23 +46,17 @@ function initialReducedMotion(): boolean {
   if (saved === 'false') {
     return false;
   }
-  if (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  ) {
-    return true;
-  }
-  return false;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
-export type SseConnectionState = 'connecting' | 'connected' | 'disconnected';
+type SseConnectionState = 'connecting' | 'connected' | 'disconnected';
 
-export interface DirectoryPromptRequest {
+interface DirectoryPromptRequest {
   initialPath?: string;
   resolve: (selectedPath: string | null) => void;
 }
 
-export interface ShellState {
+interface ShellState {
   colorScheme: ColorScheme;
   reducedMotion: boolean;
   sidebarCollapsed: boolean;
@@ -85,7 +73,6 @@ export interface ShellState {
   setColorScheme(scheme: ColorScheme): void;
   toggleColorScheme(): void;
   setReducedMotion(enabled: boolean): void;
-  setSidebarCollapsed(collapsed: boolean): void;
   toggleSidebar(): void;
   setMobileNavOpen(open: boolean): void;
   setCredentials(token: string, selectedAccount?: string | null): void;
@@ -93,7 +80,6 @@ export interface ShellState {
   clearSession(notice?: string | null): void;
   setSseStatus(status: SseConnectionState): void;
   setPageBadge(pluginId: string, pageId: string, count: number | null): void;
-  clearPageBadges(): void;
   setPaletteOpen(open: boolean): void;
   togglePalette(): void;
   markRestartRequired(): void;
@@ -133,11 +119,6 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setReducedMotion: (reducedMotion) => {
     writeStorage(STORAGE_KEYS.reducedMotion, String(reducedMotion));
     set({ reducedMotion });
-  },
-
-  setSidebarCollapsed: (sidebarCollapsed) => {
-    writeStorage(STORAGE_KEYS.sidebarCollapsed, String(sidebarCollapsed));
-    set({ sidebarCollapsed });
   },
 
   toggleSidebar: () => {
@@ -201,8 +182,6 @@ export const useShellStore = create<ShellState>((set, get) => ({
       };
     });
   },
-
-  clearPageBadges: () => set({ pageBadges: {} }),
 
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 

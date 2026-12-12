@@ -20,7 +20,7 @@ import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, hostFetchJson } from '../../services/apiClient';
+import { formatErrorMessage, hostFetchJson } from '../../services/apiClient';
 import { notifyHost } from '../../state/shellStore';
 import type { DaoResponse, RetentionView } from '../../types/api';
 
@@ -122,7 +122,7 @@ export function StorageSettingsTab() {
       notifyHost({
         tone: 'negative',
         title: 'Retention action failed',
-        description: error instanceof Error ? error.message : 'Request failed.',
+        description: formatErrorMessage(error, 'Request failed.'),
       });
     },
   });
@@ -140,13 +140,7 @@ export function StorageSettingsTab() {
     return (
       <InlineAlert variant="negative">
         <Heading>Unable to inspect Storage &amp; DAO</Heading>
-        <Content>
-          {daoQuery.error instanceof ApiError
-            ? daoQuery.error.message
-            : daoQuery.error instanceof Error
-              ? daoQuery.error.message
-              : 'DAO inspection failed.'}
-        </Content>
+        <Content>{formatErrorMessage(daoQuery.error, 'DAO inspection failed.')}</Content>
       </InlineAlert>
     );
   }

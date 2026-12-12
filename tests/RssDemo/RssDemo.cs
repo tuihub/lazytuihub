@@ -21,8 +21,7 @@ public static class RssDemo
         try
         {
             await using var app = ApplicationHost.Create([
-                "--demo",
-                "true",
+                "--urls=http://127.0.0.1:0",
                 "--database",
                 Path.Combine(directory, "workspace.db"),
             ]);
@@ -96,7 +95,7 @@ public static class RssDemo
             refresh.ProcessedArticleCount == fixtureEntries,
             "The ingestion pipeline did not process both entries."
         );
-        var query = new ListArticlesRequest { Filter = ArticleFilters.ForSource(feed.Name) };
+        var query = new ListArticlesRequest { Filter = $"source = \"{feed.Name}\"" };
         var articles = await remoteArticles.ListArticlesAsync(query, cancellationToken);
         Require(
             articles.Equals(await localArticles.ListArticlesAsync(query, cancellationToken)),

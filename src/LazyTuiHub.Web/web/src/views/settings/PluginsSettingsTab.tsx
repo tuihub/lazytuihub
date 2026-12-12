@@ -20,7 +20,7 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ApiError, hostFetchJson } from '../../services/apiClient';
+import { formatErrorMessage, hostFetchJson } from '../../services/apiClient';
 import { notifyHost, useShellStore } from '../../state/shellStore';
 import type { PluginsResponse, PluginTaskView, PluginView } from '../../types/api';
 
@@ -129,7 +129,7 @@ function PluginRowCard({
       setSavingSettings(true);
       await onSaveSettings(spec.id, parsed as Record<string, unknown>);
     } catch (error) {
-      setSettingsError(error instanceof Error ? error.message : 'Invalid JSON.');
+      setSettingsError(formatErrorMessage(error, 'Invalid JSON.'));
     } finally {
       setSavingSettings(false);
     }
@@ -331,7 +331,7 @@ export function PluginsSettingsTab() {
       notifyHost({
         tone: 'negative',
         title: 'Failed to update plugin state',
-        description: error instanceof Error ? error.message : 'Update failed.',
+        description: formatErrorMessage(error, 'Update failed.'),
       });
     },
   });
@@ -356,7 +356,7 @@ export function PluginsSettingsTab() {
       notifyHost({
         tone: 'negative',
         title: 'Plugin hook failed',
-        description: error instanceof Error ? error.message : 'Hook invocation failed.',
+        description: formatErrorMessage(error, 'Hook invocation failed.'),
       });
     },
   });
@@ -393,13 +393,7 @@ export function PluginsSettingsTab() {
     return (
       <InlineAlert variant="negative">
         <Heading>Unable to load plugins</Heading>
-        <Content>
-          {pluginsQuery.error instanceof ApiError
-            ? pluginsQuery.error.message
-            : pluginsQuery.error instanceof Error
-              ? pluginsQuery.error.message
-              : 'Failed to inspect plugins.'}
-        </Content>
+        <Content>{formatErrorMessage(pluginsQuery.error, 'Failed to inspect plugins.')}</Content>
       </InlineAlert>
     );
   }

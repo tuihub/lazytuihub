@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AssemblyName>UiComparison.AvaloniaPlugin</AssemblyName></PropertyGroup>
-  <ItemGroup><PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" /><ProjectReference Include="../Shared/Shared.csproj" /></ItemGroup>
-</Project>

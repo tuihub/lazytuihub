@@ -1,6 +1,6 @@
 <Project>
   <ItemGroup>
-    <HostPluginContract Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Web/LazyTuiHub.Web.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Nodes/LazyTuiHub.Nodes.csproj" />
+    <HostPluginContract Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Web/LazyTuiHub.Web.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Client/LazyTuiHub.Client.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Nodes/LazyTuiHub.Nodes.csproj" />
     <ProjectReference Include="@(BundledPlugin)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
   <Target Name="BundlePlugins" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences" Condition="'$(DesignTimeBuild)' != 'true'">
@@ -17,7 +17,7 @@
     <WriteLinesToFile File="$(_Bundle)/selection" Lines="@(BundledPlugin->'%(FullPath)|%(Required)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_Bundle)/payload" Lines="@(_PluginFiles->'%(PluginProject)|%(FullPath)|%(PayloadPath)|%(PluginId)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_Bundle)/shared" Lines="@(_HostProvidedFiles->'%(DestinationSubDirectory)%(Filename)%(Extension)');@(ReferenceCopyLocalPaths->'%(DestinationSubDirectory)%(Filename)%(Extension)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <Exec Command="node &quot;$(MSBuildThisFileDirectory)bundle-plugins.mjs&quot; &quot;$(_Bundle)&quot;" ConsoleToMSBuild="true" StandardOutputImportance="Low">
+    <Exec Command="node &quot;$(MSBuildThisFileDirectory)../../.agents/scripts/bundle-plugins.mjs&quot; &quot;$(_Bundle)&quot;" ConsoleToMSBuild="true" StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" ItemName="_PluginMapping" />
     </Exec>
     <ItemGroup>

@@ -10,5 +10,6 @@
     <None Include="build/**/*.cs" Pack="true" PackagePath="build/%(Filename)%(Extension)" />
     <None Update="build/*.targets" Pack="true" PackagePath="build/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="LazyTuiHub.Plugins" />
+    <InternalsVisibleTo Include="LazyTuiHub.Client" />
   </ItemGroup>
 </Project>

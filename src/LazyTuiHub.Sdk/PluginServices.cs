@@ -3,12 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Sdk;
 
-public class PluginServices(string id, bool remote)
+public class PluginServices(string id)
 {
     public string Id { get; } = id;
-    public bool Remote { get; } = remote;
     public IServiceCollection Services { get; } = new ServiceCollection();
-    public ICollection<DeclaredPage> Pages { get; } = [];
     internal Dictionary<string, Func<IServiceProvider, CapabilityGroup>> Capabilities { get; } =
         new(StringComparer.Ordinal);
 

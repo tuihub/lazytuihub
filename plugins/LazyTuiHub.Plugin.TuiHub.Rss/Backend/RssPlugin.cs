@@ -3,9 +3,10 @@ using System.Text.Json;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
-using LazyTuiHub.Plugin.TuiHub.Rss.Application;
-using LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
 using LazyTuiHub.Sdk;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
@@ -65,9 +66,6 @@ internal sealed class RssPlugin : IApplicationPlugin
             )
         );
         registration.AddCapabilities<LocalFeedOperations>("rss");
-        registration.Services.AddTransient<FeedOperations>(services =>
-            services.GetRequiredService<LocalFeedOperations>()
-        );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<RssServiceEndpoint>();
     }
 }

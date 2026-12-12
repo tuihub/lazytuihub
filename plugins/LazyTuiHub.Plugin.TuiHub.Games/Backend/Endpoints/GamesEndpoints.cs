@@ -3,6 +3,7 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
@@ -33,7 +34,7 @@ internal static class GamesEndpoints
         group.MapPost("/scan", ScanAsync);
         group.MapGet("/games/{id}/candidates", CandidatesAsync);
         group.MapPost("/games/{id}/link", LinkCatalogAsync);
-        group.MapDelete("/games/{id}/link", UnlinkCatalogAsync);
+        group.MapDelete("/games/{id}/link", UnlinkCatalog);
         group.MapPost("/games/{id}/fill", FillMetadataAsync);
         group.MapPatch("/games/{id}/fields", PatchFieldsAsync);
         group.MapPost("/observations/assign", AssignObservationAsync);
@@ -42,20 +43,21 @@ internal static class GamesEndpoints
     }
 
     private static IResult Overview(
-        GameOperations operations,
         GameLibrary library,
+        [FromServices] GameConnections connections,
+        GameCuration curation,
         IEnumerable<SqliteGameProvider> catalogs
     ) =>
         Handle(() =>
         {
             var shelf = library.Shelf();
             var catalogList = catalogs.ToArray();
-            var originCounts = operations.CanViewSources
-                ? operations.ConnectionCounts()
+            var originCounts = library.CanReadConnections
+                ? library.OriginCounts()
                 : new Dictionary<string, int>(StringComparer.Ordinal);
-            var origins = operations.CanViewSources
-                ? operations
-                    .Connections()
+            var origins = library.CanReadConnections
+                ? library
+                    .Origins()
                     .Select(origin => new
                     {
                         id = origin.Id,
@@ -67,7 +69,7 @@ internal static class GamesEndpoints
                         lastSync = origin.LastSync,
                         revision = origin.Revision,
                         count = originCounts.GetValueOrDefault(origin.Id),
-                        hasNews = operations.HasNews(origin),
+                        hasNews = curation.HasNews(origin),
                     })
                     .ToArray()
                 : [];
@@ -77,12 +79,12 @@ internal static class GamesEndpoints
                 {
                     permissions = new
                     {
-                        canAdd = operations.CanAdd,
-                        canViewSources = operations.CanViewSources,
-                        canManageSources = operations.CanManageSources,
+                        canAdd = library.CanAddGames,
+                        canViewSources = library.CanReadConnections,
+                        canManageSources = library.CanManageConnections,
                     },
-                    providers = operations
-                        .Platforms.OrderBy(p => p.Id, StringComparer.Ordinal)
+                    providers = connections
+                        .Providers.OrderBy(p => p.Id, StringComparer.Ordinal)
                         .Select(p => new
                         {
                             id = p.Id,
@@ -94,7 +96,7 @@ internal static class GamesEndpoints
                         .ToArray(),
                     catalogProviders = catalogList
                         .Select(c => c.ProviderId)
-                        .Concat(operations.Platforms.Select(p => p.Id))
+                        .Concat(connections.Providers.Select(p => p.Id))
                         .Distinct(StringComparer.Ordinal)
                         .Order(StringComparer.Ordinal)
                         .ToArray(),
@@ -107,9 +109,14 @@ internal static class GamesEndpoints
                             available = c.AvailableCatalog is not null,
                         })
                         .ToArray(),
-                    scanners = operations
-                        .InstallationScanners.OrderBy(s => s.Id, StringComparer.Ordinal)
-                        .Select(s => new { id = s.Id })
+                    scanners = connections
+                        .Scanners.OrderBy(s => s.Id, StringComparer.Ordinal)
+                        .Select(s => new
+                        {
+                            id = s.Id,
+                            name = s.Name,
+                            description = s.Description,
+                        })
                         .ToArray(),
                     origins,
                     categories = shelf
@@ -135,7 +142,7 @@ internal static class GamesEndpoints
         });
 
     private static IResult Shelf(
-        GameOperations operations,
+        GameLibrary library,
         string? query,
         string? category,
         string? provider,
@@ -145,7 +152,7 @@ internal static class GamesEndpoints
     ) =>
         Handle(() =>
         {
-            var items = operations.Shelf(
+            var items = library.FilteredShelf(
                 query ?? string.Empty,
                 string.IsNullOrWhiteSpace(category) ? null : category,
                 string.IsNullOrWhiteSpace(provider) ? null : provider,
@@ -156,40 +163,36 @@ internal static class GamesEndpoints
             return Json(new { items });
         });
 
-    private static IResult GetGame(string id, GameOperations operations) =>
-        Handle(() => Json(BuildGameDetail(operations, id)));
+    private static IResult GetGame(string id, GameLibrary library, GameCuration curation) =>
+        Handle(() => Json(BuildGameDetail(library, curation, id)));
 
-    private static Task<IResult> AddGameAsync(
-        HttpRequest request,
-        GameOperations operations,
-        CancellationToken token
-    ) =>
+    private static Task<IResult> AddGameAsync(HttpRequest request, GameLibrary library, CancellationToken token) =>
         HandleAsync(async () =>
         {
             var body = await ReadJsonAsync<GamesRequests.AddGame>(request, token);
             if (string.IsNullOrWhiteSpace(body.Title))
                 return BadRequest("A game title is required.");
-            var entry = operations.Add(body.Title.Trim());
+            var entry = library.Add(body.Title.Trim());
             return Json(entry, StatusCodes.Status201Created);
         });
 
     private static Task<IResult> SearchCatalogAsync(
         string? provider,
         string? query,
-        GameOperations operations,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(query))
                 return BadRequest("Both provider and query are required.");
-            var items = await operations.Search(provider, query, token);
+            var items = await curation.SearchAsync(provider, query, token);
             return Json(new { items });
         });
 
     private static Task<IResult> ImportCatalogAsync(
         HttpRequest request,
-        IWorkflowExecutor workflows,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
@@ -197,17 +200,13 @@ internal static class GamesEndpoints
             var body = await ReadJsonAsync<GamesRequests.ImportCatalog>(request, token);
             if (string.IsNullOrWhiteSpace(body.Provider) || string.IsNullOrWhiteSpace(body.SourceId))
                 return BadRequest("Both provider and sourceId are required.");
-            var entry = await new ProviderOperations(body.Provider, workflows).Import(
-                body.SourceId,
-                token,
-                body.GameId
-            );
+            var entry = await curation.LinkAsync(body.GameId, new(body.Provider, body.SourceId), token);
             return Json(entry, StatusCodes.Status201Created);
         });
 
     private static Task<IResult> BindConnectionAsync(
         HttpRequest request,
-        GameOperations operations,
+        [FromServices] GameConnections connections,
         ResourceAccess access,
         PendingConnections pending,
         CancellationToken token
@@ -218,7 +217,7 @@ internal static class GamesEndpoints
             if (string.IsNullOrWhiteSpace(body.Provider))
                 return BadRequest("A provider is required.");
             var result = await pending.StartAsync(
-                operations,
+                connections,
                 access,
                 body.Provider,
                 body.PersonalToken ?? string.Empty,
@@ -238,24 +237,28 @@ internal static class GamesEndpoints
         PendingConnections pending
     ) => Handle(() => Json(pending.GetStatus(pendingId, access.Account)));
 
-    private static Task<IResult> SyncConnectionAsync(string id, GameOperations operations, CancellationToken token) =>
+    private static Task<IResult> SyncConnectionAsync(
+        string id,
+        [FromServices] GameConnections connections,
+        CancellationToken token
+    ) =>
         HandleAsync(async () =>
         {
-            var syncedCount = await operations.Sync(id, token);
+            var syncedCount = await connections.SyncAsync(id, token);
             return Json(new { connectionId = id, syncedCount });
         });
 
-    private static IResult DisconnectConnection(string id, GameOperations operations) =>
+    private static IResult DisconnectConnection(string id, GameLibrary library) =>
         Handle(() =>
         {
-            operations.Disconnect(id);
+            library.Disconnect(id);
             return Json(new { connectionId = id, disconnected = true });
         });
 
     private static Task<IResult> FollowLibraryNewsAsync(
         string id,
         HttpRequest request,
-        GameOperations operations,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
@@ -267,31 +270,36 @@ internal static class GamesEndpoints
                 if (body is not null)
                     refresh = body.Refresh;
             }
-            var followedCount = await operations.FollowLibraryNews(id, token, refresh);
+            var followedCount = await curation.FollowLibraryNewsAsync(id, token, refresh);
             return Json(new { connectionId = id, followedCount });
         });
 
-    private static Task<IResult> ScanAsync(HttpRequest request, GameOperations operations, CancellationToken token) =>
+    private static Task<IResult> ScanAsync(
+        HttpRequest request,
+        [FromServices] GameConnections connections,
+        CancellationToken token
+    ) =>
         HandleAsync(async () =>
         {
             var body = await ReadJsonAsync<GamesRequests.Scan>(request, token);
             if (string.IsNullOrWhiteSpace(body.Scanner) || string.IsNullOrWhiteSpace(body.Root))
                 return BadRequest("Both scanner and root are required.");
-            var summary = await operations.Scan(body.Scanner, body.Root, token);
+            var summary = await connections.ScanAsync(body.Scanner, body.Root, token);
             return Json(summary);
         });
 
-    private static Task<IResult> CandidatesAsync(string id, GameOperations operations, CancellationToken token) =>
+    private static Task<IResult> CandidatesAsync(string id, GameCuration curation, CancellationToken token) =>
         HandleAsync(async () =>
         {
-            var candidates = await operations.Candidates(id, token);
+            var candidates = await curation.CandidatesAsync(id, token);
             return Json(new { candidates });
         });
 
     private static Task<IResult> LinkCatalogAsync(
         string id,
         HttpRequest request,
-        GameOperations operations,
+        GameLibrary library,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
@@ -299,42 +307,40 @@ internal static class GamesEndpoints
             var body = await ReadJsonAsync<GamesRequests.LinkCatalog>(request, token);
             if (string.IsNullOrWhiteSpace(body.Provider) || string.IsNullOrWhiteSpace(body.SourceId))
                 return BadRequest("Both provider and sourceId are required.");
-            await operations.Link(id, body.Provider, body.SourceId, token);
-            return Json(BuildGameDetail(operations, id));
+            await curation.LinkAsync(id, new(body.Provider, body.SourceId), token);
+            return Json(BuildGameDetail(library, curation, id));
         });
 
-    private static Task<IResult> UnlinkCatalogAsync(
+    private static IResult UnlinkCatalog(
         string id,
         string? provider,
         string? sourceId,
-        HttpRequest request,
-        GameOperations operations,
+        GameLibrary library,
+        GameCuration curation
+    ) =>
+        Handle(() =>
+        {
+            if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(sourceId))
+                return BadRequest("Both provider and sourceId are required.");
+            library.Unlink(id, provider, sourceId);
+            return Json(BuildGameDetail(library, curation, id));
+        });
+
+    private static Task<IResult> FillMetadataAsync(
+        string id,
+        GameLibrary library,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
         {
-            if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(sourceId))
-            {
-                var body = await TryReadJsonAsync<GamesRequests.LinkCatalog>(request, token);
-                provider ??= body?.Provider;
-                sourceId ??= body?.SourceId;
-            }
-            if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(sourceId))
-                return BadRequest("Both provider and sourceId are required.");
-            operations.Unlink(id, provider, sourceId);
-            return Json(BuildGameDetail(operations, id));
-        });
-
-    private static Task<IResult> FillMetadataAsync(string id, GameOperations operations, CancellationToken token) =>
-        HandleAsync(async () =>
-        {
-            var linkedCount = await operations.Fill(id, token);
+            var linkedCount = await curation.FillAsync(id, token);
             return Json(
                 new
                 {
                     gameId = id,
                     linkedCount,
-                    game = BuildGameDetail(operations, id),
+                    game = BuildGameDetail(library, curation, id),
                 }
             );
         });
@@ -342,82 +348,63 @@ internal static class GamesEndpoints
     private static Task<IResult> PatchFieldsAsync(
         string id,
         HttpRequest request,
-        GameOperations operations,
+        GameLibrary library,
+        GameCuration curation,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
         {
             var body = await ReadJsonAsync<GamesRequests.PatchFields>(request, token);
-            var updates = new Dictionary<string, string?>(StringComparer.Ordinal);
-            if (body.Fields is not null)
-                foreach (var (key, value) in body.Fields)
-                    updates[key] = value;
-            if (!string.IsNullOrWhiteSpace(body.Field))
-                updates[body.Field] = body.Value;
-
-            if (body.Title is not null || body.Categories is not null)
-            {
-                var current = operations.Show(id);
-                var title = body.Title is not null ? body.Title.Trim() : current.Entry.Title;
-                var categories = body.Categories ?? current.Entry.Categories;
-                operations.EditInfo(id, title, categories, updates);
-            }
-            else if (updates.Count > 0)
-            {
-                foreach (var (field, value) in updates)
-                    operations.SetField(id, field, value);
-            }
-            else
+            if (body.Title is null && body.Categories is null && (body.Fields is null || body.Fields.Count == 0))
                 return BadRequest("Provide at least one field, title or categories update.");
-
-            return Json(BuildGameDetail(operations, id));
+            library.UpdateMetadata(id, body.Title, body.Categories, body.Fields);
+            return Json(BuildGameDetail(library, curation, id));
         });
 
     private static Task<IResult> AssignObservationAsync(
         HttpRequest request,
-        GameOperations operations,
+        GameLibrary library,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
         {
             var body = await ReadJsonAsync<GamesRequests.AssignObservation>(request, token);
-            operations.Assign(body.Connection, body.Evidence, body.GameId);
+            library.Assign(body.Connection, body.Evidence, body.GameId);
             return Json(new { assigned = true });
         });
 
     private static Task<IResult> SplitObservationAsync(
         HttpRequest request,
-        GameOperations operations,
+        GameLibrary library,
         CancellationToken token
     ) =>
         HandleAsync(async () =>
         {
             var body = await ReadJsonAsync<GamesRequests.SplitObservation>(request, token);
-            var entry = operations.Split(body.Connection, body.Evidence, body.Title);
+            var entry = library.Split(body.Connection, body.Evidence, body.Title);
             return Json(entry, StatusCodes.Status201Created);
         });
 
-    private static Task<IResult> FollowGameNewsAsync(string id, GameOperations operations, CancellationToken token) =>
+    private static Task<IResult> FollowGameNewsAsync(string id, GameCuration curation, CancellationToken token) =>
         HandleAsync(async () =>
         {
-            var feeds = await operations.FollowNews(id, token);
+            var feeds = await curation.FollowNewsAsync(id, token);
             return Json(new { gameId = id, feeds });
         });
 
-    private static object BuildGameDetail(GameOperations operations, string id)
+    private static object BuildGameDetail(GameLibrary library, GameCuration curation, string id)
     {
-        var details = operations.Show(id);
+        var details = library.Show(id);
         return new
         {
             entry = details.Entry,
-            canEdit = operations.CanEdit(id),
-            hasNews = operations.HasNews(details),
+            canEdit = library.CanEditGame(id),
+            hasNews = curation.HasNews(details),
             fields = details.Fields,
             overrides = details.Overrides,
             sources = details.Sources,
             sessions = details.Sessions,
             availability = details.Availability,
-            installations = details.Availability.Where(item => item.Location is not null).ToArray(),
         };
     }
 

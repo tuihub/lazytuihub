@@ -18,8 +18,7 @@ const queryClient = new QueryClient({
 function HostRoot() {
   const colorScheme = useShellStore((state) => state.colorScheme);
   const reducedMotion = useShellStore((state) => state.reducedMotion);
-  const locale =
-    typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
+  const locale = navigator.language || 'en-US';
 
   useEffect(() => {
     document.documentElement.dataset.colorScheme = colorScheme;

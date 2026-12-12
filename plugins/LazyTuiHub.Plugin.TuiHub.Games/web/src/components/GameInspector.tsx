@@ -26,6 +26,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type GamesApi, getErrorMessage } from '../api';
 import {
+  DEFAULT_EDITABLE_FIELDS,
   formatDateTime,
   formatPlaytime,
   formatProviderName,
@@ -168,7 +169,7 @@ export function GameInspector({ api, context, overview, isRssActive }: GameInspe
 
   const restoreFieldMutation = useMutation({
     mutationFn: ({ gameId, field }: { gameId: string; field: string }) =>
-      api.patchFields(gameId, { field, value: null }),
+      api.patchFields(gameId, { fields: { [field]: null } }),
     onSuccess: async (updated, { gameId, field }) => {
       queryClient.setQueryData(['game', gameId], updated);
       await invalidateAfterChange(gameId);
@@ -342,14 +343,7 @@ function InspectorBody({
   const needsMatch = detail.sources.length === 0;
   const canManageSources = overview?.permissions.canManageSources ?? false;
 
-  const fieldOrder = overview?.editableFields ?? [
-    'Released',
-    'Developers',
-    'Publishers',
-    'Other title',
-    'Cover',
-    'Description',
-  ];
+  const fieldOrder = overview?.editableFields ?? DEFAULT_EDITABLE_FIELDS;
   const fieldByName = new Map(detail.fields.map((field) => [field.name, field]));
   const orderedFieldNames = [
     ...fieldOrder,

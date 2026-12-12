@@ -16,9 +16,6 @@ public abstract class SqliteGameProvider(string provider) : IApplicationPlugin, 
     public string ProviderId => Provider;
     public string DatabasePath => database;
 
-    public Task CheckAvailabilityAsync(CancellationToken token) =>
-        Task.Run(() => Fetch(string.Empty, false, token, checkOnly: true), token);
-
     public string? AvailableCatalog => File.Exists(database) ? Provider : null;
 
     public virtual void Configure(PluginRegistration registration)
@@ -49,7 +46,7 @@ public abstract class SqliteGameProvider(string provider) : IApplicationPlugin, 
         "CA2100",
         Justification = "Each provider declares fixed SQL and the query value is bound."
     )]
-    private GameMetadata[] Fetch(string value, bool search, CancellationToken token, bool checkOnly = false)
+    private GameMetadata[] Fetch(string value, bool search, CancellationToken token)
     {
         using var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder
@@ -71,7 +68,7 @@ public abstract class SqliteGameProvider(string provider) : IApplicationPlugin, 
             );
         }
         using var command = connection.CreateCommand();
-        command.CommandText = checkOnly ? "SELECT * FROM (" + Query(false) + ") WHERE 0" : Query(search);
+        command.CommandText = Query(search);
         command.Parameters.AddWithValue("$key", value);
         using var reader = command.ExecuteReader();
         var rows = new List<GameMetadata>();

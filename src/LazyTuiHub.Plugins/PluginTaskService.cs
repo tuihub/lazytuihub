@@ -7,9 +7,9 @@ public sealed class PluginTaskService(PluginRuntime plugins, IServiceProvider se
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        plugins.MarkUnstartedTasksStopped();
+        plugins.Tasks.MarkUnstartedStopped();
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        plugins.RunTasksAsync(services, stoppingToken);
+        plugins.Tasks.RunAsync(services, stoppingToken);
 }

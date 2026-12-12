@@ -8,7 +8,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
 internal static class RssModule
 {
-    public const string OutputNode = "output";
+    private const string OutputNode = "output";
     private const string SubscribeNodeType = "rss.subscribe";
 
     public static void Register(NodeRegistration registry, RssStore store, RssDetails details)

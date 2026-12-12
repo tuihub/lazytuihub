@@ -1,3 +1,4 @@
+using System.Net;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
@@ -37,53 +38,6 @@ public sealed class PluginLifecycleTests
         Assert.Contains("Invalid plugin ID 'steam'.", diagnostics);
         Assert.Contains("Invalid plugin ID 'lazytuihub.plugin.Other.tools'.", diagnostics);
     }
-
-    [Fact]
-    public async Task EntryPointsShareIdentityAndRetainDeclarationsAcrossHostModes()
-    {
-        using var workspace = new PluginWorkspace();
-        using var http = new HttpClient();
-        var spec = new PluginSpec(
-            "lazytuihub.plugin.tests.entries",
-            "Entries",
-            typeof(ProbePlugin).Assembly.Location,
-            new(typeof(ProbePlugin).FullName, typeof(SharedEntry).FullName, typeof(CliEntry).FullName)
-        );
-        foreach (
-            var (kind, selected, retained) in new[]
-            {
-                (FrontendKind.Cli, new[] { "shared", "cli" }, new[] { "shared", "cli" }),
-                (FrontendKind.None, Array.Empty<string>(), new[] { "shared", "cli" }),
-            }
-        )
-        {
-            await using var app = PluginTestHost.Create(
-                workspace.Database,
-                http,
-                workspace.Plugins,
-                specs: [spec],
-                frontend: kind
-            );
-            var runtime = app.Services.GetRequiredService<PluginRuntime>();
-            Assert.Equal(selected.Order(), runtime.ActivePages.Select(item => item.Page.Id).Order());
-            var record = Assert.Single(runtime.List()).Saved;
-            Assert.Equal(retained.Order(), record.Declaration.Pages.Select(page => page.Id).Order());
-            Assert.Equal(retained.Order(), record.Declaration.Commands.Where(name => name != "probe").Order());
-        }
-    }
-
-    private abstract class Entry(string name) : IPluginFrontend
-    {
-        public void Configure(PluginServices registration)
-        {
-            registration.Pages.Add(new(name, name));
-            registration.AddCapabilities<ProbeState>(name);
-        }
-    }
-
-    private sealed class SharedEntry() : Entry("shared");
-
-    private sealed class CliEntry() : Entry("cli");
 
     [Theory]
     [InlineData("[1.0.0]", "1.0.0", true)]
@@ -149,7 +103,7 @@ public sealed class PluginLifecycleTests
             await state.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             Assert.Equal(
                 "stopped",
-                Assert.Single(await runtime.TasksAsync(TestContext.Current.CancellationToken)).State
+                Assert.Single(await runtime.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
             );
         }
         await using (var disabled = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: [spec]))
@@ -159,7 +113,7 @@ public sealed class PluginLifecycleTests
             Assert.Empty(runtime.Workflows.Registry.Descriptors);
             Assert.Equal(
                 "unavailable",
-                Assert.Single(await runtime.TasksAsync(TestContext.Current.CancellationToken)).State
+                Assert.Single(await runtime.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
             );
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 runtime.InvokeHookAsync(
@@ -187,7 +141,7 @@ public sealed class PluginLifecycleTests
         Assert.Empty(manager.Workflows.Registry.Descriptors);
         Assert.Equal(
             "unavailable",
-            Assert.Single(await manager.TasksAsync(TestContext.Current.CancellationToken)).State
+            Assert.Single(await manager.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
         );
         var maintainedState = maintenance.Services.GetRequiredService<ProbeState>();
         Assert.Equal(0, maintainedState.Cleanups);
@@ -280,6 +234,7 @@ public sealed class PluginLifecycleTests
     [Fact]
     public async Task PluginDataDirectoryAndTransportServiceGuardsAndWebAssetsBehaveAsContracted()
     {
+        var token = TestContext.Current.CancellationToken;
         using var workspace = new PluginWorkspace();
         using var http = new HttpClient();
         var probeLocation = typeof(ProbePlugin).Assembly.Location;
@@ -289,8 +244,7 @@ public sealed class PluginLifecycleTests
                 "lazytuihub.plugin.tests.data-dir",
                 "DataDir",
                 probeLocation,
-                new(typeof(DataDirAndKeyedHandlerPlugin).FullName),
-                WebEntry: "index.js"
+                new(typeof(DataDirAndKeyedHandlerPlugin).FullName)
             ),
             new(
                 "lazytuihub.plugin.tests.bad-client",
@@ -329,34 +283,118 @@ public sealed class PluginLifecycleTests
                 Path.Combine(Path.GetDirectoryName(workspace.Database)!, "plugins", "lazytuihub.plugin.tests.data-dir"),
                 recorder.Path
             );
-
-            Assert.True(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "index.js"));
-            Assert.True(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "style.css"));
-            Assert.False(runtime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "../index.js"));
-            Assert.True(
-                runtime.TryOpenWebAsset("lazytuihub.plugin.tests.data-dir", "index.js", out var stream, out var etag)
-            );
-            Assert.NotNull(stream);
-            Assert.StartsWith("\"", etag, StringComparison.Ordinal);
-            await using (stream)
-            {
-                using var reader = new StreamReader(stream);
-                Assert.Contains("mount", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
-            }
-            runtime.SetEnabled("lazytuihub.plugin.tests.data-dir", false);
         }
 
-        await using var disabled = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: specs);
-        var disabledRuntime = disabled.Services.GetRequiredService<PluginRuntime>();
-        Assert.False(disabledRuntime.IsActive("lazytuihub.plugin.tests.data-dir"));
-        Assert.False(disabledRuntime.HasWebAsset("lazytuihub.plugin.tests.data-dir", "index.js"));
-        Assert.False(
-            disabledRuntime.TryOpenWebAsset("lazytuihub.plugin.tests.data-dir", "index.js", out var closed, out _)
-        );
-        Assert.Null(closed);
+        const string articlesId = "lazytuihub.plugin.tuihub.articles";
+        using var webWorkspace = new PluginWorkspace();
+        string[] hostArgs =
+        [
+            "--urls=http://127.0.0.1:0",
+            $"--database={webWorkspace.Database}",
+            $"--plugin-directory={webWorkspace.Plugins}",
+        ];
+        await using (var host = ApplicationHost.Create(hostArgs))
+        {
+            await host.StartAsync(token);
+            try
+            {
+                var runtime = host.Services.GetRequiredService<PluginRuntime>();
+                Assert.True(runtime.TryGetActiveAssembly(articlesId, out var activeAssembly));
+                Assert.NotNull(activeAssembly);
+
+                using var client = new HttpClient { BaseAddress = new(host.Urls.Single()) };
+                using var index = await client.GetAsync($"/plugins/{articlesId}/ui/index.js", token);
+                Assert.Equal(HttpStatusCode.OK, index.StatusCode);
+                Assert.StartsWith("\"", Assert.Single(index.Headers.GetValues("ETag")), StringComparison.Ordinal);
+                Assert.Contains("mount", await index.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
+
+                using var style = await client.GetAsync($"/plugins/{articlesId}/ui/style.css", token);
+                Assert.Equal(HttpStatusCode.OK, style.StatusCode);
+
+                using var traversal = await client.GetAsync($"/plugins/{articlesId}/ui/%2e%2e/index.js", token);
+                Assert.Equal(HttpStatusCode.NotFound, traversal.StatusCode);
+
+                runtime.SetEnabled(articlesId, false);
+            }
+            finally
+            {
+                await host.StopAsync(CancellationToken.None);
+            }
+        }
+
+        await using var disabledHost = ApplicationHost.Create(hostArgs);
+        await disabledHost.StartAsync(token);
+        try
+        {
+            var disabledRuntime = disabledHost.Services.GetRequiredService<PluginRuntime>();
+            Assert.False(disabledRuntime.IsActive(articlesId));
+            Assert.False(disabledRuntime.TryGetActiveAssembly(articlesId, out var inactiveAssembly));
+            Assert.Null(inactiveAssembly);
+
+            using var client = new HttpClient { BaseAddress = new(disabledHost.Urls.Single()) };
+            using var missing = await client.GetAsync($"/plugins/{articlesId}/ui/index.js", token);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+        finally
+        {
+            await disabledHost.StopAsync(CancellationToken.None);
+        }
     }
 
     private sealed record RecordedDataDirectory(string Path);
+
+    private sealed class ProbeState
+    {
+        public int Cleanups { get; set; }
+        public int Uninstalls { get; set; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class ProbePlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration)
+        {
+            registration.Services.AddSingleton<ProbeState>();
+            registration.RegisterNodes = (nodes, _) =>
+                nodes.Register(new("probe.node", "probe", [], []), (_, _) => Task.CompletedTask);
+            registration.Hooks = new(
+                (services, _) =>
+                {
+                    services.GetRequiredService<ProbeState>().Cleanups++;
+                    return Task.CompletedTask;
+                },
+                (services, _) =>
+                {
+                    services.GetRequiredService<ProbeState>().Uninstalls++;
+                    return Task.CompletedTask;
+                }
+            );
+            registration.Tasks.Add(new("probe.task", [], async (services, token) =>
+                {
+                    var state = services.GetRequiredService<ProbeState>();
+                    state.Started.TrySetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, token);
+                    }
+                    finally
+                    {
+                        state.Stopped.TrySetResult();
+                    }
+                }));
+        }
+    }
+
+    private sealed class FailedActivationPlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration)
+        {
+            registration.RegisterNodes = (nodes, _) =>
+                nodes.Register(new("failed.node", "failed", [], []), (_, _) => Task.CompletedTask);
+            registration.MapEndpoints = _ => throw new InvalidOperationException("Deliberate activation failure.");
+        }
+    }
 
     private sealed class DataDirAndKeyedHandlerPlugin : IApplicationPlugin
     {

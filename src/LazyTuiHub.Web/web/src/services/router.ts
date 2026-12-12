@@ -1,12 +1,12 @@
 import type { NavigateOptions } from '@lazytuihub/plugin-contract';
 import { useSyncExternalStore } from 'react';
 
-export interface RouterLocation {
+interface RouterLocation {
   pathname: string;
   search: string;
 }
 
-export type AppRoute =
+type AppRoute =
   | { kind: 'home' }
   | { kind: 'plugin'; pluginId: string; pageId: string; basePath: string; subPath: string }
   | { kind: 'nodes' }
@@ -20,15 +20,10 @@ class AppRouter {
 
   constructor() {
     this.current = this.readLocation();
-    if (typeof window !== 'undefined') {
-      window.addEventListener('popstate', this.handlePopState);
-    }
+    window.addEventListener('popstate', this.handlePopState);
   }
 
   private readLocation(): RouterLocation {
-    if (typeof window === 'undefined') {
-      return { pathname: '/', search: '' };
-    }
     return {
       pathname: window.location.pathname || '/',
       search: window.location.search || '',
@@ -60,9 +55,6 @@ class AppRouter {
   };
 
   navigate = (target: string, options?: NavigateOptions): void => {
-    if (typeof window === 'undefined') {
-      return;
-    }
     const url = new URL(target, window.location.origin);
     const nextHref = `${url.pathname}${url.search}${url.hash}`;
     const currentHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;

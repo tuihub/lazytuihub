@@ -30,6 +30,9 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.Pages.Add(
             new("games", "Games", "gamepad", new(PluginProject.Id, Group, AccessMode.Read), Order: 20)
         );
+        registration.FilesystemBrowsePermissions.Add(
+            new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
+        );
         registration.MapEndpoints = GamesEndpoints.Map;
         registration.RegisterNodes = (nodes, services) =>
         {

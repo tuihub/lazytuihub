@@ -25,10 +25,8 @@ jobs:
         include:
           - language: javascript-typescript
             mode: none
-            config: ./.github/codeql/config.yml
           - language: actions
             mode: none
-            config: ./.github/codeql/config.yml
           - language: csharp
             mode: manual
     steps:
@@ -43,11 +41,18 @@ jobs:
         with:
           install_args: dotnet node
       - name: Initialize CodeQL
+        if: matrix.language != 'csharp'
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.mode }}
-          config-file: ${{ matrix.config }}
+          config-file: ./.github/codeql/config.yml
+      - name: Initialize CodeQL for C#
+        if: matrix.language == 'csharp'
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.mode }}
       - name: Prepare game datasets
         if: matrix.language == 'csharp'
         run: mise run setup:datasets

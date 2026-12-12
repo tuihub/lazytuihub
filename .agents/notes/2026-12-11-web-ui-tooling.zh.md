@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-12-web-ui-tooling.zh.md
 category: repository
 ---
 # Web UI 工具链与 Avalonia 产品端退役

@@ -16,13 +16,13 @@ category: architecture
 | server → 远程 server，以设备身份工作 | 设备凭据、当前登记状态和操作范围。领任务时另核对派发目标和尝试 | B 向主节点报告资源、领任务和回报结果 |
 | 设备代用户访问远程服务 | 设备身份、用户给该设备的委托、目标服务和操作。审计同时记录用户与设备。 | B 执行主节点分配的步骤，访问 C 上该用户的文章。 |
 
-用户会话、设备凭据和用户委托分别保存，调用方按用途选择。进程内走同一套权限判断，可以直接传递账户服务验证过的调用上下文。桌面、CLI、插件及后台任务都遵守这个约定。同进程、本机地址和中继连接均不授予权限。主节点若提供执行资源，其执行端也要登记。定时任务保存运行主体和账户，每次派发重新核对权限。领取任务授予的能力只覆盖指定设备、账户、操作和尝试，任务载荷不携带用户会话凭据。[NIST 零信任架构](https://csrc.nist.gov/pubs/sp/800/207/final) · [多节点协调 Note](2026-11-19-mvp-coordination.zh.md)
+用户会话、设备凭据和用户委托分别保存，调用方按用途选择。进程内走同一套权限判断，可以直接传递账户服务验证过的调用上下文。Web 界面、CLI、插件及后台任务都遵守这个约定。同进程、本机地址和中继连接均不授予权限。主节点若提供执行资源，其执行端也要登记。定时任务保存运行主体和账户，每次派发重新核对权限。领取任务授予的能力只覆盖指定设备、账户、操作和尝试，任务载荷不携带用户会话凭据。[NIST 零信任架构](https://csrc.nist.gov/pubs/sp/800/207/final) · [多节点协调 Note](2026-11-19-mvp-coordination.zh.md)
 
 ## 用户开户与会话签发
 
 主节点首次初始化账户库时，从部署配置取得首位管理员的用户名和初始秘密，通过 ASP.NET Core Identity 创建用户并授予初始系统管理权限。用户、初始授权和初始化标记一同提交。后续启动保留库中的密码和授权，停用管理员也不会触发重新创建。部署可从受保护的文件或环境注入秘密。其余用户由具有开户权限的管理员创建，MVP 不开放自助注册。开户与授予管理权限分别校验。
 
-官方 CLI 和桌面客户端通过 HTTPS 直接向配置的主节点提交账户名和密码。CLI 读取密码时关闭回显，首次登录无需浏览器、第二台设备或设备登记。主节点用 ASP.NET Core Identity 验证密码，执行登录限制并签发可撤销的会话。从节点只接收用于自身服务的凭据。项目负责会话签发、到期、续期和撤销。IdentityV3 默认使用 PBKDF2-HMAC-SHA512，配合 128 位随机盐迭代 100,000 次，得到 256 位派生值。[OpenBao 的账户密码登录](https://openbao.org/docs/auth/userpass/) · [Argo CD 的本地登录与 SSO](https://argo-cd.readthedocs.io/en/latest/user-guide/commands/argocd_login/) · [Identity 密码实现](https://github.com/dotnet/aspnetcore/blob/v10.0.15/src/Identity/Extensions.Core/src/PasswordHasher.cs)
+官方 CLI 和 Web 界面通过 HTTPS 直接向配置的主节点提交账户名和密码。CLI 读取密码时关闭回显，首次登录无需浏览器、第二台设备或设备登记。主节点用 ASP.NET Core Identity 验证密码，执行登录限制并签发可撤销的会话。从节点只接收用于自身服务的凭据。项目负责会话签发、到期、续期和撤销。IdentityV3 默认使用 PBKDF2-HMAC-SHA512，配合 128 位随机盐迭代 100,000 次，得到 256 位派生值。[OpenBao 的账户密码登录](https://openbao.org/docs/auth/userpass/) · [Argo CD 的本地登录与 SSO](https://argo-cd.readthedocs.io/en/latest/user-guide/commands/argocd_login/) · [Identity 密码实现](https://github.com/dotnet/aspnetcore/blob/v10.0.15/src/Identity/Extensions.Core/src/PasswordHasher.cs)
 
 OAuth 也适用于同一产品。浏览器授权码与 PKCE 可让密码只进入主节点的登录页，RFC 8628 可让用户在另一台终端确认。它们适用于需要统一登录页、外部身份提供方或显式委托的场合。产品使用第一方会话直接登录。IETF 的第一方应用草案引入原生授权挑战端点，将具体身份验证步骤留给部署方，尚未成为 RFC。Kerberos V5 则是成熟的集中票据认证标准，客户端能用服务票据向目标服务证明身份。完整采用它需要管理 KDC、服务主体、密钥和时钟，产品仍须定义设备审批和业务权限。[RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.4) · [IETF 第一方应用草案](https://datatracker.ietf.org/doc/draft-ietf-oauth-first-party-apps/) · [Kerberos V5](https://www.rfc-editor.org/rfc/rfc4120.html)
 
@@ -76,7 +76,7 @@ OAuth 也适用于同一产品。浏览器授权码与 PKCE 可让密码只进�
 
 框架提供单个和批量 URI 读写判定，也可查询本次调用在指定资源范围内的有效权限。所查询的范围由插件按本次业务操作选定，可以涉及多个插件的命名空间。框架统一核对凭据、计算 ACL 与委托交集、处理允许结果缓存。主节点依据明确的 URI 判定授权，将业务对象的查找和解释留在插件所在节点。
 
-插件用可信账户和业务对象的归属解析本次操作对应的 URI，并保证实际读写落在同一授权范围内。比如，文章请求只带文章 ID 时，文章插件在可信账户和约定的业务范围内确定目标。若产品允许通过分享的订阅访问其文章，插件确认实际从属关系，并检查这次访问对应的 URI。共用的应用服务将这套规则用于 HTTP、CLI、桌面和工作流。
+插件用可信账户和业务对象的归属解析本次操作对应的 URI，并保证实际读写落在同一授权范围内。比如，文章请求只带文章 ID 时，文章插件在可信账户和约定的业务范围内确定目标。若产品允许通过分享的订阅访问其文章，插件确认实际从属关系，并检查这次访问对应的 URI。共用的应用服务将这套规则用于 HTTP、Web 界面、CLI 和工作流。
 
 插件向自己的 DAO 传入可信账户 ID 和获准的目标对象或集合。单对象的查找和更新按这两个条件定位数据，列表与全文检索先应用可见范围再分页。对象 ID 和游标在相应的账户及查询范围内解析。框架返回授权决定或范围，插件决定如何应用到查询、索引和写入，DAO 提供者可为相同存储后端提供复用工具。[DAO 与业务存储边界](2026-11-17-mvp-storage-dao.zh.md)
 
@@ -84,9 +84,9 @@ OAuth 也适用于同一产品。浏览器授权码与 PKCE 可让密码只进�
 
 ## 实现范围与剩余验收
 
-主节点只保存随机 Bearer 令牌的摘要。会话默认八小时到期，可通过 `Access:SessionLifetime` 调整，也可主动注销。CLI 可用密码登录远程主节点，也可用已有会话执行本地命令。桌面连接／认证流程处理本地与远程会话，Operations 不再充当登录入口。账户模式下，本地和远程业务操作都按资源 URI 校验调用主体的权限。
+主节点只保存随机 Bearer 令牌的摘要。会话默认八小时到期，可通过 `Access:SessionLifetime` 调整，也可主动注销。CLI 可用密码登录远程主节点，也可用已有会话执行本地命令。Web 界面的登录与连接流程管理已认证会话，操作面板不充当登录入口。账户模式下，本地和远程业务操作都按资源 URI 校验调用主体的权限。
 
-已实现的只读 `InspectSession` 映射到 `GET /v1/sessions:inspectSession`。Bearer 凭据确定当前会话，`X-LazyTuiHub-Account` 选择有效账户，省略时使用用户个人账户。响应返回用户名、账户、到期时间、`OwnsAccount` 及读写独立的 URI 显式授权，不返回凭据。桌面启动、账户设置和重连使用这份身份摘要。模块／设置声明可要求资源读权限；本地 UI 通过 `ResourceAccess` 判断，远程 UI 使用返回的授权与账户归属，入口可见性不代替服务端验权。重连查询会话，不重放结果未知的业务写操作。[Proto 契约](../../src/LazyTuiHub.Api/Protos/lazytuihub/access/v1/session_service.proto) · [会话端点](../../src/LazyTuiHub/Access/SessionEndpoint.cs)
+已实现的只读 `InspectSession` 映射到 `GET /v1/sessions:inspectSession`。Bearer 凭据确定当前会话，`X-LazyTuiHub-Account` 选择有效账户，省略时使用用户个人账户。响应返回用户名、账户、到期时间、`OwnsAccount` 及读写独立的 URI 显式授权，不返回凭据。Web 界面初始化（`/api/web/bootstrap`）、账户设置和重连使用这份身份摘要。模块声明（`DeclaredPage.RequiredReadResource`）可要求资源读权限，需要宿主目录选择的插件通过 `PluginRegistration.FilesystemBrowsePermissions` 声明目录浏览授权，由 `/api/web/fs` 结合系统操作写权限一并核验；界面可见性不代替服务端验权。重连查询会话，不重放结果未知的业务写操作。[Proto 契约](../../src/LazyTuiHub.Api/Protos/lazytuihub/access/v1/session_service.proto) · [会话端点](../../src/LazyTuiHub/Access/SessionEndpoint.cs)
 
 协调器在生成计划和实际派发前检查当前 URI 授权，账户模式沿用对端配置凭据和推送传输。工作节点接收协调器指定的账户范围，将执行权限限定在已声明的操作资源范围内。RSS 在显式刷新时运行，等定时任务能携带可信主体后再接入自动刷新。设备入网签证、证书绑定的用户委托、从节点允许结果缓存、用户组与权限组、持久化轮询协调仍待实现。[主节点与工作节点集成测试](../../tests/LazyTuiHub.Tests/AccessTests.cs)
 

@@ -31,7 +31,14 @@ public sealed class GamesWebApiTests
 
             var overview = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/overview", Token);
             Assert.True(overview.GetProperty("permissions").GetProperty("canAdd").GetBoolean());
-            Assert.NotEmpty(overview.GetProperty("scanners").EnumerateArray());
+            var scanners = overview.GetProperty("scanners").EnumerateArray().ToArray();
+            Assert.NotEmpty(scanners);
+            Assert.All(scanners, scanner =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("id").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("name").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(scanner.GetProperty("description").GetString()));
+            });
 
             using var addResp = await http.PostAsJsonAsync($"{Prefix}/games", new { title = "Hollow Knight" }, Token);
             Assert.Equal(HttpStatusCode.Created, addResp.StatusCode);
@@ -67,7 +74,7 @@ public sealed class GamesWebApiTests
 
             using var restoreResp = await http.PatchAsJsonAsync(
                 $"{Prefix}/games/{gameId}/fields",
-                new { field = "Description", value = (string?)null },
+                new { fields = new Dictionary<string, string?> { ["Description"] = null } },
                 Token
             );
             Assert.Equal(HttpStatusCode.OK, restoreResp.StatusCode);
@@ -93,7 +100,10 @@ public sealed class GamesWebApiTests
             var installedId = installed.GetProperty("id").GetString()!;
 
             var installedDetail = await http.GetFromJsonAsync<JsonElement>($"{Prefix}/games/{installedId}", Token);
-            var installation = Assert.Single(installedDetail.GetProperty("installations").EnumerateArray());
+            Assert.False(installedDetail.TryGetProperty("installations", out _));
+            var installation = Assert.Single(installedDetail.GetProperty("availability").EnumerateArray(), item =>
+                item.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.String
+            );
             var evidence = installation.GetProperty("location").GetString()!;
 
             using var assignResp = await http.PostAsJsonAsync(

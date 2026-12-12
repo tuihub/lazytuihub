@@ -238,7 +238,14 @@ public sealed class PluginProcessTests
     {
         using var workspace = new PluginWorkspace();
         var manifest = workspace.ReadPlugins();
-        string[] args = ["--demo", "true", "--database", workspace.Database, "--plugin-directory", workspace.Plugins];
+        string[] args =
+        [
+            "--urls=http://127.0.0.1:0",
+            "--database",
+            workspace.Database,
+            "--plugin-directory",
+            workspace.Plugins,
+        ];
         await using (var initial = ApplicationHost.Create(args))
             initial.Services.GetRequiredService<PluginRuntime>().SetEnabled("lazytuihub.plugin.tuihub.rss", false);
         await using (var disabled = ApplicationHost.Create(args))

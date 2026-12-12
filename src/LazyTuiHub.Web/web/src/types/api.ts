@@ -3,7 +3,7 @@ export interface WebStatusResponse {
   clusterId: string;
 }
 
-export interface WorkspaceGrant {
+interface WorkspaceGrant {
   uri: string;
   canRead: boolean;
   canWrite: boolean;
@@ -18,22 +18,6 @@ export interface SessionSummary {
   grants: WorkspaceGrant[];
 }
 
-export interface PluginPageDescriptor {
-  id: string;
-  title: string;
-  icon: string | null;
-  order: number;
-}
-
-export interface WebPluginSummary {
-  pluginId: string;
-  name: string;
-  version: string | null;
-  entryUrl: string | null;
-  styleUrl: string | null;
-  pages: PluginPageDescriptor[];
-}
-
 export interface WebPageSummary {
   pluginId: string;
   id: string;
@@ -44,9 +28,8 @@ export interface WebPageSummary {
   styleUrl: string | null;
 }
 
-export interface ClusterSummary {
+interface ClusterSummary {
   id: string;
-  resources: string[];
   peerCount: number;
 }
 
@@ -54,18 +37,15 @@ export interface BootstrapResponse {
   accessEnabled: boolean;
   session: SessionSummary;
   activePluginIds: string[];
-  plugins: WebPluginSummary[];
   pages: WebPageSummary[];
   cluster: ClusterSummary;
 }
 
 export interface AuthenticateUserResponse {
   token: string;
-  account: string;
-  expireTime?: string | null;
 }
 
-export interface PrimaryNodeInfo {
+interface PrimaryNodeInfo {
   id: string;
   resources: string[];
   repeatableOperations: string[];
@@ -135,18 +115,12 @@ export interface WorkflowProblem {
 
 export interface WorkflowPlannedNode {
   id: string;
-  type: string;
-  pluginId: string | null;
   instance: string;
-  candidates: string[];
   executionMode: string;
-  requirements: string[];
 }
 
-export interface WorkflowPlan {
-  bufferCapacity: number;
+interface WorkflowPlan {
   nodes: WorkflowPlannedNode[];
-  connections: PipelineEdge[];
   unavailablePeers: Record<string, string>;
 }
 
@@ -163,28 +137,21 @@ export interface WorkflowsListResponse {
   workflows: WorkflowDescription[];
 }
 
-export interface NodeProgressItem {
+interface NodeProgressItem {
   nodeId: string;
   state: string;
   messageKey?: string | null;
-  missingPorts?: string[] | null;
   instance?: string | null;
   detail?: string | null;
-  reference?: unknown;
-}
-
-export interface WorkflowExecuteOutput {
-  reference: unknown;
-  payload: unknown;
 }
 
 export interface WorkflowExecuteResponse {
   name: string;
-  outputs: WorkflowExecuteOutput[];
+  outputs: unknown[];
   progress: NodeProgressItem[];
 }
 
-export type CapabilityParameterKind = 'text' | 'number' | 'boolean' | 'enum' | 'secret';
+type CapabilityParameterKind = 'text' | 'number' | 'boolean' | 'enum' | 'secret';
 
 export interface CapabilityParameter {
   name: string;
@@ -202,7 +169,7 @@ export interface CapabilityAction {
   parameters: CapabilityParameter[];
 }
 
-export interface CapabilityGroup {
+interface CapabilityGroup {
   name: string;
   actions: CapabilityAction[];
 }
@@ -218,53 +185,44 @@ export interface CapabilityExecuteResponse {
   notifications: string[];
 }
 
-export interface DaoCapability {
+interface DaoCapability {
   mode: string;
   contract: string;
   instance: string;
   backend: string;
 }
 
-export interface DaoRequirement {
+interface DaoRequirement {
   name: string;
   mode: string;
   contract: string;
-  instance: string;
-  backend: string | null;
 }
 
-export interface DaoTable {
+interface DaoTable {
   namespace: string;
   name: string;
 }
 
-export interface DeclaredTask {
+interface DeclaredTask {
   id: string;
-  workflows: string[];
 }
 
-export interface PluginSpec {
+interface PluginSpec {
   id: string;
   name: string;
-  assembly: string;
   required: boolean;
   version: string | null;
-  webEntry: string | null;
 }
 
-export interface PluginDeclaration {
+interface PluginDeclaration {
   nodes: unknown[];
-  dataTypes: string[];
   commands: string[];
-  tasks: DeclaredTask[];
   hasCleanup: boolean;
   hasUninstall: boolean;
-  daoOffers?: DaoCapability[];
-  daoRequirements?: DaoRequirement[];
-  pages?: PluginPageDescriptor[];
+  pages?: unknown[];
 }
 
-export interface PluginRecord {
+interface PluginRecord {
   spec: PluginSpec;
   enabled: boolean;
   settings: Record<string, unknown>;
@@ -291,22 +249,20 @@ export interface PluginsResponse {
   tasks: PluginTaskView[];
 }
 
-export interface DaoPublication {
+interface DaoPublication {
   provider: string;
   capability: DaoCapability;
 }
 
-export interface DaoPluginRequirement {
+interface DaoPluginRequirement {
   plugin: string;
   daoRequirements: DaoRequirement[];
   daoOffers: DaoCapability[];
   activation: string;
-  reason: string | null;
 }
 
-export interface RetentionRecord {
+interface RetentionRecord {
   owner: string;
-  requirement: DaoRequirement;
   table: DaoTable;
   enabled: boolean;
   lastCleaned: string | null;
@@ -327,7 +283,7 @@ export interface DaoResponse {
   retention: RetentionView[];
 }
 
-export interface FsEntry {
+interface FsEntry {
   name: string;
   path: string;
 }

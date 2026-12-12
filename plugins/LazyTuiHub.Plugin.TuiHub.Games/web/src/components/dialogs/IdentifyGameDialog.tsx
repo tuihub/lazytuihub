@@ -23,11 +23,11 @@ import SearchIcon from '@react-spectrum/s2/icons/Search';
 import UnLinkIcon from '@react-spectrum/s2/icons/UnLink';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type GamesApi, getErrorMessage } from '../../api';
 import { formatProviderName } from '../../format';
 import type { GameDetail, GameMetadata, GamesOverview } from '../../types';
-import { CoverArt } from '../CoverArt';
+import { CatalogResultRow } from './CatalogResultRow';
 
 interface IdentifyGameDialogProps {
   readonly api: GamesApi;
@@ -82,8 +82,9 @@ export function IdentifyGameDialog({
   onClose,
 }: IdentifyGameDialogProps) {
   const queryClient = useQueryClient();
-  const availableProviders = new Set(overview?.catalogProviders ?? []);
-  const providerTabs = buildProviderTabs(overview?.catalogProviders ?? []);
+  const catalogProviders = overview?.catalogProviders;
+  const availableProviders = useMemo(() => new Set(catalogProviders ?? []), [catalogProviders]);
+  const providerTabs = useMemo(() => buildProviderTabs(catalogProviders ?? []), [catalogProviders]);
   const defaultTab =
     providerTabs.find((prov) => availableProviders.has(prov)) ?? providerTabs[0] ?? 'steam';
 
@@ -94,7 +95,6 @@ export function IdentifyGameDialog({
     query: string;
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
   const prefilledRef = useRef(false);
 
   const detailQuery = useQuery({
@@ -138,11 +138,9 @@ export function IdentifyGameDialog({
   };
 
   const linkMutation = useMutation({
-    mutationFn: ({ provider, sourceId }: { provider: string; sourceId: string }) => {
-      setActionError(null);
-      setBusyKey(`${provider}:${sourceId}`);
-      return api.linkCatalog(gameId, provider, sourceId);
-    },
+    mutationFn: ({ provider, sourceId }: { provider: string; sourceId: string }) =>
+      api.linkCatalog(gameId, provider, sourceId),
+    onMutate: () => setActionError(null),
     onSuccess: async (updated, { provider, sourceId }) => {
       await syncAfterMutation(updated);
       context.notify({
@@ -154,15 +152,12 @@ export function IdentifyGameDialog({
     onError: (error) => {
       setActionError(getErrorMessage(error, 'Failed to link catalog entry.'));
     },
-    onSettled: () => setBusyKey(null),
   });
 
   const unlinkMutation = useMutation({
-    mutationFn: ({ provider, sourceId }: { provider: string; sourceId: string }) => {
-      setActionError(null);
-      setBusyKey(`${provider}:${sourceId}`);
-      return api.unlinkCatalog(gameId, provider, sourceId);
-    },
+    mutationFn: ({ provider, sourceId }: { provider: string; sourceId: string }) =>
+      api.unlinkCatalog(gameId, provider, sourceId),
+    onMutate: () => setActionError(null),
     onSuccess: async (updated, { provider, sourceId }) => {
       await syncAfterMutation(updated);
       context.notify({
@@ -173,8 +168,14 @@ export function IdentifyGameDialog({
     onError: (error) => {
       setActionError(getErrorMessage(error, 'Failed to unlink catalog entry.'));
     },
-    onSettled: () => setBusyKey(null),
   });
+
+  const busyKey =
+    linkMutation.isPending && linkMutation.variables
+      ? `${linkMutation.variables.provider}:${linkMutation.variables.sourceId}`
+      : unlinkMutation.isPending && unlinkMutation.variables
+        ? `${unlinkMutation.variables.provider}:${unlinkMutation.variables.sourceId}`
+        : null;
 
   const detail = detailQuery.data;
   const linkedKeys = new Set(
@@ -447,61 +448,43 @@ export function IdentifyGameDialog({
                             const key = `${item.provider}:${item.externalId}`;
                             const isLinked = linkedKeys.has(key);
                             const isBusy = busyKey === key;
-                            const devLine = item.developers?.join(', ');
                             return (
-                              <li key={key} className="games-catalog-result-row">
-                                <CoverArt
-                                  src={item.imageUrl}
-                                  title={item.title}
-                                  compact
-                                  className="games-catalog-thumb"
-                                />
-                                <div className="games-catalog-result-info">
-                                  <div className="games-catalog-result-title">{item.title}</div>
-                                  {item.alternativeTitle && item.alternativeTitle !== item.title ? (
-                                    <div className="games-catalog-result-alt">
-                                      {item.alternativeTitle}
-                                    </div>
-                                  ) : null}
-                                  <div className="games-catalog-result-meta">
-                                    <Badge variant="neutral" fillStyle="subtle" size="S">
-                                      {item.externalId}
-                                    </Badge>
-                                    {item.releaseDate ? <span>{item.releaseDate}</span> : null}
-                                    {devLine ? <span>{devLine}</span> : null}
-                                  </div>
-                                </div>
-                                {isLinked ? (
-                                  <ActionButton
-                                    size="S"
-                                    isDisabled={Boolean(busyKey)}
-                                    onPress={() =>
-                                      unlinkMutation.mutate({
-                                        provider: item.provider,
-                                        sourceId: item.externalId,
-                                      })
-                                    }
-                                  >
-                                    <UnLinkIcon />
-                                    <Text>{isBusy ? 'Unlinking…' : 'Unlink'}</Text>
-                                  </ActionButton>
-                                ) : (
-                                  <Button
-                                    size="S"
-                                    variant="accent"
-                                    isDisabled={Boolean(busyKey)}
-                                    onPress={() =>
-                                      linkMutation.mutate({
-                                        provider: item.provider,
-                                        sourceId: item.externalId,
-                                      })
-                                    }
-                                  >
-                                    <LinkIcon />
-                                    <Text>{isBusy ? 'Linking…' : 'Link'}</Text>
-                                  </Button>
-                                )}
-                              </li>
+                              <CatalogResultRow
+                                key={key}
+                                item={item}
+                                action={
+                                  isLinked ? (
+                                    <ActionButton
+                                      size="S"
+                                      isDisabled={Boolean(busyKey)}
+                                      onPress={() =>
+                                        unlinkMutation.mutate({
+                                          provider: item.provider,
+                                          sourceId: item.externalId,
+                                        })
+                                      }
+                                    >
+                                      <UnLinkIcon />
+                                      <Text>{isBusy ? 'Unlinking…' : 'Unlink'}</Text>
+                                    </ActionButton>
+                                  ) : (
+                                    <Button
+                                      size="S"
+                                      variant="accent"
+                                      isDisabled={Boolean(busyKey)}
+                                      onPress={() =>
+                                        linkMutation.mutate({
+                                          provider: item.provider,
+                                          sourceId: item.externalId,
+                                        })
+                                      }
+                                    >
+                                      <LinkIcon />
+                                      <Text>{isBusy ? 'Linking…' : 'Link'}</Text>
+                                    </Button>
+                                  )
+                                }
+                              />
                             );
                           })}
                         </ul>

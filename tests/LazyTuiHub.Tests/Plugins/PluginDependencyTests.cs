@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
@@ -37,9 +38,7 @@ public sealed class PluginDependencyTests
             TestContext.Current.CancellationToken
         );
 
-        await using (
-            var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, frontend: FrontendKind.Cli)
-        )
+        await using (var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins))
         {
             var plugins = app.Services.GetRequiredService<PluginRuntime>();
             var state = plugins.List().Single(view => view.Saved.Spec.Id == Probe);
@@ -50,9 +49,7 @@ public sealed class PluginDependencyTests
             Assert.True(plugins.IsActive(Games));
             plugins.SetEnabled(Games, false);
         }
-        await using (
-            var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, frontend: FrontendKind.Cli)
-        )
+        await using (var app = PluginTestHost.Create(workspace.Database, http, workspace.Plugins))
         {
             var plugins = app.Services.GetRequiredService<PluginRuntime>();
             Assert.True(plugins.IsActive(Probe));
@@ -75,10 +72,10 @@ public sealed class PluginDependencyTests
 
         void VerifyRemote(string directory, bool expectConfigured)
         {
-            using var assemblies = new PluginAssemblies();
+            using var remote = new RemoteWorkspace("https://127.0.0.1", null, null);
             var problems = new List<string>();
             var services = new ServiceCollection();
-            FrontendEntryPoints.ConfigureRemote(assemblies, directory, FrontendKind.Cli, services, [], problems.Add);
+            remote.Configure(services, directory, problems.Add);
             Assert.Equal(expectConfigured, services.Any(descriptor => descriptor.ServiceType == typeof(Frontend)));
             Assert.Equal(
                 !expectConfigured,

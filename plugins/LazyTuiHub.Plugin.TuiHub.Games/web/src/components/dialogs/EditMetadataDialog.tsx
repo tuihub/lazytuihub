@@ -21,7 +21,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { type GamesApi, getErrorMessage } from '../../api';
-import { getUpstreamField } from '../../format';
+import { DEFAULT_EDITABLE_FIELDS, getUpstreamField } from '../../format';
 import type { GameDetail, GamesOverview } from '../../types';
 
 interface EditMetadataDialogProps {
@@ -48,15 +48,6 @@ const categoryInputRowStyle = style({
   alignItems: 'end',
   gap: 8,
 });
-
-const DEFAULT_EDITABLE_FIELDS = [
-  'Released',
-  'Developers',
-  'Publishers',
-  'Other title',
-  'Cover',
-  'Description',
-];
 
 function createInitialDrafts(
   detail: GameDetail,

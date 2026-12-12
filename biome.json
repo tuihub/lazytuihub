@@ -8,11 +8,18 @@
   "files": {
     "includes": [
       ".agents/web/**",
+      ".agents/scripts/**",
+      ".agents/tests/**",
+      "src/LazyTuiHub.Web/web/index.html",
+      "src/LazyTuiHub.Web/web/package.json",
       "src/LazyTuiHub.Web/web/src/**",
+      "plugins/*/web/package.json",
       "plugins/*/web/src/**",
       "!!**/.local",
       "!!**/dist",
-      "!!**/node_modules"
+      "!!**/node_modules",
+      "!!**/bin",
+      "!!**/obj"
     ]
   },
   "assist": {

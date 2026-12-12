@@ -29,16 +29,37 @@ internal sealed partial class GameLibrary
         tx.Commit();
     }
 
-    public void EditInfo(GameEntry entry, IReadOnlyDictionary<string, string?> changedFields)
+    public void UpdateMetadata(
+        string id,
+        string? title,
+        IReadOnlyList<string>? categories,
+        IReadOnlyDictionary<string, string?>? fields
+    )
     {
-        if (string.IsNullOrWhiteSpace(entry.Title))
-            throw new ArgumentException("The game needs a title.", nameof(entry));
+        if (title is not null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(title);
         using var db = database.Open();
         using var tx = db.BeginTransaction();
-        _ = Get(db, tx, entry.Id, AccessMode.Write);
-        SaveEntry(db, tx, entry);
-        foreach (var pair in changedFields)
-            SaveField(db, tx, entry.Id, pair.Key, pair.Value);
+        var current = Get(db, tx, id, AccessMode.Write);
+        if (title is not null || categories is not null)
+        {
+            var updated = current with
+            {
+                Title = title is not null ? title.Trim() : current.Title,
+                Categories = categories is not null
+                    ? categories
+                        .Where(category => !string.IsNullOrWhiteSpace(category))
+                        .Select(category => category.Trim())
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)
+                        .ToArray()
+                    : current.Categories,
+            };
+            SaveEntry(db, tx, updated);
+        }
+        if (fields is not null)
+            foreach (var pair in fields)
+                SaveField(db, tx, id, pair.Key, pair.Value);
         tx.Commit();
     }
 

@@ -50,7 +50,7 @@ Keep implemented Notes accurate descriptions of the current project and keep unc
 
 ## Historical source links
 
-A completely archived Note retains its frozen body, including references to implementation files later removed. The Markdown checker treats only missing relative non-Markdown source/configuration links in archived Notes as historical. It still checks Markdown/Note links, images and every existing target. Superseded Notes receive no exception because their uncovered content remains effective. A complete successor should link a fixed Git revision when readers need the withdrawn implementation; do not retain dummy files or edit a frozen body to satisfy current source paths.
+Frozen `archived` and `rejected` Notes retain their frozen bodies, including references to files outside `.agents/notes/` that were later removed or renamed. The Markdown checker treats only missing relative non-Note, non-image links resolving outside `.agents/notes/` in `archived` and `rejected` Notes as historical. It still strictly validates links targeting `.agents/notes/` (including `.agents/notes/*.md`), images, every existing target (including anchors), and all links in `proposed`, `implemented`, and `superseded` Notes. Superseded Notes receive no exception because their uncovered content remains effective. A complete successor should link a fixed Git revision when readers need the withdrawn implementation; do not retain dummy files or edit a frozen body to satisfy current source paths.
 
 ## Find Notes and run checks
 

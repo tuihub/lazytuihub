@@ -2,6 +2,7 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Web.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -23,6 +24,7 @@ internal static class BootstrapEndpoints
         IWebSessionInspector inspector,
         ResourceAccess access,
         PluginRuntime plugins,
+        WebAssetStore assets,
         ExecutionTopology topology
     ) =>
         WebApiHelpers.Run(() =>
@@ -68,27 +70,22 @@ internal static class BootstrapEndpoints
                     StringComparer.Ordinal
                 );
 
-            var webPlugins = new List<WebPluginSummary>();
             var flatPages = new List<WebPageSummary>();
-
             foreach (var view in activeViews)
             {
                 var spec = view.Saved.Spec;
                 var id = spec.Id;
+                var declaredPages = pagesByPlugin.GetValueOrDefault(id);
+                if (declaredPages is null or { Length: 0 })
+                    continue;
                 var entryUrl =
-                    spec.WebEntry is { Length: > 0 } entry && plugins.HasWebAsset(id, entry)
+                    spec.WebEntry is { Length: > 0 } entry && assets.HasPluginAsset(id, entry)
                         ? $"/plugins/{id}/ui/{entry}"
                         : null;
                 var styleUrl =
-                    entryUrl is not null && plugins.HasWebAsset(id, "style.css") ? $"/plugins/{id}/ui/style.css" : null;
-                var declaredPages = pagesByPlugin.GetValueOrDefault(id) ?? [];
-                if (entryUrl is null && declaredPages.Length == 0)
-                    continue;
-
-                var pluginPages = declaredPages
-                    .Select(page => new PluginPageDescriptor(page.Id, page.Title, page.Icon, page.Order))
-                    .ToArray();
-                webPlugins.Add(new(id, spec.Name, spec.Version, entryUrl, styleUrl, pluginPages));
+                    entryUrl is not null && assets.HasPluginAsset(id, "style.css")
+                        ? $"/plugins/{id}/ui/style.css"
+                        : null;
                 foreach (var page in declaredPages)
                     flatPages.Add(new(id, page.Id, page.Title, page.Icon, page.Order, entryUrl, styleUrl));
             }
@@ -106,7 +103,6 @@ internal static class BootstrapEndpoints
                     accessEnabled = inspector.AccessEnabled,
                     session,
                     activePluginIds = activeViews.Select(view => view.Saved.Spec.Id).ToArray(),
-                    plugins = webPlugins,
                     pages = orderedPages,
                     cluster = new
                     {
@@ -138,17 +134,6 @@ internal static class BootstrapEndpoints
         bool OwnsAccount,
         bool CanManageOperations,
         IReadOnlyList<WorkspaceGrant> Grants
-    );
-
-    private sealed record PluginPageDescriptor(string Id, string Title, string? Icon, int Order);
-
-    private sealed record WebPluginSummary(
-        string PluginId,
-        string Name,
-        string? Version,
-        string? EntryUrl,
-        string? StyleUrl,
-        IReadOnlyList<PluginPageDescriptor> Pages
     );
 
     private sealed record WebPageSummary(

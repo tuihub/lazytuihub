@@ -27,7 +27,7 @@ internal static class PluginEndpoints
                 {
                     discoveryError = plugins.DiscoveryError,
                     plugins = plugins.List(),
-                    tasks = await plugins.TasksAsync(token),
+                    tasks = await plugins.Tasks.ListAsync(token),
                 }
             );
         });

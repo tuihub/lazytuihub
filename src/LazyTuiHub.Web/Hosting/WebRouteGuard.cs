@@ -4,7 +4,7 @@ namespace LazyTuiHub.Web.Hosting;
 
 public static class WebRouteGuard
 {
-    public static bool IsPluginUiAssetPath(PathString path)
+    internal static bool IsPluginUiAssetPath(PathString path)
     {
         var value = path.Value;
         if (string.IsNullOrEmpty(value) || !value.StartsWith("/plugins/", StringComparison.Ordinal))
@@ -17,7 +17,7 @@ public static class WebRouteGuard
         return afterPlugin.StartsWith("ui/", StringComparison.Ordinal) && afterPlugin.Length > "ui/".Length;
     }
 
-    public static bool IsReservedNonSpaPath(PathString path)
+    internal static bool IsReservedNonSpaPath(PathString path)
     {
         var value = path.Value;
         if (string.IsNullOrEmpty(value))
@@ -35,7 +35,7 @@ public static class WebRouteGuard
         return !IsReservedNonSpaPath(path);
     }
 
-    public static bool IsHashedAssetPath(PathString path) =>
+    internal static bool IsHashedAssetPath(PathString path) =>
         path.Value is { } value && value.StartsWith("/assets/", StringComparison.Ordinal);
 
     private static bool HasPrefix(string path, string segment) =>

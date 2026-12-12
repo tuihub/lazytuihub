@@ -3,6 +3,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LazyTuiHub.Client" />
     <InternalsVisibleTo Include="LazyTuiHub.Tests" />
     <ProjectReference Include="../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

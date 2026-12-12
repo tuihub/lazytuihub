@@ -8,7 +8,7 @@ category: architecture
 
 ## 范围与状态
 
-节点执行器实现[框架](2026-11-17-mvp-framework.zh.md)的端口和同步交付契约。[WorkflowDemo](../../src/LazyTuiHub/Examples/WorkflowDemo.cs) 演示同一节点如何处理两种输入。
+节点执行器实现[框架](2026-11-17-mvp-framework.zh.md)的端口和同步交付契约。[WorkflowDemo](../../tests/RssDemo/WorkflowDemo.cs) 演示同一节点如何处理两种输入。
 
 ## 节点与端口声明
 
@@ -97,7 +97,7 @@ SynchronizedInput 表示包含 factor 与 offset 的完整同步组；StreamInpu
 
 产品测试覆盖不同键交错、同键多组、端口关闭或取消时处理未齐输入、端口名或类型或交付方式不匹配，以及消费者提前退出后解除上游等待。另有测试覆盖扇出、反压、合流、失败取消、RSS 和 HTTP。
 
-构建和测试一起运行时，mise 用 [wait_for](https://mise.jdx.dev/tasks/task-configuration.html#wait-for) 协调对同一 .NET 产物目录的写入。单独运行测试或示例沿用原有依赖。
+`check:analyzers` 与 `test` 同时运行时，mise 用 [wait_for](https://mise.jdx.dev/tasks/task-configuration.html#wait-for) 协调对同一 .NET 产物目录的写入，`test` 本身通过 `build:web` 确保内嵌 Web 资产就绪。
 
 ## 后续边界
 

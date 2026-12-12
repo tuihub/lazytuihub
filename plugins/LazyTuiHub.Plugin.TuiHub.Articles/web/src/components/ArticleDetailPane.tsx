@@ -22,7 +22,7 @@ import { extractHost, formatFullDateTime, formatSourceFallbackLabel } from '../f
 import { isSafeExternalUrl, sanitizeArticleToFragment } from '../sanitize';
 import type { Article, LayoutMode } from '../types';
 
-export interface ArticleDetailPaneProps {
+interface ArticleDetailPaneProps {
   layoutMode: LayoutMode;
   locale: string;
   selectedArticleName: string | null;

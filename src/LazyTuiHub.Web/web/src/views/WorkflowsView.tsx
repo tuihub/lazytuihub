@@ -40,7 +40,7 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
   PipelineDefinition,
@@ -155,6 +155,11 @@ const centerState = style({
   gap: 12,
   height: 'full',
   padding: 32,
+});
+
+const errorAlertWrap = style({
+  maxWidth: '[540px]',
+  width: 'full',
 });
 
 function layoutStorageKey(clusterId: string, workflowName: string): string {
@@ -291,13 +296,18 @@ function buildFallbackPorts(
   };
 }
 
-function makeEdgeId(edge: PipelineEdge, index: number): string {
-  return `${edge.source}:${edge.sourcePort}->${edge.target}:${edge.targetPort}#${index}`;
+function makeEdgeId(
+  source: string,
+  sourcePort: string,
+  target: string,
+  targetPort: string,
+): string {
+  return `${source}:${sourcePort}->${target}:${targetPort}`;
 }
 
 function buildCanvasEdges(edges: readonly PipelineEdge[]): Edge[] {
-  return edges.map((edge, index) => ({
-    id: makeEdgeId(edge, index),
+  return edges.map((edge) => ({
+    id: makeEdgeId(edge.source, edge.sourcePort, edge.target, edge.targetPort),
     source: edge.source,
     sourceHandle: edge.sourcePort,
     target: edge.target,
@@ -329,7 +339,7 @@ function parseNodeSettings(text: string): {
   } catch (error) {
     return {
       value: null,
-      error: error instanceof Error ? error.message : 'Invalid JSON syntax.',
+      error: formatErrorMessage(error, 'Invalid JSON syntax.'),
     };
   }
 }
@@ -415,12 +425,12 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     setDirty(true);
   }, []);
 
-  const lastLoadedSignatureRef = useRef<string | null>(null);
+  const lastLoadedRef = useRef<{ name: string; signature: string } | null>(null);
 
   const hydrateFromWorkflow = useCallback(
-    (workflow: WorkflowDescription, forceResetLayout = false) => {
+    (workflow: WorkflowDescription) => {
       const def = workflow.definition;
-      const savedPositions = forceResetLayout ? {} : readStoredPositions(clusterId, workflow.name);
+      const savedPositions = readStoredPositions(clusterId, workflow.name);
       const autoPositions = computeAutoLayout(def.nodes, def.edges);
       const plannedById = new Map(
         (workflow.plan?.nodes ?? []).map((plannedNode) => [plannedNode.id, plannedNode]),
@@ -472,7 +482,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       setNodes([]);
       setEdges([]);
       setDirty(false);
-      lastLoadedSignatureRef.current = null;
+      lastLoadedRef.current = null;
       return;
     }
     const signature = JSON.stringify({
@@ -481,14 +491,14 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       problems: activeWorkflow.problems,
       plan: activeWorkflow.plan,
     });
-    if (
-      dirty &&
-      lastLoadedSignatureRef.current?.startsWith(`{"name":${JSON.stringify(activeWorkflow.name)}`)
-    ) {
+    if (dirty && lastLoadedRef.current?.name === activeWorkflow.name) {
       return;
     }
-    if (signature !== lastLoadedSignatureRef.current) {
-      lastLoadedSignatureRef.current = signature;
+    if (
+      lastLoadedRef.current?.name !== activeWorkflow.name ||
+      lastLoadedRef.current.signature !== signature
+    ) {
+      lastLoadedRef.current = { name: activeWorkflow.name, signature };
       hydrateFromWorkflow(activeWorkflow);
     }
   }, [activeWorkflow, dirty, hydrateFromWorkflow]);
@@ -498,7 +508,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     setExecutionResult(null);
     setExecutionError(null);
     setDirty(false);
-    lastLoadedSignatureRef.current = null;
+    lastLoadedRef.current = null;
     const found = workflows.find((wf) => wf.name === name);
     if (found) {
       hydrateFromWorkflow(found);
@@ -548,10 +558,11 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       if (duplicate) {
         return prev;
       }
+      const edgeId = makeEdgeId(connection.source, sourcePort, connection.target, targetPort);
       return addEdge(
         {
           ...connection,
-          id: `${connection.source}:${sourcePort}->${connection.target}:${targetPort}#${Date.now()}`,
+          id: edgeId,
           sourceHandle: sourcePort,
           targetHandle: targetPort,
           type: 'smoothstep',
@@ -681,7 +692,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     onSuccess: (updated) => {
       writeStoredPositions(clusterId, updated.name, nodes);
       setDirty(false);
-      lastLoadedSignatureRef.current = null;
+      lastLoadedRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
@@ -693,7 +704,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       notifyHost({
         tone: 'negative',
         title: 'Failed to save workflow',
-        description: error instanceof Error ? error.message : 'Save failed.',
+        description: formatErrorMessage(error, 'Save failed.'),
       });
     },
   });
@@ -722,7 +733,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       setCreateDialogOpen(false);
       setNewWorkflowName('');
       setSelectedName(created.name);
-      lastLoadedSignatureRef.current = null;
+      lastLoadedRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
       notifyHost({
         tone: 'positive',
@@ -734,7 +745,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       notifyHost({
         tone: 'negative',
         title: 'Unable to create workflow',
-        description: error instanceof Error ? error.message : 'Create failed.',
+        description: formatErrorMessage(error, 'Create failed.'),
       });
     },
   });
@@ -756,12 +767,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       });
     },
     onError: (error) => {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : 'Workflow execution failed.';
+      const message = formatErrorMessage(error, 'Workflow execution failed.');
       setExecutionError(message);
       setDrawerOpen(true);
       notifyHost({
@@ -789,15 +795,11 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   if (workflowsQuery.isError) {
     return (
       <div className={centerState}>
-        <div style={{ maxWidth: 540, width: '100%' }}>
+        <div className={errorAlertWrap}>
           <InlineAlert variant="negative">
             <Heading>Unable to load workflows</Heading>
             <Content>
-              {workflowsQuery.error instanceof ApiError
-                ? workflowsQuery.error.message
-                : workflowsQuery.error instanceof Error
-                  ? workflowsQuery.error.message
-                  : 'Workflow list request failed.'}
+              {formatErrorMessage(workflowsQuery.error, 'Workflow list request failed.')}
             </Content>
           </InlineAlert>
         </div>

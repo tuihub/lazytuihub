@@ -9,11 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/LazyTuiHub.Web/LazyTuiHub.Web.csproj" />
     <ProjectReference Include="../RssDemo/RssDemo.csproj" />
-    <Compile Include="../../plugins/*/tests/**/*.cs" />
     <PluginEntryPoint Include="Client" Type="LazyTuiHub.Tests.PluginDependencyTests+Frontend" />
-    <EmbeddedResource Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/tests/game_detection_cases.json" LogicalName="game_detection_cases.json" />
-    <EmbeddedResource Include="Fixtures/probe-web-index.js" LogicalName="LazyTuiHub.WebUi/index.js" Type="Non-Resx" WithCulture="false" />
-    <EmbeddedResource Include="Fixtures/probe-web-style.css" LogicalName="LazyTuiHub.WebUi/style.css" Type="Non-Resx" WithCulture="false" />
+    <EmbeddedResource Include="Games/game_detection_cases.json" LogicalName="game_detection_cases.json" />
     <ProjectReference Include="../../src/LazyTuiHub/LazyTuiHub.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"

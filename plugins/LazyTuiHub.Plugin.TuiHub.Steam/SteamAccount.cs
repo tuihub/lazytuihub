@@ -13,6 +13,9 @@ internal sealed class SteamAccount(IConfiguration config) : GameAccountProvider
     public override string CredentialLabel => "Steam Web API key";
     public override bool SyncOnConnect => true;
 
+    protected override void ApplyCredentials(HttpRequestMessage request, string secret) =>
+        request.Headers.Add("x-webapi-key", secret);
+
     private string WebKey(string secret)
     {
         var key = string.IsNullOrWhiteSpace(secret) ? config["Games:steam:WebApiKey"] : secret;
@@ -37,7 +40,6 @@ internal sealed class SteamAccount(IConfiguration config) : GameAccountProvider
             var profile = await ReadAsync(
                 client,
                 new Uri($"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?steamids={id}"),
-                "x-webapi-key",
                 key,
                 null,
                 token
@@ -83,7 +85,7 @@ internal sealed class SteamAccount(IConfiguration config) : GameAccountProvider
         var url = new Uri(
             $"https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?steamid={Uri.EscapeDataString(id)}&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0&language={language}"
         );
-        var json = await ReadAsync(client, url, "x-webapi-key", key, null, token);
+        var json = await ReadAsync(client, url, key, null, token);
         var response = json.GetProperty("response");
         if (!response.TryGetProperty("game_count", out var count))
             throw new InvalidOperationException(

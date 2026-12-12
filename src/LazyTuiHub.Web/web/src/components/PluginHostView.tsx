@@ -12,7 +12,12 @@ import type {
 import { Button, Content, Heading, InlineAlert, ProgressCircle, Text } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, combineSignals, extractErrorMessage, hostFetch } from '../services/apiClient';
+import {
+  combineSignals,
+  formatErrorMessage,
+  hostFetch,
+  hostFetchJson,
+} from '../services/apiClient';
 import { webEventStream } from '../services/eventStream';
 import { appRouter, parseRoute, resolvePluginSubPath } from '../services/router';
 import { shortcutDispatcher } from '../services/shortcuts';
@@ -112,18 +117,23 @@ function ensurePluginStylesheet(pluginId: string, styleUrl: string): Promise<voi
     link.dataset.pluginStyle = pluginId;
 
     let settled = false;
+    let timerId: number | undefined;
     const finish = () => {
       if (settled) {
         return;
       }
       settled = true;
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+        timerId = undefined;
+      }
       resolve();
     };
 
     link.addEventListener('load', finish, { once: true });
     link.addEventListener('error', finish, { once: true });
     // Prevent slow stylesheet responses from blocking mount indefinitely.
-    window.setTimeout(finish, 2500);
+    timerId = window.setTimeout(finish, 2500);
 
     if (!existing) {
       document.head.appendChild(link);
@@ -153,7 +163,6 @@ export function PluginHostView({
   const handleRef = useRef<PluginMountHandle | PluginCleanup | null>(null);
   const contextRef = useRef<PluginMountContext | null>(null);
 
-  const colorScheme = useShellStore((state) => state.colorScheme);
   const reducedMotion = useShellStore((state) => state.reducedMotion);
   const authToken = useShellStore((state) => state.authToken);
   const selectedAccount = useShellStore((state) => state.selectedAccount);
@@ -163,19 +172,33 @@ export function PluginHostView({
     session,
     activePluginIds,
     accessEnabled,
+    reducedMotion,
   });
-  latestPropsRef.current = {
-    subPath,
-    session,
-    activePluginIds,
-    accessEnabled,
-  };
 
   const [mountState, setMountState] = useState<'loading' | 'ready' | 'error' | 'missing'>(
     'loading',
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+
+  useEffect(() => {
+    latestPropsRef.current = {
+      subPath,
+      session,
+      activePluginIds,
+      accessEnabled,
+      reducedMotion,
+    };
+    const handle = handleRef.current;
+    const ctx = contextRef.current;
+    if (handle && typeof handle === 'object' && typeof handle.update === 'function' && ctx) {
+      try {
+        handle.update(ctx);
+      } catch {
+        // Isolate plugin update exceptions.
+      }
+    }
+  }, [subPath, session, activePluginIds, accessEnabled, reducedMotion]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -194,8 +217,7 @@ export function PluginHostView({
     const mountKey = `${authToken ? 'auth' : 'local'}:${selectedAccount ?? 'default'}:${retryNonce}`;
     const mountId = `plugin:${page.pluginId}:${page.id}:${mountKey}:${++mountSequence}`;
     const storagePrefix = `lth:${clusterId}:${page.pluginId}:`;
-    const locale =
-      typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
+    const locale = navigator.language || 'en-US';
 
     const cleanups: (() => void)[] = [];
     const trackCleanup = (fn: () => void) => {
@@ -211,33 +233,29 @@ export function PluginHostView({
       return dispose;
     };
 
-    const pluginFetch = (input: string, init?: RequestInit): Promise<Response> => {
-      const mergedSignal = combineSignals(signal, init?.signal);
-      return hostFetch(input, {
-        ...init,
-        signal: mergedSignal,
-      });
+    let cachedSessionSource: SessionSummary | null = null;
+    let cachedSessionSummary: PluginSessionSummary | null = null;
+    const getSessionSummary = (): PluginSessionSummary => {
+      const current = latestPropsRef.current.session;
+      if (current !== cachedSessionSource || !cachedSessionSummary) {
+        cachedSessionSource = current;
+        cachedSessionSummary = toPluginSessionSummary(current);
+      }
+      return cachedSessionSummary;
     };
 
-    const pluginFetchJson = async <T,>(input: string, init?: RequestInit): Promise<T> => {
-      const headers = new Headers(init?.headers);
-      if (
-        init?.body !== undefined &&
-        !headers.has('Content-Type') &&
-        !(init.body instanceof FormData)
-      ) {
-        headers.set('Content-Type', 'application/json');
-      }
-      const response = await pluginFetch(input, { ...init, headers });
-      if (!response.ok) {
-        const { message, body } = await extractErrorMessage(response);
-        throw new ApiError(response.status, message, body);
-      }
-      if (response.status === 204) {
-        return undefined as T;
-      }
-      return (await response.json()) as T;
-    };
+    const pluginFetch = (input: string, init?: RequestInit): Promise<Response> =>
+      hostFetch(input, {
+        ...init,
+        signal: combineSignals(signal, init?.signal),
+      });
+
+    function pluginFetchJson<T>(input: string, init?: RequestInit): Promise<T> {
+      return hostFetchJson<T>(input, {
+        ...init,
+        signal: combineSignals(signal, init?.signal),
+      });
+    }
 
     const scopedNavigation: PluginMountContext['navigation'] = {
       get path() {
@@ -359,23 +377,15 @@ export function PluginHostView({
     const context: PluginMountContext = {
       pluginId: page.pluginId,
       pageId: page.id,
-      basePath,
-      get subPath() {
-        return readCurrentPluginSubPath(basePath, latestPropsRef.current.subPath);
-      },
-      apiBaseUrl: '',
-      get colorScheme() {
-        return useShellStore.getState().colorScheme;
-      },
       locale,
       get reducedMotion() {
-        return useShellStore.getState().reducedMotion;
+        return latestPropsRef.current.reducedMotion;
       },
       get accessEnabled() {
         return latestPropsRef.current.accessEnabled;
       },
       get session() {
-        return toPluginSessionSummary(latestPropsRef.current.session);
+        return getSessionSummary();
       },
       get activePluginIds() {
         return latestPropsRef.current.activePluginIds;
@@ -390,24 +400,11 @@ export function PluginHostView({
         fetch: pluginFetch,
         fetchJson: pluginFetchJson,
       },
-      getAccessToken: () => useShellStore.getState().authToken,
-      apiFetch: pluginFetch,
-      navigate: (path: string, options?: NavigateOptions) => {
-        if (signal.aborted) {
-          return;
-        }
-        if (path.startsWith('/')) {
-          appRouter.navigate(path, options);
-        } else {
-          appRouter.navigate(resolvePluginSubPath(basePath, path), options);
-        }
-      },
       notify: (notification) => {
         if (!signal.aborted) {
           notifyHost(notification);
         }
       },
-      subscribeEvents: (listener) => scopedEvents.subscribeAll(listener),
       browseDirectory: (initialPath?: string) => {
         if (signal.aborted) {
           return Promise.resolve(null);
@@ -456,9 +453,7 @@ export function PluginHostView({
           return;
         }
         setMountState('error');
-        setErrorMessage(
-          error instanceof Error ? error.message : 'Failed to load plugin web module.',
-        );
+        setErrorMessage(formatErrorMessage(error, 'Failed to load plugin web module.'));
       }
     })();
 
@@ -501,26 +496,6 @@ export function PluginHostView({
     selectedAccount,
     retryNonce,
   ]);
-
-  useEffect(() => {
-    const handle = handleRef.current;
-    const ctx = contextRef.current;
-    if (handle && typeof handle === 'object' && typeof handle.update === 'function' && ctx) {
-      const updatedContext: PluginMountContext = {
-        ...ctx,
-        colorScheme,
-        reducedMotion,
-        subPath,
-        session: toPluginSessionSummary(session),
-        activePluginIds,
-      };
-      try {
-        handle.update(updatedContext);
-      } catch {
-        // Isolate plugin update exceptions.
-      }
-    }
-  }, [colorScheme, reducedMotion, subPath, session, activePluginIds]);
 
   return (
     <div className={hostWrapper}>

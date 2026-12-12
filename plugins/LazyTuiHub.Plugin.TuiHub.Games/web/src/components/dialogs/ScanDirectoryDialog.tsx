@@ -17,15 +17,12 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { type GamesApi, getErrorMessage } from '../../api';
-import { formatScannerDescription, formatScannerLabel } from '../../format';
 import type { GamesOverview, ScanSummary } from '../../types';
 
 interface ScanDirectoryDialogProps {
   readonly api: GamesApi;
   readonly context: PluginMountContext;
   readonly overview: GamesOverview | undefined;
-  readonly defaultScanner?: string;
-  readonly defaultRoot?: string;
   readonly onClose: () => void;
 }
 
@@ -41,28 +38,18 @@ const pathRowStyle = style({
   gap: 8,
 });
 
-export function ScanDirectoryDialog({
-  api,
-  context,
-  overview,
-  defaultScanner,
-  defaultRoot,
-  onClose,
-}: ScanDirectoryDialogProps) {
+export function ScanDirectoryDialog({ api, context, overview, onClose }: ScanDirectoryDialogProps) {
   const queryClient = useQueryClient();
   const scanners = overview?.scanners ?? [];
 
-  const initialScanner =
-    (defaultScanner && scanners.some((s) => s.id === defaultScanner) ? defaultScanner : null) ??
-    scanners.find((s) => s.id === 'discover')?.id ??
-    scanners[0]?.id ??
-    '';
+  const initialScanner = scanners.find((s) => s.id === 'discover')?.id ?? scanners[0]?.id ?? '';
 
   const [scanner, setScanner] = useState(initialScanner);
-  const [rootPath, setRootPath] = useState(defaultRoot ?? '');
+  const [rootPath, setRootPath] = useState('');
   const [isBrowsing, setIsBrowsing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [summary, setSummary] = useState<ScanSummary | null>(null);
+  const selectedScannerInfo = scanners.find((item) => item.id === scanner) ?? null;
 
   const scanMutation = useMutation({
     mutationFn: ({ selectedScanner, root }: { selectedScanner: string; root: string }) =>
@@ -135,7 +122,7 @@ export function ScanDirectoryDialog({
             label="Scanner"
             selectedKey={scanner}
             isDisabled={scanners.length === 0 || scanMutation.isPending}
-            description={scanner ? formatScannerDescription(scanner) : undefined}
+            description={selectedScannerInfo?.description}
             onSelectionChange={(key) => {
               if (key) {
                 setScanner(String(key));
@@ -145,7 +132,7 @@ export function ScanDirectoryDialog({
           >
             {scanners.map((item) => (
               <PickerItem key={item.id} id={item.id}>
-                {formatScannerLabel(item.id)}
+                {item.name}
               </PickerItem>
             ))}
           </Picker>

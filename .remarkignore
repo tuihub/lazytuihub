@@ -3,4 +3,4 @@ node_modules/
 bin/
 obj/
 .agents/references/
-/.local/
+.local/

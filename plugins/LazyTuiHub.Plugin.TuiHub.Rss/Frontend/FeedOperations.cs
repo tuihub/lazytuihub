@@ -4,7 +4,7 @@ using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
 
-public class FeedOperations(IRssApi api)
+internal class FeedOperations(IRssApi api)
 {
     [Capability("Check subscription permissions.")]
     public Task<CheckFeedAccessResponse> Access(CancellationToken token) => api.CheckFeedAccessAsync(new(), token);

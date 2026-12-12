@@ -1,6 +1,7 @@
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -105,5 +106,13 @@ public sealed class DaoPluginTests
             "active",
             runtime.List().Single(view => view.Saved.Spec.Id == "lazytuihub.plugin.tuihub.core").Activation
         );
+    }
+
+    private sealed class NativeOnlyStoragePlugin : IApplicationPlugin
+    {
+        public void Configure(PluginRegistration registration) =>
+            registration.DaoServices.Add(
+                new(new(DaoMode.Native, DaoContracts.Relational, "workspace", "sqlite"), registration.Workspace)
+            );
     }
 }

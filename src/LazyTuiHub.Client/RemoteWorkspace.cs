@@ -7,19 +7,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Client;
 
-public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
+public sealed class RemoteWorkspace : IDisposable
 {
     private readonly HttpClient http;
     private readonly SessionHandler handler;
     private readonly PluginAssemblies assemblies = new();
     public ClientSession Session { get; }
-    public event EventHandler<RemoteConnectionChangedEventArgs>? ConnectionChanged;
 
     public RemoteWorkspace(string endpoint, string? session, string? account, HttpMessageHandler? transport = null)
     {
         var address = WorkspaceEndpoint.Parse(endpoint);
         Session = new ClientSession(session);
-        handler = new SessionHandler(address, Session, status => ConnectionChanged?.Invoke(this, new(status)))
+        handler = new SessionHandler(address, Session)
         {
             InnerHandler = transport
                 ?? new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true },
@@ -30,32 +29,66 @@ public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
             http.DefaultRequestHeaders.Add("X-LazyTuiHub-Account", account);
     }
 
-    public void Configure(IServiceCollection services, string directory, FrontendKind frontend, Action<string> report)
+    public void Configure(IServiceCollection services, string directory, Action<string> report)
     {
         services.AddSingleton(http);
-        services.AddSingleton<IWorkspaceAuthentication>(this);
         services.AddSingleton(Session);
         services.AddSingleton(CapabilityGroup.For("access", () => new Sessions(this)));
         services.AddSingleton(provider => new CapabilityCatalog(provider.GetServices<CapabilityGroup>()));
-        FrontendEntryPoints.ConfigureRemote(assemblies, directory, frontend, services, ["access"], report);
+        ConfigurePlugins(services, directory, report);
     }
 
-    public async Task<WorkspaceIdentity> InspectAsync(CancellationToken token)
+    private void ConfigurePlugins(IServiceCollection services, string directory, Action<string> report)
     {
-        var result = await new SessionHttpClient(http).InspectSessionAsync(token);
-        return new(
-            result.Username,
-            result.Account,
-            result.ExpireTime.ToDateTimeOffset(),
-            result.Grants.Select(grant => new WorkspaceGrant(grant.Uri, grant.CanRead, grant.CanWrite)).ToArray(),
-            result.OwnsAccount
+        IReadOnlyList<PluginSpec> specs;
+        try
+        {
+            specs = PluginManifest.Read(directory, report);
+        }
+        catch (Exception error) when (error is IOException or System.Text.Json.JsonException)
+        {
+            report(error.Message);
+            return;
+        }
+        assemblies.Discover(directory, specs);
+        var commands = new HashSet<string>(["access"], StringComparer.Ordinal);
+        var present = specs.Where(spec =>
+        {
+            if (File.Exists(Path.Combine(directory, spec.Assembly)))
+                return true;
+            report($"Missing plugin '{spec.Id}'.");
+            return false;
+        });
+        PluginLoadPlan.Configure(present, ConfigurePlugin, (spec, reason) =>
+            report($"Could not configure '{spec.Id}': {reason}")
         );
-    }
 
-    public async Task<WorkspaceIdentity> SignInAsync(string username, string password, CancellationToken token)
-    {
-        await AuthenticateAsync(username, password, token);
-        return await InspectAsync(token);
+        bool ConfigurePlugin(PluginSpec spec)
+        {
+            if (spec.EntryPoints.Client is not { } clientType)
+                return true;
+            try
+            {
+                var registration = new PluginServices(spec.Id);
+                assemblies
+                    .Load<IPluginFrontend>(Path.Combine(directory, spec.Assembly), clientType)
+                    .Configure(registration);
+                var conflict = registration.Capabilities.Keys.FirstOrDefault(commands.Contains);
+                if (conflict is not null)
+                    throw new InvalidOperationException($"Command already registered: {conflict}.");
+                commands.UnionWith(registration.Capabilities.Keys);
+                foreach (var service in registration.Services)
+                    services.Add(service);
+                foreach (var factory in registration.Capabilities.Values)
+                    services.AddSingleton(factory);
+                return true;
+            }
+            catch (Exception error)
+            {
+                report($"Could not configure '{spec.Id}': {error.GetBaseException().Message}");
+                return false;
+            }
+        }
     }
 
     private async Task<IssuedSession> AuthenticateAsync(string username, string password, CancellationToken token)
@@ -68,7 +101,7 @@ public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
         return new(result.Token, result.Account, result.ExpireTime.ToDateTimeOffset());
     }
 
-    public async Task SignOutAsync(CancellationToken token)
+    private async Task SignOutAsync(CancellationToken token)
     {
         var bearer = Session.Token;
         await new SessionHttpClient(http).RevokeSessionAsync(new(), token);
@@ -83,8 +116,7 @@ public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
         handler.Dispose();
     }
 
-    private sealed class SessionHandler(Uri endpoint, ClientSession session, Action<RemoteConnectionStatus> report)
-        : DelegatingHandler
+    private sealed class SessionHandler(Uri endpoint, ClientSession session) : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -104,31 +136,10 @@ public sealed class RemoteWorkspace : IWorkspaceAuthentication, IDisposable
             var requestToken = session.Token;
             if (requestToken is { } bearer)
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-            try
-            {
-                var response = await base.SendAsync(request, cancellationToken);
-                if (
-                    response.StatusCode == HttpStatusCode.Unauthorized
-                    && requestToken is not null
-                    && session.SignOut(requestToken)
-                )
-                {
-                    report(RemoteConnectionStatus.AuthenticationRequired);
-                }
-                else if (response.StatusCode >= HttpStatusCode.InternalServerError)
-                    report(RemoteConnectionStatus.Interrupted);
-                else if (response.IsSuccessStatusCode)
-                    report(RemoteConnectionStatus.Connected);
-                return response;
-            }
-            catch (Exception error)
-                when (error is HttpRequestException
-                    || error is OperationCanceledException && !cancellationToken.IsCancellationRequested
-                )
-            {
-                report(RemoteConnectionStatus.Interrupted);
-                throw;
-            }
+            var response = await base.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && requestToken is not null)
+                session.SignOut(requestToken);
+            return response;
         }
     }
 

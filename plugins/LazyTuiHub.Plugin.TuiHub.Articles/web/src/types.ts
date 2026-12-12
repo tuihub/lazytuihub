@@ -32,11 +32,6 @@ export interface Feed {
   canManage: boolean;
 }
 
-export interface ListFeedsResponse {
-  feeds: Feed[];
-  nextPageToken: string;
-}
-
 export interface CheckFeedAccessResponse {
   canSubscribe: boolean;
 }

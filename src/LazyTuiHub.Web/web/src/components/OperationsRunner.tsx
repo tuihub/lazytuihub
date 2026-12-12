@@ -5,7 +5,6 @@ import {
   Content,
   Dialog,
   DialogContainer,
-  Divider,
   Form,
   Heading,
   InlineAlert,
@@ -19,14 +18,11 @@ import {
   TextField,
 } from '@react-spectrum/s2';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
-import Keyboard from '@react-spectrum/s2/icons/Keyboard';
 import Play from '@react-spectrum/s2/icons/Play';
-import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useMemo, useState } from 'react';
-import { ApiError, hostFetchJson } from '../services/apiClient';
-import { formatShortcutLabel } from '../services/shortcuts';
+import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
   CapabilitiesResponse,
@@ -35,21 +31,10 @@ import type {
   CapabilityParameter,
 } from '../types/api';
 
-interface SelectedAction {
+export interface SelectedAction {
   group: string;
   action: CapabilityAction;
 }
-
-const pageContainer = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 20,
-  padding: 24,
-  maxWidth: '[1200px]',
-  width: 'full',
-  marginX: 'auto',
-  boxSizing: 'border-box',
-});
 
 const headerRow = style({
   display: 'flex',
@@ -63,27 +48,6 @@ const titleGroup = style({
   display: 'flex',
   alignItems: 'center',
   gap: 12,
-});
-
-const workbenchGrid = style({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(260px, 340px) minmax(0, 1fr)',
-  gap: 16,
-  minHeight: '[460px]',
-});
-
-const panelCard = style({
-  backgroundColor: 'base',
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: 'gray-200',
-  borderRadius: 'xl',
-  padding: 16,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-  minHeight: 0,
-  boxSizing: 'border-box',
 });
 
 const paletteBody = style({
@@ -171,7 +135,7 @@ function buildInitialValues(
   return initial;
 }
 
-function ActionExecutionForm({
+export function ActionExecutionForm({
   selected,
   onBack,
 }: {
@@ -243,13 +207,7 @@ function ActionExecutionForm({
       });
     },
     onError: (error) => {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : 'Operation failed.';
-      setValidationError(message);
+      setValidationError(formatErrorMessage(error, 'Operation failed.'));
     },
   });
 
@@ -439,7 +397,7 @@ function ActionExecutionForm({
   );
 }
 
-function useCapabilitiesQuery(enabled = true) {
+export function useCapabilitiesQuery(enabled = true) {
   return useQuery({
     queryKey: ['host-capabilities'],
     queryFn: () => hostFetchJson<CapabilitiesResponse>('/api/web/capabilities'),
@@ -448,7 +406,7 @@ function useCapabilitiesQuery(enabled = true) {
   });
 }
 
-function filterGroups(data: CapabilitiesResponse | undefined, search: string) {
+export function filterGroups(data: CapabilitiesResponse | undefined, search: string) {
   const groups = data?.groups ?? [];
   const q = search.trim().toLowerCase();
   if (!q) {
@@ -503,9 +461,7 @@ function PaletteDialogContent() {
               ) : query.isError ? (
                 <InlineAlert variant="negative">
                   <Heading>Unable to load capabilities</Heading>
-                  <Content>
-                    {query.error instanceof Error ? query.error.message : 'Request failed.'}
-                  </Content>
+                  <Content>{formatErrorMessage(query.error, 'Request failed.')}</Content>
                 </InlineAlert>
               ) : filtered.length === 0 ? (
                 <div className={centerState}>
@@ -562,127 +518,5 @@ export function OperationsPalette() {
     <DialogContainer onDismiss={() => setPaletteOpen(false)}>
       {paletteOpen ? <PaletteDialogContent /> : null}
     </DialogContainer>
-  );
-}
-
-export function OperationsView() {
-  const [search, setSearch] = useState('');
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const query = useCapabilitiesQuery(true);
-  const filtered = useMemo(() => filterGroups(query.data, search), [query.data, search]);
-
-  const selected: SelectedAction | null = useMemo(() => {
-    for (const group of filtered) {
-      for (const action of group.actions) {
-        const key = `${group.name}:${action.name}`;
-        if (key === selectedKey) {
-          return { group: group.name, action };
-        }
-      }
-    }
-    const firstGroup = filtered[0];
-    if (firstGroup && firstGroup.actions.length > 0) {
-      return { group: firstGroup.name, action: firstGroup.actions[0] };
-    }
-    return null;
-  }, [filtered, selectedKey]);
-
-  return (
-    <div className="lth-scroll-page">
-      <div className={pageContainer}>
-        <header className={headerRow}>
-          <div className={titleGroup}>
-            <Keyboard />
-            <div>
-              <Heading level={1} styles={style({ margin: 0, font: 'heading-lg' })}>
-                Operations
-              </Heading>
-              <Text styles={mutedText}>
-                Discover and invoke typed plugin and host capabilities directly, or press{' '}
-                <kbd className="lth-kbd">{formatShortcutLabel('Mod+K')}</kbd> from anywhere.
-              </Text>
-            </div>
-          </div>
-
-          <ActionButton onPress={() => void query.refetch()} isDisabled={query.isFetching}>
-            <Refresh />
-            <Text>Refresh</Text>
-          </ActionButton>
-        </header>
-
-        {query.isLoading ? (
-          <div className={centerState}>
-            <ProgressCircle aria-label="Loading capabilities" isIndeterminate />
-            <Text>Loading capabilities...</Text>
-          </div>
-        ) : query.isError ? (
-          <InlineAlert variant="negative">
-            <Heading>Unable to load capabilities</Heading>
-            <Content>
-              {query.error instanceof Error ? query.error.message : 'Capability catalog failed.'}
-            </Content>
-          </InlineAlert>
-        ) : (
-          <div className={workbenchGrid}>
-            <section className={panelCard} aria-label="Operation catalog">
-              <SearchField
-                aria-label="Search capabilities"
-                placeholder="Search operations..."
-                value={search}
-                onChange={setSearch}
-                styles={style({ width: 'full' })}
-              />
-              <Divider />
-              <div className={listScroll}>
-                {filtered.length === 0 ? (
-                  <Text styles={mutedText}>No matching capabilities.</Text>
-                ) : (
-                  filtered.map((group) => (
-                    <div key={group.name} className="lth-cap-group">
-                      <div className="lth-cap-group-title">{group.name}</div>
-                      {group.actions.map((action) => {
-                        const key = `${group.name}:${action.name}`;
-                        const active =
-                          selected?.group === group.name && selected.action.name === action.name;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            className={`lth-cap-item${active ? ' is-active' : ''}`}
-                            onClick={() => setSelectedKey(key)}
-                          >
-                            <div className="lth-cap-item-main">
-                              <span className="lth-cap-item-name">{action.name}</span>
-                              {action.description ? (
-                                <span className="lth-cap-item-desc">{action.description}</span>
-                              ) : null}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-
-            <section className={panelCard} aria-label="Operation parameters and output">
-              {selected ? (
-                <ActionExecutionForm
-                  key={`${selected.group}:${selected.action.name}`}
-                  selected={selected}
-                />
-              ) : (
-                <div className={centerState}>
-                  <Text styles={mutedText}>
-                    Select an operation from the list to inspect and run it.
-                  </Text>
-                </div>
-              )}
-            </section>
-          </div>
-        )}
-      </div>
-    </div>
   );
 }

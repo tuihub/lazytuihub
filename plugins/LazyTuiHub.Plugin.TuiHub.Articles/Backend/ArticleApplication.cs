@@ -8,6 +8,7 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 

@@ -11,6 +11,8 @@ public abstract class GameAccountProvider
     public virtual bool UsesToken => true;
     public virtual bool SyncOnConnect => false;
     public virtual string CredentialLabel => "Personal access token";
+    protected virtual string AuthorizationScheme => "Bearer";
+
     public abstract Task<PlatformIdentity> IdentifyAsync(
         HttpClient client,
         string secret,
@@ -24,20 +26,19 @@ public abstract class GameAccountProvider
         CancellationToken token
     );
 
-    protected static async Task<JsonElement> ReadAsync(
+    protected virtual void ApplyCredentials(HttpRequestMessage request, string secret) =>
+        request.Headers.Authorization = new AuthenticationHeaderValue(AuthorizationScheme, secret);
+
+    protected async Task<JsonElement> ReadAsync(
         HttpClient client,
         Uri uri,
-        string header,
         string secret,
         object? query,
         CancellationToken token
     )
     {
         using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, uri);
-        if (header.Equals("x-webapi-key", StringComparison.Ordinal))
-            request.Headers.Add(header, secret);
-        else
-            request.Headers.Authorization = new AuthenticationHeaderValue(header, secret);
+        ApplyCredentials(request, secret);
         if (query is not null)
             request.Content = JsonContent.Create(query);
         using var response = await client.SendAsync(request, token);

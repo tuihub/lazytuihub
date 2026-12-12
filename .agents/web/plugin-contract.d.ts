@@ -17,7 +17,7 @@ export interface PluginSessionSummary {
   readonly username: string;
   readonly account: string;
   readonly expiresAt?: string | null;
-  readonly grants: readonly (string | PluginSessionGrant)[];
+  readonly grants: readonly PluginSessionGrant[];
 }
 
 export interface WebHostEvent<TPayload = unknown> {
@@ -69,10 +69,6 @@ export interface PluginApiClient {
 export interface PluginMountContext {
   readonly pluginId: string;
   readonly pageId: string;
-  readonly basePath: string;
-  readonly subPath: string;
-  readonly apiBaseUrl: string;
-  readonly colorScheme: ColorScheme;
   readonly locale: string;
   readonly reducedMotion: boolean;
   readonly accessEnabled: boolean;
@@ -85,11 +81,7 @@ export interface PluginMountContext {
   readonly shortcuts: PluginShortcutRegistry;
   readonly events: PluginEventStream;
   readonly api: PluginApiClient;
-  getAccessToken(): string | null;
-  apiFetch(input: string, init?: RequestInit): Promise<Response>;
-  navigate(path: string, options?: NavigateOptions): void;
   notify(notification: HostNotification): void;
-  subscribeEvents(listener: (event: WebHostEvent) => void): () => void;
   browseDirectory(initialPath?: string): Promise<string | null>;
   setPageBadge(count: number | null): void;
 }

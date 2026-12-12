@@ -50,7 +50,6 @@ public static class ApplicationHost
 
     private static void ConfigureServerHost(WebApplicationBuilder builder, bool worker, bool accessEnabled)
     {
-        var demo = builder.Configuration.GetValue<bool>("demo");
         if (worker)
             builder.Services.AddSingleton<IWorkerApi, WorkerApplication>();
         else
@@ -59,15 +58,9 @@ public static class ApplicationHost
                 builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
             builder.Services.AddLazyTuiHubWeb();
         }
-        if (demo)
-        {
-            builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
-            return;
-        }
         if (worker || accessEnabled)
             return;
-        if (builder.Configuration["command"] is null)
-            builder.Services.AddHostedService<PluginTaskService>();
+        builder.Services.AddHostedService<PluginTaskService>();
         if (!HasExplicitBinding(builder.Configuration))
             builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, DefaultHttpPort));
     }
@@ -92,35 +85,12 @@ public static class ApplicationHost
     public static IHost CreateCli(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args);
-        var remote = builder.Configuration["endpoint"];
-        if (string.IsNullOrWhiteSpace(remote))
-            remote = null;
-        var plugins = remote is null
-            ? HostComposition.Configure(builder.Services, builder.Configuration, FrontendKind.Cli)
-            : null;
-        LazyTuiHub.Client.RemoteWorkspace? connection = null;
+        var plugins = HostComposition.Configure(builder.Services, builder.Configuration, attachCliSession: true);
         IHost? host = null;
         try
         {
-            if (remote is not null)
-            {
-                connection = new(
-                    remote,
-                    builder.Configuration["Access:Session"],
-                    builder.Configuration["Access:Account"]
-                );
-                builder.Services.AddSingleton(_ => connection);
-                connection.Configure(
-                    builder.Services,
-                    HostComposition.PluginDirectory(builder.Configuration),
-                    FrontendKind.Cli,
-                    Console.Error.WriteLine
-                );
-            }
             host = builder.Build();
-            if (connection is not null)
-                _ = host.Services.GetRequiredService<LazyTuiHub.Client.RemoteWorkspace>();
-            plugins?.Activate(host.Services);
+            plugins.Activate(host.Services);
             return host;
         }
         catch
@@ -128,10 +98,7 @@ public static class ApplicationHost
             if (host is not null)
                 host.Dispose();
             else
-            {
-                plugins?.Dispose();
-                connection?.Dispose();
-            }
+                plugins.Dispose();
             throw;
         }
     }

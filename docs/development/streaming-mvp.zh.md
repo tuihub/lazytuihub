@@ -8,7 +8,7 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 
 用户通过内嵌 Web 工作区界面、CLI、进程内 API 或生成的 HTTP 客户端执行订阅刷新等业务操作。插件定义所需工作流，开发和调试插件时可在 `/workflows` 画布或通过 JSON 查看和编辑图。若旧原型的表结构或图定义不兼容，请使用新工作区。文章插件拆分前的工作区属于这种情况。
 
-[Web 工作区指南](desktop-mvp.zh.md)介绍内嵌纯 Web 界面、真实 RSS／SQLite 操作、工作流画布和插件可用性。[UI 比较指南](ui-comparison.zh.md)保留此前的独立实验。
+[Web 工作区指南](web-workspace.zh.md)介绍内嵌纯 Web 界面、真实 RSS／SQLite 操作、工作流画布和插件可用性。
 
 ## 框架与业务
 
@@ -21,7 +21,7 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 | [插件装配](../../src/LazyTuiHub.Plugins/) | 可信 DLL 装配、声明及意图保留、工作流管理、任务与 hook 调用。 |
 | [DAO 工具包](../../src/LazyTuiHub.Dao/) | 不依赖数据库驱动的契约、访问需求／能力及命名空间表目标。 |
 | [SQLite 提供者](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) | 必要存储插件，提供通用 JSON 记录／TTL、SQLite FTS5、原生连接及委托清理。 |
-| [核心插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Core/Backend/) | 发行清单要求的问候功能及内置节点注册。 |
+| [核心插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Core/) | 发行清单要求的问候功能、定时器及 HTTP 抓取节点注册。 |
 | [RSS 插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/) | 订阅、定时抓取、抓取明细和 RSS／Atom 解析。 |
 | [文章插件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/) | 各类来源的文章入库、全文索引、已读状态和阅读接口。 |
 | [游戏库与资料来源](../../.agents/notes/2026-11-23-mvp-games.zh.md) | 管理个人游戏、分类和游玩时段，通过 Steam、Bangumi、VNDB 工作流检索和导入资料。 |
@@ -37,7 +37,7 @@ RSS 阅读器使用 SQLite，演示具名流式与同步端口、本机执行和
 
 在独立仓库中使用 NuGet 开发插件时，直接引用 `LazyTuiHub.Sdk`。该包提供注册契约，并自动导入构建目标，从项目声明生成嵌入清单并将可选的 `web/dist/**/*` 产物（`LazyTuiHub.WebUi/*`）嵌入插件 DLL。
 
-每个插件根目录只有一个项目，默认按包含发布者的完整插件 ID 取点分 PascalCase 项目名。.NET SDK 默认将项目名用于 AssemblyName 和 RootNamespace。插件自有类型使用该根命名空间，例如游戏插件公开 LazyTuiHub.Plugin.TuiHub.Games.GameEntry。项目通过 `$(RootNamespace)` 引用入口类型。插件作者在[项目文件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj)中声明 PluginId、Title、可选的 PluginVersion 及 PluginEntryPoint（`Server`、`Client`、`ClientCli`）。Server 注册服务端业务、页面与 HTTP 端点，Client 注册客户端共用操作，ClientCli 注册 CLI 专属交互。宿主通过 BundledPlugin 选择发行成员，构建生成 DLL 内的清单和发行索引。代码通过注册上下文的 Id 或生成的 PluginProject.Id 获取身份。NuGet 包名可通过 PackageId 单独修改。[插件 Note](../../.agents/notes/2026-11-17-mvp-plugins.zh.md)
+每个插件根目录只有一个项目，默认按包含发布者的完整插件 ID 取点分 PascalCase 项目名。.NET SDK 默认将项目名用于 AssemblyName 和 RootNamespace。插件自有类型使用该根命名空间，例如游戏插件公开 LazyTuiHub.Plugin.TuiHub.Games.GameEntry。项目通过 `$(RootNamespace)` 引用入口类型。插件作者在[项目文件](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj)中声明 PluginId、Title、可选的 PluginVersion 及 PluginEntryPoint（`Server`、`Client`）。Server 注册服务端业务、页面、HTTP 端点、目录浏览权限与后台任务，Client 注册客户端共用操作与 CLI 交互。宿主通过 BundledPlugin 选择发行成员，构建生成 DLL 内的清单和发行索引。代码通过注册上下文的 Id 或生成的 PluginProject.Id 获取身份。NuGet 包名可通过 PackageId 单独修改。[插件 Note](../../.agents/notes/2026-11-17-mvp-plugins.zh.md)
 
 报表插件可以引用文章库，并在游戏库可用时显示统计。文章项目改名或迁出后，可调整引用路径；修改其 PluginId 后重新构建，报表会取得新 ID。改用 NuGet 包时，把 PluginRelation 放在 PackageReference 上，构建从包中读取目标身份。只在运行时使用对方时，可用 PluginReference 直接引用其稳定 ID。
 
@@ -78,7 +78,7 @@ StreamInput 包含端口和 DataPacket。流数据在反压条件下尽快可读
 
 节点通过 `SynchronizedInput.MessageKey` 取得消息键，通过只读的 `Values` 字典取得完整输入。发送方显式传入消息键。框架按键和端口分别排队，每个端口各取一个值，凑齐一组才交给节点。同一键可形成多组，不会自动去重。不同键按齐备顺序推进。多个生产者的业务轮次由插件自行关联。
 
-同步保证成组可见与声明依赖，不保证物理同时收包或相对于流数据的时序。节点负责配置生效、状态和副作用。异步事件循环可以在读到完整配置组后替换局部配置，为随后处理的流数据取得快照，参见[混合输入示例](../../src/LazyTuiHub/Examples/WorkflowDemo.cs)。
+同步保证成组可见与声明依赖，不保证物理同时收包或相对于流数据的时序。节点负责配置生效、状态和副作用。异步事件循环可以在读到完整配置组后替换局部配置，为随后处理的流数据取得快照，参见[混合输入示例](../../tests/RssDemo/WorkflowDemo.cs)。
 
 每个节点有界入口的 bufferCapacity 默认为 16，满时等待；顺序扇出让慢分支反压上游。未齐同步值移到独立内存表，目前没有暂存数量／字节预算或落盘，因此有界入口不代表整体内存有界。HTTP fetch 缓存完整响应，XML 解析和 SQLite 也有各自成本。
 

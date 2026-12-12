@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PluginId>lazytuihub.plugin.tuihub.test-compute</PluginId>
+    <Title>Test Compute</Title>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <PluginEntryPoint Include="Server" Type="$(RootNamespace).TestComputePlugin" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
+  </ItemGroup>
+  <Import Project="../../../src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets" />
+</Project>

@@ -1,12 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using LazyTuiHub.Client;
 using LazyTuiHub.Framework;
-using LazyTuiHub.Plugins;
 using LazyTuiHub.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -149,6 +147,7 @@ public sealed class WebHostTests
             Assert.Equal("local", status.GetProperty("clusterId").GetString());
 
             var bootstrap = await http.GetFromJsonAsync<JsonElement>("/api/web/bootstrap", Token);
+            Assert.False(bootstrap.TryGetProperty("plugins", out _));
             var pages = bootstrap.GetProperty("pages").EnumerateArray().ToArray();
             Assert.Equal(["reader", "games"], pages.Select(page => page.GetProperty("id").GetString()).ToArray());
             var activeIds = bootstrap
@@ -226,7 +225,7 @@ public sealed class WebHostTests
     public async Task AccessControlProtectsWebApiAndFiltersBootstrapPagesOverHttps()
     {
         using var workspace = new PluginWorkspace();
-        using var certificate = LocalCertificate();
+        using var certificate = TestTls.CreateLocalCertificate();
         var certFile = Path.Combine(workspace.DirectoryPath, "loopback.pfx");
         var password = Guid.NewGuid().ToString("N");
         await File.WriteAllBytesAsync(certFile, certificate.Export(X509ContentType.Pkcs12, password), Token);
@@ -250,7 +249,7 @@ public sealed class WebHostTests
         try
         {
             var endpoint = new Uri(app.Urls.Single());
-            using var anon = Client(endpoint, certificate);
+            using var anon = TestTls.CreateClient(endpoint, certificate);
 
             using var statusResp = await anon.GetAsync("/api/web/status", Token);
             Assert.Equal(HttpStatusCode.OK, statusResp.StatusCode);
@@ -274,7 +273,7 @@ public sealed class WebHostTests
             using var unauthGames = await anon.GetAsync("/api/plugins/lazytuihub.plugin.tuihub.games/overview", Token);
             Assert.Equal(HttpStatusCode.Unauthorized, unauthGames.StatusCode);
 
-            using var adminClient = Client(endpoint, certificate);
+            using var adminClient = TestTls.CreateClient(endpoint, certificate);
             var adminAuth = await new SessionHttpClient(adminClient).AuthenticateUserAsync(
                 new() { Username = Admin, Password = password },
                 Token
@@ -294,7 +293,7 @@ public sealed class WebHostTests
                 $"--Access:Password={password}"
             );
 
-            using var readerClient = Client(endpoint, certificate);
+            using var readerClient = TestTls.CreateClient(endpoint, certificate);
             var readerAuth = await new SessionHttpClient(readerClient).AuthenticateUserAsync(
                 new() { Username = Reader, Password = password },
                 Token
@@ -356,26 +355,4 @@ public sealed class WebHostTests
         Assert.Equal("item.updated", payload.RootElement.GetProperty("type").GetString());
         Assert.Equal("42", payload.RootElement.GetProperty("payload").GetProperty("id").GetString());
     }
-
-    private static X509Certificate2 LocalCertificate()
-    {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddIpAddress(IPAddress.Loopback);
-        request.CertificateExtensions.Add(names.Build());
-        var now = DateTimeOffset.UtcNow;
-        return request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
-    }
-
-    private static HttpClient Client(Uri endpoint, X509Certificate2 certificate) =>
-        new(
-            new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (_, remote, _, _) => certificate.Equals(remote),
-            }
-        )
-        {
-            BaseAddress = endpoint,
-        };
 }

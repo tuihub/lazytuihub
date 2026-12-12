@@ -43,6 +43,8 @@ jobs:
           persist-credentials: false
       - name: Install project tools
         uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet node pnpm
       - name: Install Node dependencies
         run: mise exec -- pnpm install --frozen-lockfile
       - name: Restore .NET tools
@@ -51,5 +53,5 @@ jobs:
         run: mise run setup:datasets
       - name: Build
         run: mise run build
-      - name: Compare local and HTTP calls
-        run: mise -E development run demo:api
+      - name: Run product tests
+        run: mise run test

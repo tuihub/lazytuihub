@@ -6,8 +6,6 @@ namespace LazyTuiHub.Operations;
 
 internal sealed class DaoOperations(PluginRuntime runtime)
 {
-    internal const string CleanupNotice = RetentionRuntime.CleanupNotice;
-
     [Capability("Inspect storage providers, plugin requirements and retention.")]
     public object List() =>
         new
@@ -25,7 +23,10 @@ internal sealed class DaoOperations(PluginRuntime runtime)
             Retention = runtime.Retention.List(),
         };
 
-    [Capability("Clean expired records from explicitly delegated tables.", DataLossNotice = CleanupNotice)]
+    [Capability(
+        "Clean expired records from explicitly delegated tables.",
+        DataLossNotice = RetentionRuntime.CleanupNotice
+    )]
     public object Clean(CancellationToken token) => runtime.Retention.Clean(DateTimeOffset.UtcNow, token);
 
     [Capability("Pause retention for a table.")]

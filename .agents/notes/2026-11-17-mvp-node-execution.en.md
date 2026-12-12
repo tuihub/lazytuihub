@@ -8,7 +8,7 @@ English | [中文](2026-11-17-mvp-node-execution.zh.md)
 
 ## Scope and status
 
-The runner exposes the [framework’s](2026-11-17-mvp-framework.en.md) port and synchronization contracts. [WorkflowDemo](../../src/LazyTuiHub/Examples/WorkflowDemo.cs) exercises both delivery modes in a single node.
+The runner exposes the [framework’s](2026-11-17-mvp-framework.en.md) port and synchronization contracts. [WorkflowDemo](../../tests/RssDemo/WorkflowDemo.cs) exercises both delivery modes in a single node.
 
 ## Node and port declarations
 
@@ -97,7 +97,7 @@ The runner reports running, waiting-synchronization, synchronized, completed, an
 
 Product tests exercise interleaved and repeated keys, incomplete groups on port closure or cancellation, port name/type/mode mismatches and early consumer exit. They also cover fan-out, backpressure, fan-in, failure cancellation, RSS and HTTP.
 
-When build and test tasks run together, mise uses [wait_for](https://mise.jdx.dev/tasks/task-configuration.html#wait-for) to order writes to shared .NET outputs. Running a test or demo on its own adds no build-task prerequisite.
+When `check:analyzers` and `test` run together, mise uses [wait_for](https://mise.jdx.dev/tasks/task-configuration.html#wait-for) to order writes to shared .NET outputs, while `test` ensures embedded Web assets are built via `build:web`.
 
 ## Remaining boundaries
 

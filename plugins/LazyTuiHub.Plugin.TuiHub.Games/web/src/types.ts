@@ -3,7 +3,7 @@ export type ShelfSort = 'Title' | 'Recently played' | 'Most played';
 export type ViewMode = 'grid' | 'table';
 export type MainSection = 'library' | 'sources';
 
-export interface GamesPermissions {
+interface GamesPermissions {
   readonly canAdd: boolean;
   readonly canViewSources: boolean;
   readonly canManageSources: boolean;
@@ -17,17 +17,19 @@ export interface ProviderInfo {
   readonly signInPage: string;
 }
 
-export interface OfflineCatalogInfo {
+interface OfflineCatalogInfo {
   readonly providerId: string;
   readonly databasePath: string;
   readonly available: boolean;
 }
 
-export interface ScannerInfo {
+interface ScannerInfo {
   readonly id: string;
+  readonly name: string;
+  readonly description: string;
 }
 
-export interface GameOriginBasic {
+interface GameOriginBasic {
   readonly id: string;
   readonly provider: string;
   readonly externalId: string;
@@ -35,7 +37,6 @@ export interface GameOriginBasic {
   readonly local: boolean;
   readonly connected: boolean;
   readonly lastSync: string | null;
-  readonly revision: number;
 }
 
 export interface GameOriginView extends GameOriginBasic {
@@ -43,7 +44,7 @@ export interface GameOriginView extends GameOriginBasic {
   readonly hasNews: boolean;
 }
 
-export interface ScopeCounts {
+interface ScopeCounts {
   readonly all: number;
   readonly installed: number;
   readonly online: number;
@@ -69,14 +70,10 @@ export interface GameShelfItem {
   readonly accounts: number;
   readonly installations: number;
   readonly cover: string | null;
-  readonly iconUrl: string | null;
   readonly totalMinutes: number | null;
   readonly lastPlayed: string | null;
   readonly aliases: readonly string[];
-  readonly categories: readonly string[];
   readonly providers: readonly string[];
-  readonly released: string | null;
-  readonly developers: string | null;
   readonly needsMatch: boolean;
   readonly summary: string;
 }
@@ -87,7 +84,7 @@ export interface GameEntry {
   readonly categories: readonly string[];
 }
 
-export interface GameFieldView {
+interface GameFieldView {
   readonly name: string;
   readonly value: string;
   readonly source: string;
@@ -104,32 +101,28 @@ export interface GameMetadata {
   readonly alternativeTitle?: string | null;
   readonly developers?: readonly string[] | null;
   readonly publishers?: readonly string[] | null;
-  readonly sourceKind?: string | null;
   readonly otherTitles?: readonly string[] | null;
 }
 
-export interface GameSession {
+interface GameSession {
   readonly device: string;
   readonly start: string;
   readonly duration: string;
 }
 
-export interface GameActivity {
+interface GameActivity {
   readonly totalMinutes: number | null;
   readonly recentMinutes: number | null;
   readonly lastPlayed: string | null;
   readonly platformMinutes: Readonly<Record<string, number>>;
-  readonly iconUrl: string | null;
 }
 
-export interface InstallationEvidence {
+interface InstallationEvidence {
   readonly store: string | null;
   readonly engine: string | null;
   readonly signals: readonly string[];
-  readonly entries: readonly string[];
   readonly titleFile: string | null;
   readonly rule: string | null;
-  readonly hints: Readonly<Record<string, string>> | null;
 }
 
 export interface GameAvailability {
@@ -152,7 +145,6 @@ export interface GameDetail {
   readonly sources: readonly GameMetadata[];
   readonly sessions: readonly GameSession[];
   readonly availability: readonly GameAvailability[];
-  readonly installations: readonly GameAvailability[];
 }
 
 export interface CatalogCandidate {
@@ -190,11 +182,7 @@ export interface ShelfQueryParams {
 export type ActiveDialog =
   | { readonly type: 'add-game' }
   | { readonly type: 'connect-account'; readonly defaultProvider?: string }
-  | {
-      readonly type: 'scan-directory';
-      readonly defaultScanner?: string;
-      readonly defaultRoot?: string;
-    }
+  | { readonly type: 'scan-directory' }
   | { readonly type: 'identify-game'; readonly gameId: string }
   | { readonly type: 'edit-metadata'; readonly gameId: string }
   | {

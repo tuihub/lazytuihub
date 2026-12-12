@@ -17,7 +17,7 @@ internal sealed class BangumiAccount : GameAccountProvider
         CancellationToken token
     )
     {
-        var me = await ReadAsync(client, new Uri(Api, "me"), "Bearer", secret, null, token);
+        var me = await ReadAsync(client, new Uri(Api, "me"), secret, null, token);
         return new(
             me.GetProperty("id").GetInt64().ToString(CultureInfo.InvariantCulture),
             me.GetProperty("nickname").GetString() ?? me.GetProperty("username").GetString()!
@@ -31,7 +31,7 @@ internal sealed class BangumiAccount : GameAccountProvider
         CancellationToken token
     )
     {
-        var me = await ReadAsync(client, new Uri(Api, "me"), "Bearer", secret, null, token);
+        var me = await ReadAsync(client, new Uri(Api, "me"), secret, null, token);
         if (!me.GetProperty("id").GetRawText().Equals(id, StringComparison.Ordinal))
             throw new InvalidOperationException("Reconnect the Bangumi account.");
         var username = me.GetProperty("username").GetString()!;
@@ -46,7 +46,7 @@ internal sealed class BangumiAccount : GameAccountProvider
                     $"users/{Uri.EscapeDataString(username)}/collections?subject_type=4&limit={pageSize}&offset={games.Count}"
                 )
             );
-            var page = await ReadAsync(client, uri, "Bearer", secret, null, token);
+            var page = await ReadAsync(client, uri, secret, null, token);
             var rows = page.GetProperty("data");
             foreach (var row in rows.EnumerateArray())
             {

@@ -1,8 +1,9 @@
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
-using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 using LazyTuiHub.Sdk;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
@@ -26,9 +27,6 @@ internal sealed class ArticlePlugin : IApplicationPlugin
         foreach (var workflow in ArticleModule.Pipelines())
             registration.Workflows.Add(workflow);
         registration.AddCapabilities<LocalArticleOperations>("articles");
-        registration.Services.AddTransient<ArticleOperations>(services =>
-            services.GetRequiredService<LocalArticleOperations>()
-        );
         registration.Pages.Add(
             new("reader", "Reader", "book", new(PluginProject.Id, "articles", AccessMode.Read), Order: 10)
         );

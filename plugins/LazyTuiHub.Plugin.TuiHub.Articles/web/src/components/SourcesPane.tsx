@@ -27,7 +27,7 @@ import type { Key } from 'react';
 import { isSameScope, useReaderStore } from '../store';
 import type { Feed, ReaderScope, SourceEntry } from '../types';
 
-export interface SourcesPaneProps {
+interface SourcesPaneProps {
   totals: { unread: number; today: number; all: number };
   rssAvailable: boolean;
   canSubscribe: boolean;

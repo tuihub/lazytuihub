@@ -27,7 +27,7 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { ApiError, revokeSession } from '../services/apiClient';
+import { formatErrorMessage, revokeSession } from '../services/apiClient';
 import { appRouter } from '../services/router';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse } from '../types/api';
@@ -165,10 +165,10 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
       notifyHost({
         tone: 'notice',
         title: 'Session revoke notice',
-        description:
-          error instanceof ApiError
-            ? error.message
-            : 'Cleared local session even though revoke request failed.',
+        description: formatErrorMessage(
+          error,
+          'Cleared local session even though revoke request failed.',
+        ),
       });
     } finally {
       clearSession('Signed out.');

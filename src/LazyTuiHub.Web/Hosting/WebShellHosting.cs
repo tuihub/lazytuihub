@@ -1,4 +1,3 @@
-using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
@@ -20,13 +19,12 @@ internal static class WebShellHosting
 
     private static async Task ServePluginAssetAsync(
         HttpContext context,
-        PluginRuntime plugins,
         WebAssetStore assets,
         string pluginId,
         string path
     )
     {
-        var opened = plugins.TryOpenWebAsset(pluginId, path, out var stream, out var etag);
+        var opened = assets.TryOpenPluginAsset(pluginId, path, out var stream, out var etag);
         await using (stream)
         {
             if (!opened || stream is null)

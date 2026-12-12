@@ -20,7 +20,7 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { ApiError, hostFetchJson } from '../services/apiClient';
+import { formatErrorMessage, hostFetchJson } from '../services/apiClient';
 import { useShellStore } from '../state/shellStore';
 import type { FsBrowseResponse } from '../types/api';
 
@@ -226,13 +226,7 @@ function DirectoryBrowserContent({
           {fsQuery.isError ? (
             <InlineAlert variant="negative">
               <Heading>Unable to browse directory</Heading>
-              <Content>
-                {fsQuery.error instanceof ApiError
-                  ? fsQuery.error.message
-                  : fsQuery.error instanceof Error
-                    ? fsQuery.error.message
-                    : 'Directory request failed.'}
-              </Content>
+              <Content>{formatErrorMessage(fsQuery.error, 'Directory request failed.')}</Content>
             </InlineAlert>
           ) : null}
 

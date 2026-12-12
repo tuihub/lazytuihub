@@ -9,7 +9,7 @@ protoc = "36.2"
 "go:github.com/rhysd/actionlint/cmd/actionlint" = "1.7.12"
 
 [vars]
-csharp_roots = "src plugins tests .agents"
+csharp_roots = "src plugins tests"
 workspace_database = "{{config_root}}/.local/workspace/workspace.db"
 aip_repository = "https://github.com/aip-dev/google.aip.dev.git"
 aip_revision = "2ccc61a4e09882bdd63aea1a42dceebc37bf3bd5"
@@ -56,8 +56,9 @@ run = "dotnet run --project src/LazyTuiHub -- --cli"
 
 [tasks.test]
 description = "Test pipeline execution, RSS, SQLite, and local/HTTP behavior"
+depends = ["build:web"]
 wait_for = ["check:analyzers"]
-run = "node .agents/scripts/time-test.mjs dotnet run --project tests/LazyTuiHub.Tests --task-args"
+run = "dotnet run --project tests/LazyTuiHub.Tests --"
 
 [tasks.check]
 description = "Run all checks"
@@ -69,7 +70,7 @@ depends = ["check:analyzers", "check:format", "check:duplicates", "check:web"]
 
 [tasks."format:web"]
 description = "Format web frontend and tooling files"
-run = "pnpm exec biome check --write .agents/web src/LazyTuiHub.Web/web/src plugins"
+run = "pnpm exec biome check --write"
 
 [tasks."format:code"]
 description = "Format C# and web code"

@@ -17,71 +17,46 @@ namespace LazyTuiHub.Tests;
 public sealed class RssApiTests
 {
     [Fact]
-    public async Task MissingFeedIdReturnsTheSameErrorThroughLocalAndHttpClients()
-    {
-        using var workspace = new PluginWorkspace();
-        await using var app = ApplicationHost.Create(["--demo", "true", "--database", workspace.Database]);
-        var token = TestContext.Current.CancellationToken;
-        await app.StartAsync(token);
-        try
-        {
-            using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-            foreach (var api in new IRssApi[] { app.Services.GetRequiredService<IRssApi>(), new RssHttpClient(http) })
-            {
-                var error = await Assert.ThrowsAsync<RpcException>(() =>
-                    api.GetFeedAsync(new() { Name = "feeds/" }, token)
-                );
-                Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
-            }
-        }
-        finally
-        {
-            await app.StopAsync(CancellationToken.None);
-        }
-    }
-
-    [Fact]
     public async Task PaginationErrorsAndRequestIdsSurviveHttpAndRestart()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"lazytuihub-api-test-{Guid.NewGuid():N}");
         var database = Path.Combine(directory, "workspace.db");
         var request = new CreateFeedRequest { RequestId = Guid.NewGuid().ToString("D") };
+        var token = TestContext.Current.CancellationToken;
         Feed saved;
         string pageToken;
         try
         {
-            await using (var app = ApplicationHost.Create(["--demo", "true", "--database", database]))
+            await using (var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--database", database]))
             {
                 app.MapGet("/fixture", () => Results.Text(RssFixture.FeedXml, "application/rss+xml"));
-                await app.StartAsync(cancellationToken: TestContext.Current.CancellationToken);
+                await app.StartAsync(cancellationToken: token);
                 try
                 {
                     using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
                     IRssApi remote = new RssHttpClient(http);
                     var articleApi = new ArticleHttpClient(http);
+                    foreach (var api in new[] { app.Services.GetRequiredService<IRssApi>(), remote })
+                    {
+                        var missing = await Assert.ThrowsAsync<RpcException>(() =>
+                            api.GetFeedAsync(new() { Name = "feeds/" }, token)
+                        );
+                        Assert.Equal(StatusCode.InvalidArgument, missing.StatusCode);
+                    }
                     request.Feed = new()
                     {
                         Uri = new Uri(http.BaseAddress, "fixture").AbsoluteUri,
                         DisplayName = "API fixture",
                     };
-                    saved = await remote.CreateFeedAsync(
-                        request,
-                        cancellationToken: TestContext.Current.CancellationToken
-                    );
+                    saved = await remote.CreateFeedAsync(request, cancellationToken: token);
                     Assert.Equal(
                         saved,
-                        await remote.GetFeedAsync(
-                            new() { Name = saved.Name },
-                            cancellationToken: TestContext.Current.CancellationToken
-                        )
+                        await remote.GetFeedAsync(new() { Name = saved.Name }, cancellationToken: token)
                     );
-                    await remote.RefreshFeedAsync(
-                        new() { Name = saved.Name },
-                        cancellationToken: TestContext.Current.CancellationToken
-                    );
+                    await remote.RefreshFeedAsync(new() { Name = saved.Name }, cancellationToken: token);
                     var first = await articleApi.ListArticlesAsync(
                         new() { Filter = ArticleFilters.ForSource(saved.Name), PageSize = 1 },
-                        cancellationToken: TestContext.Current.CancellationToken
+                        cancellationToken: token
                     );
                     Assert.Single(first.Articles);
                     Assert.NotEmpty(first.NextPageToken);
@@ -93,7 +68,7 @@ public sealed class RssApiTests
                             PageSize = 5,
                             PageToken = pageToken,
                         },
-                        cancellationToken: TestContext.Current.CancellationToken
+                        cancellationToken: token
                     );
                     Assert.Single(second.Articles);
                     Assert.NotEqual(first.Articles[0].Name, second.Articles[0].Name);
@@ -106,7 +81,7 @@ public sealed class RssApiTests
                                 Filter = ArticleFilters.ForSource(saved.Name, "read = false"),
                                 PageToken = pageToken,
                             },
-                            cancellationToken: TestContext.Current.CancellationToken
+                            cancellationToken: token
                         )
                     );
                     Assert.Equal((int)HttpStatusCode.BadRequest, error.StatusCode);
@@ -118,15 +93,12 @@ public sealed class RssApiTests
                     var invalid = await Assert.ThrowsAsync<RssApiException>(() =>
                         remote.CreateFeedAsync(
                             new() { Feed = request.Feed, RequestId = Guid.Empty.ToString("D") },
-                            cancellationToken: TestContext.Current.CancellationToken
+                            cancellationToken: token
                         )
                     );
                     Assert.Equal((int)HttpStatusCode.BadRequest, invalid.StatusCode);
                     var duplicate = await Assert.ThrowsAsync<RssApiException>(() =>
-                        remote.CreateFeedAsync(
-                            new() { Feed = request.Feed },
-                            cancellationToken: TestContext.Current.CancellationToken
-                        )
+                        remote.CreateFeedAsync(new() { Feed = request.Feed }, cancellationToken: token)
                     );
                     Assert.Equal((int)HttpStatusCode.Conflict, duplicate.StatusCode);
                 }
@@ -135,19 +107,16 @@ public sealed class RssApiTests
                     await app.StopAsync(cancellationToken: CancellationToken.None);
                 }
             }
-            await using var restarted = ApplicationHost.Create(["--demo", "true", "--database", database]);
+            await using var restarted = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--database", database]);
             var local = restarted.Services.GetRequiredService<IRssApi>();
-            Assert.Equal(
-                saved,
-                await local.CreateFeedAsync(request, cancellationToken: TestContext.Current.CancellationToken)
-            );
+            Assert.Equal(saved, await local.CreateFeedAsync(request, cancellationToken: token));
             Assert.Single(
                 (
                     await restarted
                         .Services.GetRequiredService<IArticleApi>()
                         .ListArticlesAsync(
                             new() { Filter = ArticleFilters.ForSource(saved.Name), PageToken = pageToken },
-                            cancellationToken: TestContext.Current.CancellationToken
+                            cancellationToken: token
                         )
                 ).Articles
             );

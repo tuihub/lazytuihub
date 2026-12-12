@@ -25,23 +25,36 @@ export function buildAuthHeaders(extra?: HeadersInit): Headers {
   return headers;
 }
 
-export async function extractErrorMessage(
+export function formatErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return fallback;
+}
+
+async function extractErrorMessage(
   response: Response,
 ): Promise<{ message: string; body: unknown }> {
   const contentType = response.headers.get('content-type') ?? '';
   try {
-    if (contentType.includes('application/json')) {
+    if (contentType.includes('json')) {
       const body: unknown = await response.json();
       if (body && typeof body === 'object') {
         const record = body as Record<string, unknown>;
         if (typeof record.error === 'string' && record.error.trim().length > 0) {
-          return { message: record.error, body };
+          return { message: record.error.trim(), body };
+        }
+        if (record.error && typeof record.error === 'object') {
+          const nested = record.error as Record<string, unknown>;
+          if (typeof nested.message === 'string' && nested.message.trim().length > 0) {
+            return { message: nested.message.trim(), body };
+          }
         }
         if (typeof record.message === 'string' && record.message.trim().length > 0) {
-          return { message: record.message, body };
+          return { message: record.message.trim(), body };
         }
         if (typeof record.detail === 'string' && record.detail.trim().length > 0) {
-          return { message: record.detail, body };
+          return { message: record.detail.trim(), body };
         }
       }
       return { message: `Request failed (${response.status})`, body };
@@ -60,7 +73,7 @@ export async function extractErrorMessage(
   }
 }
 
-export interface HostFetchOptions extends RequestInit {
+interface HostFetchOptions extends RequestInit {
   skipAuthRedirect?: boolean;
 }
 
@@ -100,23 +113,22 @@ export async function hostFetchJson<T>(input: string, init?: HostFetchOptions): 
   if (response.status === 204) {
     return undefined as T;
   }
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (text.length === 0) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
-export async function authenticateUser(
+export function authenticateUser(
   username: string,
   password: string,
 ): Promise<AuthenticateUserResponse> {
-  const response = await fetch('/v1/sessions:authenticateUser', {
+  return hostFetchJson<AuthenticateUserResponse>('/v1/sessions:authenticateUser', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
+    skipAuthRedirect: true,
   });
-  if (!response.ok) {
-    const { message, body } = await extractErrorMessage(response);
-    throw new ApiError(response.status, message, body);
-  }
-  return (await response.json()) as AuthenticateUserResponse;
 }
 
 export async function revokeSession(): Promise<void> {
@@ -124,10 +136,11 @@ export async function revokeSession(): Promise<void> {
   if (!authToken) {
     return;
   }
-  const response = await fetch('/v1/sessions:revokeSession', {
+  const response = await hostFetch('/v1/sessions:revokeSession', {
     method: 'POST',
-    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
+    skipAuthRedirect: true,
   });
   if (!response.ok && response.status !== 401) {
     const { message, body } = await extractErrorMessage(response);
@@ -136,19 +149,5 @@ export async function revokeSession(): Promise<void> {
 }
 
 export function combineSignals(primary: AbortSignal, secondary?: AbortSignal | null): AbortSignal {
-  if (!secondary) {
-    return primary;
-  }
-  if (typeof AbortSignal.any === 'function') {
-    return AbortSignal.any([primary, secondary]);
-  }
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (primary.aborted || secondary.aborted) {
-    controller.abort();
-    return controller.signal;
-  }
-  primary.addEventListener('abort', abort, { once: true });
-  secondary.addEventListener('abort', abort, { once: true });
-  return controller.signal;
+  return secondary ? AbortSignal.any([primary, secondary]) : primary;
 }

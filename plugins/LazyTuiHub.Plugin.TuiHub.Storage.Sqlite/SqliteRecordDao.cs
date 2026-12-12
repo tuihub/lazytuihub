@@ -14,7 +14,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Storage.Sqlite;
     "S2077:Formatting SQL queries is security-sensitive",
     Justification = "DaoNames emits identifiers containing only fixed prefixes and hexadecimal characters."
 )]
-public sealed class SqliteRecordDao(IConnectionSource source) : IRecordDao
+internal sealed class SqliteRecordDao(IConnectionSource source) : IRecordDao
 {
     private const string KeyParameter = "$key";
     private const string ExpiryParameter = "$expiry";

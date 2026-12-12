@@ -1,32 +1,22 @@
 using System.Text.Json;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 
 namespace LazyTuiHub.Plugins;
 
-public sealed class PluginOperations(PluginRuntime plugins, ResourceAccess access, IServiceProvider services)
+public sealed class PluginOperations(PluginRuntime plugins, IServiceProvider services)
 {
-    public string? DiscoveryError => plugins.DiscoveryError;
-
-    [Capability("List the saved and active state of workspace plugins.")]
-    public IReadOnlyList<PluginView> Status()
-    {
-        access.Require(ResourceUri.SystemControl("operations"), AccessMode.Write);
-        return plugins.List();
-    }
-
     [Capability("List plugin status and tasks.")]
     public async Task<object> List(CancellationToken token) =>
         new
         {
             plugins.DiscoveryError,
-            Plugins = Status(),
-            Tasks = await plugins.TasksAsync(token),
+            Plugins = plugins.List(),
+            Tasks = await plugins.Tasks.ListAsync(token),
         };
 
     [Capability("Inspect one plugin and its declarations.")]
     public PluginView Inspect(string plugin) =>
-        Status().Single(p => p.Saved.Spec.Id.Equals(plugin, StringComparison.Ordinal));
+        plugins.List().Single(p => p.Saved.Spec.Id.Equals(plugin, StringComparison.Ordinal));
 
     [Capability("Enable a plugin on the next start.")]
     public object Enable(string plugin) => SetEnabled(plugin, true);
@@ -34,7 +24,7 @@ public sealed class PluginOperations(PluginRuntime plugins, ResourceAccess acces
     [Capability("Disable a plugin on the next start.")]
     public object Disable(string plugin) => SetEnabled(plugin, false);
 
-    public object SetEnabled(string plugin, bool enabled)
+    private object SetEnabled(string plugin, bool enabled)
     {
         plugins.SetEnabled(plugin, enabled);
         return new { Plugin = plugin, RestartRequired = true };

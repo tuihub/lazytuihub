@@ -15,7 +15,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Storage.Sqlite;
     "S2077:Formatting SQL queries is security-sensitive",
     Justification = "DaoNames emits identifiers containing only fixed prefixes and hexadecimal characters."
 )]
-public sealed class SqliteSearchDao(IConnectionSource source) : ISqliteSearch
+internal sealed class SqliteSearchDao(IConnectionSource source) : ISqliteSearch
 {
     public void CreateTable(DaoTable table)
     {

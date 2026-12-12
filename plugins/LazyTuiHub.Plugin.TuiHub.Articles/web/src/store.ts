@@ -6,7 +6,7 @@ import type { ActiveDialog, Article, ReaderScope } from './types';
 
 const SCOPE_STORAGE_KEY = 'reader.scope';
 
-export interface ReaderState {
+interface ReaderState {
   scope: ReaderScope;
   searchInput: string;
   appliedSearch: string;

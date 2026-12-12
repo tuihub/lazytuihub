@@ -21,8 +21,8 @@ mise -E production run release
 | 产品包 | 启动入口 |
 | --- | --- |
 | 宿主（Windows、Linux 与 macOS 统一输出 `host/`） | 运行 `host/` 内的可执行文件，默认启动 HTTP API 与内嵌 Web UI（在现代浏览器打开监听地址）；传入 `--cli` 执行本地交互命令，传入 `--worker=true` 以无头工作节点运行且不映射 Web UI。保留同目录的 `plugins/`，带界面的插件已将各自 Web 资产嵌入对应 `.dll`。无需 macOS `.app` 包装、产品 Swift 构建或 .NET macOS 工作负载；平台签名与公证属于后续分发步骤。 |
-| 远程 CLI（`cli/`） | 运行 `cli/` 内的可执行文件并传入 `--endpoint https://SERVER`。保留同级 `plugins/` 目录。CLI 加载 `Client` 与 `ClientCli` 入口，远程宿主运行后端。 |
+| 远程 CLI（`cli/`） | 运行 `cli/` 内的可执行文件并传入 `--endpoint https://SERVER`。保留同级 `plugins/` 目录。CLI 加载 `Client` 入口，远程宿主运行后端。 |
 
-入口可用不代表每个 RID 都已通过端到端运行与浏览器验证。当前边界见 [Web 工作区指南](desktop-mvp.zh.md)与 [UI 验证指南](desktop-ui-review.zh.md)。
+入口可用不代表每个 RID 都已通过端到端运行与浏览器验证。当前边界见 [Web 工作区指南](web-workspace.zh.md)与 [UI 验证指南](web-ui-review.zh.md)。
 
-维护者更新 SDK 补丁并重新发布，用户随产品更新获得运行时安全修复。详见[交付决策](../../.agents/notes/2026-11-24-dotnet-delivery.zh.md)、[Web UI 工具链 Note](../../.agents/notes/2026-12-11-web-ui-tooling.zh.md)与 [Windows 7 前置依赖](../../.agents/notes/2026-11-23-mvp-win7-cli.zh.md)。
+维护者更新 SDK 补丁并重新发布，用户随产品更新获得运行时安全修复。详见[交付决策](../../.agents/notes/2026-12-12-dotnet-delivery.zh.md)、[Web UI 工具链 Note](../../.agents/notes/2026-12-12-web-ui-tooling.zh.md)与 [Windows 7 前置依赖](../../.agents/notes/2026-11-23-mvp-win7-cli.zh.md)。

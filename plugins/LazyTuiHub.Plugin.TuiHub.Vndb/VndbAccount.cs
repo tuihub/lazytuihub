@@ -7,6 +7,7 @@ internal sealed class VndbAccount : GameAccountProvider
     private static readonly Uri Api = new("https://api.vndb.org/kana/");
     public override string Id => "vndb";
     public override Uri SignInPage { get; } = new("https://vndb.org/u/tokens");
+    protected override string AuthorizationScheme => "Token";
 
     public override Task<PlatformIdentity> IdentifyAsync(
         HttpClient client,
@@ -15,9 +16,9 @@ internal sealed class VndbAccount : GameAccountProvider
         CancellationToken token
     ) => IdentityAsync(client, secret, token);
 
-    private static async Task<PlatformIdentity> IdentityAsync(HttpClient client, string secret, CancellationToken token)
+    private async Task<PlatformIdentity> IdentityAsync(HttpClient client, string secret, CancellationToken token)
     {
-        var me = await ReadAsync(client, new Uri(Api, "authinfo"), "Token", secret, null, token);
+        var me = await ReadAsync(client, new Uri(Api, "authinfo"), secret, null, token);
         if (!me.GetProperty("permissions").EnumerateArray().Any(item => item.ValueEquals("listread")))
             throw new InvalidOperationException("Enable listread for this VNDB token to include private entries.");
         return new(me.GetProperty("id").GetString()!, me.GetProperty("username").GetString()!);
@@ -42,7 +43,6 @@ internal sealed class VndbAccount : GameAccountProvider
             var page = await ReadAsync(
                 client,
                 new Uri(Api, "ulist"),
-                "Token",
                 secret,
                 new
                 {

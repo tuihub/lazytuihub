@@ -71,7 +71,7 @@ public sealed class GeneratePluginDeclaration : Task
         {
             var kind = entry.ItemSpec;
             var type = entry.GetMetadata("Type");
-            if (!(kind == "Server" || kind == "Client" || kind == "ClientCli") || manifest.Entries.ContainsKey(kind))
+            if (!(kind == "Server" || kind == "Client") || manifest.Entries.ContainsKey(kind))
             {
                 Log.LogError("Unknown or duplicate PluginEntryPoint '{0}'.", kind);
                 continue;

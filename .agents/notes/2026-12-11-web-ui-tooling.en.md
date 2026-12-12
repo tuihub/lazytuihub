@@ -1,5 +1,7 @@
 ---
-status: implemented
+status: archived
+superseded_by:
+  - 2026-12-12-web-ui-tooling.en.md
 category: repository
 ---
 # Web UI toolchain and Avalonia product retirement

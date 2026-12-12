@@ -26,7 +26,21 @@ internal sealed class GameConnections(
         var service = Provider(provider);
         var identity = await service.IdentifyAsync(http, tokenText, showBrowser, token);
         var secret = service.UsesToken ? Protector(provider, identity.Id).Protect(tokenText) : string.Empty;
-        return library.Connect(provider, identity, false, secret);
+        var origin = library.Connect(provider, identity, false, secret);
+        if (!service.SyncOnConnect)
+            return origin;
+        try
+        {
+            await SyncAsync(origin.Id, token);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"Account {origin.ExternalId} connected. Library sync failed: {error.Message} Retry Sync for {origin.Id}.",
+                error
+            );
+        }
+        return library.Origins().Single(item => item.Id.Equals(origin.Id, StringComparison.Ordinal));
     }
 
     public async Task<int> SyncAsync(string connection, CancellationToken token)

@@ -16,7 +16,7 @@ import { createUuidV4, formatApiError } from '../api';
 import { isSafeExternalUrl } from '../sanitize';
 import type { ActiveDialog, Feed } from '../types';
 
-export interface FeedDialogsProps {
+interface FeedDialogsProps {
   dialog: ActiveDialog;
   isAdding: boolean;
   isRenaming: boolean;

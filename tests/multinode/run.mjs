@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, mkdtempDisposable, readFile, rm, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, mkdtempDisposable, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {publishHost} from '../../.agents/scripts/release.mjs';
@@ -16,10 +16,22 @@ const platform = process.env.TEST_APP_PLATFORM || process.env.DOCKER_DEFAULT_PLA
 const [os, arch] = platform.split('/');
 const rid = os + '-' + (arch === 'amd64' ? 'x64' : arch);
 publishHost(rid, publish.path);
+const testComputeId = 'lazytuihub.plugin.tuihub.test-compute';
+const testComputeAssembly = 'LazyTuiHub.Plugin.TuiHub.TestCompute.dll';
+const testComputeProject = path.join(root, 'tests/multinode/TestComputePlugin/LazyTuiHub.Plugin.TuiHub.TestCompute.csproj');
+const testComputeBuild = path.join(publish.path, '.test-compute-build');
+execFileSync('dotnet', ['build', testComputeProject, '-c', 'Release', '-o', testComputeBuild], {cwd: root, stdio: 'inherit'});
+const testComputeTarget = path.join(publish.path, 'plugins', testComputeId);
+await mkdir(testComputeTarget, {recursive: true});
+await copyFile(path.join(testComputeBuild, testComputeAssembly), path.join(testComputeTarget, testComputeAssembly));
+await rm(testComputeBuild, {recursive: true, force: true});
+const testComputeEntry = {id: testComputeId, assembly: testComputeAssembly, required: false};
 const distribution = JSON.parse(await readFile(path.join(publish.path, 'plugins/plugins.json'), 'utf8'));
+distribution.push(testComputeEntry);
+await writeFile(path.join(publish.path, 'plugins/plugins.json'), JSON.stringify(distribution, null, 2) + '\n');
 const workerCore = distribution.find(plugin => plugin.id === 'lazytuihub.plugin.tuihub.core');
 assert.ok(workerCore, 'The worker fixture requires the distributed core plugin.');
-await writeFile(path.join(publish.path, 'worker-plugins.json'), JSON.stringify([workerCore]));
+await writeFile(path.join(publish.path, 'worker-plugins.json'), JSON.stringify([workerCore, testComputeEntry]));
 const {runtimeOptions} = JSON.parse(await readFile(path.join(publish.path, 'LazyTuiHub.runtimeconfig.json'), 'utf8'));
 const runtime = runtimeOptions.includedFrameworks.find(framework => framework.name === 'Microsoft.NETCore.App');
 const env = {...process.env, TEST_APP_PLATFORM: platform, DOTNET_RUNTIME_TAG: runtime.version.split('.').slice(0, 2).join('.'), TEST_PUBLISH_DIR: publish.path,

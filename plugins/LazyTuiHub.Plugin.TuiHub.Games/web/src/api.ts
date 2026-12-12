@@ -12,17 +12,7 @@ import type {
   ShelfQueryParams,
 } from './types';
 
-export const GAMES_API_BASE = '/api/plugins/lazytuihub.plugin.tuihub.games';
-
-export class GamesApiError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = 'GamesApiError';
-    this.status = status;
-  }
-}
+const API_BASE = '/api/plugins/lazytuihub.plugin.tuihub.games';
 
 export function getErrorMessage(error: unknown, fallback = 'Request failed.'): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -31,46 +21,21 @@ export function getErrorMessage(error: unknown, fallback = 'Request failed.'): s
   return fallback;
 }
 
-async function parseErrorMessage(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { error?: unknown; message?: unknown } | null;
-    if (body && typeof body.error === 'string' && body.error.trim().length > 0) {
-      return body.error;
-    }
-    if (body && typeof body.message === 'string' && body.message.trim().length > 0) {
-      return body.message;
-    }
-  } catch {
-    // Non-JSON error body; fall through to status text.
-  }
-  return response.statusText || `HTTP ${response.status}`;
-}
-
-async function requestJson<T>(api: PluginApiClient, path: string, init?: RequestInit): Promise<T> {
-  const response = await api.fetch(`${GAMES_API_BASE}${path}`, init);
-  if (!response.ok) {
-    const message = await parseErrorMessage(response);
-    throw new GamesApiError(message, response.status);
-  }
-  return (await response.json()) as T;
-}
-
 function jsonInit(method: string, body?: unknown, signal?: AbortSignal): RequestInit {
-  const init: RequestInit = {
+  return {
     method,
     signal,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   };
-  if (body !== undefined) {
-    init.headers = { 'Content-Type': 'application/json' };
-    init.body = JSON.stringify(body);
-  }
-  return init;
 }
 
 export function createGamesApi(api: PluginApiClient) {
+  const fetchGamesJson = <T>(path: string, init?: RequestInit): Promise<T> =>
+    api.fetchJson<T>(`${API_BASE}${path}`, init);
+
   return {
     getOverview(signal?: AbortSignal): Promise<GamesOverview> {
-      return requestJson<GamesOverview>(api, '/overview', { signal });
+      return fetchGamesJson<GamesOverview>('/overview', { signal });
     },
 
     async getShelf(params: ShelfQueryParams, signal?: AbortSignal): Promise<GameShelfItem[]> {
@@ -81,20 +46,18 @@ export function createGamesApi(api: PluginApiClient) {
       search.set('scope', params.scope);
       search.set('sort', params.sort);
       if (params.connection) search.set('connection', params.connection);
-      const data = await requestJson<{ items: GameShelfItem[] }>(
-        api,
-        `/shelf?${search.toString()}`,
-        { signal },
-      );
+      const data = await fetchGamesJson<{ items: GameShelfItem[] }>(`/shelf?${search.toString()}`, {
+        signal,
+      });
       return data.items;
     },
 
     getGame(id: string, signal?: AbortSignal): Promise<GameDetail> {
-      return requestJson<GameDetail>(api, `/games/${encodeURIComponent(id)}`, { signal });
+      return fetchGamesJson<GameDetail>(`/games/${encodeURIComponent(id)}`, { signal });
     },
 
     addGame(title: string): Promise<GameEntry> {
-      return requestJson<GameEntry>(api, '/games', jsonInit('POST', { title }));
+      return fetchGamesJson<GameEntry>('/games', jsonInit('POST', { title }));
     },
 
     async searchCatalog(
@@ -103,8 +66,7 @@ export function createGamesApi(api: PluginApiClient) {
       signal?: AbortSignal,
     ): Promise<GameMetadata[]> {
       const search = new URLSearchParams({ provider, query });
-      const data = await requestJson<{ items: GameMetadata[] }>(
-        api,
+      const data = await fetchGamesJson<{ items: GameMetadata[] }>(
         `/catalog/search?${search.toString()}`,
         { signal },
       );
@@ -112,16 +74,14 @@ export function createGamesApi(api: PluginApiClient) {
     },
 
     importCatalog(provider: string, sourceId: string, gameId?: string): Promise<GameEntry> {
-      return requestJson<GameEntry>(
-        api,
+      return fetchGamesJson<GameEntry>(
         '/catalog/import',
         jsonInit('POST', { provider, sourceId, ...(gameId ? { gameId } : {}) }),
       );
     },
 
     bindConnection(provider: string, personalToken?: string): Promise<ConnectionAttemptResponse> {
-      return requestJson<ConnectionAttemptResponse>(
-        api,
+      return fetchGamesJson<ConnectionAttemptResponse>(
         '/connections',
         jsonInit('POST', { provider, ...(personalToken ? { personalToken } : {}) }),
       );
@@ -131,24 +91,21 @@ export function createGamesApi(api: PluginApiClient) {
       pendingId: string,
       signal?: AbortSignal,
     ): Promise<PendingConnectionStatus> {
-      return requestJson<PendingConnectionStatus>(
-        api,
+      return fetchGamesJson<PendingConnectionStatus>(
         `/connections/pending/${encodeURIComponent(pendingId)}`,
         { signal },
       );
     },
 
     syncConnection(id: string): Promise<{ connectionId: string; syncedCount: number }> {
-      return requestJson<{ connectionId: string; syncedCount: number }>(
-        api,
+      return fetchGamesJson<{ connectionId: string; syncedCount: number }>(
         `/connections/${encodeURIComponent(id)}/sync`,
         jsonInit('POST'),
       );
     },
 
     disconnectConnection(id: string): Promise<{ connectionId: string; disconnected: boolean }> {
-      return requestJson<{ connectionId: string; disconnected: boolean }>(
-        api,
+      return fetchGamesJson<{ connectionId: string; disconnected: boolean }>(
         `/connections/${encodeURIComponent(id)}`,
         jsonInit('DELETE'),
       );
@@ -158,20 +115,18 @@ export function createGamesApi(api: PluginApiClient) {
       id: string,
       refresh = true,
     ): Promise<{ connectionId: string; followedCount: number }> {
-      return requestJson<{ connectionId: string; followedCount: number }>(
-        api,
+      return fetchGamesJson<{ connectionId: string; followedCount: number }>(
         `/connections/${encodeURIComponent(id)}/news`,
         jsonInit('POST', { refresh }),
       );
     },
 
     scanDirectory(scanner: string, root: string): Promise<ScanSummary> {
-      return requestJson<ScanSummary>(api, '/scan', jsonInit('POST', { scanner, root }));
+      return fetchGamesJson<ScanSummary>('/scan', jsonInit('POST', { scanner, root }));
     },
 
     async getCandidates(gameId: string, signal?: AbortSignal): Promise<CatalogCandidate[]> {
-      const data = await requestJson<{ candidates: CatalogCandidate[] }>(
-        api,
+      const data = await fetchGamesJson<{ candidates: CatalogCandidate[] }>(
         `/games/${encodeURIComponent(gameId)}/candidates`,
         { signal },
       );
@@ -179,8 +134,7 @@ export function createGamesApi(api: PluginApiClient) {
     },
 
     linkCatalog(gameId: string, provider: string, sourceId: string): Promise<GameDetail> {
-      return requestJson<GameDetail>(
-        api,
+      return fetchGamesJson<GameDetail>(
         `/games/${encodeURIComponent(gameId)}/link`,
         jsonInit('POST', { provider, sourceId }),
       );
@@ -188,8 +142,7 @@ export function createGamesApi(api: PluginApiClient) {
 
     unlinkCatalog(gameId: string, provider: string, sourceId: string): Promise<GameDetail> {
       const search = new URLSearchParams({ provider, sourceId });
-      return requestJson<GameDetail>(
-        api,
+      return fetchGamesJson<GameDetail>(
         `/games/${encodeURIComponent(gameId)}/link?${search.toString()}`,
         jsonInit('DELETE'),
       );
@@ -198,8 +151,7 @@ export function createGamesApi(api: PluginApiClient) {
     fillMetadata(
       gameId: string,
     ): Promise<{ gameId: string; linkedCount: number; game: GameDetail }> {
-      return requestJson<{ gameId: string; linkedCount: number; game: GameDetail }>(
-        api,
+      return fetchGamesJson<{ gameId: string; linkedCount: number; game: GameDetail }>(
         `/games/${encodeURIComponent(gameId)}/fill`,
         jsonInit('POST'),
       );
@@ -208,15 +160,12 @@ export function createGamesApi(api: PluginApiClient) {
     patchFields(
       gameId: string,
       payload: {
-        field?: string;
-        value?: string | null;
-        fields?: Record<string, string | null>;
         title?: string;
         categories?: string[];
+        fields?: Record<string, string | null>;
       },
     ): Promise<GameDetail> {
-      return requestJson<GameDetail>(
-        api,
+      return fetchGamesJson<GameDetail>(
         `/games/${encodeURIComponent(gameId)}/fields`,
         jsonInit('PATCH', payload),
       );
@@ -227,24 +176,21 @@ export function createGamesApi(api: PluginApiClient) {
       evidence: string,
       gameId: string,
     ): Promise<{ assigned: boolean }> {
-      return requestJson<{ assigned: boolean }>(
-        api,
+      return fetchGamesJson<{ assigned: boolean }>(
         '/observations/assign',
         jsonInit('POST', { connection, evidence, gameId }),
       );
     },
 
     splitObservation(connection: string, evidence: string, title: string): Promise<GameEntry> {
-      return requestJson<GameEntry>(
-        api,
+      return fetchGamesJson<GameEntry>(
         '/observations/split',
         jsonInit('POST', { connection, evidence, title }),
       );
     },
 
     followGameNews(gameId: string): Promise<{ gameId: string; feeds: string[] }> {
-      return requestJson<{ gameId: string; feeds: string[] }>(
-        api,
+      return fetchGamesJson<{ gameId: string; feeds: string[] }>(
         `/games/${encodeURIComponent(gameId)}/news`,
         jsonInit('POST'),
       );

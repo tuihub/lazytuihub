@@ -4,7 +4,7 @@ using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 
-public class ArticleOperations(IArticleApi api)
+internal class ArticleOperations(IArticleApi api)
 {
     [Capability("Count visible articles and unread articles by source.")]
     public Task<SummarizeArticlesResponse> Summary(CancellationToken token) => api.SummarizeArticlesAsync(new(), token);

@@ -23,29 +23,29 @@ category: architecture
 | 核心插件 | 宿主将 Core（问候服务、定时器和 HTTP 节点）及 Storage.Sqlite（工作区 DAO 工具）列为必需项。用户可停用其他随附插件。 |
 | 最小框架 | 加载器、框架元数据存储及必要诊断独立于插件实现，在插件缺失时仍能启动。 |
 
-宿主负责启动配置、发现与装配、共享服务容器和应用生命周期。业务插件拥有业务服务、业务存储及初始化、节点适配、HTTP 适配器、CLI 与 GUI 共享的类型化操作和后台任务。通用框架库和共享契约不因采用 DLL 就全部成为可选插件。既有 Proto／HTTP 约定继续有效，本轮不另行设计插件管理 API。
+宿主负责启动配置、发现与装配、共享服务容器和应用生命周期。业务插件拥有业务服务、业务存储及初始化、节点适配、HTTP 适配器、CLI 与 Web 界面共享的类型化操作和后台任务。通用框架库和共享契约不因采用 DLL 就全部成为可选插件。既有 Proto／HTTP 约定继续有效，本轮不另行设计插件管理 API。
 
 ## 源码归属与插件协作
 
 每个插件 ID 对应 [plugins](../../plugins/) 下的一个源码根目录和根目录中的一个 C# 项目。后端、共用前端逻辑、内嵌 Web UI 产物、CLI、公开类型和资源随同一 DLL 交付。小插件可以平铺文件；业务增多时按职责分目录。包和源码目录建议使用 ID 的 PascalCase 写法。迁出到独立仓库时可调整项目引用、构建配置、脚本和 CI，业务源码保持原样。
 
-插件根项目声明 PluginId、显示名 Title、可选的 PluginVersion 和各 PluginEntryPoint 的角色（`Server`、`Client`、`ClientCli`）与类型。基础 SDK 的构建规则生成插件清单（`LazyTuiHub.plugin.json`）并嵌入 DLL，存在 `web/` 资产时同时写入 `webEntry`。发行索引从所选项目取得 ID 和 DLL 文件名，由宿主指定核心成员。入口共享插件身份和启停状态。编译器核对入口类型和接口，冷启动时宿主先读程序集元数据，再实例化当前模式所需的入口。入口可使用 internal，提供公开无参构造函数。
+插件根项目声明 PluginId、显示名 Title、可选的 PluginVersion 和各 PluginEntryPoint 的角色（`Server`、`Client`）与类型。基础 SDK 的构建规则生成插件清单（`LazyTuiHub.plugin.json`）并嵌入 DLL，存在 `web/` 资产时同时写入 `webEntry`。发行索引从所选项目取得 ID 和 DLL 文件名，由宿主指定核心成员。入口共享插件身份和启停状态。编译器核对入口类型和接口，冷启动时宿主先读程序集元数据，再实例化当前模式所需的入口。入口可使用 internal，提供公开无参构造函数。
 
 | 运行方式 | 宿主调用已声明的入口 |
 | - | - |
 | 服务端／Web 宿主或工作节点 | Server（Web 宿主同时为已激活插件提供嵌入的 `LazyTuiHub.WebUi/*` 资产；工作节点模式不映射 Web UI） |
-| 本地 CLI | Server、Client 和 ClientCli |
-| 连接远端的 CLI | Client 和 ClientCli |
+| 本地 CLI | Server 和 Client |
+| 连接远端的 CLI | Client |
 
-Server 注册业务服务、节点、页面、HTTP 端点和后台任务。Client 注册跨界面共用的操作，按连接方式绑定本地服务或 HTTP 适配器。ClientCli 注册 CLI 专属交互。`ClientGui` 已随 Avalonia 桌面端退役。无头工作节点直接运行完全相同的 DLL，无需图形界面依赖。宿主提供所需依赖时，每个操作系统只需分发一个插件 DLL。私有依赖和外部资源随 DLL 交付。
+Server 注册业务服务、节点、页面、HTTP 端点、目录浏览权限和后台任务。Client 注册跨界面共用的操作及 CLI 交互，按连接方式绑定本地服务或 HTTP 适配器。无头工作节点直接运行完全相同的 DLL，无需图形界面依赖。宿主提供所需依赖时，每个操作系统只需分发一个插件 DLL。私有依赖和外部资源随 DLL 交付。
 
 插件项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)，取得入口契约、构建声明和工作流执行接口。包名、程序集名和根命名空间一致。工作流、DAO 和交互类型保留各自的命名空间，通过包依赖提供。插件通过 NodeRegistration 注册节点，通过 `PluginRegistration.Workflows` 提供工作流定义，通过 IWorkflowExecutor 请求执行。宿主管理节点注册表、计划执行和插件目录。提供 Proto 端点的插件还可引用共享的 API 传输工具。
 
 基础 SDK 的 `StreamWorkflow.Chain` 按声明顺序连接标准流端口，生成普通节点和边，保留节点归属、设置和资源要求。手工连线与顺序连线共用框架的规划器和执行器。API 构建工具生成插件自有的传输适配。业务插件定义 provider 操作及其预期结果。
 
-提供 Web UI 的插件在 `web/` 下维护前端包，并在 `Server` 入口通过 `PluginRegistration.Pages` 注册页面（`DeclaredPage`，含 `Id`、`Title`、可选 `Icon`、可选 `RequiredReadResource` 与 `Order`），通过 `PluginRegistration.MapEndpoints` 映射 `/api/plugins/<pluginId>/*` 下的 HTTP 端点。`LazyTuiHub.Sdk.targets` 将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*` 并在 `plugin.json` 中写入 `webEntry`；`LazyTuiHub.Web` 仅在 `PluginRuntime.IsActive(pluginId)` 为真时提供 `/plugins/<pluginId>/ui/*`，通过原生 DOM `mount(container, context)` 契约加载独立自包含的 ESM 包。为避免同进程受信任插件之间发生意外冲突，`PluginRegistration.PluginDataDirectory` 将插件私有文件隔离到 `<workspace>/plugins/<pluginId>`，`PluginRuntime.ConfigurePlugin` 拒绝未带键的 `HttpClient` 与 `HttpMessageHandler` 注册（要求使用服务键，同时保留多实现插件接口）。[当前 Web 前端契约](2026-12-11-mvp-web-frontend.zh.md)
+提供 Web UI 的插件在 `web/` 下维护前端包，并在 `Server` 入口通过 `PluginRegistration.Pages` 注册页面（`DeclaredPage`，含 `Id`、`Title`、可选 `Icon`、可选 `RequiredReadResource` 与 `Order`），通过 `PluginRegistration.MapEndpoints` 映射 `/api/plugins/<pluginId>/*` 下的 HTTP 端点，并在需要目录选择时通过 `PluginRegistration.FilesystemBrowsePermissions` 声明目录浏览授权。`LazyTuiHub.Sdk.targets` 将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*` 并在 `plugin.json` 中写入 `webEntry`；`LazyTuiHub.Web` 仅在 `PluginRuntime.IsActive(pluginId)` 为真时提供 `/plugins/<pluginId>/ui/*`，通过原生 DOM `mount(container, context)` 契约加载独立自包含的 ESM 包。为避免同进程受信任插件之间发生意外冲突，`PluginRegistration.PluginDataDirectory` 将插件私有文件隔离到 `<workspace>/plugins/<pluginId>`，`PluginRuntime.ConfigurePlugin` 拒绝未带键的 `HttpClient` 与 `HttpMessageHandler` 注册（要求使用服务键，同时保留多实现插件接口）。[当前 Web 前端契约](2026-12-11-mvp-web-frontend.zh.md)
 
-插件优先通过工作流节点提供可复用能力，允许其他插件直接引用其有意公开的 public 类型。直接引用由双方维护语义与兼容性，框架仅核对显式声明的插件依赖。插件自己决定如何组织公开类型。例如，[游戏插件的 provider 类型](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)供 Steam、Bangumi 和 VNDB 直接引用。文章插件公开文章草稿和订阅来源接口，RSS 实现该接口，阅读器按服务可用性显示订阅功能。
+插件优先通过工作流节点提供可复用能力，允许其他插件直接引用其有意公开的 public 类型。直接引用由双方维护语义与兼容性，框架仅核对显式声明的插件依赖。插件自己决定如何组织公开类型。例如，[游戏插件的 provider 类型](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)供 Steam、Bangumi 和 VNDB 直接引用。文章插件公开文章草稿与文章 API 契约，Web 阅读器按 `context.activePluginIds` 在 `lazytuihub.plugin.tuihub.rss` 激活时显示订阅控制。
 
 ## 插件标识与资源命名空间
 

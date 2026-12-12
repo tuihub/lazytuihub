@@ -98,11 +98,7 @@ internal sealed class RssStore
             return new BusinessChange<FeedRecord>(feed, [feed.Reference], []);
         });
 
-    public FeedRecord Rename(string id, string title) => Modify(id, title);
-
-    public FeedRecord Delete(string id) => Modify(id, null);
-
-    private FeedRecord Modify(string id, string? title)
+    public FeedRecord Rename(string id, string title)
     {
         var account = access.Account;
         access.Require(
@@ -111,13 +107,11 @@ internal sealed class RssStore
         );
         using var db = database.Open();
         using var command = db.CreateCommand();
-        command.CommandText = title is null
-            ? $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title"
-            : $"UPDATE {feeds} SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title";
+        command.CommandText =
+            $"UPDATE {feeds} SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title";
         command.AddValue(AccountParameter, account);
         command.AddValue(FeedParameter, id);
-        if (title is not null)
-            command.AddValue("$title", title);
+        command.AddValue("$title", title);
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? new(id, reader.GetString(0), reader.GetString(1), account)
@@ -125,6 +119,22 @@ internal sealed class RssStore
                 FeedTitle = reader.GetString(reader.GetOrdinal(FeedTitleColumn)),
             }
             : throw new KeyNotFoundException("The subscription does not exist.");
+    }
+
+    public void Delete(string id)
+    {
+        var account = access.Account;
+        access.Require(
+            ResourceUri.InAccount(PluginProject.Id, account, CollectionName, id),
+            AccessMode.Read | AccessMode.Write
+        );
+        using var db = database.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed";
+        command.AddValue(AccountParameter, account);
+        command.AddValue(FeedParameter, id);
+        if (command.ExecuteNonQuery() == 0)
+            throw new KeyNotFoundException("The subscription does not exist.");
     }
 
     public void CaptureTitle(string id, string title)

@@ -11,7 +11,7 @@ import type {
   WorkflowProblem,
 } from '../types/api';
 
-export interface WorkflowCanvasNodeData extends Record<string, unknown> {
+interface WorkflowCanvasNodeData extends Record<string, unknown> {
   nodeId: string;
   nodeType: string;
   pluginId: string | null;

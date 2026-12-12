@@ -1,4 +1,5 @@
 using LazyTuiHub.Framework;
+using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -6,19 +7,14 @@ namespace LazyTuiHub.Web.Endpoints;
 
 internal static class FilesystemEndpoints
 {
-    private const string GamesPluginId = "lazytuihub.plugin.tuihub.games";
-
     public static void Map(WebApplication app) => app.MapGet("/api/web/fs", Browse);
 
-    private static IResult Browse(string? path, ResourceAccess access) =>
+    private static IResult Browse(string? path, ResourceAccess access, PluginRuntime plugins) =>
         WebApiHelpers.Run(() =>
         {
             var permitted =
                 access.Allows(ResourceUri.SystemControl("operations"), AccessMode.Write)
-                || access.Allows(
-                    ResourceUri.InAccount(GamesPluginId, access.Account, "connections"),
-                    AccessMode.Read | AccessMode.Write
-                );
+                || plugins.AllowsFilesystemBrowse(access);
             if (!permitted)
                 throw new AccessDeniedException();
 
@@ -79,11 +75,7 @@ internal static class FilesystemEndpoints
         {
             return drive.IsReady;
         }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return false;
         }
@@ -105,13 +97,9 @@ internal static class FilesystemEndpoints
                     continue;
                 entries.Add(new(dir.Name, dir.FullName));
             }
-            catch (IOException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                // Skip unreadable directory entries.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Skip inaccessible directory entries.
+                // Skip unreadable or inaccessible directory entries.
             }
         }
         entries.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));

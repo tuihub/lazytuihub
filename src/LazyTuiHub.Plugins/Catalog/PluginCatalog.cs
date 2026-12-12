@@ -17,7 +17,6 @@ internal sealed class PluginCatalog
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            CREATE TABLE IF NOT EXISTS plugin_frontends (id TEXT NOT NULL, role TEXT NOT NULL, declaration TEXT NOT NULL, PRIMARY KEY(id, role));
             CREATE TABLE IF NOT EXISTS plugin_catalog (
                 id TEXT PRIMARY KEY NOT NULL,
                 specification TEXT NOT NULL,
@@ -48,78 +47,7 @@ internal sealed class PluginCatalog
                     )!
                 )
             );
-        reader.Close();
-        command.CommandText = "SELECT id, declaration FROM plugin_frontends ORDER BY id, role";
-        using var entries = command.ExecuteReader();
-        var contributions = new Dictionary<string, List<FrontendDeclaration>>(StringComparer.Ordinal);
-        while (entries.Read())
-        {
-            var id = entries.GetString(0);
-            if (!contributions.TryGetValue(id, out var list))
-            {
-                list = [];
-                contributions.Add(id, list);
-            }
-            list.Add(JsonSerializer.Deserialize<FrontendDeclaration>(entries.GetString(1), Json)!);
-        }
-        return result
-            .Select(record =>
-            {
-                if (!contributions.TryGetValue(record.Spec.Id, out var list))
-                    return record;
-                var backend = record.Declaration;
-                return record with
-                {
-                    Declaration = backend with
-                    {
-                        Pages = [.. backend.Pages, .. list.SelectMany(role => role.Pages)],
-                        Commands =
-                        [
-                            .. backend
-                                .Commands.Concat(list.SelectMany(role => role.Commands))
-                                .Distinct(StringComparer.Ordinal),
-                        ],
-                    },
-                };
-            })
-            .ToArray();
-    }
-
-    private sealed record FrontendDeclaration(IReadOnlyList<DeclaredPage> Pages, IReadOnlyList<string> Commands);
-
-    public void RecordFrontends(
-        PluginSpec spec,
-        IEnumerable<(PluginEntryPointKind Kind, PluginServices Registration)> entries
-    )
-    {
-        using var connection = database.Open();
-        using var tx = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = tx;
-        command.Parameters.AddWithValue(IdParameter, spec.Id);
-        command.CommandText = """
-            DELETE FROM plugin_frontends WHERE id = $id AND
-                ((role = 'Client' AND $client IS NULL) OR (role = 'ClientCli' AND $cli IS NULL) OR role = 'ClientGui')
-            """;
-        command.Parameters.AddWithValue("$client", (object?)spec.EntryPoints.Client ?? DBNull.Value);
-        command.Parameters.AddWithValue("$cli", (object?)spec.EntryPoints.ClientCli ?? DBNull.Value);
-        command.ExecuteNonQuery();
-        command.Parameters.Clear();
-        command.Parameters.AddWithValue(IdParameter, spec.Id);
-        command.CommandText =
-            "INSERT OR REPLACE INTO plugin_frontends(id,role,declaration) VALUES($id,$role,$declaration)";
-        var roleParameter = command.Parameters.Add("$role", Microsoft.Data.Sqlite.SqliteType.Text);
-        var declaration = command.Parameters.Add("$declaration", Microsoft.Data.Sqlite.SqliteType.Text);
-        foreach (var (role, registration) in entries)
-        {
-            roleParameter.Value = role.ToString();
-            declaration.Value = JsonSerializer.Serialize(
-                new FrontendDeclaration([.. registration.Pages], [.. registration.Capabilities.Keys]),
-                Json
-            );
-            command.ExecuteNonQuery();
-        }
-        tx.Commit();
+        return result;
     }
 
     public void Observe(PluginSpec spec, bool present)
