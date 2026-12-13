@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugin.TuiHub.Games;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
@@ -44,9 +45,8 @@ public sealed class GameLibraryTests
         using var http = new HttpClient();
         await using var app = PluginTestHost.Create(workspace.Database, http);
         var runtime = app.Services.GetRequiredService<PluginRuntime>();
-        runtime.Workflows.Registry.Registration.Register(
-            new("test.noop", "test", [PortDescriptor.Stream<string>("input")], []),
-            (_, _) => Task.CompletedTask
+        StreamNodes.Sink<string>(runtime.Workflows.Registry.Registration, "test.noop", "test", (_, _, _) =>
+            ValueTask.CompletedTask
         );
         runtime.Workflows.Register(
             new("steam.import", [PipelineNode.Create("provider", "test.noop")], [], Inputs: [new("provider", "input")]),

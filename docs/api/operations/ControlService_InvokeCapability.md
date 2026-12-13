@@ -67,3 +67,7 @@ Response for InvokeCapability.
 
   Output only. Return value or failure detail serialized as a UTF-8 JSON
   string.
+- **`workflowTraces`**: array of [WorkflowExecutionTrace](../models/WorkflowExecutionTrace.md), readOnly
+
+  Output only. Workflow executions automatically captured during this
+  capability call when the caller can manage system operations.

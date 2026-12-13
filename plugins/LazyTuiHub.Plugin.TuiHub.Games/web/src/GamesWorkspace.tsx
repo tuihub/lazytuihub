@@ -335,6 +335,26 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
     });
   }, [context.events, queryClient]);
 
+  // Consume deep-link query params (?game=<id>) from host global search.
+  useEffect(() => {
+    if (!storeApi) {
+      return;
+    }
+    const applyNavigationParams = () => {
+      const gameId = context.navigation.searchParams.get('game')?.trim();
+      if (!gameId) {
+        return;
+      }
+      const state = storeApi.getState();
+      state.clearFilters();
+      state.setSection('library');
+      state.selectGame(gameId, true);
+      context.navigation.navigate('', { replace: true });
+    };
+    applyNavigationParams();
+    return context.navigation.subscribe(applyNavigationParams);
+  }, [context.navigation, storeApi]);
+
   // Dismiss overlay sidebar/inspector drawers on Escape when no modal dialog is active.
   useEffect(() => {
     if (layoutMode === 'wide' || (!overlaySidebarOpen && !overlayInspectorOpen) || activeDialog) {

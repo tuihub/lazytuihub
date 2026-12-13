@@ -54,5 +54,9 @@ internal sealed class ArticlePlugin : IApplicationPlugin
             )
         );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<ArticleServiceEndpoint>();
+        registration.Search = (services, query, _) =>
+            ValueTask.FromResult(
+                services.GetRequiredService<ArticleStore>().SearchWorkspaceHits(query.Text, query.Limit)
+            );
     }
 }

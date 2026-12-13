@@ -15,6 +15,8 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
 {
     private const string Present = "present";
     private const string Blocked = "blocked";
+    private const int DefaultSearchLimit = 8;
+    private const int MaxSearchLimit = 25;
     private readonly PluginCatalog catalog;
     private readonly Dictionary<string, CapabilityGroup> capabilities = new(StringComparer.Ordinal);
     private readonly IReadOnlyCollection<string> hostGroups;
@@ -382,6 +384,45 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
                     resourceAccess.Allows(permission.UriFor(resourceAccess.Account), permission.Mode)
                 )
         );
+
+    public async Task<IReadOnlyList<(string PluginId, PluginSearchHit Hit)>> SearchAsync(
+        string query,
+        int limitPerPlugin,
+        IServiceProvider services,
+        CancellationToken token
+    )
+    {
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0)
+            return [];
+        var clampedLimit = limitPerPlugin <= 0 ? DefaultSearchLimit : Math.Min(limitPerPlugin, MaxSearchLimit);
+        var searchQuery = new PluginSearchQuery(trimmed, clampedLimit, this);
+        var results = new List<(string PluginId, PluginSearchHit Hit)>();
+        foreach (var id in active.Order(StringComparer.Ordinal))
+        {
+            if (configured[id].Search is not { } provider)
+                continue;
+            token.ThrowIfCancellationRequested();
+            IReadOnlyList<PluginSearchHit> hits;
+            try
+            {
+                hits = await provider(services, searchQuery, token);
+            }
+            catch (Exception error) when (error is AccessDeniedException or KeyNotFoundException)
+            {
+                continue;
+            }
+            foreach (
+                var hit in hits.Where(item =>
+                        !string.IsNullOrWhiteSpace(item.Title)
+                        && item.TargetPath.StartsWith("/plugins/", StringComparison.Ordinal)
+                    )
+                    .Take(clampedLimit)
+            )
+                results.Add((id, hit));
+        }
+        return results;
+    }
 
     internal IEnumerable<(string PluginId, PluginTask Task)> ActiveTasks =>
         active.SelectMany(id => configured[id].Tasks.Select(task => (id, task)));

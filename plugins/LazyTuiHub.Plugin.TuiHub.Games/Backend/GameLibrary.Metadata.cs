@@ -1,5 +1,6 @@
 using System.Data.Common;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -101,4 +102,46 @@ internal sealed partial class GameLibrary
                 cmd.ExecuteNonQuery();
             }
         );
+
+    public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
+    {
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0 || limit <= 0 || db.ReadableChildren(Collection) is { Length: 0 })
+            return [];
+        return Shelf()
+            .Where(item => MatchesGameQuery(item, trimmed))
+            .OrderByDescending(item => item.Title.StartsWith(trimmed, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(item => item.Title.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(ToGameSearchHit)
+            .ToArray();
+    }
+
+    private static bool MatchesGameQuery(GameShelfItem item, string query) =>
+        item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || item.Aliases.Any(alias => alias.Contains(query, StringComparison.OrdinalIgnoreCase))
+        || item.Categories.Any(category => category.Contains(query, StringComparison.OrdinalIgnoreCase))
+        || (
+            !string.IsNullOrWhiteSpace(item.Developers)
+            && item.Developers.Contains(query, StringComparison.OrdinalIgnoreCase)
+        );
+
+    private static PluginSearchHit ToGameSearchHit(GameShelfItem item)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(item.Developers))
+            parts.Add(item.Developers);
+        if (!string.IsNullOrWhiteSpace(item.Released))
+            parts.Add(item.Released);
+        if (item.Categories.Length > 0)
+            parts.Add(string.Join(", ", item.Categories));
+        var subtitle = parts.Count > 0 ? string.Join(" · ", parts) : item.Summary;
+        return new(
+            "game",
+            item.Title,
+            $"/plugins/{PluginProject.Id}/games?game={Uri.EscapeDataString(item.Id)}",
+            subtitle
+        );
+    }
 }

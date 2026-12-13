@@ -18,7 +18,6 @@ import ChevronDoubleLeft from '@react-spectrum/s2/icons/ChevronDoubleLeft';
 import ChevronDoubleRight from '@react-spectrum/s2/icons/ChevronDoubleRight';
 import Close from '@react-spectrum/s2/icons/Close';
 import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
-import Keyboard from '@react-spectrum/s2/icons/Keyboard';
 import Layers from '@react-spectrum/s2/icons/Layers';
 import MenuHamburger from '@react-spectrum/s2/icons/MenuHamburger';
 import Plugin from '@react-spectrum/s2/icons/Plugin';
@@ -40,18 +39,17 @@ import { formatShortcutLabel, shortcutDispatcher } from '../services/shortcuts';
 import { pageBadgeKey, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse, WebPageSummary } from '../types/api';
 import { DirectoryBrowserDialog } from './DirectoryBrowserDialog';
-import { OperationsPalette } from './OperationsRunner';
+import { GlobalSearchDialog } from './GlobalSearchDialog';
 import { PluginHostView } from './PluginHostView';
 import { SignInView } from './SignInView';
 
 const LazyNodesView = lazy(() =>
   import('../views/NodesView').then((mod) => ({ default: mod.NodesView })),
 );
-const LazyWorkflowsView = lazy(() =>
-  import('../views/WorkflowsView').then((mod) => ({ default: mod.WorkflowsView })),
-);
-const LazyOperationsView = lazy(() =>
-  import('../views/OperationsView').then((mod) => ({ default: mod.OperationsView })),
+const LazyDeveloperInspectorView = lazy(() =>
+  import('../views/DeveloperInspectorView').then((mod) => ({
+    default: mod.DeveloperInspectorView,
+  })),
 );
 const LazySettingsView = lazy(() =>
   import('../views/SettingsView').then((mod) => ({ default: mod.SettingsView })),
@@ -191,6 +189,9 @@ export function AppShell() {
         void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
       } else if (event.type === 'dao.changed') {
         void queryClient.invalidateQueries({ queryKey: ['host-dao'] });
+      } else if (event.type === 'access.changed') {
+        void queryClient.invalidateQueries({ queryKey: ['host-access'] });
+        void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
       } else if (event.type === 'capabilities.executed') {
         void queryClient.invalidateQueries({ queryKey: ['host-capabilities'] });
       }
@@ -330,13 +331,11 @@ export function AppShell() {
         : route.pageId
       : route.kind === 'nodes'
         ? t('shell.nav.nodes')
-        : route.kind === 'workflows'
-          ? t('shell.nav.workflows')
-          : route.kind === 'operations'
-            ? t('shell.nav.operations')
-            : route.kind === 'settings'
-              ? t('shell.nav.settings')
-              : t('common.appName');
+        : route.kind === 'workflows' || route.kind === 'operations'
+          ? t('shell.nav.developer')
+          : route.kind === 'settings'
+            ? t('shell.nav.settings')
+            : t('common.appName');
 
   const sseLabel =
     sseStatus === 'connected'
@@ -490,34 +489,21 @@ export function AppShell() {
             {developerMode ? (
               <button
                 type="button"
-                className={`lth-nav-item${route.kind === 'workflows' ? ' is-active' : ''}`}
-                aria-current={route.kind === 'workflows' ? 'page' : undefined}
-                title={sidebarCollapsed ? t('shell.nav.workflows') : undefined}
+                className={`lth-nav-item${route.kind === 'workflows' || route.kind === 'operations' ? ' is-active' : ''}`}
+                aria-current={
+                  route.kind === 'workflows' || route.kind === 'operations' ? 'page' : undefined
+                }
+                title={sidebarCollapsed ? t('shell.nav.developer') : undefined}
                 onClick={() => navigateTo('/workflows')}
               >
                 <span className="lth-nav-icon">
                   <Layers />
                 </span>
                 {!sidebarCollapsed ? (
-                  <span className="lth-nav-label">{t('shell.nav.workflows')}</span>
+                  <span className="lth-nav-label">{t('shell.nav.developer')}</span>
                 ) : null}
               </button>
             ) : null}
-
-            <button
-              type="button"
-              className={`lth-nav-item${route.kind === 'operations' ? ' is-active' : ''}`}
-              aria-current={route.kind === 'operations' ? 'page' : undefined}
-              title={sidebarCollapsed ? t('shell.nav.operations') : undefined}
-              onClick={() => navigateTo('/operations')}
-            >
-              <span className="lth-nav-icon">
-                <Keyboard />
-              </span>
-              {!sidebarCollapsed ? (
-                <span className="lth-nav-label">{t('shell.nav.operations')}</span>
-              ) : null}
-            </button>
 
             <button
               type="button"
@@ -662,17 +648,17 @@ export function AppShell() {
               <LazyNodesView />
             </Suspense>
           ) : null}
-          {route.kind === 'workflows' ? (
+          {route.kind === 'workflows' || route.kind === 'operations' ? (
             developerMode ? (
               <Suspense
                 fallback={
                   <div className={fullCenter}>
-                    <ProgressCircle aria-label={t('shell.loading.workflowsAria')} isIndeterminate />
-                    <Text>{t('shell.loading.workflowsText')}</Text>
+                    <ProgressCircle aria-label={t('shell.loading.developerAria')} isIndeterminate />
+                    <Text>{t('shell.loading.developerText')}</Text>
                   </div>
                 }
               >
-                <LazyWorkflowsView clusterId={bootstrap.cluster.id} />
+                <LazyDeveloperInspectorView clusterId={bootstrap.cluster.id} mode={route.kind} />
               </Suspense>
             ) : (
               <div className={fullCenter}>
@@ -696,18 +682,6 @@ export function AppShell() {
               </div>
             )
           ) : null}
-          {route.kind === 'operations' ? (
-            <Suspense
-              fallback={
-                <div className={fullCenter}>
-                  <ProgressCircle aria-label={t('shell.loading.operationsAria')} isIndeterminate />
-                  <Text>{t('shell.loading.operationsText')}</Text>
-                </div>
-              }
-            >
-              <LazyOperationsView />
-            </Suspense>
-          ) : null}
           {route.kind === 'settings' ? (
             <Suspense
               fallback={
@@ -723,7 +697,7 @@ export function AppShell() {
         </main>
       </div>
 
-      <OperationsPalette />
+      <GlobalSearchDialog bootstrap={bootstrap} />
       <DirectoryBrowserDialog />
     </div>
   );

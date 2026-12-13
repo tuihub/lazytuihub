@@ -9,6 +9,7 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
     private readonly Dictionary<string, string> owners = new(StringComparer.Ordinal);
     private readonly Func<string, string?> retainedOwner;
     private readonly ResourceAccess access;
+    private readonly AsyncLocal<List<WorkflowExecutionTraceRecord>?> activeTraceSink = new();
 
     internal WorkflowRuntime(Func<string, string?> retainedOwner, ResourceAccess access)
     {
@@ -92,6 +93,15 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         return new(definition, problems) { Plan = plan };
     }
 
+    public IDisposable CaptureTraces(out IReadOnlyList<WorkflowExecutionTraceRecord> traces)
+    {
+        var list = new List<WorkflowExecutionTraceRecord>();
+        traces = list;
+        var previous = activeTraceSink.Value;
+        activeTraceSink.Value = list;
+        return new TraceCaptureScope(this, previous);
+    }
+
     public async Task RunAsync(
         string name,
         PipelineContext? context = null,
@@ -99,10 +109,68 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
     )
     {
         var description = await DescribeAsync(Get(name), context?.NodeRequirements, cancellationToken);
-        await Runner.RunAsync(description.ExecutablePlan(), context, cancellationToken);
+        var plan = description.ExecutablePlan();
+        if (activeTraceSink.Value is not { } sink)
+        {
+            await Runner.RunAsync(plan, context, cancellationToken);
+            return;
+        }
+
+        await RunTracedAsync(description, plan, context, sink, cancellationToken);
+    }
+
+    private async Task RunTracedAsync(
+        WorkflowDescription description,
+        PipelinePlan plan,
+        PipelineContext? context,
+        List<WorkflowExecutionTraceRecord> sink,
+        CancellationToken cancellationToken
+    )
+    {
+        var capturedOutputs = new List<DataPacket>();
+        var capturedProgress = new List<NodeProgress>();
+        var originalOutput = context?.Output;
+        var originalProgress = context?.Progress;
+        var tracedContext = (context ?? new PipelineContext()) with
+        {
+            Output = async (packet, ct) =>
+            {
+                lock (capturedOutputs)
+                    capturedOutputs.Add(packet);
+                if (originalOutput is not null)
+                    await originalOutput(packet, ct);
+            },
+            Progress = item =>
+            {
+                lock (capturedProgress)
+                    capturedProgress.Add(item);
+                originalProgress?.Invoke(item);
+            },
+        };
+        try
+        {
+            await Runner.RunAsync(plan, tracedContext, cancellationToken);
+        }
+        finally
+        {
+            DataPacket[] outputsSnapshot;
+            NodeProgress[] progressSnapshot;
+            lock (capturedOutputs)
+                outputsSnapshot = [.. capturedOutputs];
+            lock (capturedProgress)
+                progressSnapshot = [.. capturedProgress];
+            lock (sink)
+                sink.Add(new(description, outputsSnapshot, progressSnapshot));
+        }
     }
 
     public string? OwnerOf(string type) => Owner(type);
 
     private string? Owner(string type) => owners.GetValueOrDefault(type) ?? retainedOwner(type);
+
+    private sealed class TraceCaptureScope(WorkflowRuntime owner, List<WorkflowExecutionTraceRecord>? previous)
+        : IDisposable
+    {
+        public void Dispose() => owner.activeTraceSink.Value = previous;
+    }
 }

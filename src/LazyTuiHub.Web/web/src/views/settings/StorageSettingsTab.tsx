@@ -187,7 +187,7 @@ export function StorageSettingsTab() {
       {data.cleanupNotice ? (
         <InlineAlert variant="informative">
           <Heading>{t('storage.cleanupScopeHeading')}</Heading>
-          <Content>{data.cleanupNotice}</Content>
+          <Content>{t('storage.cleanupScopeBody')}</Content>
         </InlineAlert>
       ) : null}
 

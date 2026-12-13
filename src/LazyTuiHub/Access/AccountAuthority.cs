@@ -3,6 +3,7 @@ using System.Text;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Web.Access;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 
@@ -13,6 +14,9 @@ internal sealed class AccountAuthority
     private const string NameParameter = "$name";
     private const string UserParameter = "$user";
     private const string DigestParameter = "$digest";
+    private const string IdColumn = "id";
+    private const string NameColumn = "name";
+    private const string AccountColumn = "account";
     public static string UsersUri { get; } = ResourceUri.SystemControl("users");
     public static string DevicesUri { get; } = ResourceUri.SystemControl("devices");
     public static string OperationsUri { get; } = ResourceUri.SystemControl("operations");
@@ -61,8 +65,8 @@ internal sealed class AccountAuthority
             if (!reader.Read())
                 throw new AccessRequiredException();
             user = new(
-                reader.GetString(reader.GetOrdinal("id")),
-                reader.GetString(reader.GetOrdinal("account")),
+                reader.GetString(reader.GetOrdinal(IdColumn)),
+                reader.GetString(reader.GetOrdinal(AccountColumn)),
                 reader.GetString(reader.GetOrdinal("password_hash"))
             );
         }
@@ -136,51 +140,87 @@ internal sealed class AccountAuthority
 
     public (string User, string Account) CreateUser(AccessPrincipal actor, string name, string password)
     {
-        if (!actor.Allows(UsersUri, AccessMode.Write))
-            throw new AccessDeniedException();
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        var user = InsertUser(connection, transaction, name, password);
-        transaction.Commit();
-        return (user.Id, user.Account);
+        var created = CreateUserRecord(actor, name, password);
+        return (created.UserId, created.Account);
     }
 
-    public void SetDeviceOwner(AccessPrincipal actor, string device, string username)
+    public ManagedUserRecord CreateUserRecord(AccessPrincipal actor, string name, string password)
+    {
+        if (!actor.Allows(UsersUri, AccessMode.Write))
+            throw new AccessDeniedException();
+        var trimmed = name.Trim();
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+        var user = InsertUser(connection, transaction, trimmed, password);
+        transaction.Commit();
+        return new(user.Id, trimmed, user.Account);
+    }
+
+    public void SetDeviceOwner(AccessPrincipal actor, string device, string username) =>
+        _ = AssignDeviceOwnerRecord(actor, device, username);
+
+    public ManagedDeviceRecord AssignDeviceOwnerRecord(AccessPrincipal actor, string device, string username)
     {
         if (!actor.Allows(DevicesUri, AccessMode.Write))
             throw new AccessDeniedException();
-        _ = ResourceUri.DeviceJobs(device);
+        var trimmedDevice = device.Trim();
+        var trimmedUser = username.Trim();
+        _ = ResourceUri.DeviceJobs(trimmedDevice);
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
-        var owner = GetUserId(connection, transaction, username);
+        var owner = GetUserSummary(connection, transaction, trimmedUser);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO access_devices(id, owner) VALUES ($device, $user)
             ON CONFLICT(id) DO UPDATE SET owner = excluded.owner
             """;
-        command.AddValue("$device", device);
-        command.AddValue(UserParameter, owner);
+        command.AddValue("$device", trimmedDevice);
+        command.AddValue(UserParameter, owner.UserId);
         command.ExecuteNonQuery();
         transaction.Commit();
+        return new(trimmedDevice, owner.Username, owner.Account);
     }
 
     public void SetGrant(AccessPrincipal actor, string username, string uri, AccessMode mode)
     {
-        var control = ResourceUri.Segments(ResourceUri.Canonical(uri)) switch
-        {
-            [not "core", "accounts", var account, ..] when ResourceUri.IsAccountId(account) =>
-                ResourceUri.AccountGrants(account),
-            ["core", "devices", var device, "jobs"] => ResourceUri.DeviceGrants(device),
-            _ => throw new AccessDeniedException(),
-        };
+        var canonical = ResourceUri.Canonical(uri);
+        if (!TryResolveGrantControlUri(canonical, out var control, out _))
+            throw new AccessDeniedException();
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         if (!actor.Allows(control, AccessMode.Write))
             throw new AccessDeniedException();
-        var principal = GetUserId(connection, transaction, username);
-        WriteGrant(connection, transaction, principal, uri, mode);
+        var principal = GetUserId(connection, transaction, username.Trim());
+        WriteGrant(connection, transaction, principal, canonical, mode);
         transaction.Commit();
+    }
+
+    public AccessManagementSnapshot InspectManagement(AccessPrincipal actor)
+    {
+        var canManageUsers = actor.Allows(UsersUri, AccessMode.Write);
+        var canManageDevices = actor.Allows(DevicesUri, AccessMode.Write);
+        var canManageAccountGrants = actor.Allows(ResourceUri.AccountGrants(actor.Account), AccessMode.Write);
+        using var connection = database.Open();
+        var users = canManageUsers ? ReadUsers(connection) : [];
+        var devices = ReadDevices(connection, canManageDevices ? null : actor.User);
+        var ownedDevices = devices
+            .Where(item => actor.Allows(ResourceUri.DeviceGrants(item.Device), AccessMode.Write))
+            .Select(item => item.Device)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var issuedGrants = ReadControllableGrants(connection, actor);
+        return new(
+            AccessEnabled: true,
+            CanManageUsers: canManageUsers,
+            CanManageDevices: canManageDevices,
+            CanManageAccountGrants: canManageAccountGrants,
+            OwnedDevices: ownedDevices,
+            Users: users,
+            Devices: devices,
+            IssuedGrants: issuedGrants
+        );
     }
 
     public void RevokeSession(string token)
@@ -245,6 +285,14 @@ internal sealed class AccountAuthority
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrEmpty(password);
+        using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT EXISTS (SELECT 1 FROM access_users WHERE name = $name)";
+            exists.AddValue(NameParameter, name);
+            if ((long)exists.ExecuteScalar()! != 0)
+                throw new InvalidOperationException($"User '{name}' already exists.");
+        }
         var id = Guid.NewGuid().ToString("N");
         var user = new User(id, Guid.NewGuid().ToString("N"), passwords.HashPassword(id, password));
         using var command = connection.CreateCommand();
@@ -281,13 +329,120 @@ internal sealed class AccountAuthority
         command.ExecuteNonQuery();
     }
 
-    private static string GetUserId(SqliteConnection connection, SqliteTransaction transaction, string username)
+    private static string GetUserId(SqliteConnection connection, SqliteTransaction transaction, string username) =>
+        GetUserSummary(connection, transaction, username).UserId;
+
+    private static ManagedUserRecord GetUserSummary(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string username
+    )
     {
         using var target = connection.CreateCommand();
         target.Transaction = transaction;
-        target.CommandText = "SELECT id FROM access_users WHERE name = $name";
+        target.CommandText = "SELECT id, name, account FROM access_users WHERE name = $name";
         target.AddValue(NameParameter, username);
-        return target.ExecuteScalar() as string ?? throw new KeyNotFoundException("The user does not exist.");
+        using var reader = target.ExecuteReader();
+        return reader.Read()
+            ? new(
+                reader.GetString(reader.GetOrdinal(IdColumn)),
+                reader.GetString(reader.GetOrdinal(NameColumn)),
+                reader.GetString(reader.GetOrdinal(AccountColumn))
+            )
+            : throw new KeyNotFoundException("The user does not exist.");
+    }
+
+    private static ManagedUserRecord[] ReadUsers(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, name, account FROM access_users ORDER BY name";
+        using var reader = command.ExecuteReader();
+        var users = new List<ManagedUserRecord>();
+        var idColumn = reader.GetOrdinal(IdColumn);
+        var nameColumn = reader.GetOrdinal(NameColumn);
+        var accountColumn = reader.GetOrdinal(AccountColumn);
+        while (reader.Read())
+            users.Add(new(reader.GetString(idColumn), reader.GetString(nameColumn), reader.GetString(accountColumn)));
+        return users.ToArray();
+    }
+
+    private static ManagedDeviceRecord[] ReadDevices(SqliteConnection connection, string? ownerUserId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT d.id, u.name, u.account
+            FROM access_devices d
+            JOIN access_users u ON d.owner = u.id
+            WHERE ($owner IS NULL OR d.owner = $owner)
+            ORDER BY d.id
+            """;
+        command.AddValue("$owner", ownerUserId);
+        using var reader = command.ExecuteReader();
+        var devices = new List<ManagedDeviceRecord>();
+        var idColumn = reader.GetOrdinal(IdColumn);
+        var nameColumn = reader.GetOrdinal(NameColumn);
+        var accountColumn = reader.GetOrdinal(AccountColumn);
+        while (reader.Read())
+            devices.Add(new(reader.GetString(idColumn), reader.GetString(nameColumn), reader.GetString(accountColumn)));
+        return devices.ToArray();
+    }
+
+    private static IssuedGrantRecord[] ReadControllableGrants(SqliteConnection connection, AccessPrincipal actor)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT u.name, g.uri, g.mode
+            FROM access_grants g
+            JOIN access_users u ON g.principal = u.id
+            ORDER BY g.uri, u.name
+            """;
+        using var reader = command.ExecuteReader();
+        var results = new List<IssuedGrantRecord>();
+        var nameColumn = reader.GetOrdinal(NameColumn);
+        var uriColumn = reader.GetOrdinal("uri");
+        var modeColumn = reader.GetOrdinal("mode");
+        while (reader.Read())
+        {
+            var username = reader.GetString(nameColumn);
+            var uri = reader.GetString(uriColumn);
+            var mode = (AccessMode)reader.GetInt64(modeColumn);
+            if (!TryResolveGrantControlUri(uri, out var controlUri, out var scopedAccount))
+                continue;
+            if (scopedAccount is not null && !string.Equals(scopedAccount, actor.Account, StringComparison.Ordinal))
+                continue;
+            if (!actor.Allows(controlUri, AccessMode.Write))
+                continue;
+            results.Add(new(username, uri, mode.HasFlag(AccessMode.Read), mode.HasFlag(AccessMode.Write)));
+        }
+        return results.ToArray();
+    }
+
+    private static bool TryResolveGrantControlUri(string uri, out string controlUri, out string? scopedAccount)
+    {
+        scopedAccount = null;
+        string[] segments;
+        try
+        {
+            segments = ResourceUri.Segments(uri);
+        }
+        catch (ArgumentException)
+        {
+            controlUri = string.Empty;
+            return false;
+        }
+        switch (segments)
+        {
+            case [not "core", "accounts", var account, ..] when ResourceUri.IsAccountId(account):
+                controlUri = ResourceUri.AccountGrants(account);
+                scopedAccount = account;
+                return true;
+            case ["core", "devices", var device, "jobs"]:
+                controlUri = ResourceUri.DeviceGrants(device);
+                return true;
+            default:
+                controlUri = string.Empty;
+                return false;
+        }
     }
 
     private static string Digest(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

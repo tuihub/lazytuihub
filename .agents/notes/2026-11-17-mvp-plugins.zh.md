@@ -30,7 +30,7 @@ category: architecture
 | 本地 CLI | `Server` 与 `Client` |
 | 远程 CLI | `Client` |
 
-- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`NodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、Web 页面、HTTP 端点与目录浏览权限。
+- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`NodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、可选工作区搜索提供方（`PluginRegistration.Search`，将 `PluginSearchQuery` 映射为遵守账户与 URI ACL 隔离的 `PluginSearchHit`，宿主绝不直接查询插件表）、Web 页面、HTTP 端点与目录浏览权限。
 - **`Client`**：注册跨界面共享的交互能力（`AddCapabilities<T>` / `[Capability]`），并为 CLI 绑定本地服务或远程 HTTP 客户端。
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。

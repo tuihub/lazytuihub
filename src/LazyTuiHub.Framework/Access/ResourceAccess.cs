@@ -7,6 +7,7 @@ public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? s
 
     public string Account => singleAccount ? LocalAccount : Principal.Account;
     public bool IsSingleAccount => singleAccount;
+    public AccessPrincipal CurrentPrincipal => Principal;
     private AccessPrincipal Principal =>
         active.Value ?? sessionPrincipal?.Invoke() ?? throw new AccessRequiredException();
 

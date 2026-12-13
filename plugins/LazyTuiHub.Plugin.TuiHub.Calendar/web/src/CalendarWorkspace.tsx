@@ -1,7 +1,7 @@
 import type { ColorScheme, PluginMountContext } from '@lazytuihub/plugin-contract';
 import { Content, Heading, InlineAlert, ProgressCircle, Text } from '@react-spectrum/s2';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createCalendarApi } from './api';
 import { CalendarInspector } from './components/CalendarInspector';
 import { CalendarSidebar } from './components/CalendarSidebar';
@@ -17,6 +17,7 @@ import {
 } from './dateUtils';
 import { formatCalendarError, resolveCalendarDisplayName, useCalendarI18n } from './i18n';
 import {
+  CalendarStoreContext,
   INSPECTOR_MIN_WIDTH,
   resolveWidePanelWidths,
   SIDEBAR_MIN_WIDTH,
@@ -173,6 +174,7 @@ function PanelResizer({
 export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspaceProps) {
   const { locale, t } = useCalendarI18n();
   const queryClient = useQueryClient();
+  const storeApi = useContext(CalendarStoreContext);
   const api = useMemo(() => createCalendarApi(context.api), [context.api]);
   const viewerTimeZone = useMemo(() => getLocalTimeZone(), []);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -202,6 +204,11 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const [activeResizeSide, setActiveResizeSide] = useState<'left' | 'right' | null>(null);
   const [busyCalendarName, setBusyCalendarName] = useState<string | null>(null);
   const [busyConnectionName, setBusyConnectionName] = useState<string | null>(null);
+  const [pendingDeepLink, setPendingDeepLink] = useState<{
+    eventName: string | null;
+    calendarName: string | null;
+    dateKey: string | null;
+  } | null>(null);
 
   // Measure container width with ResizeObserver for responsive breakpoints and panel budgets.
   useEffect(() => {
@@ -306,6 +313,103 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
     [occurrences, yearRange],
   );
   const activeDateDots = useMemo(() => new Set(occurrencesByDate.keys()), [occurrencesByDate]);
+
+  // Consume deep-link query params (?date=YYYY-MM-DD&event=calendars/.../events/... or ?calendar=calendars/...).
+  useEffect(() => {
+    if (!storeApi) {
+      return;
+    }
+    const applyNavigationParams = () => {
+      const params = context.navigation.searchParams;
+      const dateParam = params.get('date')?.trim() ?? '';
+      const eventParam = params.get('event')?.trim() ?? '';
+      const calendarParam = params.get('calendar')?.trim() ?? '';
+      if (!dateParam && !eventParam && !calendarParam) {
+        return;
+      }
+      const state = storeApi.getState();
+      if (state.searchQuery.length > 0) {
+        state.setSearchQuery('');
+      }
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
+      if (validDate) {
+        state.selectDate(validDate, Boolean(eventParam));
+      }
+      let targetCalendar: string | null = calendarParam || null;
+      if (!targetCalendar && eventParam) {
+        const marker = eventParam.indexOf('/events/');
+        if (marker > 0) {
+          targetCalendar = eventParam.slice(0, marker);
+        }
+      }
+      if (eventParam || targetCalendar) {
+        setPendingDeepLink({
+          eventName: eventParam || null,
+          calendarName: targetCalendar,
+          dateKey: validDate,
+        });
+      }
+      context.navigation.navigate('', { replace: true });
+    };
+    applyNavigationParams();
+    return context.navigation.subscribe(applyNavigationParams);
+  }, [context.navigation, storeApi]);
+
+  // Ensure the deep-linked calendar layer is visible when navigating from global search.
+  useEffect(() => {
+    if (!pendingDeepLink?.calendarName) {
+      return;
+    }
+    const target = calendarsByName.get(pendingDeepLink.calendarName);
+    if (!target) {
+      return;
+    }
+    if (!target.visible) {
+      void api
+        .updateCalendar(target.name, { visible: true })
+        .then(() => {
+          invalidateCalendarQueries();
+        })
+        .catch(() => {
+          // Ignore visibility toggle failures on read-only calendars.
+        });
+    }
+    if (!pendingDeepLink.eventName) {
+      setPendingDeepLink(null);
+    }
+  }, [api, calendarsByName, invalidateCalendarQueries, pendingDeepLink]);
+
+  // Select the deep-linked occurrence once occurrences for the target year load.
+  useEffect(() => {
+    if (!storeApi || !pendingDeepLink?.eventName || occurrencesQuery.isFetching) {
+      return;
+    }
+    const matches = occurrences.filter((item) => item.calendarEvent === pendingDeepLink.eventName);
+    if (matches.length === 0) {
+      if (occurrencesQuery.isFetched) {
+        setPendingDeepLink(null);
+      }
+      return;
+    }
+    const byDate = pendingDeepLink.dateKey
+      ? (occurrencesByDate
+          .get(pendingDeepLink.dateKey)
+          ?.find((item) => item.calendarEvent === pendingDeepLink.eventName) ?? null)
+      : null;
+    const chosen = byDate ?? matches[0];
+    const resolvedDateKey =
+      pendingDeepLink.dateKey ??
+      `${String(chosen.startDate.year).padStart(4, '0')}-${String(chosen.startDate.month).padStart(2, '0')}-${String(chosen.startDate.day).padStart(2, '0')}`;
+    storeApi.getState().selectOccurrence(chosen, resolvedDateKey);
+    setPendingDeepLink(null);
+  }, [
+    occurrences,
+    occurrencesByDate,
+    occurrencesQuery.isFetched,
+    occurrencesQuery.isFetching,
+    pendingDeepLink,
+    storeApi,
+  ]);
 
   const openCreateEvent = useCallback(
     (dateKey?: string, hour?: number) => {

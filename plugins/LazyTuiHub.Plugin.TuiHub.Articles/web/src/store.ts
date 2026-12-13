@@ -142,6 +142,7 @@ interface ReaderState {
   setAppliedSearch(value: string): void;
   clearSearch(): void;
   selectArticle(article: Article | null, options?: { openDetail?: boolean }): void;
+  openArticleByName(articleName: string): void;
   syncPinnedArticle(article: Article): void;
   setNarrowPane(pane: 'list' | 'detail'): void;
   setSourcesDrawerOpen(open: boolean): void;
@@ -294,6 +295,20 @@ export function createReaderStore(storage: PluginScopedStorage): StoreApi<Reader
         selectedArticleName: article.name,
         pinnedArticle: article,
         narrowPane: options?.openDetail === false ? 'list' : 'detail',
+      });
+    },
+
+    openArticleByName(articleName) {
+      const nextScope: ReaderScope = { kind: 'all' };
+      safeStoreSet(storage, SCOPE_STORAGE_KEY, nextScope);
+      set({
+        scope: nextScope,
+        searchInput: '',
+        appliedSearch: '',
+        selectedArticleName: articleName,
+        pinnedArticle: null,
+        narrowPane: 'detail',
+        sourcesDrawerOpen: false,
       });
     },
 

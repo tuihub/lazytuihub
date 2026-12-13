@@ -1,4 +1,6 @@
+using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Web.Access;
 using LazyTuiHub.Web.Endpoints;
 using LazyTuiHub.Web.Events;
 using LazyTuiHub.Web.Hosting;
@@ -17,6 +19,7 @@ public static class WebHostExtensions
         services.TryAddSingleton<IWebEventBroadcaster>(provider => provider.GetRequiredService<WebEventBroadcaster>());
         services.TryAddSingleton<WebAssetStore>();
         services.TryAddSingleton<IWebSessionInspector, LocalSessionInspector>();
+        services.TryAddSingleton<IAccountManagement, DisabledAccountManagement>();
         return services;
     }
 
@@ -33,5 +36,23 @@ public static class WebHostExtensions
         public bool AccessEnabled => false;
 
         public Interaction.WorkspaceIdentity? Inspect(Microsoft.AspNetCore.Http.HttpContext context) => null;
+    }
+
+    private sealed class DisabledAccountManagement : IAccountManagement
+    {
+        private const string DisabledMessage = "Access control is disabled on this workspace.";
+
+        public bool AccessEnabled => false;
+
+        public AccessManagementSnapshot Inspect() => new(false, false, false, false, [], [], [], []);
+
+        public ManagedUserRecord AddUser(string username, string password) =>
+            throw new InvalidOperationException(DisabledMessage);
+
+        public ManagedDeviceRecord AssignDeviceOwner(string device, string username) =>
+            throw new InvalidOperationException(DisabledMessage);
+
+        public IssuedGrantRecord ConfigureGrant(string username, string uri, AccessMode mode) =>
+            throw new InvalidOperationException(DisabledMessage);
     }
 }

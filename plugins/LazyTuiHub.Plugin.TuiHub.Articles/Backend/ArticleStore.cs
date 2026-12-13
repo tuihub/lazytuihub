@@ -5,6 +5,7 @@ using System.Globalization;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
@@ -22,6 +23,7 @@ internal sealed class ArticleStore(PluginDb db)
 {
     internal const string CollectionName = "articles";
     internal const string SearchTableName = "article_search";
+    private const string AccountParameter = "$account";
     private const string SourceParameter = "$source";
     private readonly SqliteFtsIndex search = db.Fts(SearchTableName);
     private readonly string articles = db.Table(CollectionName);
@@ -40,7 +42,7 @@ internal sealed class ArticleStore(PluginDb db)
                     published_at = excluded.published_at
                 RETURNING sequence, id, is_read
                 """;
-            command.AddValue("$account", account);
+            command.AddValue(AccountParameter, account);
             command.AddValue(SourceParameter, article.Source);
             command.AddValue("$entry", article.EntryId);
             command.AddValue("$title", article.Title);
@@ -82,7 +84,7 @@ internal sealed class ArticleStore(PluginDb db)
 
     private void BindFilter(DbCommand command, ArticleQuery query)
     {
-        command.AddValue("$account", db.CurrentAccount);
+        command.AddValue(AccountParameter, db.CurrentAccount);
         command.AddValue("$allowed", db.ReadableChildrenJson(CollectionName));
         command.AddValue(SourceParameter, query.Source);
         command.AddValue("$read", query.Read);
@@ -159,7 +161,7 @@ internal sealed class ArticleStore(PluginDb db)
                 SELECT sequence, id, account_id, source, entry_id, title, url, content, published_at, is_read
                 FROM {articles} WHERE account_id = $account AND id = $id
                 """;
-        command.AddValue("$account", account);
+        command.AddValue(AccountParameter, account);
         command.AddValue("$id", id);
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadArticle(reader) : throw new KeyNotFoundException("The article does not exist.");
@@ -167,6 +169,63 @@ internal sealed class ArticleStore(PluginDb db)
 
     public IReadOnlyList<string> Search(string query) =>
         search.Search(query, db.CurrentAccount, db.ReadableChildren(CollectionName));
+
+    public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
+    {
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0 || limit <= 0)
+            return [];
+        var allowed = db.ReadableChildren(CollectionName);
+        if (allowed is { Length: 0 })
+            return [];
+
+        using var connection = db.OpenScoped();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT id, title, source
+            FROM {articles}
+            WHERE account_id = $account
+              AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+              AND (
+                title LIKE $like ESCAPE '\'
+                OR id IN (
+                    SELECT id FROM {search.TableName}
+                    WHERE {search.TableName} MATCH $fts AND account = $account
+                )
+              )
+            ORDER BY CASE WHEN title LIKE $like ESCAPE '\' THEN 0 ELSE 1 END,
+                     julianday(published_at) DESC, sequence DESC
+            LIMIT $limit
+            """;
+        command.AddValue(AccountParameter, db.CurrentAccount);
+        command.AddValue("$allowed", db.ReadableChildrenJson(CollectionName));
+        command.AddValue("$like", "%" + EscapeLike(trimmed) + "%");
+        command.AddValue("$fts", "\"" + trimmed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"*");
+        command.AddValue("$limit", limit);
+        using var reader = command.ExecuteReader();
+        var hits = new List<PluginSearchHit>();
+        while (reader.Read())
+        {
+            var id = reader.GetString(0);
+            var title = reader.GetString(1);
+            var source = reader.GetString(2);
+            hits.Add(
+                new(
+                    "article",
+                    title,
+                    $"/plugins/{PluginProject.Id}/reader?article={Uri.EscapeDataString(id)}",
+                    string.IsNullOrWhiteSpace(source) ? null : source
+                )
+            );
+        }
+        return hits;
+    }
+
+    private static string EscapeLike(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static ArticleRecord ReadArticle(DbDataReader reader) =>
         new(

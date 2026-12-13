@@ -20,7 +20,7 @@ category: architecture
 
 - **第一方会话（已实现）**：主节点首次初始化时从部署配置原子提交初始管理员与管理授权，密码经 ASP.NET Core Identity 处理（IdentityV3 PBKDF2-HMAC-SHA512，128 位随机盐、256 位派生密钥、100,000 次迭代）；不提供自助注册接口。客户端经 HTTPS 调用 `POST /api/v1/sessions:authenticateUser` 登录、`GET /api/v1/sessions:inspectSession` 查验状态（绝不返回凭据）、`POST /api/v1/sessions:revokeSession` 注销（[Proto](../../src/LazyTuiHub.Api/Protos/lazytuihub/access/v1/session_service.proto) · [SessionEndpoint](../../src/LazyTuiHub/Access/SessionEndpoint.cs)）。
 - **网关鉴权边界（`Access:Enabled=true`）**：[AccessHosting](../../src/LazyTuiHub/Access/AccessHosting.cs) 对所有 `/api/*` 与 `/lazytuihub.*` 路径强制要求 HTTPS（明文 HTTP 返回 `403`）、`Authorization: Bearer <token>`（服务端仅存令牌摘要，默认 8 小时 `Access:SessionLifetime`）、可选 `X-LazyTuiHub-Account` 切换共享账户并设置 `Cache-Control: no-store`。未认证访问仅放行 `POST /api/v1/sessions:authenticateUser`（及对应 gRPC 路径）、`GET`/`HEAD /api/v1/workspace:inspectWorkspaceStatus` 与公开静态／SPA 资产（`WebRouteGuard.IsPublicStaticOrSpaPath`）。
-- **UI 与宿主权限集成**：宿主启动引导（`GET /api/v1/workspace:bootstrap`）返回会话与 URI 授权；`DeclaredPage.RequiredReadResource` 控制导航可见性，`PluginRegistration.FilesystemBrowsePermissions` 与系统操作写权限共同授权 `/api/v1/filesystem:browse`。隐藏 UI 绝不替代服务端鉴权；断线重连仅查验会话，不重放结果未知的写操作。
+- **UI 与宿主权限集成**：宿主启动引导（`GET /api/v1/workspace:bootstrap`）返回会话与 URI 授权；`/settings/account` 经 `ControlService`（`InspectAccess`、`AddAccessUser`、`AssignDeviceOwner`、`ConfigureAccessGrant`）调用 `AccountAuthority`，在完全一致的 `core/system/users`、`core/system/devices`、`core/accounts/<account>/grants` 与 `core/devices/<device>/grants` 校验下提供用户创建、设备归属指派与对外 URI 授权管理。`DeclaredPage.RequiredReadResource` 控制导航可见性，`PluginRegistration.FilesystemBrowsePermissions` 与系统操作写权限共同授权 `/api/v1/filesystem:browse`。隐藏 UI 绝不替代服务端鉴权；断线重连仅查验会话，不重放结果未知的写操作。
 
 ### 分层 URI ACL 与插件数据隔离
 

@@ -108,6 +108,12 @@ export interface WorkflowBoundaryPort {
   port: string;
 }
 
+export interface WorkflowBoundaryInput {
+  node: string;
+  port: string;
+  payloadsJson: string[];
+}
+
 export interface WorkflowDefinition {
   workflow: string;
   nodes: WorkflowNode[];
@@ -184,6 +190,13 @@ export interface WorkflowExecuteResponse {
   progress: WorkflowNodeProgress[];
 }
 
+export interface WorkflowExecutionTrace {
+  workflow: string;
+  overview: WorkflowOverview;
+  outputs: WorkflowOutputItem[];
+  progress: WorkflowNodeProgress[];
+}
+
 export type CapabilityParameterKind = 'text' | 'number' | 'boolean' | 'enum' | 'secret';
 
 export interface CapabilityParameter {
@@ -219,6 +232,51 @@ export interface CapabilityInvokeResponse {
   outputsJson: string[];
   outputs: unknown[];
   notifications: string[];
+  workflowTraces: WorkflowExecutionTrace[];
+}
+
+export interface WorkspaceSearchHit {
+  pluginId: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  targetPath: string;
+}
+
+export interface WorkspaceSearchResponse {
+  hits: WorkspaceSearchHit[];
+}
+
+export interface ManagedUserInfo {
+  userId: string;
+  username: string;
+  account: string;
+}
+
+export interface ManagedDeviceInfo {
+  device: string;
+  ownerUsername: string;
+  ownerAccount: string;
+}
+
+export interface IssuedGrantInfo {
+  username: string;
+  uri: string;
+  canRead: boolean;
+  canWrite: boolean;
+}
+
+export type AccessGrantMode = 'read' | 'write' | 'read-write' | 'none';
+
+export interface AccessManagementResponse {
+  accessEnabled: boolean;
+  canManageUsers: boolean;
+  canManageDevices: boolean;
+  canManageAccountGrants: boolean;
+  ownedDevices: string[];
+  users: ManagedUserInfo[];
+  devices: ManagedDeviceInfo[];
+  issuedGrants: IssuedGrantInfo[];
 }
 
 export interface PluginSpec {

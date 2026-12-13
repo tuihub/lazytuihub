@@ -55,7 +55,10 @@ public static class ApplicationHost
         else
         {
             if (accessEnabled)
+            {
                 builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
+                builder.Services.AddSingleton<LazyTuiHub.Web.Access.IAccountManagement, AccountManagementService>();
+            }
             builder.Services.AddLazyTuiHubWeb();
             builder.Services.AddHostedService<RetentionCleanupService>();
         }

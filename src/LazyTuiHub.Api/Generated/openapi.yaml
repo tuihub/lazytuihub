@@ -1519,6 +1519,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckFeedAccessResponse"
+  /api/v1/access:addAccessUser:
+    post:
+      tags:
+        - ControlService
+      description: Creates a new user with a personal account when access control is
+        enabled.
+      operationId: ControlService_AddAccessUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddAccessUserRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddAccessUserResponse"
+  /api/v1/access:assignDeviceOwner:
+    post:
+      tags:
+        - ControlService
+      description: Assigns or updates the owner user of a cluster device identifier.
+      operationId: ControlService_AssignDeviceOwner
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignDeviceOwnerRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignDeviceOwnerResponse"
+  /api/v1/access:configureAccessGrant:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Grants, updates, or revokes an explicit resource URI permission for a
+         target username. Set `mode` to `none` to revoke the grant.
+      operationId: ControlService_ConfigureAccessGrant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigureAccessGrantRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigureAccessGrantResponse"
+  /api/v1/access:inspect:
+    get:
+      tags:
+        - ControlService
+      description: |-
+        Returns access-control management permissions, managed users, device
+         owners, and outgoing resource grants controllable by the caller.
+      operationId: ControlService_InspectAccess
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectAccessResponse"
   /api/v1/capabilities:inspect:
     get:
       tags:
@@ -1954,6 +2029,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InspectWorkspaceStatusResponse"
+  /api/v1/workspace:query:
+    get:
+      tags:
+        - ControlService
+      description: >-
+        Queries active plugin search providers for items visible to the caller
+        in
+         the current workspace account.
+      operationId: ControlService_QueryWorkspace
+      parameters:
+        - name: query
+          in: query
+          description: Optional. Search text forwarded to active plugin search providers.
+          schema:
+            type: string
+        - name: limitPerPlugin
+          in: query
+          description: >-
+            Optional. Maximum number of hits requested per active plugin.
+            Defaults to
+             8 and is clamped server-side.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryWorkspaceResponse"
   /api/v1:describeWorker:
     get:
       tags:
@@ -1997,6 +2103,28 @@ paths:
                 $ref: "#/components/schemas/ExecutePacketResponse"
 components:
   schemas:
+    AddAccessUserRequest:
+      required:
+        - username
+        - password
+      type: object
+      properties:
+        username:
+          type: string
+          description: Required. Unique login username for the new user.
+        password:
+          type: string
+          description: Required. Initial password for the new user.
+      description: Request for AddAccessUser.
+    AddAccessUserResponse:
+      type: object
+      properties:
+        user:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ManagedUserInfo"
+          description: Output only. Created user summary.
+      description: Response for AddAccessUser.
     AddGameRequest:
       required:
         - title
@@ -2071,6 +2199,28 @@ components:
           description: Number of visible unread articles from the origin.
           format: int32
       description: Article counts for a single origin.
+    AssignDeviceOwnerRequest:
+      required:
+        - device
+        - username
+      type: object
+      properties:
+        device:
+          type: string
+          description: Required. Cluster device identifier to assign.
+        username:
+          type: string
+          description: Required. Login username of the user who will own the device.
+      description: Request for AssignDeviceOwner.
+    AssignDeviceOwnerResponse:
+      type: object
+      properties:
+        device:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ManagedDeviceInfo"
+          description: Output only. Updated device ownership record.
+      description: Response for AssignDeviceOwner.
     AssignObservationRequest:
       required:
         - connection
@@ -2665,6 +2815,49 @@ components:
           description: Output only. Number of configured remote worker peers.
           format: int32
       description: Compact summary of the primary host's cluster identity and peer count.
+    ConfigureAccessGrantRequest:
+      required:
+        - username
+        - uri
+        - mode
+      type: object
+      properties:
+        username:
+          type: string
+          description: Required. Login username receiving or losing the grant.
+        uri:
+          type: string
+          description: >-
+            Required. Canonical LazyTuiHub resource URI under an account or
+            owned
+             device jobs scope.
+        mode:
+          type: string
+          description: >-
+            Required. Permission mode to apply: `read`, `write`, `read-write`,
+            or
+             `none` to revoke the grant.
+      description: Request for ConfigureAccessGrant.
+    ConfigureAccessGrantResponse:
+      type: object
+      properties:
+        username:
+          readOnly: true
+          type: string
+          description: Output only. Login username whose grant was updated.
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical LazyTuiHub resource URI that was updated.
+        canRead:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the resulting grant allows reading the resource.
+        canWrite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the resulting grant allows writing the resource.
+      description: Response for ConfigureAccessGrant.
     ConfigurePluginSettingsRequest:
       required:
         - plugin
@@ -3075,6 +3268,14 @@ components:
         workflow:
           type: string
           description: Required. Workflow resource path in the form `workflows/{workflow}`.
+        boundaryInputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoundaryInput"
+          description: >-
+            Optional. Packets fed directly into the workflow's declared boundary
+            input
+             ports during this execution.
       description: Request for ExecuteWorkflow.
     ExecuteWorkflowResponse:
       type: object
@@ -3768,6 +3969,61 @@ components:
             - $ref: "#/components/schemas/GameEntry"
           description: Output only. Created or updated library game entry.
       description: Response for ImportCatalogEntry.
+    InspectAccessResponse:
+      type: object
+      properties:
+        accessEnabled:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether bearer access control is enabled on this host.
+        canManageUsers:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may list and create user accounts.
+        canManageDevices:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may list and assign cluster device
+            owners.
+        canManageAccountGrants:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether the caller may manage sharing grants on the
+            active
+             account.
+        ownedDevices:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: >-
+            Output only. Cluster device identifiers whose job grants the caller
+            may
+             manage.
+        users:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagedUserInfo"
+          description: Output only. Registered users visible when `can_manage_users` is
+            true.
+        devices:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagedDeviceInfo"
+          description: Output only. Assigned device ownership records visible to the caller.
+        issuedGrants:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/IssuedGrantInfo"
+          description: >-
+            Output only. Outgoing explicit resource URI grants controllable by
+            the
+             caller.
+      description: Response for InspectAccess.
     InspectCapabilitiesResponse:
       type: object
       properties:
@@ -4099,6 +4355,14 @@ components:
           items:
             type: string
           description: Output only. Plain-text notifications emitted during execution.
+        workflowTraces:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowExecutionTrace"
+          description: |-
+            Output only. Workflow executions automatically captured during this
+             capability call when the caller can manage system operations.
       description: Response for InvokeCapability.
     InvokePluginHookRequest:
       required:
@@ -4130,6 +4394,26 @@ components:
           type: boolean
           description: Output only. Whether the lifecycle hook completed successfully.
       description: Response for InvokePluginHook.
+    IssuedGrantInfo:
+      type: object
+      properties:
+        username:
+          readOnly: true
+          type: string
+          description: Output only. Login username receiving the grant.
+        uri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical LazyTuiHub resource URI covered by the grant.
+        canRead:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows reading the resource.
+        canWrite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant allows writing the resource.
+      description: An explicit resource URI grant issued to a target user.
     LibraryScopeCounts:
       type: object
       properties:
@@ -4245,6 +4529,38 @@ components:
           type: string
           description: A continuation token, or empty at the end of the collection.
       description: Response for ListFeeds.
+    ManagedDeviceInfo:
+      type: object
+      properties:
+        device:
+          readOnly: true
+          type: string
+          description: Output only. Cluster device identifier.
+        ownerUsername:
+          readOnly: true
+          type: string
+          description: Output only. Login username of the device owner.
+        ownerAccount:
+          readOnly: true
+          type: string
+          description: Output only. Personal account identifier of the device owner.
+      description: Ownership record linking a cluster device identifier to its owner user.
+    ManagedUserInfo:
+      type: object
+      properties:
+        userId:
+          readOnly: true
+          type: string
+          description: Output only. Unique user principal identifier.
+        username:
+          readOnly: true
+          type: string
+          description: Output only. Login username of the user.
+        account:
+          readOnly: true
+          type: string
+          description: Output only. Personal account identifier owned by the user.
+      description: Summary of one registered user account.
     MarkArticleReadRequest:
       required:
         - name
@@ -4648,6 +4964,19 @@ components:
             $ref: "#/components/schemas/GameShelfItem"
           description: Output only. Filtered and sorted game shelf entries.
       description: Response for QueryShelf.
+    QueryWorkspaceResponse:
+      type: object
+      properties:
+        hits:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceSearchHit"
+          description: >-
+            Output only. Aggregated search hits across active plugins visible to
+            the
+             caller.
+      description: Response for QueryWorkspace.
     RefreshCalendarRequest:
       required:
         - name
@@ -5189,6 +5518,28 @@ components:
             data reference.
           format: bytes
       description: A typed UTF-8 JSON packet bound to a named node port.
+    WorkflowBoundaryInput:
+      required:
+        - node
+        - port
+        - payloadsJson
+      type: object
+      properties:
+        node:
+          type: string
+          description: Required. Node identifier owning the boundary input port.
+        port:
+          type: string
+          description: Required. Input port name on the target node.
+        payloadsJson:
+          type: array
+          items:
+            type: string
+          description: |-
+            Required. Ordered packet payloads serialized as UTF-8 JSON literals
+             matching the target port's CLR data type.
+      description: Packet payloads supplied for one declared boundary input port of a
+        workflow.
     WorkflowBoundaryPort:
       type: object
       properties:
@@ -5277,6 +5628,37 @@ components:
             $ref: "#/components/schemas/WorkflowBoundaryPort"
           description: Output only. Workflow boundary output ports collected by callers.
       description: Graph definition of a declared workflow pipeline.
+    WorkflowExecutionTrace:
+      type: object
+      properties:
+        workflow:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the executed workflow.
+        overview:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/WorkflowOverview"
+          description: >-
+            Output only. Resolved workflow definition, diagnostics, and
+            placement plan
+             used for this execution.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowOutput"
+          description: Output only. Terminal output packets emitted during this workflow
+            run.
+        progress:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowNodeProgress"
+          description: Output only. Node lifecycle progress events recorded during this run.
+      description: |-
+        Recorded topology, placement plan, outputs, and node progress for one
+         workflow run triggered during an interactive capability call.
     WorkflowNode:
       type: object
       properties:
@@ -5511,6 +5893,34 @@ components:
           type: boolean
           description: Output only. Whether the grant allows writing the resource.
       description: An explicit resource permission granted to the caller.
+    WorkspaceSearchHit:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the plugin that produced this hit.
+        category:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Plugin-defined hit category such as `article`, `feed`,
+             `game`, `calendar`, or `event`.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Primary display title of the matching item.
+        subtitle:
+          readOnly: true
+          type: string
+          description: Output only. Optional secondary context such as source, date, or
+            category.
+        targetPath:
+          readOnly: true
+          type: string
+          description: Output only. In-app plugin route path to open when the hit is
+            selected.
+      description: A single search hit returned by an active plugin search provider.
     WorkspaceSession:
       type: object
       properties:
@@ -5556,9 +5966,11 @@ tags:
        cross-plugin calendar ledgers, and occurrence expansion.
   - name: ControlService
     description: >-
-      Operates the LazyTuiHub host control plane for workspace status, cluster
-       topology, workflow management, plugin lifecycle, DAO retention, interactive
-       capabilities, and local filesystem browsing.
+      Operates the LazyTuiHub host control plane for workspace status,
+      aggregated
+       workspace search, access management, cluster topology, workflow inspection,
+       plugin lifecycle, DAO retention, interactive capabilities, and local
+       filesystem browsing.
   - name: GamesService
     description: >-
       Manages the personal game library, linked external catalog entries,

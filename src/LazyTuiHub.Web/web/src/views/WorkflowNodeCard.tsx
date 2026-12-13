@@ -11,6 +11,14 @@ import type {
   WorkflowProblem,
 } from '../types/api';
 
+export interface WorkflowNodeRuntimeSummary {
+  status: 'completed' | 'failed' | 'running' | 'canceled';
+  lastStateLabel: string;
+  instances: string[];
+  eventCount: number;
+  detail: string | null;
+}
+
 interface WorkflowCanvasNodeData extends Record<string, unknown> {
   nodeId: string;
   nodeType: string;
@@ -24,6 +32,7 @@ interface WorkflowCanvasNodeData extends Record<string, unknown> {
   boundaryOutputs: string[];
   fallbackInputs: WorkflowPortDescriptor[];
   fallbackOutputs: WorkflowPortDescriptor[];
+  runtime?: WorkflowNodeRuntimeSummary | null;
 }
 
 export type WorkflowCanvasNode = Node<WorkflowCanvasNodeData, 'workflowNode'>;
@@ -35,6 +44,21 @@ function shortTypeName(fullType: string): string {
   return parts[parts.length - 1] ?? fullType;
 }
 
+function runtimeBadgeVariant(
+  status: WorkflowNodeRuntimeSummary['status'],
+): 'positive' | 'negative' | 'informative' | 'notice' {
+  switch (status) {
+    case 'completed':
+      return 'positive';
+    case 'failed':
+      return 'negative';
+    case 'canceled':
+      return 'notice';
+    default:
+      return 'informative';
+  }
+}
+
 export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNode>) {
   const { t } = useHostI18n();
   const hasSettings = data.settingsText.trim() !== '{}' && data.settingsText.trim().length > 0;
@@ -42,6 +66,7 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
 
   const isAvailable = data.descriptor !== null;
   const hasProblems = data.problems.length > 0 || !isAvailable;
+  const runtime = data.runtime ?? null;
   const inputs = data.descriptor ? data.descriptor.inputs : data.fallbackInputs;
   const outputs = data.descriptor ? data.descriptor.outputs : data.fallbackOutputs;
   const boundaryInSet = new Set(data.boundaryInputs);
@@ -62,15 +87,23 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
       ? t('workflows.node.candidatesTitle', { candidates: data.planned.candidates.join(', ') })
       : undefined;
 
+  const statusVariant = hasProblems
+    ? 'negative'
+    : runtime
+      ? runtimeBadgeVariant(runtime.status)
+      : 'positive';
+
+  const execClass = runtime ? ` is-exec-${runtime.status}` : '';
+
   return (
     <div
-      className={`lth-wf-node${selected ? ' is-selected' : ''}${hasProblems ? ' has-problem' : ''}`}
+      className={`lth-wf-node${selected ? ' is-selected' : ''}${hasProblems ? ' has-problem' : ''}${execClass}`}
     >
       <div className="lth-wf-node-header">
         <div className="lth-wf-node-title-wrap">
           <StatusLight
             size="S"
-            variant={hasProblems ? 'negative' : 'positive'}
+            variant={statusVariant}
             aria-label={
               hasProblems
                 ? t('workflows.node.statusProblemAria')
@@ -171,6 +204,25 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           ))}
         </div>
       </div>
+
+      {runtime ? (
+        <div className="lth-wf-node-runtime">
+          <Badge variant={runtimeBadgeVariant(runtime.status)} fillStyle="subtle" size="S">
+            {runtime.lastStateLabel}
+          </Badge>
+          {runtime.instances.length > 0 ? (
+            <code className="lth-wf-node-runtime-instance">@{runtime.instances.join(' → ')}</code>
+          ) : null}
+          {runtime.eventCount > 1 ? (
+            <span className="lth-wf-node-runtime-count">×{runtime.eventCount}</span>
+          ) : null}
+          {runtime.detail ? (
+            <span className="lth-wf-node-runtime-detail" title={runtime.detail}>
+              {runtime.detail}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {hasSettings ? (
         <div className="lth-wf-settings nodrag">

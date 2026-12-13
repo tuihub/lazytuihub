@@ -8,6 +8,7 @@ using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Web.Access;
 using LazyTuiHub.Web.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ namespace LazyTuiHub.Web.Endpoints;
 
 internal sealed partial class ControlServiceEndpoint(
     IWebSessionInspector inspector,
+    IAccountManagement accessManagement,
     ResourceAccess access,
     PluginRuntime plugins,
     WebAssetStore assets,
@@ -30,6 +32,7 @@ internal sealed partial class ControlServiceEndpoint(
 ) : ControlService.ControlServiceBase
 {
     private const int PeerProbeTimeoutSeconds = 3;
+    private const string OperationsResource = "operations";
 
     public override Task<InspectWorkspaceStatusResponse> InspectWorkspaceStatus(
         InspectWorkspaceStatusRequest request,
@@ -52,7 +55,10 @@ internal sealed partial class ControlServiceEndpoint(
                 () =>
                 {
                     var identity = inspector.Inspect(context.GetHttpContext());
-                    var canManageOperations = access.Allows(ResourceUri.SystemControl("operations"), AccessMode.Write);
+                    var canManageOperations = access.Allows(
+                        ResourceUri.SystemControl(OperationsResource),
+                        AccessMode.Write
+                    );
                     var session = BuildSession(identity, canManageOperations);
 
                     var activeViews = plugins
@@ -173,7 +179,18 @@ internal sealed partial class ControlServiceEndpoint(
                     return ReadArgument(name) ?? string.Empty;
                 }
 
-                var value = await capability.InvokeAsync(ReadArgument, ReadSecret, output, context.CancellationToken);
+                var captureTraces = access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write);
+                IReadOnlyList<WorkflowExecutionTraceRecord> capturedTraces = [];
+                object? value;
+                if (captureTraces)
+                {
+                    using var traceScope = workflows.CaptureTraces(out capturedTraces);
+                    value = await capability.InvokeAsync(ReadArgument, ReadSecret, output, context.CancellationToken);
+                }
+                else
+                {
+                    value = await capability.InvokeAsync(ReadArgument, ReadSecret, output, context.CancellationToken);
+                }
                 var ok = value is not UnsuccessfulResult;
                 var result = value is UnsuccessfulResult unsuccessful ? unsuccessful.Detail : value;
                 broadcaster.Publish(
@@ -198,6 +215,7 @@ internal sealed partial class ControlServiceEndpoint(
                     outputs.Select(item => JsonSerializer.Serialize(item, ControlProtoMappers.JsonOptions))
                 );
                 response.Notifications.AddRange(notifications);
+                response.WorkflowTraces.AddRange(capturedTraces.Select(ControlProtoMappers.ToWorkflowExecutionTrace));
                 return response;
             },
             logger
@@ -212,7 +230,7 @@ internal sealed partial class ControlServiceEndpoint(
                 () =>
                 {
                     var permitted =
-                        access.Allows(ResourceUri.SystemControl("operations"), AccessMode.Write)
+                        access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write)
                         || plugins.AllowsFilesystemBrowse(access);
                     if (!permitted)
                         throw new AccessDeniedException();
@@ -247,7 +265,7 @@ internal sealed partial class ControlServiceEndpoint(
 
     private void RequireOperationsWrite()
     {
-        if (!access.Allows(ResourceUri.SystemControl("operations"), AccessMode.Write))
+        if (!access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write))
             throw new AccessDeniedException();
     }
 

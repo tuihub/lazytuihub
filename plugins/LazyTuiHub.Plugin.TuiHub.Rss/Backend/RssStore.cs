@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
@@ -19,6 +20,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 internal sealed class RssStore(PluginDb db)
 {
     internal const string CollectionName = "feeds";
+    private const int SearchScanLimit = 500;
+    private const string ArticlesPluginId = "lazytuihub.plugin.tuihub.articles";
     private const string AccountParameter = "$account";
     private const string FeedParameter = "$feed";
     private const string FeedTitleColumn = "feed_title";
@@ -140,6 +143,41 @@ internal sealed class RssStore(PluginDb db)
             {
                 FeedTitle = reader.GetString(reader.GetOrdinal(FeedTitleColumn)),
             };
+    }
+
+    public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
+    {
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0 || limit <= 0 || db.ReadableChildren(CollectionName) is { Length: 0 })
+            return [];
+        return ReadFeeds(new(Count: SearchScanLimit))
+            .Where(feed =>
+                feed.DisplayName.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || feed.FeedTitle.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || feed.Url.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+            )
+            .Take(limit)
+            .Select(feed =>
+            {
+                var label = ResolveFeedLabel(feed);
+                var sourceParam = Uri.EscapeDataString($"feeds/{feed.Id}");
+                return new PluginSearchHit(
+                    "feed",
+                    label,
+                    $"/plugins/{ArticlesPluginId}/reader?source={sourceParam}",
+                    feed.Url
+                );
+            })
+            .ToArray();
+    }
+
+    private static string ResolveFeedLabel(FeedRecord feed)
+    {
+        if (!string.IsNullOrWhiteSpace(feed.DisplayName))
+            return feed.DisplayName;
+        if (!string.IsNullOrWhiteSpace(feed.FeedTitle))
+            return feed.FeedTitle;
+        return feed.Url;
     }
 
     private FeedRecord? FindByUrl(

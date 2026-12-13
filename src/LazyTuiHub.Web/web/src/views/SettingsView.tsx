@@ -1,37 +1,24 @@
 import type { ColorScheme } from '@lazytuihub/plugin-contract';
 import {
-  Badge,
-  Button,
-  Cell,
-  Column,
-  Content,
   Divider,
   Heading,
-  InlineAlert,
-  Row,
   SegmentedControl,
   SegmentedControlItem,
-  StatusLight,
   Switch,
   Tab,
   TabList,
-  TableBody,
-  TableHeader,
-  TableView,
   TabPanel,
   Tabs,
   Text,
-  TextField,
 } from '@react-spectrum/s2';
 import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useHostI18n } from '../i18n';
-import { formatHostError, revokeSession } from '../services/apiClient';
 import { appRouter } from '../services/router';
-import { type LocalePreference, notifyHost, useShellStore } from '../state/shellStore';
+import { type LocalePreference, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse } from '../types/api';
+import { AccountSettingsTab } from './settings/AccountSettingsTab';
 import { PluginsSettingsTab } from './settings/PluginsSettingsTab';
 import { StorageSettingsTab } from './settings/StorageSettingsTab';
 
@@ -79,28 +66,9 @@ const rowBetween = style({
   flexWrap: 'wrap',
 });
 
-const inlineCluster = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  flexWrap: 'wrap',
-});
-
-const accountForm = style({
-  display: 'flex',
-  alignItems: 'end',
-  gap: 12,
-  flexWrap: 'wrap',
-});
-
 const mutedText = style({
   font: 'body-sm',
   color: 'neutral-subdued',
-});
-
-const monoText = style({
-  font: 'code-xs',
-  color: 'body',
 });
 
 const tabPanelBody = style({
@@ -110,20 +78,8 @@ const tabPanelBody = style({
   gap: 16,
 });
 
-function formatSessionExpiry(iso: string, locale: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(parsed);
-}
-
 export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
-  const { locale, t } = useHostI18n();
-  const queryClient = useQueryClient();
+  const { t } = useHostI18n();
   const colorScheme = useShellStore((state) => state.colorScheme);
   const setColorScheme = useShellStore((state) => state.setColorScheme);
   const localePreference = useShellStore((state) => state.localePreference);
@@ -132,24 +88,15 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
   const setReducedMotion = useShellStore((state) => state.setReducedMotion);
   const developerMode = useShellStore((state) => state.developerMode);
   const setDeveloperMode = useShellStore((state) => state.setDeveloperMode);
-  const selectedAccount = useShellStore((state) => state.selectedAccount);
-  const setSelectedAccount = useShellStore((state) => state.setSelectedAccount);
-  const clearSession = useShellStore((state) => state.clearSession);
 
   const normalizedInitial = initialTab && VALID_TABS.has(initialTab) ? initialTab : 'appearance';
   const [activeTab, setActiveTab] = useState<string>(normalizedInitial);
-  const [accountDraft, setAccountDraft] = useState<string>(selectedAccount ?? '');
-  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (initialTab && VALID_TABS.has(initialTab)) {
       setActiveTab(initialTab);
     }
   }, [initialTab]);
-
-  useEffect(() => {
-    setAccountDraft(selectedAccount ?? '');
-  }, [selectedAccount]);
 
   const handleTabChange = (key: string | number) => {
     const next = String(key);
@@ -159,39 +106,6 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
     setActiveTab(next);
     appRouter.navigate(`/settings/${next}`, { replace: true });
   };
-
-  const handleSwitchAccount = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const target = accountDraft.trim() || null;
-    setSelectedAccount(target);
-    void queryClient.invalidateQueries();
-    notifyHost({
-      tone: 'info',
-      title: t('settings.account.accountUpdatedTitle'),
-      description: target
-        ? t('settings.account.accountUpdatedOverride', { account: target })
-        : t('settings.account.accountUpdatedPersonal'),
-    });
-  };
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await revokeSession();
-    } catch (error) {
-      notifyHost({
-        tone: 'notice',
-        title: t('settings.account.revokeNoticeTitle'),
-        description: formatHostError(error, t, t('settings.account.revokeNoticeFallback'), locale),
-      });
-    } finally {
-      clearSession('signed_out');
-      queryClient.clear();
-      setSigningOut(false);
-    }
-  };
-
-  const session = bootstrap.session;
 
   return (
     <div className="lth-scroll-page">
@@ -303,135 +217,7 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
 
           <TabPanel id="account">
             <div className={tabPanelBody}>
-              <section className={sectionCard}>
-                <div className={rowBetween}>
-                  <div>
-                    <div className={inlineCluster}>
-                      <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-                        {session.username}
-                      </Heading>
-                      <Badge variant="informative" fillStyle="subtle">
-                        {t('settings.account.accountBadge', { account: session.account })}
-                      </Badge>
-                      {session.ownsAccount ? (
-                        <Badge variant="positive" fillStyle="subtle">
-                          {t('settings.account.ownerBadge')}
-                        </Badge>
-                      ) : null}
-                      {session.canManageOperations ? (
-                        <Badge variant="neutral" fillStyle="subtle">
-                          {t('settings.account.operationsWriteBadge')}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <Text styles={mutedText}>
-                      {bootstrap.accessEnabled
-                        ? session.expireTime
-                          ? t('settings.account.sessionExpires', {
-                              time: formatSessionExpiry(session.expireTime, locale),
-                            })
-                          : t('settings.account.authenticatedSession')
-                        : t('settings.account.localMode')}
-                    </Text>
-                  </div>
-
-                  {bootstrap.accessEnabled ? (
-                    <Button
-                      variant="negative"
-                      isPending={signingOut}
-                      isDisabled={signingOut}
-                      onPress={() => void handleSignOut()}
-                    >
-                      {t('auth.signOutButton')}
-                    </Button>
-                  ) : null}
-                </div>
-
-                {bootstrap.accessEnabled ? (
-                  <>
-                    <Divider />
-                    <form onSubmit={handleSwitchAccount} className={accountForm}>
-                      <TextField
-                        label={t('settings.account.overrideLabel')}
-                        value={accountDraft}
-                        onChange={setAccountDraft}
-                        placeholder={t('settings.account.overridePlaceholder')}
-                        styles={style({ minWidth: '[280px]', flexGrow: 1 })}
-                      />
-                      <Button type="submit" variant="secondary">
-                        {t('settings.account.switchAccount')}
-                      </Button>
-                      {selectedAccount ? (
-                        <Button
-                          variant="secondary"
-                          fillStyle="outline"
-                          onPress={() => {
-                            setAccountDraft('');
-                            setSelectedAccount(null);
-                            void queryClient.invalidateQueries();
-                          }}
-                        >
-                          {t('shell.usePersonalAccount')}
-                        </Button>
-                      ) : null}
-                    </form>
-                  </>
-                ) : null}
-              </section>
-
-              <section className={sectionCard}>
-                <div className={rowBetween}>
-                  <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-                    {t('settings.grants.title')}
-                  </Heading>
-                  <Badge variant="neutral" fillStyle="subtle">
-                    {t('settings.grants.count', { count: session.grants.length })}
-                  </Badge>
-                </div>
-
-                {session.grants.length === 0 ? (
-                  <InlineAlert variant="informative">
-                    <Heading>{t('settings.grants.emptyHeading')}</Heading>
-                    <Content>
-                      {session.ownsAccount
-                        ? t('settings.grants.emptyOwner')
-                        : t('settings.grants.emptyOther')}
-                    </Content>
-                  </InlineAlert>
-                ) : (
-                  <TableView
-                    aria-label={t('settings.grants.tableAria')}
-                    styles={style({ width: 'full' })}
-                  >
-                    <TableHeader>
-                      <Column id="uri" isRowHeader>
-                        {t('settings.grants.colUri')}
-                      </Column>
-                      <Column id="read">{t('settings.grants.colRead')}</Column>
-                      <Column id="write">{t('settings.grants.colWrite')}</Column>
-                    </TableHeader>
-                    <TableBody items={session.grants}>
-                      {(grant) => (
-                        <Row id={grant.uri} textValue={grant.uri}>
-                          <Cell>
-                            <span className={monoText}>{grant.uri}</span>
-                          </Cell>
-                          <Cell>
-                            <StatusLight size="S" variant={grant.canRead ? 'positive' : 'neutral'}>
-                              {grant.canRead ? t('common.allowed') : t('common.denied')}
-                            </StatusLight>
-                          </Cell>
-                          <Cell>
-                            <StatusLight size="S" variant={grant.canWrite ? 'positive' : 'neutral'}>
-                              {grant.canWrite ? t('common.allowed') : t('common.denied')}
-                            </StatusLight>
-                          </Cell>
-                        </Row>
-                      )}
-                    </TableBody>
-                  </TableView>
-                )}
-              </section>
+              <AccountSettingsTab bootstrap={bootstrap} />
             </div>
           </TabPanel>
 

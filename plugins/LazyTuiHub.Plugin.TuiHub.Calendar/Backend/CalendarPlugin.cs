@@ -90,5 +90,9 @@ internal sealed class CalendarPlugin : IApplicationPlugin
 
         registration.AddCapabilities<CalendarOperations>("calendar");
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<CalendarServiceEndpoint>();
+        registration.Search = (services, query, _) =>
+            ValueTask.FromResult(
+                services.GetRequiredService<CalendarStore>().SearchWorkspaceHits(query.Text, query.Limit)
+            );
     }
 }

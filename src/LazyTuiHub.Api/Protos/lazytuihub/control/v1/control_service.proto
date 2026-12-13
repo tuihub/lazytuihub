@@ -12,9 +12,10 @@ option java_multiple_files = true;
 option java_outer_classname = "ControlServiceProto";
 option java_package = "io.github.tuihub.lazytuihub.control.v1";
 
-// Operates the LazyTuiHub host control plane for workspace status, cluster
-// topology, workflow management, plugin lifecycle, DAO retention, interactive
-// capabilities, and local filesystem browsing.
+// Operates the LazyTuiHub host control plane for workspace status, aggregated
+// workspace search, access management, cluster topology, workflow inspection,
+// plugin lifecycle, DAO retention, interactive capabilities, and local
+// filesystem browsing.
 service ControlService {
   // Reports whether access control is enabled and identifies this cluster
   // instance. This read endpoint is accessible before sign-in so clients can
@@ -31,6 +32,47 @@ service ControlService {
   rpc BootstrapWorkspace(BootstrapWorkspaceRequest) returns (BootstrapWorkspaceResponse) {
     option (google.api.http) = {
       get: "/v1/workspace:bootstrap"
+    };
+  }
+
+  // Queries active plugin search providers for items visible to the caller in
+  // the current workspace account.
+  rpc QueryWorkspace(QueryWorkspaceRequest) returns (QueryWorkspaceResponse) {
+    option (google.api.http) = {
+      get: "/v1/workspace:query"
+    };
+  }
+
+  // Returns access-control management permissions, managed users, device
+  // owners, and outgoing resource grants controllable by the caller.
+  rpc InspectAccess(InspectAccessRequest) returns (InspectAccessResponse) {
+    option (google.api.http) = {
+      get: "/v1/access:inspect"
+    };
+  }
+
+  // Creates a new user with a personal account when access control is enabled.
+  rpc AddAccessUser(AddAccessUserRequest) returns (AddAccessUserResponse) {
+    option (google.api.http) = {
+      post: "/v1/access:addAccessUser"
+      body: "*"
+    };
+  }
+
+  // Assigns or updates the owner user of a cluster device identifier.
+  rpc AssignDeviceOwner(AssignDeviceOwnerRequest) returns (AssignDeviceOwnerResponse) {
+    option (google.api.http) = {
+      post: "/v1/access:assignDeviceOwner"
+      body: "*"
+    };
+  }
+
+  // Grants, updates, or revokes an explicit resource URI permission for a
+  // target username. Set `mode` to `none` to revoke the grant.
+  rpc ConfigureAccessGrant(ConfigureAccessGrantRequest) returns (ConfigureAccessGrantResponse) {
+    option (google.api.http) = {
+      post: "/v1/access:configureAccessGrant"
+      body: "*"
     };
   }
 
@@ -465,6 +507,20 @@ message PlannedWorkflowNode {
 message ExecuteWorkflowRequest {
   // Required. Workflow resource path in the form `workflows/{workflow}`.
   string workflow = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Packets fed directly into the workflow's declared boundary input
+  // ports during this execution.
+  repeated WorkflowBoundaryInput boundary_inputs = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Packet payloads supplied for one declared boundary input port of a workflow.
+message WorkflowBoundaryInput {
+  // Required. Node identifier owning the boundary input port.
+  string node = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Input port name on the target node.
+  string port = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Ordered packet payloads serialized as UTF-8 JSON literals
+  // matching the target port's CLR data type.
+  repeated string payloads_json = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
 // Response for ExecuteWorkflow.
@@ -885,6 +941,164 @@ message InvokeCapabilityResponse {
   repeated string outputs_json = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Plain-text notifications emitted during execution.
   repeated string notifications = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Workflow executions automatically captured during this
+  // capability call when the caller can manage system operations.
+  repeated WorkflowExecutionTrace workflow_traces = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Recorded topology, placement plan, outputs, and node progress for one
+// workflow run triggered during an interactive capability call.
+message WorkflowExecutionTrace {
+  // Output only. Identifier of the executed workflow.
+  string workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved workflow definition, diagnostics, and placement plan
+  // used for this execution.
+  WorkflowOverview overview = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Terminal output packets emitted during this workflow run.
+  repeated WorkflowOutput outputs = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Node lifecycle progress events recorded during this run.
+  repeated WorkflowNodeProgress progress = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for QueryWorkspace.
+message QueryWorkspaceRequest {
+  // Optional. Search text forwarded to active plugin search providers.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Maximum number of hits requested per active plugin. Defaults to
+  // 8 and is clamped server-side.
+  int32 limit_per_plugin = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryWorkspace.
+message QueryWorkspaceResponse {
+  // Output only. Aggregated search hits across active plugins visible to the
+  // caller.
+  repeated WorkspaceSearchHit hits = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A single search hit returned by an active plugin search provider.
+message WorkspaceSearchHit {
+  // Output only. Identifier of the plugin that produced this hit.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Plugin-defined hit category such as `article`, `feed`,
+  // `game`, `calendar`, or `event`.
+  string category = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Primary display title of the matching item.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional secondary context such as source, date, or category.
+  string subtitle = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. In-app plugin route path to open when the hit is selected.
+  string target_path = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectAccess.
+message InspectAccessRequest {}
+
+// Response for InspectAccess.
+message InspectAccessResponse {
+  // Output only. Whether bearer access control is enabled on this host.
+  bool access_enabled = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may list and create user accounts.
+  bool can_manage_users = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may list and assign cluster device owners.
+  bool can_manage_devices = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may manage sharing grants on the active
+  // account.
+  bool can_manage_account_grants = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cluster device identifiers whose job grants the caller may
+  // manage.
+  repeated string owned_devices = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered users visible when `can_manage_users` is true.
+  repeated ManagedUserInfo users = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Assigned device ownership records visible to the caller.
+  repeated ManagedDeviceInfo devices = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Outgoing explicit resource URI grants controllable by the
+  // caller.
+  repeated IssuedGrantInfo issued_grants = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of one registered user account.
+message ManagedUserInfo {
+  // Output only. Unique user principal identifier.
+  string user_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Login username of the user.
+  string username = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Personal account identifier owned by the user.
+  string account = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Ownership record linking a cluster device identifier to its owner user.
+message ManagedDeviceInfo {
+  // Output only. Cluster device identifier.
+  string device = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Login username of the device owner.
+  string owner_username = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Personal account identifier of the device owner.
+  string owner_account = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An explicit resource URI grant issued to a target user.
+message IssuedGrantInfo {
+  // Output only. Login username receiving the grant.
+  string username = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical LazyTuiHub resource URI covered by the grant.
+  string uri = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows reading the resource.
+  bool can_read = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant allows writing the resource.
+  bool can_write = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for AddAccessUser.
+message AddAccessUserRequest {
+  // Required. Unique login username for the new user.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Initial password for the new user.
+  string password = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for AddAccessUser.
+message AddAccessUserResponse {
+  // Output only. Created user summary.
+  ManagedUserInfo user = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for AssignDeviceOwner.
+message AssignDeviceOwnerRequest {
+  // Required. Cluster device identifier to assign.
+  string device = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Login username of the user who will own the device.
+  string username = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for AssignDeviceOwner.
+message AssignDeviceOwnerResponse {
+  // Output only. Updated device ownership record.
+  ManagedDeviceInfo device = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ConfigureAccessGrant.
+message ConfigureAccessGrantRequest {
+  // Required. Login username receiving or losing the grant.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Canonical LazyTuiHub resource URI under an account or owned
+  // device jobs scope.
+  string uri = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Permission mode to apply: `read`, `write`, `read-write`, or
+  // `none` to revoke the grant.
+  string mode = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for ConfigureAccessGrant.
+message ConfigureAccessGrantResponse {
+  // Output only. Login username whose grant was updated.
+  string username = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical LazyTuiHub resource URI that was updated.
+  string uri = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the resulting grant allows reading the resource.
+  bool can_read = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the resulting grant allows writing the resource.
+  bool can_write = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for BrowseFilesystem.

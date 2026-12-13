@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Google.Protobuf.Collections;
 using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Control.V1;
@@ -65,6 +66,7 @@ internal sealed partial class ControlServiceEndpoint
                 var name = ParseWorkflowName(request.Workflow);
                 var description = await workflows.DescribeAsync(workflows.Get(name), context.CancellationToken);
                 var plan = description.ExecutablePlan();
+                var boundaryInputs = ParseBoundaryInputs(plan, request.BoundaryInputs);
                 var response = new ExecuteWorkflowResponse { Workflow = name };
                 await workflows.Runner.RunAsync(
                     plan,
@@ -72,22 +74,12 @@ internal sealed partial class ControlServiceEndpoint
                         Output: (packet, ct) =>
                         {
                             ct.ThrowIfCancellationRequested();
-                            response.Outputs.Add(
-                                new WorkflowOutput
-                                {
-                                    Reference = packet.Reference is { } reference
-                                        ? ControlProtoMappers.ToDataReference(reference)
-                                        : null,
-                                    PayloadJson = JsonSerializer.Serialize(
-                                        packet.Payload,
-                                        ControlProtoMappers.JsonOptions
-                                    ),
-                                }
-                            );
+                            response.Outputs.Add(ControlProtoMappers.ToWorkflowOutput(packet));
                             return ValueTask.CompletedTask;
                         },
                         Continuous: false,
-                        Progress: item => response.Progress.Add(ControlProtoMappers.ToNodeProgress(item))
+                        Progress: item => response.Progress.Add(ControlProtoMappers.ToNodeProgress(item)),
+                        BoundaryInputs: boundaryInputs
                     ),
                     context.CancellationToken
                 );
@@ -299,4 +291,39 @@ internal sealed partial class ControlServiceEndpoint
 
     private static string ParsePluginId(string name) =>
         ApiErrors.ParseResourceId(name, "plugins", "INVALID_PLUGIN_NAME");
+
+    private static Dictionary<PipelinePort, IReadOnlyList<DataPacket>>? ParseBoundaryInputs(
+        PipelinePlan plan,
+        RepeatedField<WorkflowBoundaryInput> inputs
+    )
+    {
+        if (inputs.Count == 0)
+            return null;
+        var declared = plan.Inputs.ToHashSet();
+        var nodesById = plan.Nodes.ToDictionary(node => node.Definition.Id, StringComparer.Ordinal);
+        var batches = new Dictionary<PipelinePort, List<DataPacket>>();
+        foreach (var entry in inputs)
+        {
+            var portKey = new PipelinePort(entry.Node, entry.Port);
+            if (!declared.Contains(portKey))
+                throw new ArgumentException(
+                    $"Unknown boundary input port '{entry.Node}.{entry.Port}'.",
+                    nameof(inputs)
+                );
+            var descriptor = nodesById[entry.Node]
+                .Descriptor.Inputs.Single(port => string.Equals(port.Name, entry.Port, StringComparison.Ordinal));
+            if (!batches.TryGetValue(portKey, out var packets))
+                batches[portKey] = packets = [];
+            foreach (var rawJson in entry.PayloadsJson)
+            {
+                var payload = JsonSerializer.Deserialize(rawJson, descriptor.DataType, WorkflowJson.Options)
+                    ?? throw new ArgumentException(
+                        $"Boundary input '{entry.Node}.{entry.Port}' payload cannot be null.",
+                        nameof(inputs)
+                    );
+                packets.Add(PacketCodec.CreatePacket(descriptor.DataType, payload));
+            }
+        }
+        return batches.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<DataPacket>)pair.Value);
+    }
 }

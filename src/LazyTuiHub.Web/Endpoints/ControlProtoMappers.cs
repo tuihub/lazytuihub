@@ -6,6 +6,8 @@ using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
+using LazyTuiHub.Web.Access;
 using ProtoPluginDeclaration = LazyTuiHub.Api.Control.V1.PluginDeclaration;
 using ProtoPluginDependency = LazyTuiHub.Api.Control.V1.PluginDependency;
 using ProtoPluginEntryPoints = LazyTuiHub.Api.Control.V1.PluginEntryPoints;
@@ -97,6 +99,75 @@ internal static class ControlProtoMappers
             Type = reference.Type,
             Key = reference.Key,
             Account = reference.Account,
+        };
+
+    public static WorkflowOutput ToWorkflowOutput(DataPacket packet) =>
+        new()
+        {
+            Reference = packet.Reference is { } reference ? ToDataReference(reference) : null,
+            PayloadJson = JsonSerializer.Serialize(packet.Payload, JsonOptions),
+        };
+
+    public static WorkflowExecutionTrace ToWorkflowExecutionTrace(WorkflowExecutionTraceRecord trace)
+    {
+        var proto = new WorkflowExecutionTrace
+        {
+            Workflow = trace.Description.Definition.Name,
+            Overview = ToWorkflowOverview(trace.Description),
+        };
+        proto.Outputs.AddRange(trace.Outputs.Select(ToWorkflowOutput));
+        proto.Progress.AddRange(trace.Progress.Select(ToNodeProgress));
+        return proto;
+    }
+
+    public static WorkspaceSearchHit ToWorkspaceSearchHit(string pluginId, PluginSearchHit hit) =>
+        new()
+        {
+            PluginId = pluginId,
+            Category = hit.Category,
+            Title = hit.Title,
+            Subtitle = hit.Subtitle ?? string.Empty,
+            TargetPath = hit.TargetPath,
+        };
+
+    public static InspectAccessResponse ToInspectAccessResponse(AccessManagementSnapshot snapshot)
+    {
+        var response = new InspectAccessResponse
+        {
+            AccessEnabled = snapshot.AccessEnabled,
+            CanManageUsers = snapshot.CanManageUsers,
+            CanManageDevices = snapshot.CanManageDevices,
+            CanManageAccountGrants = snapshot.CanManageAccountGrants,
+        };
+        response.OwnedDevices.AddRange(snapshot.OwnedDevices);
+        response.Users.AddRange(snapshot.Users.Select(ToManagedUserInfo));
+        response.Devices.AddRange(snapshot.Devices.Select(ToManagedDeviceInfo));
+        response.IssuedGrants.AddRange(
+            snapshot.IssuedGrants.Select(grant => new IssuedGrantInfo
+            {
+                Username = grant.Username,
+                Uri = grant.Uri,
+                CanRead = grant.CanRead,
+                CanWrite = grant.CanWrite,
+            })
+        );
+        return response;
+    }
+
+    public static ManagedUserInfo ToManagedUserInfo(ManagedUserRecord user) =>
+        new()
+        {
+            UserId = user.UserId,
+            Username = user.Username,
+            Account = user.Account,
+        };
+
+    public static ManagedDeviceInfo ToManagedDeviceInfo(ManagedDeviceRecord device) =>
+        new()
+        {
+            Device = device.Device,
+            OwnerUsername = device.OwnerUsername,
+            OwnerAccount = device.OwnerAccount,
         };
 
     public static WorkflowNodeProgress ToNodeProgress(NodeProgress item)

@@ -37,5 +37,11 @@ public sealed class PluginRegistration : PluginServices
     public ICollection<AccountResourceAccess> FilesystemBrowsePermissions { get; } = [];
     public Action<NodeRegistration, IServiceProvider>? RegisterNodes { get; set; }
     public Action<IEndpointRouteBuilder>? MapEndpoints { get; set; }
+    public Func<
+        IServiceProvider,
+        PluginSearchQuery,
+        CancellationToken,
+        ValueTask<IReadOnlyList<PluginSearchHit>>
+    >? Search { get; set; }
     public PluginHooks Hooks { get; set; } = new();
 }

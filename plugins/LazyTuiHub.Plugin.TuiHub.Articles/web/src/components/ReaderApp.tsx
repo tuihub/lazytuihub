@@ -295,6 +295,31 @@ function ReaderWorkspace({
 
   const data = useReaderData(context);
 
+  // Consume deep-link query params (?article=<id> or ?source=feeds/<id>) from host global search.
+  useEffect(() => {
+    const applyNavigationParams = () => {
+      const params = context.navigation.searchParams;
+      const articleParam = params.get('article')?.trim();
+      const sourceParam = params.get('source')?.trim();
+      if (articleParam) {
+        const normalized = articleParam.startsWith('articles/')
+          ? articleParam
+          : `articles/${articleParam}`;
+        store.getState().openArticleByName(normalized);
+        context.navigation.navigate('', { replace: true });
+        return;
+      }
+      if (sourceParam) {
+        const state = store.getState();
+        state.clearSearch();
+        state.setScope({ kind: 'source', source: sourceParam });
+        context.navigation.navigate('', { replace: true });
+      }
+    };
+    applyNavigationParams();
+    return context.navigation.subscribe(applyNavigationParams);
+  }, [context.navigation, store]);
+
   const selectedFeed =
     scope.kind === 'source' ? (data.feedsByName.get(scope.source) ?? null) : null;
 

@@ -84,5 +84,11 @@ internal sealed class RssPlugin : IApplicationPlugin
         );
         registration.AddCapabilities<LocalFeedOperations>("rss");
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<RssServiceEndpoint>();
+        registration.Search = (services, query, _) =>
+            ValueTask.FromResult<IReadOnlyList<PluginSearchHit>>(
+                query.Availability.IsActive("lazytuihub.plugin.tuihub.articles")
+                    ? services.GetRequiredService<RssStore>().SearchWorkspaceHits(query.Text, query.Limit)
+                    : []
+            );
     }
 }

@@ -41,6 +41,10 @@ internal sealed class GamesPlugin : IApplicationPlugin
             new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
         );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GamesServiceEndpoint>();
+        registration.Search = (services, query, _) =>
+            ValueTask.FromResult(
+                services.GetRequiredService<GameLibrary>().SearchWorkspaceHits(query.Text, query.Limit)
+            );
         registration.RegisterNodes = (nodes, services) =>
         {
             var library = services.GetRequiredService<GameLibrary>();

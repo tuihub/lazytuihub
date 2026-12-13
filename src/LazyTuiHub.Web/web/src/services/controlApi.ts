@@ -1,4 +1,6 @@
 import type {
+  AccessGrantMode,
+  AccessManagementResponse,
   BootstrapResponse,
   CapabilitiesResponse,
   CapabilityAction,
@@ -8,6 +10,9 @@ import type {
   CapabilityParameterKind,
   DaoResponse,
   FsBrowseResponse,
+  IssuedGrantInfo,
+  ManagedDeviceInfo,
+  ManagedUserInfo,
   NodesResponse,
   PeerNodeStatus,
   PluginHookResponse,
@@ -20,12 +25,14 @@ import type {
   SchemaMigrationTrack,
   WebPageSummary,
   WebStatusResponse,
+  WorkflowBoundaryInput,
   WorkflowBoundaryPort,
   WorkflowCatalogResponse,
   WorkflowConnection,
   WorkflowDataReference,
   WorkflowDefinition,
   WorkflowExecuteResponse,
+  WorkflowExecutionTrace,
   WorkflowNodeDescriptor,
   WorkflowNodeProgress,
   WorkflowOutputItem,
@@ -34,6 +41,8 @@ import type {
   WorkflowPortDescriptor,
   WorkflowProblem,
   WorkspaceGrant,
+  WorkspaceSearchHit,
+  WorkspaceSearchResponse,
 } from '../types/api';
 import { ApiError, hostFetchJson } from './apiClient';
 
@@ -416,33 +425,32 @@ export async function inspectWorkflowCatalog(): Promise<WorkflowCatalogResponse>
   };
 }
 
-export async function executeWorkflow(workflowName: string): Promise<WorkflowExecuteResponse> {
-  interface RawExecute {
-    workflow?: string;
-    outputs?: Array<{
-      reference?: Partial<WorkflowDataReference>;
-      payloadJson?: string;
-    }>;
-    progress?: Array<{
-      nodeId?: string;
-      state?: string;
-      messageKey?: string;
-      missingPorts?: string[];
-      instance?: string;
-      reference?: Partial<WorkflowDataReference>;
-      detail?: string;
-    }>;
-  }
+interface RawWorkflowOutput {
+  reference?: Partial<WorkflowDataReference>;
+  payloadJson?: string;
+}
 
-  const raw = await hostFetchJson<RawExecute>(
-    `/api/v1/workflows/${encodeURIComponent(workflowName)}:executeWorkflow`,
-    {
-      method: 'POST',
-      body: '{}',
-    },
-  );
+interface RawWorkflowNodeProgress {
+  nodeId?: string;
+  state?: string;
+  messageKey?: string;
+  missingPorts?: string[];
+  instance?: string;
+  reference?: Partial<WorkflowDataReference>;
+  detail?: string;
+}
 
-  const outputs: WorkflowOutputItem[] = (raw?.outputs ?? []).map((output) => {
+interface RawWorkflowExecutionTrace {
+  workflow?: string;
+  overview?: RawWorkflowOverview;
+  outputs?: RawWorkflowOutput[];
+  progress?: RawWorkflowNodeProgress[];
+}
+
+function normalizeWorkflowOutputs(
+  rawOutputs: readonly RawWorkflowOutput[] | undefined,
+): WorkflowOutputItem[] {
+  return (rawOutputs ?? []).map((output) => {
     const payloadJson = output.payloadJson ?? '';
     return {
       reference: normalizeDataReference(output.reference),
@@ -450,8 +458,12 @@ export async function executeWorkflow(workflowName: string): Promise<WorkflowExe
       payload: parseJsonValue(payloadJson),
     };
   });
+}
 
-  const progress: WorkflowNodeProgress[] = (raw?.progress ?? []).map((item) => ({
+function normalizeWorkflowProgress(
+  rawProgress: readonly RawWorkflowNodeProgress[] | undefined,
+): WorkflowNodeProgress[] {
+  return (rawProgress ?? []).map((item) => ({
     nodeId: item.nodeId ?? '',
     state: item.state ?? '',
     messageKey: item.messageKey || null,
@@ -460,11 +472,43 @@ export async function executeWorkflow(workflowName: string): Promise<WorkflowExe
     reference: normalizeDataReference(item.reference),
     detail: item.detail || null,
   }));
+}
+
+function normalizeWorkflowExecutionTrace(raw: RawWorkflowExecutionTrace): WorkflowExecutionTrace {
+  const overview = normalizeWorkflowOverview(raw.overview);
+  return {
+    workflow: raw.workflow || overview.workflow,
+    overview,
+    outputs: normalizeWorkflowOutputs(raw.outputs),
+    progress: normalizeWorkflowProgress(raw.progress),
+  };
+}
+
+export async function executeWorkflow(
+  workflowName: string,
+  boundaryInputs?: readonly WorkflowBoundaryInput[],
+): Promise<WorkflowExecuteResponse> {
+  interface RawExecute {
+    workflow?: string;
+    outputs?: RawWorkflowOutput[];
+    progress?: RawWorkflowNodeProgress[];
+  }
+
+  const body =
+    boundaryInputs && boundaryInputs.length > 0 ? JSON.stringify({ boundaryInputs }) : '{}';
+
+  const raw = await hostFetchJson<RawExecute>(
+    `/api/v1/workflows/${encodeURIComponent(workflowName)}:executeWorkflow`,
+    {
+      method: 'POST',
+      body,
+    },
+  );
 
   return {
     workflow: raw?.workflow || workflowName,
-    outputs,
-    progress,
+    outputs: normalizeWorkflowOutputs(raw?.outputs),
+    progress: normalizeWorkflowProgress(raw?.progress),
   };
 }
 
@@ -521,6 +565,7 @@ export async function invokeCapability(request: {
     resultJson?: string;
     outputsJson?: string[];
     notifications?: string[];
+    workflowTraces?: RawWorkflowExecutionTrace[];
   }
 
   const raw = await hostFetchJson<RawInvoke>('/api/v1/capabilities:invokeCapability', {
@@ -536,6 +581,123 @@ export async function invokeCapability(request: {
     outputsJson,
     outputs: outputsJson.map((item) => parseJsonValue(item)),
     notifications: normalizeStringArray(raw?.notifications),
+    workflowTraces: (raw?.workflowTraces ?? []).map(normalizeWorkflowExecutionTrace),
+  };
+}
+
+export async function queryWorkspace(
+  query: string,
+  limitPerPlugin = 8,
+  signal?: AbortSignal,
+): Promise<WorkspaceSearchResponse> {
+  interface RawQueryWorkspace {
+    hits?: Array<Partial<WorkspaceSearchHit>>;
+  }
+
+  const params = new URLSearchParams();
+  params.set('query', query);
+  if (limitPerPlugin > 0) {
+    params.set('limit_per_plugin', String(limitPerPlugin));
+  }
+  const raw = await hostFetchJson<RawQueryWorkspace>(`/api/v1/workspace:query?${params}`, {
+    signal,
+  });
+  return {
+    hits: (raw?.hits ?? []).map((hit) => ({
+      pluginId: hit.pluginId ?? '',
+      category: hit.category ?? '',
+      title: hit.title ?? '',
+      subtitle: hit.subtitle ?? '',
+      targetPath: hit.targetPath ?? '',
+    })),
+  };
+}
+
+export async function inspectAccess(): Promise<AccessManagementResponse> {
+  interface RawInspectAccess {
+    accessEnabled?: boolean;
+    canManageUsers?: boolean;
+    canManageDevices?: boolean;
+    canManageAccountGrants?: boolean;
+    ownedDevices?: string[];
+    users?: Array<Partial<ManagedUserInfo>>;
+    devices?: Array<Partial<ManagedDeviceInfo>>;
+    issuedGrants?: Array<Partial<IssuedGrantInfo>>;
+  }
+
+  const raw = await hostFetchJson<RawInspectAccess>('/api/v1/access:inspect');
+  return {
+    accessEnabled: Boolean(raw?.accessEnabled),
+    canManageUsers: Boolean(raw?.canManageUsers),
+    canManageDevices: Boolean(raw?.canManageDevices),
+    canManageAccountGrants: Boolean(raw?.canManageAccountGrants),
+    ownedDevices: normalizeStringArray(raw?.ownedDevices),
+    users: (raw?.users ?? []).map((user) => ({
+      userId: user.userId ?? '',
+      username: user.username ?? '',
+      account: user.account ?? '',
+    })),
+    devices: (raw?.devices ?? []).map((device) => ({
+      device: device.device ?? '',
+      ownerUsername: device.ownerUsername ?? '',
+      ownerAccount: device.ownerAccount ?? '',
+    })),
+    issuedGrants: (raw?.issuedGrants ?? []).map((grant) => ({
+      username: grant.username ?? '',
+      uri: grant.uri ?? '',
+      canRead: Boolean(grant.canRead),
+      canWrite: Boolean(grant.canWrite),
+    })),
+  };
+}
+
+export async function addAccessUser(username: string, password: string): Promise<ManagedUserInfo> {
+  const raw = await hostFetchJson<{ user?: Partial<ManagedUserInfo> }>(
+    '/api/v1/access:addAccessUser',
+    {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    },
+  );
+  return {
+    userId: raw?.user?.userId ?? '',
+    username: raw?.user?.username ?? username,
+    account: raw?.user?.account ?? '',
+  };
+}
+
+export async function assignDeviceOwner(
+  device: string,
+  username: string,
+): Promise<ManagedDeviceInfo> {
+  const raw = await hostFetchJson<{ device?: Partial<ManagedDeviceInfo> }>(
+    '/api/v1/access:assignDeviceOwner',
+    {
+      method: 'POST',
+      body: JSON.stringify({ device, username }),
+    },
+  );
+  return {
+    device: raw?.device?.device ?? device,
+    ownerUsername: raw?.device?.ownerUsername ?? username,
+    ownerAccount: raw?.device?.ownerAccount ?? '',
+  };
+}
+
+export async function configureAccessGrant(
+  username: string,
+  uri: string,
+  mode: AccessGrantMode,
+): Promise<IssuedGrantInfo> {
+  const raw = await hostFetchJson<Partial<IssuedGrantInfo>>('/api/v1/access:configureAccessGrant', {
+    method: 'POST',
+    body: JSON.stringify({ username, uri, mode }),
+  });
+  return {
+    username: raw?.username ?? username,
+    uri: raw?.uri ?? uri,
+    canRead: Boolean(raw?.canRead),
+    canWrite: Boolean(raw?.canWrite),
   };
 }
 
