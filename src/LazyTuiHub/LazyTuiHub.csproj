@@ -22,6 +22,7 @@
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Gog/LazyTuiHub.Plugin.TuiHub.Gog.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Steam/LazyTuiHub.Plugin.TuiHub.Steam.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Bangumi/LazyTuiHub.Plugin.TuiHub.Bangumi.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />

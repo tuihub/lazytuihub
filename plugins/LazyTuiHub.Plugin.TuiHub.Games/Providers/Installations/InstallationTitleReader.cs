@@ -6,49 +6,22 @@ using System.Text.RegularExpressions;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
-internal sealed partial record SignatureTitle(
-    string Kind,
-    string? Path = null,
-    string? Pointer = null,
-    int? Line = null,
-    string? Section = null,
-    string? Key = null
-)
+public static partial class InstallationTitleReader
 {
-    public (string? Title, string? Source) Read(SignatureDirectory directory, string? stem)
-    {
-        if (
-            Kind is not ("json" or "line" or "ini" or "html-title")
-            || Path is null
-            || (stem is null && Path.Contains("{stem}", StringComparison.Ordinal))
-        )
-            return default;
-        foreach (var file in directory.Matches(Path, stem).OfType<FileInfo>())
-        {
-            var text = Kind switch
-            {
-                "json" => ReadJson(file),
-                "line" when Line is > 0 => File.ReadLines(file.FullName).Skip(Line.Value - 1).FirstOrDefault(),
-                "ini" => ReadIni(file),
-                "html-title" => ReadHtml(file),
-                _ => null,
-            };
-            if (!string.IsNullOrWhiteSpace(text))
-                return (text.Trim(), directory.Relative(file));
-        }
-        return default;
-    }
+    private const int HtmlHeadBytes = 64 * 1024;
 
-    private string? ReadJson(FileInfo file)
+    public static string? ReadJsonPointer(FileInfo file, string jsonPointer)
     {
-        if (Pointer is null || (Pointer.Length > 0 && !Pointer.StartsWith('/')))
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(jsonPointer);
+        if (jsonPointer.Length > 0 && !jsonPointer.StartsWith('/'))
             return null;
         try
         {
             using var input = file.OpenRead();
             using var json = JsonDocument.Parse(input);
             var node = json.RootElement;
-            foreach (var part in Pointer.Split('/').Skip(1))
+            foreach (var part in jsonPointer.Split('/').Skip(1))
             {
                 var key = part.Replace("~1", "/", StringComparison.Ordinal)
                     .Replace("~0", "~", StringComparison.Ordinal);
@@ -64,7 +37,8 @@ internal sealed partial record SignatureTitle(
                 else
                     return null;
             }
-            return node.ValueKind == JsonValueKind.String ? node.GetString() : null;
+            var text = node.ValueKind == JsonValueKind.String ? node.GetString() : null;
+            return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         }
         catch (JsonException)
         {
@@ -72,33 +46,50 @@ internal sealed partial record SignatureTitle(
         }
     }
 
-    private string? ReadIni(FileInfo file)
+    public static string? ReadLine(FileInfo file, int lineNumber)
     {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lineNumber, 0);
+        var text = File.ReadLines(file.FullName).Skip(lineNumber - 1).FirstOrDefault();
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    public static string? ReadIni(FileInfo file, string section, string key)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(section);
+        ArgumentNullException.ThrowIfNull(key);
         var inSection = false;
         foreach (var raw in File.ReadLines(file.FullName))
         {
             var line = raw.Trim();
             if (line.StartsWith('[') && line.EndsWith(']'))
-                inSection = line[1..^1].Equals(Section, StringComparison.OrdinalIgnoreCase);
+                inSection = line[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase);
             else if (
                 inSection
                 && line.IndexOf('=') is var split
                 && split > 0
-                && line[..split].Trim().Equals(Key, StringComparison.OrdinalIgnoreCase)
+                && line[..split].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)
             )
-                return line[(split + 1)..];
+            {
+                var value = line[(split + 1)..];
+                return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            }
         }
         return null;
     }
 
-    private static string? ReadHtml(FileInfo file)
+    public static string? ReadHtmlTitle(FileInfo file)
     {
-        const int htmlHeadBytes = 64 * 1024;
+        ArgumentNullException.ThrowIfNull(file);
         using var input = file.OpenRead();
-        var head = new byte[Math.Min(input.Length, htmlHeadBytes)];
+        var head = new byte[Math.Min(input.Length, HtmlHeadBytes)];
         var length = input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
         var match = TitleTag().Match(Encoding.UTF8.GetString(head, 0, length));
-        return match.Success ? WebUtility.HtmlDecode(match.Groups["text"].Value) : null;
+        if (!match.Success)
+            return null;
+        var decoded = WebUtility.HtmlDecode(match.Groups["text"].Value);
+        return string.IsNullOrWhiteSpace(decoded) ? null : decoded.Trim();
     }
 
     [GeneratedRegex(

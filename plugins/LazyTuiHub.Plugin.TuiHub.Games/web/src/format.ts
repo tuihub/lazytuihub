@@ -39,6 +39,8 @@ export function formatProviderName(id: string, t: GamesTranslateFn): string {
   switch (id.toLowerCase()) {
     case 'steam':
       return 'Steam';
+    case 'gog':
+      return 'GOG';
     case 'bangumi':
       return 'Bangumi';
     case 'vndb':

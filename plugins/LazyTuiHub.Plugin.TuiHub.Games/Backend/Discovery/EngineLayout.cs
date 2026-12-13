@@ -1,30 +1,26 @@
-using System.Text.Json;
-
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
 internal sealed record EngineLayout(
     string Id,
-    JsonElement[] Entries,
-    JsonElement[]? Anchors = null,
-    JsonElement[]? Companions = null,
-    SignatureTitle[]? Titles = null
+    EntryPattern[] Entries,
+    FileProbe[]? Anchors = null,
+    FileProbe[]? Companions = null,
+    TitleProbe[]? Titles = null
 )
 {
     private sealed record Candidate(string Path, string Stem, string[] Signals);
 
-    internal PlatformGame? Match(
-        SignatureDirectory directory,
-        DetectionRules.Engine engine,
-        DetectionRules.Filters defaults
-    )
+    internal PlatformGame? Match(InstallationDirectory directory, EngineDefinition engine)
     {
         var anchors = FileProbe.All(directory, Anchors);
         if (anchors is null)
             return null;
+        var ignored = engine.IgnoreEntries is { Length: > 0 } extra
+            ? [.. InstallationDirectory.DefaultIgnoredEntries, .. extra]
+            : InstallationDirectory.DefaultIgnoredEntries;
         foreach (var entry in Entries)
         {
-            var group = Candidates(directory, entry, defaults.IgnoreEntries.Concat(engine.IgnoreEntries ?? []))
-                .ToArray();
+            var group = Candidates(directory, entry, ignored).ToArray();
             if (group.Length == 0)
                 continue;
             var stems = group.Select(candidate => candidate.Stem).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -39,8 +35,8 @@ internal sealed record EngineLayout(
                 stem = stem![..^suffix.Length];
             var fallback =
                 string.IsNullOrWhiteSpace(stem)
-                || defaults
-                    .GenericStems.Concat(engine.GenericStems ?? [])
+                || InstallationDirectory
+                    .DefaultGenericStems.Concat(engine.GenericStems ?? [])
                     .Contains(stem, StringComparer.OrdinalIgnoreCase)
                     ? new DirectoryInfo(directory.Root).Name
                     : stem;
@@ -58,13 +54,20 @@ internal sealed record EngineLayout(
     }
 
     private IEnumerable<Candidate> Candidates(
-        SignatureDirectory directory,
-        JsonElement entry,
-        IEnumerable<string> ignored
+        InstallationDirectory directory,
+        EntryPattern entry,
+        IReadOnlyCollection<string> ignored
     )
     {
-        var projectSegment = Array.IndexOf(SignatureDirectory.EntryPath(entry).Split('/'), "{project}");
-        foreach (var file in directory.EntryFiles(entry, ignored, captureProject: true))
+        var projectSegment = Array.IndexOf(entry.Path.Split('/'), "{project}");
+        foreach (
+            var file in directory.EntryFiles(
+                entry.Path,
+                ignored,
+                requireExtensionless: entry.RequireExtensionless,
+                captureProject: true
+            )
+        )
         {
             var relative = directory.Relative(file);
             var stem = Path.GetFileNameWithoutExtension(file.Name);

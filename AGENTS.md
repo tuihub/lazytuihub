@@ -29,7 +29,7 @@ mise -E production run release [rid]    # Self-contained JIT .local/release/<rid
 
 ## Architecture and 4-quadrant routing
 
-- **Modules**: `src/` owns host/auth (`LazyTuiHub`), Proto/HTTP/clients (`Api`, `Api.Hosting`, `Client`), execution & DAO core (`Framework`, `Nodes`, `Dao`), cold-start plugin runtime (`Plugins`, `Sdk`), and Web shell (`Web`); `plugins/` owns `Core`, `Rss`, `Articles`, `Calendar`, and `Games` (+ Steam/Bangumi/VNDB).
+- **Modules**: `src/` owns host/auth (`LazyTuiHub`), Proto/HTTP/clients (`Api`, `Api.Hosting`, `Client`), execution & DAO core (`Framework`, `Nodes`, `Dao`), cold-start plugin runtime (`Plugins`, `Sdk`), and Web shell (`Web`); `plugins/` owns `Core`, `Rss`, `Articles`, `Calendar`, and `Games` (+ Steam/GOG/Bangumi/VNDB).
 
 | Quadrant | URL namespace | Contract & auth boundary |
 | --- | --- | --- |

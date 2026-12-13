@@ -39,7 +39,7 @@ Each root project references [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/) and dec
 
 ### Plugin relationships and versions
 
-Declare `PluginRelation` (`requires` / `compatibleWith`) and optional NuGet SemVer `PluginVersionRange` (`NuGet.Versioning`, e.g., `[1.0.0,2.0.0)`) on `ProjectReference`, `PackageReference`, `PluginProjectReference`, `PluginReference`, or `PluginAlias`. Prefer typed workflow nodes for sharing; direct public-type integrations (e.g., Steam/Bangumi/VNDB referencing [Games providers](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)) own their compatibility.
+Declare `PluginRelation` (`requires` / `compatibleWith`) and optional NuGet SemVer `PluginVersionRange` (`NuGet.Versioning`, e.g., `[1.0.0,2.0.0)`) on `ProjectReference`, `PackageReference`, `PluginProjectReference`, `PluginReference`, or `PluginAlias`. Prefer typed workflow nodes for sharing; direct public-type integrations (e.g., Steam/GOG/Bangumi/VNDB referencing [Games providers](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)) own their compatibility.
 
 | A's declaration about B | B absent or disabled | B's version matches | B outside range or missing version |
 | --- | --- | --- | --- |

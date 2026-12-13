@@ -78,12 +78,7 @@ internal sealed class SteamInstallations : IInstallationScanner
 
             var name = fields.GetValueOrDefault("name");
             var folder = fields.GetValueOrDefault("installdir");
-            if (
-                string.IsNullOrWhiteSpace(name)
-                || string.IsNullOrWhiteSpace(folder)
-                || folder is "." or ".."
-                || folder.IndexOfAny(['/', '\\']) >= 0
-            )
+            if (string.IsNullOrWhiteSpace(name) || !SteamAppState.IsSafeInstallDirectoryName(folder))
             {
                 unreadable.Add(new(library, id, manifest));
                 return;

@@ -39,7 +39,7 @@ category: architecture
 
 ### 插件关系与版本
 
-在 `ProjectReference`、`PackageReference`、`PluginProjectReference`、`PluginReference` 或 `PluginAlias` 上声明 `PluginRelation`（`requires` / `compatibleWith`）与可选 NuGet SemVer `PluginVersionRange`（`NuGet.Versioning`，如 `[1.0.0,2.0.0)`）。优先以类型化工作流节点协作；直接引用公开类型（如 Steam／Bangumi／VNDB 引用 [Games 提供方契约](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)）由双方共担兼容性。
+在 `ProjectReference`、`PackageReference`、`PluginProjectReference`、`PluginReference` 或 `PluginAlias` 上声明 `PluginRelation`（`requires` / `compatibleWith`）与可选 NuGet SemVer `PluginVersionRange`（`NuGet.Versioning`，如 `[1.0.0,2.0.0)`）。优先以类型化工作流节点协作；直接引用公开类型（如 Steam／GOG／Bangumi／VNDB 引用 [Games 提供方契约](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)）由双方共担兼容性。
 
 | A 对 B 的声明 | B 缺失或停用 | B 版本匹配 | B 超出范围或缺少版本 |
 | --- | --- | --- | --- |

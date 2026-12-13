@@ -17,11 +17,10 @@
   <Import Project="../../src/LazyTuiHub.Api/ProtoContracts.props" />
   <Import Project=".local/datasets/current.props" Condition="'$(GameDatasetDirectory)' == '' and Exists('.local/datasets/current.props')" />
   <ItemGroup Condition="'$(GameDatasetDirectory)' != ''">
-    <EmbeddedResource Include="$(GameDatasetDirectory)/game_detection_rules.json" LogicalName="game_detection_rules.json" />
     <EmbeddedResource Include="$(GameDatasetDirectory)/game_id_list.json" LogicalName="game_id_list.json" />
   </ItemGroup>
   <Target Name="RequireGameDatasets" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(GameDatasetDirectory)' == '' or !Exists('$(GameDatasetDirectory)/game_detection_rules.json') or !Exists('$(GameDatasetDirectory)/game_id_list.json')"
+    <Error Condition="'$(GameDatasetDirectory)' == '' or !Exists('$(GameDatasetDirectory)/game_id_list.json')"
            Text="Run mise run setup:datasets to download the Games datasets, or set GameDatasetDirectory to a prepared snapshot." />
   </Target>
 </Project>

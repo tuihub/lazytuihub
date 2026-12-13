@@ -19,6 +19,7 @@ internal sealed class SteamPlugin : IApplicationPlugin
         registration.Services.AddSingleton<SteamStoreClient>();
         registration.Services.AddSingleton<GameAccountProvider, SteamAccount>();
         registration.Services.AddSingleton<IInstallationScanner, SteamInstallations>();
+        registration.Services.AddSingleton<IStoreInstallationProbe, SteamStoreProbe>();
         registration.Services.AddSingleton<SteamCatalog>();
         registration.Services.AddSingleton<IGameNewsProvider, SteamNews>();
         registration.AddGameProvider("steam", services => services.GetRequiredService<SteamCatalog>());

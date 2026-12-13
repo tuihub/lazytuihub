@@ -1,13 +1,38 @@
 using System.Text;
 using System.Text.Json;
 using LazyTuiHub.Plugin.TuiHub.Games;
+using LazyTuiHub.Plugins;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace LazyTuiHub.Tests;
 
-public sealed class InstallationDiscoveryTests
+public sealed class InstallationDiscoveryTests(InstallationDiscoveryTests.DiscoveryFixture discovery)
+    : IClassFixture<InstallationDiscoveryTests.DiscoveryFixture>
 {
+    public sealed class DiscoveryFixture : IAsyncDisposable
+    {
+        private readonly PluginWorkspace workspace = new();
+        private readonly HttpClient http = new();
+        private readonly WebApplication app;
+
+        public DiscoveryFixture()
+        {
+            app = PluginTestHost.Create(workspace.Database, http);
+            Scanner = app.Services.GetServices<IInstallationScanner>().Single(scanner => scanner.Id == "discover");
+        }
+
+        public IInstallationScanner Scanner { get; }
+
+        public async ValueTask DisposeAsync()
+        {
+            await app.DisposeAsync();
+            http.Dispose();
+            workspace.Dispose();
+        }
+    }
+
     public static TheoryData<string> Cases()
     {
         using var file = typeof(InstallationDiscoveryTests).Assembly.GetManifestResourceStream(
@@ -37,13 +62,7 @@ public sealed class InstallationDiscoveryTests
                     : Encoding.UTF8.GetBytes(value)
             );
         }
-        var rules = DetectionRules.Bundled;
-        if (example.TryGetProperty("rules", out var inline))
-        {
-            using var input = new MemoryStream(Encoding.UTF8.GetBytes(inline.GetRawText()));
-            rules = DetectionRules.Read(input);
-        }
-        var scan = new DiscoveryScanner(rules).Scan(root, TestContext.Current.CancellationToken);
+        var scan = discovery.Scanner.Scan(root, TestContext.Current.CancellationToken);
         Assert.Empty(scan.Unreadable);
         var expected = example.GetProperty("games").EnumerateArray().ToArray();
         Assert.Equal(expected.Length, scan.Games.Count);
@@ -208,6 +227,137 @@ public sealed class InstallationDiscoveryTests
             $$""" "AppState" { "appid" "{{id}}" "name" "Game {{id}}" "installdir" "{{id}}" "StateFlags" "4" } """
         );
         return (manifest, path);
+    }
+
+    [Fact]
+    public async Task StoreAndEngineProbesRespectPluginEnablementAndCustomExtensions()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var workspace = new PluginWorkspace();
+        using var http = new HttpClient();
+        var root = Path.Combine(workspace.DirectoryPath, "mixed");
+        var gogRoot = Path.Combine(root, "Nightfall");
+        Directory.CreateDirectory(Path.Combine(gogRoot, "bin"));
+        File.WriteAllText(
+            Path.Combine(gogRoot, "goggame-123.info"),
+            """{"gameId":"123","rootGameId":"123","name":"Nightfall","playTasks":[{"isPrimary":true,"type":"FileTask","path":"bin\\Start.exe"}]}"""
+        );
+        File.WriteAllText(Path.Combine(gogRoot, "bin", "Start.exe"), string.Empty);
+        MakeGame(Path.Combine(root, "Gem"));
+
+        await using (var first = PluginTestHost.Create(workspace.Database, http))
+        {
+            var runtime = first.Services.GetRequiredService<PluginRuntime>();
+            Assert.True(runtime.IsActive("lazytuihub.plugin.tuihub.gog"));
+            var activeScan = first
+                .Services.GetServices<IInstallationScanner>()
+                .Single(scanner => scanner.Id == "discover")
+                .Scan(root, token);
+            Assert.Equal(2, activeScan.Games.Count);
+            Assert.Contains(activeScan.Games, g => g.Installation?.Store == "gog" && g.Id == "123");
+            runtime.SetEnabled("lazytuihub.plugin.tuihub.gog", false);
+        }
+
+        await using (var withoutGog = PluginTestHost.Create(workspace.Database, http))
+        {
+            var runtime = withoutGog.Services.GetRequiredService<PluginRuntime>();
+            Assert.False(runtime.IsActive("lazytuihub.plugin.tuihub.gog"));
+            var scan = withoutGog
+                .Services.GetServices<IInstallationScanner>()
+                .Single(scanner => scanner.Id == "discover")
+                .Scan(root, token);
+            var only = Assert.Single(scan.Games);
+            Assert.Null(only.Installation?.Store);
+            Assert.Equal("Godot", only.Installation?.Engine);
+        }
+
+        var customRoot = Path.Combine(workspace.DirectoryPath, "custom");
+        Directory.CreateDirectory(customRoot);
+        File.WriteAllBytes(Path.Combine(customRoot, "Player"), []);
+        File.WriteAllBytes(Path.Combine(customRoot, "Player.bundle"), Convert.FromHexString("0047445043"));
+        File.WriteAllText(Path.Combine(customRoot, "a.json"), """{"~a/b":[{"t":"Escaped pointer"}]}""");
+        File.WriteAllText(Path.Combine(customRoot, "id.txt"), "90");
+
+        await using var extended = PluginTestHost.Create(workspace.Database, http, configure: services =>
+        {
+            services.AddSingleton<IEngineInstallationProbe, CustomBundleEngineProbe>();
+            services.AddSingleton<IStoreInstallationProbe, CustomHintStoreProbe>();
+        });
+        var customScan = extended
+            .Services.GetServices<IInstallationScanner>()
+            .Single(scanner => scanner.Id == "discover")
+            .Scan(customRoot, token);
+        var detected = Assert.Single(customScan.Games);
+        var info = Assert.IsType<InstallationEvidence>(detected.Installation);
+        Assert.Equal("Escaped pointer", detected.Title);
+        Assert.Equal("Example", info.Engine);
+        Assert.Equal("example/portable", info.Rule);
+        Assert.Equal("a.json", info.TitleFile);
+        Assert.Equal(["Player"], info.Entries);
+        Assert.Equal(["Player.bundle"], info.Signals);
+        Assert.Equal("90", info.Hints?["other"]);
+    }
+
+    private sealed class CustomBundleEngineProbe : IEngineInstallationProbe
+    {
+        public int Order => -10;
+
+        public PlatformGame? Identify(InstallationDirectory directory)
+        {
+            var entry = directory
+                .EntryFiles("*", InstallationDirectory.DefaultIgnoredEntries, requireExtensionless: true)
+                .FirstOrDefault();
+            if (entry is null)
+                return null;
+            var stem = Path.GetFileNameWithoutExtension(entry.Name);
+            var bundle = directory
+                .Matches("{stem}.bundle", stem)
+                .OfType<FileInfo>()
+                .FirstOrDefault(file => InstallationDirectory.HasBytes(file, "GDPC"u8, offset: 1));
+            if (bundle is null)
+                return null;
+            var meta = directory.Matches("a.json").OfType<FileInfo>().FirstOrDefault();
+            var title = meta is null ? null : InstallationTitleReader.ReadJsonPointer(meta, "/~0a~1b/0/t");
+            return new(
+                directory.Root,
+                title ?? stem,
+                "Installed",
+                directory.Root,
+                Installation: new(
+                    null,
+                    "Example",
+                    [directory.Relative(bundle)],
+                    [directory.Relative(entry)],
+                    meta is null ? null : directory.Relative(meta),
+                    "example/portable"
+                )
+            );
+        }
+    }
+
+    private sealed class CustomHintStoreProbe : IStoreInstallationProbe, IStoreScanSession
+    {
+        public int Order => -5;
+        public string Provider => "other";
+
+        public IStoreScanSession BeginScan() => this;
+
+        public bool MayContainLibraryChild(string childDirectoryName) => false;
+
+        public void IndexLibrary(InstallationDirectory directory, CancellationToken token) { }
+
+        public bool Claims(string fullPath) => false;
+
+        public bool ShouldSkip(string fullPath) => false;
+
+        public PlatformGame? Identify(InstallationDirectory directory, InstallationEvidence? detectedEngine) => null;
+
+        public string? ReadHint(InstallationDirectory directory) =>
+            directory
+                .Matches("id.txt")
+                .OfType<FileInfo>()
+                .Select(f => File.ReadAllText(f.FullName).Trim())
+                .FirstOrDefault();
     }
 
     private static void MakeGame(string root)

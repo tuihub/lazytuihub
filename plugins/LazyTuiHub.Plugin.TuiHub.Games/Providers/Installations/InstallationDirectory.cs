@@ -1,16 +1,31 @@
 using System.IO.Enumeration;
-using System.Text.Json;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
 // A probe only enumerates the immediate directory and subdirectories named by its rules.
-internal sealed class SignatureDirectory(string root)
+public sealed class InstallationDirectory
 {
+    public static IReadOnlyList<string> DefaultSkippedDirectories { get; } =
+    [".git", "__MACOSX", "_CommonRedist", "*.dSYM"];
+
+    public static IReadOnlyList<string> DefaultIgnoredEntries { get; } =
+    ["unins*.exe", "uninstall*.exe", "dxwebsetup.exe", "config.exe"];
+
+    public static IReadOnlyList<string> DefaultGenericStems { get; } = ["game", "start", "play", "launcher", "index"];
+
     private readonly Dictionary<string, FileSystemInfo[]> listings = new(StringComparer.Ordinal);
-    public string Root => root;
+
+    public InstallationDirectory(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        Root = root;
+    }
+
+    public string Root { get; }
 
     public FileSystemInfo[] List(string path)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!listings.TryGetValue(path, out var entries))
         {
             entries = new DirectoryInfo(path)
@@ -25,7 +40,8 @@ internal sealed class SignatureDirectory(string root)
 
     public IEnumerable<FileSystemInfo> Matches(string pattern, string? stem = null, string? project = null)
     {
-        IEnumerable<FileSystemInfo> entries = [new DirectoryInfo(root)];
+        ArgumentNullException.ThrowIfNull(pattern);
+        IEnumerable<FileSystemInfo> entries = [new DirectoryInfo(Root)];
         foreach (var segment in pattern.TrimEnd('/').Split('/'))
         {
             var bound =
@@ -50,7 +66,8 @@ internal sealed class SignatureDirectory(string root)
 
     public FileSystemInfo? Resolve(string relative, bool directory)
     {
-        FileSystemInfo? current = new DirectoryInfo(root);
+        ArgumentNullException.ThrowIfNull(relative);
+        FileSystemInfo? current = new DirectoryInfo(Root);
         var parts = relative.Replace('\\', '/').Split('/');
         for (var i = 0; i < parts.Length; i++)
         {
@@ -66,27 +83,55 @@ internal sealed class SignatureDirectory(string root)
         return current;
     }
 
-    public static string EntryPath(JsonElement entry) =>
-        entry.ValueKind == JsonValueKind.String ? entry.GetString()! : entry.GetProperty("path").GetString()!;
-
-    public IEnumerable<FileInfo> EntryFiles(JsonElement entry, IEnumerable<string> ignored, bool captureProject = false)
+    public IEnumerable<FileInfo> EntryFiles(
+        string pattern,
+        IReadOnlyCollection<string> ignored,
+        bool requireExtensionless = false,
+        bool captureProject = false
+    )
     {
-        var pattern = EntryPath(entry);
-        if (captureProject)
-            pattern = pattern.Replace("{project}", "*", StringComparison.Ordinal);
-        var noExtension =
-            entry.ValueKind == JsonValueKind.Object && entry.GetProperty("extension").GetString() is "none";
-        return Matches(pattern)
+        ArgumentNullException.ThrowIfNull(pattern);
+        ArgumentNullException.ThrowIfNull(ignored);
+        var resolvedPattern = captureProject ? pattern.Replace("{project}", "*", StringComparison.Ordinal) : pattern;
+        return Matches(resolvedPattern)
             .OfType<FileInfo>()
             .Where(file =>
-                !(noExtension && file.Name.Contains('.', StringComparison.Ordinal))
+                !(requireExtensionless && file.Name.Contains('.', StringComparison.Ordinal))
                 && !ignored.Any(ignore => MatchesName(ignore, file.Name))
             );
     }
 
-    public static bool MatchesName(string pattern, string name) =>
-        FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: true);
+    public static bool MatchesName(string pattern, string name)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        ArgumentNullException.ThrowIfNull(name);
+        return FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: true);
+    }
 
-    public string Relative(FileSystemInfo file) =>
-        Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+    public static bool IsSkippedSegment(string segment)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        return DefaultSkippedDirectories.Any(pattern => MatchesName(pattern, segment));
+    }
+
+    public static bool HasBytes(FileInfo file, ReadOnlySpan<byte> expected, long offset = 0)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        if (expected.IsEmpty)
+            return true;
+        using var input = file.OpenRead();
+        if (offset > input.Length)
+            return false;
+        input.Position = offset;
+        var prefix = new byte[expected.Length];
+        return input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false) == prefix.Length
+            && prefix.AsSpan().SequenceEqual(expected);
+    }
+
+    public string Relative(FileSystemInfo file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return Path.GetRelativePath(Root, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+    }
 }

@@ -1,31 +1,18 @@
-using System.Text.Json;
-
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
-internal static class FileProbe
+internal abstract record FileProbe
 {
-    public static string? Match(SignatureDirectory directory, JsonElement probe, string? stem, string? project)
-    {
-        if (probe.ValueKind == JsonValueKind.String)
-            return directory.Matches(probe.GetString()!, stem, project).Select(directory.Relative).FirstOrDefault();
-        if (probe.TryGetProperty("any", out var choices))
-            return choices
-                .EnumerateArray()
-                .Select(choice => Match(directory, choice, stem, project))
-                .FirstOrDefault(hit => hit is not null);
-        var matches = directory.Matches(probe.GetProperty("path").GetString()!, stem, project);
-        if (probe.TryGetProperty("magic", out var hex))
-        {
-            var bytes = Convert.FromHexString(hex.GetString()!);
-            var offset = probe.TryGetProperty("offset", out var value) ? value.GetInt64() : 0;
-            matches = matches.OfType<FileInfo>().Where(file => HasBytes(file, bytes, offset));
-        }
-        return matches.Select(directory.Relative).FirstOrDefault();
-    }
+    public static FileProbe Path(string pattern) => new PathProbe(pattern, null);
+
+    public static FileProbe Magic(string pattern, byte[] bytes) => new PathProbe(pattern, bytes);
+
+    public static FileProbe Any(params FileProbe[] choices) => new AnyProbe(choices);
+
+    public abstract string? Match(InstallationDirectory directory, string? stem, string? project);
 
     public static string[]? All(
-        SignatureDirectory directory,
-        JsonElement[]? probes,
+        InstallationDirectory directory,
+        IReadOnlyList<FileProbe>? probes,
         string? stem = null,
         string? project = null
     )
@@ -33,19 +20,27 @@ internal static class FileProbe
         var result = new List<string>();
         foreach (var probe in probes ?? [])
         {
-            if (Match(directory, probe, stem, project) is not { } hit)
+            if (probe.Match(directory, stem, project) is not { } hit)
                 return null;
             result.Add(hit);
         }
         return result.ToArray();
     }
 
-    private static bool HasBytes(FileInfo file, byte[] bytes, long offset)
+    private sealed record PathProbe(string Pattern, byte[]? Bytes) : FileProbe
     {
-        using var input = file.OpenRead();
-        input.Position = offset;
-        var prefix = new byte[bytes.Length];
-        return input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false) == prefix.Length
-            && prefix.AsSpan().SequenceEqual(bytes);
+        public override string? Match(InstallationDirectory directory, string? stem, string? project)
+        {
+            var matches = directory.Matches(Pattern, stem, project);
+            if (Bytes is not null)
+                matches = matches.OfType<FileInfo>().Where(file => InstallationDirectory.HasBytes(file, Bytes));
+            return matches.Select(directory.Relative).FirstOrDefault();
+        }
+    }
+
+    private sealed record AnyProbe(FileProbe[] Choices) : FileProbe
+    {
+        public override string? Match(InstallationDirectory directory, string? stem, string? project) =>
+            Choices.Select(choice => choice.Match(directory, stem, project)).FirstOrDefault(hit => hit is not null);
     }
 }

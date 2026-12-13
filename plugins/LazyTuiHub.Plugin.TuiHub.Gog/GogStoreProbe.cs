@@ -1,25 +1,34 @@
 using System.Text.Json;
+using LazyTuiHub.Plugin.TuiHub.Games;
 
-namespace LazyTuiHub.Plugin.TuiHub.Games;
+namespace LazyTuiHub.Plugin.TuiHub.Gog;
 
-internal sealed record StoreManifest(
-    string Id,
-    string Store,
-    string Kind,
-    string? Path = null,
-    string? AppsDir = null,
-    string[]? SkipDirectories = null,
-    string[]? Ignore = null,
-    string[]? IgnoreEntries = null,
-    JsonElement[]? Entries = null
-)
+internal sealed class GogStoreProbe : IStoreInstallationProbe, IStoreScanSession
 {
-    public PlatformGame? ReadGog(SignatureDirectory directory)
+    private const string ProviderId = "gog";
+    private const string ReceiptPattern = "goggame-*.info";
+
+    public string Provider => ProviderId;
+
+    public IStoreScanSession BeginScan() => this;
+
+    public bool MayContainLibraryChild(string childDirectoryName) => false;
+
+    public void IndexLibrary(InstallationDirectory directory, CancellationToken token)
     {
-        if (Path is null)
-            return null;
+        // GOG receipts live directly inside each installation root.
+    }
+
+    public bool Claims(string fullPath) => false;
+
+    public bool ShouldSkip(string fullPath) => false;
+
+    public string? ReadHint(InstallationDirectory directory) => null;
+
+    public PlatformGame? Identify(InstallationDirectory directory, InstallationEvidence? detectedEngine)
+    {
         PlatformGame? result = null;
-        foreach (var file in directory.Matches(Path).OfType<FileInfo>())
+        foreach (var file in directory.Matches(ReceiptPattern).OfType<FileInfo>())
         {
             var game = ReadGame(directory, file);
             if (game is null)
@@ -31,7 +40,7 @@ internal sealed record StoreManifest(
         return result;
     }
 
-    private PlatformGame? ReadGame(SignatureDirectory directory, FileInfo file)
+    private static PlatformGame? ReadGame(InstallationDirectory directory, FileInfo file)
     {
         using var stream = file.OpenRead();
         JsonDocument document;
@@ -64,12 +73,12 @@ internal sealed record StoreManifest(
                 title,
                 "Installed",
                 directory.Root,
-                Installation: new(Store, null, [file.Name], entries, file.Name)
+                Installation: new(ProviderId, null, [file.Name], entries, file.Name)
             );
         }
     }
 
-    private static IEnumerable<string> PrimaryEntries(SignatureDirectory directory, JsonElement root)
+    private static IEnumerable<string> PrimaryEntries(InstallationDirectory directory, JsonElement root)
     {
         if (!root.TryGetProperty("playTasks", out var tasks) || tasks.ValueKind != JsonValueKind.Array)
             yield break;

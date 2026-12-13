@@ -27,14 +27,12 @@ async function prepare() {
   for (;;) {
     const build = await latestBuild();
     const destination = join(cache, build);
-    if ((await stat(destination, { throwIfNoEntry: false }))?.isDirectory()) return build;
+    if ((await stat(join(destination, "game_id_list.json"), { throwIfNoEntry: false }))?.isFile()) return build;
     const staging = await mkdtemp(join(cache, ".download-"));
     try {
-      for (const [name, field] of [["game_detection_rules.json", "engines"], ["game_id_list.json", "entries"]]) {
-        const bytes = Buffer.from(await (await download(name, build)).arrayBuffer());
-        if (!Array.isArray(JSON.parse(bytes)[field])) throw new Error(`Missing ${field} in ${name}`);
-        await writeFile(join(staging, name), bytes);
-      }
+      const bytes = Buffer.from(await (await download("game_id_list.json", build)).arrayBuffer());
+      if (!Array.isArray(JSON.parse(bytes).entries)) throw new Error("Missing entries in game_id_list.json");
+      await writeFile(join(staging, "game_id_list.json"), bytes);
       if (await latestBuild() !== build) continue;
       try {
         await rename(staging, destination);

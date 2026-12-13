@@ -24,7 +24,8 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.Services.AddSingleton<GameConnections>();
         registration.Services.AddSingleton<GameCuration>();
         registration.Services.AddSingleton<PendingConnections>();
-        registration.Services.AddSingleton<IInstallationScanner>(_ => new DiscoveryScanner(DetectionRules.Bundled));
+        registration.Services.AddSingleton<IEngineInstallationProbe, BuiltInEngineProbe>();
+        registration.Services.AddSingleton<IInstallationScanner, DiscoveryScanner>();
         registration.Services.AddSingleton<IInstallationScanner, FolderScanner>();
         registration.DataTypes.Add("games.game");
         registration.AddCapabilities<GameOperations>(Group);

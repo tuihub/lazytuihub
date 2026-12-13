@@ -1,12 +1,16 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace LazyTuiHub.Plugin.TuiHub.Games;
+namespace LazyTuiHub.Plugin.TuiHub.Steam;
 
-// Steam library import and rules-based discovery apply different criteria to the same ACF fields.
-public static partial class SteamAppState
+// Steam library import and directory discovery apply different criteria to the same ACF fields.
+internal static partial class SteamAppState
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
+
+    public static bool IsSafeInstallDirectoryName([NotNullWhen(true)] string? folder) =>
+        !string.IsNullOrWhiteSpace(folder) && folder is not ("." or "..") && folder.IndexOfAny(['/', '\\']) < 0;
 
     public static IReadOnlyDictionary<string, string>? Read(string path)
     {
