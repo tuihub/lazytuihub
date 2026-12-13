@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace LazyTuiHub.Framework;
 
 public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? sessionPrincipal = null)
@@ -8,6 +10,13 @@ public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? s
     public string Account => singleAccount ? LocalAccount : Principal.Account;
     public bool IsSingleAccount => singleAccount;
     public AccessPrincipal CurrentPrincipal => Principal;
+
+    public bool TryGetCurrentPrincipal([NotNullWhen(true)] out AccessPrincipal? principal)
+    {
+        principal = active.Value ?? sessionPrincipal?.Invoke();
+        return principal is not null;
+    }
+
     private AccessPrincipal Principal =>
         active.Value ?? sessionPrincipal?.Invoke() ?? throw new AccessRequiredException();
 

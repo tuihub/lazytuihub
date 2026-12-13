@@ -8,7 +8,7 @@ English | [中文](2026-11-19-mvp-account-identity.zh.md)
 
 ## Effective contract and boundaries
 
-The fixed primary's account service owns user credentials, issuance keys, sessions, account ownership, and hierarchical URI grants. In-process calls, Web UI, CLI, plugins, and remote requests enforce the exact same authorization checks; shared processes, loopback addresses, or relays never convey implicit authority ([coordination](2026-11-19-mvp-coordination.en.md) · [API transport and routing](2026-12-12-api-transport-and-routing.en.md)).
+The fixed primary's account service owns user credentials, issuance keys, sessions, account ownership, and hierarchical URI grants. In-process calls, Web UI, CLI, plugins, and remote requests enforce the exact same authorization checks; shared processes, loopback addresses, or relays never convey implicit authority ([coordination](2026-11-19-mvp-coordination.en.md) · [API transport and routing](2026-12-13-api-transport-and-routing.en.md)).
 
 ### Caller identities and transport boundary
 

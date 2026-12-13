@@ -17,7 +17,8 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.RepeatableMigrations.Add(observationsView);
         registration.Services.AddSingleton(services => new GameLibrary(
             registration.Storage.Db,
-            services.GetRequiredService<GameIdIndex>()
+            services.GetRequiredService<GameIdIndex>(),
+            services.GetService<IWebEventBroadcaster>()
         ));
         registration.Services.AddSingleton(GameIdIndex.Bundled);
         registration.Services.AddSingleton<GameConnections>();

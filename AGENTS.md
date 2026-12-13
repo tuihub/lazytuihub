@@ -48,7 +48,7 @@ mise -E production run release [rid]    # Self-contained JIT .local/release/<rid
 
 | Task | Skill / authoritative Note |
 | --- | --- |
-| Proto APIs, AIP, OpenAPI, routing | [api-design](.agents/skills/api-design/SKILL.md) · [API transport & routing](.agents/notes/2026-12-12-api-transport-and-routing.en.md) |
+| Proto APIs, AIP, OpenAPI, routing | [api-design](.agents/skills/api-design/SKILL.md) · [API transport & routing](.agents/notes/2026-12-13-api-transport-and-routing.en.md) |
 | Defensive review & usability | [defensive-review](.agents/skills/defensive-review/SKILL.md) · [defensive posture](.agents/notes/2026-11-16-defensive-posture.en.md) · [usability](.agents/notes/2026-12-07-framework-usability.en.md) |
 | Decision Notes lifecycle | [maintain-notes](.agents/skills/maintain-notes/SKILL.md) · [schema](.agents/schemas/note-metadata.yaml) |
 | Workflows & node execution | [framework](.agents/notes/2026-11-17-mvp-framework.en.md) · [node execution](.agents/notes/2026-11-17-mvp-node-execution.en.md) |

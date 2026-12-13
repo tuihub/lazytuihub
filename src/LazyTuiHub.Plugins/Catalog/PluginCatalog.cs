@@ -14,7 +14,8 @@ internal sealed class PluginCatalog(SqliteDatabase database)
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT specification, enabled, settings, declaration FROM plugin_catalog ORDER BY id";
+        command.CommandText =
+            "SELECT specification, enabled, settings, declaration FROM _sys_plugin_catalog ORDER BY id";
         using var reader = command.ExecuteReader();
         var result = new List<PluginRecord>();
         while (reader.Read())
@@ -37,7 +38,7 @@ internal sealed class PluginCatalog(SqliteDatabase database)
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO plugin_catalog(id, specification, enabled, settings, declaration)
+            INSERT INTO _sys_plugin_catalog(id, specification, enabled, settings, declaration)
             VALUES ($id, $spec, 1, '{}', $empty)
             ON CONFLICT(id) DO UPDATE SET specification = excluded.specification WHERE $present
             """;
@@ -85,13 +86,13 @@ internal sealed class PluginCatalog(SqliteDatabase database)
         switch (column)
         {
             case "enabled":
-                command.CommandText = "UPDATE plugin_catalog SET enabled = $value WHERE id = $id";
+                command.CommandText = "UPDATE _sys_plugin_catalog SET enabled = $value WHERE id = $id";
                 break;
             case "settings":
-                command.CommandText = "UPDATE plugin_catalog SET settings = $value WHERE id = $id";
+                command.CommandText = "UPDATE _sys_plugin_catalog SET settings = $value WHERE id = $id";
                 break;
             case "declaration":
-                command.CommandText = "UPDATE plugin_catalog SET declaration = $value WHERE id = $id";
+                command.CommandText = "UPDATE _sys_plugin_catalog SET declaration = $value WHERE id = $id";
                 break;
             default:
                 throw new ArgumentException("Unknown catalog column.", nameof(column));

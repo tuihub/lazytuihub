@@ -38,10 +38,20 @@ internal sealed class ArticlePlugin : IApplicationPlugin
             )
         );
         registration.Services.AddSingleton(_ => new ArticleStore(db));
-        registration.Services.AddSingleton<IArticleApi, ArticleApplication>();
+        registration.Services.AddSingleton<IArticleApi>(services => new ArticleApplication(
+            services.GetRequiredService<ArticleStore>(),
+            services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+            services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ArticleApplication>>(),
+            services.GetRequiredService<ResourceAccess>(),
+            services.GetService<IWebEventBroadcaster>()
+        ));
         registration.DataTypes.Add("articles.article");
         registration.RegisterNodes = (nodes, services) =>
-            ArticleModule.Register(nodes, services.GetRequiredService<ArticleStore>());
+            ArticleModule.Register(
+                nodes,
+                services.GetRequiredService<ArticleStore>(),
+                services.GetService<IWebEventBroadcaster>()
+            );
         registration.AddCapabilities<LocalArticleOperations>("articles");
         registration.Pages.Add(
             new(

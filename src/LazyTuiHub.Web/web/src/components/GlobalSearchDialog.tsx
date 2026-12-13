@@ -135,10 +135,12 @@ function GlobalSearchContent({
     retry: false,
   });
 
+  const canManageOperations = bootstrap.session.canManageOperations;
+
   const workflowsQuery = useQuery({
     queryKey: ['host-workflows'],
     queryFn: inspectWorkflowCatalog,
-    enabled: isCommandMode,
+    enabled: isCommandMode && canManageOperations,
     retry: false,
   });
 
@@ -152,14 +154,18 @@ function GlobalSearchContent({
         subtitle: page.pluginId,
         targetPath: pluginPageHref(page.pluginId, page.id),
       })),
-      {
-        id: 'nav:nodes',
-        section: 'navigation',
-        categoryLabel: t('globalSearch.category.navigation'),
-        title: t('shell.nav.nodes'),
-        subtitle: '/nodes',
-        targetPath: '/nodes',
-      },
+      ...(canManageOperations
+        ? [
+            {
+              id: 'nav:nodes',
+              section: 'navigation' as const,
+              categoryLabel: t('globalSearch.category.navigation'),
+              title: t('shell.nav.nodes'),
+              subtitle: '/nodes',
+              targetPath: '/nodes',
+            },
+          ]
+        : []),
       {
         id: 'nav:settings:appearance',
         section: 'navigation',
@@ -176,35 +182,40 @@ function GlobalSearchContent({
         subtitle: '/settings/account',
         targetPath: '/settings/account',
       },
-      {
-        id: 'nav:settings:plugins',
-        section: 'navigation',
-        categoryLabel: t('globalSearch.category.navigation'),
-        title: t('globalSearch.settingsPlugins'),
-        subtitle: '/settings/plugins',
-        targetPath: '/settings/plugins',
-      },
-      {
-        id: 'nav:settings:storage',
-        section: 'navigation',
-        categoryLabel: t('globalSearch.category.navigation'),
-        title: t('globalSearch.settingsStorage'),
-        subtitle: '/settings/storage',
-        targetPath: '/settings/storage',
-      },
+      ...(canManageOperations
+        ? [
+            {
+              id: 'nav:settings:plugins',
+              section: 'navigation' as const,
+              categoryLabel: t('globalSearch.category.navigation'),
+              title: t('globalSearch.settingsPlugins'),
+              subtitle: '/settings/plugins',
+              targetPath: '/settings/plugins',
+            },
+            {
+              id: 'nav:settings:storage',
+              section: 'navigation' as const,
+              categoryLabel: t('globalSearch.category.navigation'),
+              title: t('globalSearch.settingsStorage'),
+              subtitle: '/settings/storage',
+              targetPath: '/settings/storage',
+            },
+          ]
+        : []),
     ];
     if (developerMode) {
+      const devRoot = canManageOperations ? '/workflows' : '/operations';
       base.push({
         id: 'nav:developer',
         section: 'navigation',
         categoryLabel: t('globalSearch.category.navigation'),
         title: t('developer.title'),
-        subtitle: '/workflows',
-        targetPath: '/workflows',
+        subtitle: devRoot,
+        targetPath: devRoot,
       });
     }
     return base;
-  }, [bootstrap.pages, developerMode, locale, t]);
+  }, [bootstrap.pages, canManageOperations, developerMode, locale, t]);
 
   const entries = useMemo<SearchEntry[]>(() => {
     if (isCommandMode) {
@@ -223,22 +234,27 @@ function GlobalSearchContent({
               categoryLabel: t('globalSearch.category.capability'),
               title: full,
               subtitle: action.description,
-              targetPath: `/operations?group=${encodeURIComponent(group.group)}&action=${encodeURIComponent(action.action)}`,
+              targetPath: `/operations/${encodeURIComponent(group.group)}/${encodeURIComponent(action.action)}`,
             });
           }
         }
       }
       const wfItems: SearchEntry[] = [];
-      for (const wf of workflowsQuery.data?.workflows ?? []) {
-        if (!commandFilter || wf.workflow.toLowerCase().includes(commandFilter)) {
-          wfItems.push({
-            id: `wf:${wf.workflow}`,
-            section: 'workflows',
-            categoryLabel: t('globalSearch.category.workflow'),
-            title: wf.workflow,
-            subtitle: `${wf.definition.nodes.length} nodes`,
-            targetPath: `/workflows?workflow=${encodeURIComponent(wf.workflow)}`,
-          });
+      if (canManageOperations) {
+        for (const wf of workflowsQuery.data?.workflows ?? []) {
+          if (!commandFilter || wf.workflow.toLowerCase().includes(commandFilter)) {
+            wfItems.push({
+              id: `wf:${wf.workflow}`,
+              section: 'workflows',
+              categoryLabel: t('globalSearch.category.workflow'),
+              title: wf.workflow,
+              subtitle: t('developer.catalog.workflowMeta', {
+                nodes: wf.definition.nodes.length,
+                inputs: wf.definition.inputs.length,
+              }),
+              targetPath: `/workflows/${encodeURIComponent(wf.workflow)}`,
+            });
+          }
         }
       }
       return [...capItems, ...wfItems];
@@ -266,6 +282,7 @@ function GlobalSearchContent({
 
     return [...hitItems, ...matchedNav];
   }, [
+    canManageOperations,
     capabilitiesQuery.data,
     commandFilter,
     debouncedQuery,

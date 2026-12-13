@@ -554,12 +554,15 @@ export async function inspectCapabilities(): Promise<CapabilitiesResponse> {
   return { groups };
 }
 
-export async function invokeCapability(request: {
-  group: string;
-  action: string;
-  argumentsJson: Record<string, string>;
-  secrets: Record<string, string>;
-}): Promise<CapabilityInvokeResponse> {
+export async function invokeCapability(
+  request: {
+    group: string;
+    action: string;
+    argumentsJson: Record<string, string>;
+    secrets: Record<string, string>;
+  },
+  signal?: AbortSignal,
+): Promise<CapabilityInvokeResponse> {
   interface RawInvoke {
     ok?: boolean;
     resultJson?: string;
@@ -571,6 +574,7 @@ export async function invokeCapability(request: {
   const raw = await hostFetchJson<RawInvoke>('/api/v1/capabilities:invokeCapability', {
     method: 'POST',
     body: JSON.stringify(request),
+    signal,
   });
 
   const outputsJson = normalizeStringArray(raw?.outputsJson);

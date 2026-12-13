@@ -36,7 +36,7 @@ internal sealed class AccountAuthority
         using var transaction = connection.BeginTransaction(deferred: false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT EXISTS (SELECT 1 FROM access_users)";
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM _sys_access_users)";
         if ((long)command.ExecuteScalar()! == 0)
         {
             var name = configuration["Access:AdminUser"]
@@ -59,7 +59,7 @@ internal sealed class AccountAuthority
         User user;
         using (var account = connection.CreateCommand())
         {
-            account.CommandText = "SELECT id, account, password_hash FROM access_users WHERE name = $name";
+            account.CommandText = "SELECT id, account, password_hash FROM _sys_access_users WHERE name = $name";
             account.AddValue(NameParameter, name);
             using var reader = account.ExecuteReader();
             if (!reader.Read())
@@ -74,9 +74,16 @@ internal sealed class AccountAuthority
             throw new AccessRequiredException();
 
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var expires = clock.GetUtcNow().Add(lifetime);
+        var now = clock.GetUtcNow();
+        var expires = now.Add(lifetime);
+        using (var prune = connection.CreateCommand())
+        {
+            prune.CommandText = "DELETE FROM _sys_access_sessions WHERE expires <= $now";
+            prune.AddValue("$now", now.ToUnixTimeSeconds());
+            prune.ExecuteNonQuery();
+        }
         using var record = connection.CreateCommand();
-        record.CommandText = "INSERT INTO access_sessions VALUES ($digest, $user, $expires)";
+        record.CommandText = "INSERT INTO _sys_access_sessions VALUES ($digest, $user, $expires)";
         record.AddValue(DigestParameter, Digest(token));
         record.AddValue(UserParameter, user.Id);
         record.AddValue("$expires", expires.ToUnixTimeSeconds());
@@ -105,7 +112,7 @@ internal sealed class AccountAuthority
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT u.name, s.expires FROM access_sessions s JOIN access_users u ON s.user_id = u.id
+            SELECT u.name, s.expires FROM _sys_access_sessions s JOIN _sys_access_users u ON s.user_id = u.id
             WHERE s.digest = $digest
             """;
         command.AddValue(DigestParameter, Digest(token));
@@ -172,7 +179,7 @@ internal sealed class AccountAuthority
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO access_devices(id, owner) VALUES ($device, $user)
+            INSERT INTO _sys_access_devices(id, owner) VALUES ($device, $user)
             ON CONFLICT(id) DO UPDATE SET owner = excluded.owner
             """;
         command.AddValue("$device", trimmedDevice);
@@ -227,7 +234,7 @@ internal sealed class AccountAuthority
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM access_sessions WHERE digest = $digest";
+        command.CommandText = "DELETE FROM _sys_access_sessions WHERE digest = $digest";
         command.AddValue(DigestParameter, Digest(token));
         command.ExecuteNonQuery();
     }
@@ -237,7 +244,7 @@ internal sealed class AccountAuthority
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT u.id, u.account FROM access_sessions s JOIN access_users u ON s.user_id = u.id
+            SELECT u.id, u.account FROM _sys_access_sessions s JOIN _sys_access_users u ON s.user_id = u.id
             WHERE s.digest = $digest AND expires > $now
             """;
         command.AddValue(DigestParameter, Digest(token));
@@ -258,7 +265,7 @@ internal sealed class AccountAuthority
         var grants = new List<UriGrant> { new(ResourceUri.AccountGrants(user.Account), AccessMode.Write) };
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT uri, mode FROM access_grants WHERE principal = $user";
+        command.CommandText = "SELECT uri, mode FROM _sys_access_grants WHERE principal = $user";
         command.AddValue(UserParameter, user.Id);
         using (var result = command.ExecuteReader())
             while (result.Read())
@@ -270,7 +277,7 @@ internal sealed class AccountAuthority
                 )
                     grants.Add(new(uri, (AccessMode)result.GetInt64(1)));
             }
-        command.CommandText = "SELECT id FROM access_devices WHERE owner = $user";
+        command.CommandText = "SELECT id FROM _sys_access_devices WHERE owner = $user";
         using var devices = command.ExecuteReader();
         while (devices.Read())
         {
@@ -288,7 +295,7 @@ internal sealed class AccountAuthority
         using (var exists = connection.CreateCommand())
         {
             exists.Transaction = transaction;
-            exists.CommandText = "SELECT EXISTS (SELECT 1 FROM access_users WHERE name = $name)";
+            exists.CommandText = "SELECT EXISTS (SELECT 1 FROM _sys_access_users WHERE name = $name)";
             exists.AddValue(NameParameter, name);
             if ((long)exists.ExecuteScalar()! != 0)
                 throw new InvalidOperationException($"User '{name}' already exists.");
@@ -297,7 +304,7 @@ internal sealed class AccountAuthority
         var user = new User(id, Guid.NewGuid().ToString("N"), passwords.HashPassword(id, password));
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "INSERT INTO access_users VALUES ($id, $account, $name, $password)";
+        command.CommandText = "INSERT INTO _sys_access_users VALUES ($id, $account, $name, $password)";
         command.AddValue("$id", user.Id);
         command.AddValue("$account", user.Account);
         command.AddValue(NameParameter, name);
@@ -317,10 +324,10 @@ internal sealed class AccountAuthority
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         if (mode == AccessMode.None)
-            command.CommandText = "DELETE FROM access_grants WHERE principal = $user AND uri = $uri";
+            command.CommandText = "DELETE FROM _sys_access_grants WHERE principal = $user AND uri = $uri";
         else
             command.CommandText = """
-                INSERT INTO access_grants VALUES ($user, $uri, $mode)
+                INSERT INTO _sys_access_grants VALUES ($user, $uri, $mode)
                 ON CONFLICT(principal, uri) DO UPDATE SET mode = excluded.mode
                 """;
         command.AddValue(UserParameter, user);
@@ -340,7 +347,7 @@ internal sealed class AccountAuthority
     {
         using var target = connection.CreateCommand();
         target.Transaction = transaction;
-        target.CommandText = "SELECT id, name, account FROM access_users WHERE name = $name";
+        target.CommandText = "SELECT id, name, account FROM _sys_access_users WHERE name = $name";
         target.AddValue(NameParameter, username);
         using var reader = target.ExecuteReader();
         return reader.Read()
@@ -355,7 +362,7 @@ internal sealed class AccountAuthority
     private static ManagedUserRecord[] ReadUsers(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT id, name, account FROM access_users ORDER BY name";
+        command.CommandText = "SELECT id, name, account FROM _sys_access_users ORDER BY name";
         using var reader = command.ExecuteReader();
         var users = new List<ManagedUserRecord>();
         var idColumn = reader.GetOrdinal(IdColumn);
@@ -371,8 +378,8 @@ internal sealed class AccountAuthority
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT d.id, u.name, u.account
-            FROM access_devices d
-            JOIN access_users u ON d.owner = u.id
+            FROM _sys_access_devices d
+            JOIN _sys_access_users u ON d.owner = u.id
             WHERE ($owner IS NULL OR d.owner = $owner)
             ORDER BY d.id
             """;
@@ -392,8 +399,8 @@ internal sealed class AccountAuthority
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT u.name, g.uri, g.mode
-            FROM access_grants g
-            JOIN access_users u ON g.principal = u.id
+            FROM _sys_access_grants g
+            JOIN _sys_access_users u ON g.principal = u.id
             ORDER BY g.uri, u.name
             """;
         using var reader = command.ExecuteReader();

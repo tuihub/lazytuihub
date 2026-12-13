@@ -12,7 +12,12 @@ internal static class RssModule
     private const string ObservationPort = "observation";
     private const string ParseNode = "parse";
 
-    public static void Register(NodeRegistration registry, RssStore store, RssDetails details)
+    public static void Register(
+        NodeRegistration registry,
+        RssStore store,
+        RssDetails details,
+        IWebEventBroadcaster? broadcaster = null
+    )
     {
         StreamNodes.Transform<TimerTick, FetchRequest>(registry, "rss.feed-requests", Module, (_, context, _) =>
             store
@@ -59,6 +64,7 @@ internal static class RssModule
             new("rss.record-fetch", Module, [PortDescriptor.Stream<RssFetchObservation>(StreamNodes.Input)], []),
             async (context, token) =>
             {
+                var observed = false;
                 await foreach (var item in context.ReadEventsAsync())
                 {
                     token.ThrowIfCancellationRequested();
@@ -66,7 +72,10 @@ internal static class RssModule
                     details.Capture(observation);
                     if (!string.IsNullOrWhiteSpace(observation.FeedTitle))
                         store.CaptureTitle(observation.FeedId, observation.FeedTitle);
+                    observed = true;
                 }
+                if (observed)
+                    broadcaster?.Publish(PluginProject.Articles, "feeds.changed");
             }
         );
     }

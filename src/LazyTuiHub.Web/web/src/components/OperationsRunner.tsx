@@ -15,7 +15,7 @@ import {
 import Play from '@react-spectrum/s2/icons/Play';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useHostI18n } from '../i18n';
 import { formatHostError } from '../services/apiClient';
 import { inspectCapabilities, invokeCapability } from '../services/controlApi';
@@ -125,6 +125,15 @@ export function ActionExecutionForm({
   const [lastResult, setLastResult] = useState<CapabilityInvokeResponse | null>(
     savedState?.result ?? null,
   );
+  const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   const commitValues = (nextValues: Record<string, string | boolean>) => {
     setValues(nextValues);
@@ -170,15 +179,28 @@ export function ActionExecutionForm({
         }
       }
 
-      return invokeCapability({
-        group: selected.group,
-        action: selected.action.action,
-        argumentsJson,
-        secrets,
-      });
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      try {
+        return await invokeCapability(
+          {
+            group: selected.group,
+            action: selected.action.action,
+            argumentsJson,
+            secrets,
+          },
+          controller.signal,
+        );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
     },
     onSuccess: (response) => {
       setValidationError(null);
+      setCancelledNotice(null);
       setLastResult(response);
       onStateChange?.({ values, result: response, error: null });
       notifyHost({
@@ -190,6 +212,18 @@ export function ActionExecutionForm({
       });
     },
     onError: (error) => {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        const notice = t('operations.runner.cancelledNotice');
+        setValidationError(null);
+        setCancelledNotice(notice);
+        notifyHost({
+          tone: 'info',
+          title: `${selected.group}.${selected.action.action}`,
+          description: notice,
+        });
+        return;
+      }
+      setCancelledNotice(null);
       const message = formatHostError(error, t, t('operations.runner.failedFallback'), locale);
       setValidationError(message);
       onStateChange?.({ values, result: lastResult, error: message });
@@ -199,6 +233,7 @@ export function ActionExecutionForm({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setValidationError(null);
+    setCancelledNotice(null);
     executeMutation.mutate();
   };
 
@@ -227,6 +262,10 @@ export function ActionExecutionForm({
         <InlineAlert variant="negative">
           <Heading>{t('operations.runner.executionErrorHeading')}</Heading>
           <Content>{validationError}</Content>
+        </InlineAlert>
+      ) : cancelledNotice ? (
+        <InlineAlert variant="informative">
+          <Content>{cancelledNotice}</Content>
         </InlineAlert>
       ) : null}
 
@@ -314,7 +353,7 @@ export function ActionExecutionForm({
             })
           )}
 
-          <div>
+          <div className={titleGroup}>
             <Button
               type="submit"
               variant={selected.action.dataLossNotice ? 'negative' : 'accent'}
@@ -324,6 +363,11 @@ export function ActionExecutionForm({
               <Play />
               <Text>{t('operations.runner.runButton')}</Text>
             </Button>
+            {executeMutation.isPending ? (
+              <Button variant="secondary" onPress={() => abortControllerRef.current?.abort()}>
+                {t('common.cancel')}
+              </Button>
+            ) : null}
           </div>
         </div>
       </Form>

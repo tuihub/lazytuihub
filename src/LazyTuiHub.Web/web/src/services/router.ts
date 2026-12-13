@@ -10,8 +10,8 @@ type AppRoute =
   | { kind: 'home' }
   | { kind: 'plugin'; pluginId: string; pageId: string; basePath: string; subPath: string }
   | { kind: 'nodes' }
-  | { kind: 'workflows' }
-  | { kind: 'operations' }
+  | { kind: 'workflows'; workflow?: string }
+  | { kind: 'operations'; group?: string; action?: string }
   | { kind: 'settings'; tab?: string };
 
 class AppRouter {
@@ -88,7 +88,33 @@ export function parseRoute(pathname: string): AppRoute {
   if (normalized === '/workflows') {
     return { kind: 'workflows' };
   }
+  if (normalized.startsWith('/workflows/')) {
+    const rest = normalized.slice('/workflows/'.length);
+    if (rest.length > 0) {
+      try {
+        return { kind: 'workflows', workflow: decodeURIComponent(rest) };
+      } catch {
+        return { kind: 'workflows' };
+      }
+    }
+    return { kind: 'workflows' };
+  }
   if (normalized === '/operations') {
+    return { kind: 'operations' };
+  }
+  if (normalized.startsWith('/operations/')) {
+    const parts = normalized.slice('/operations/'.length).split('/');
+    if (parts.length >= 2 && parts[0] && parts[1]) {
+      try {
+        return {
+          kind: 'operations',
+          group: decodeURIComponent(parts[0]),
+          action: decodeURIComponent(parts.slice(1).join('/')),
+        };
+      } catch {
+        return { kind: 'operations' };
+      }
+    }
     return { kind: 'operations' };
   }
   if (normalized === '/settings') {

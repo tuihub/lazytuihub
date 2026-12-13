@@ -108,6 +108,7 @@ internal sealed partial class GameLibrary
         );
         if (cmd.ExecuteNonQuery() == 0)
             throw new KeyNotFoundException("Connection not found.");
+        NotifyChanged("disconnect");
     }
 
     internal int ReplaceInventory(
@@ -118,7 +119,7 @@ internal sealed partial class GameLibrary
     )
     {
         RequireOrigins(AccessMode.Read | AccessMode.Write);
-        return db.Transaction(Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        var count = db.Transaction(Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
             using var stamp = Command(
                 connection,
@@ -191,6 +192,8 @@ internal sealed partial class GameLibrary
             token.ThrowIfCancellationRequested();
             return rows.Count;
         });
+        NotifyChanged("inventory");
+        return count;
     }
 
     private string ResolveInventoryGame(DbConnection connection, DbTransaction tx, GameOrigin origin, PlatformGame item)
@@ -267,7 +270,7 @@ internal sealed partial class GameLibrary
 
     private GameEntry MoveObservation(string origin, string evidence, string? target, string? title)
     {
-        return db.Transaction(ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
+        var moved = db.Transaction(ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
         {
             using var previous = Command(
                 connection,
@@ -298,6 +301,8 @@ internal sealed partial class GameLibrary
             cmd.ExecuteNonQuery();
             return entry;
         });
+        NotifyChanged(target is not null ? "assign" : "split");
+        return moved;
     }
 
     public Dictionary<string, int> OriginCounts()

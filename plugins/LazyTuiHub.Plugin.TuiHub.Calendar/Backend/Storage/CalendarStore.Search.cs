@@ -50,7 +50,7 @@ internal sealed partial class CalendarStore
             var calTitle = ResolveCalendarTitle(cal);
             var dateKey = ResolveAnchorDateKey(item);
             var eventPath = Uri.EscapeDataString($"calendars/{item.CalendarId}/events/{item.Id}");
-            var target = $"/plugins/{PluginProject.Id}/calendar?date={Uri.EscapeDataString(dateKey)}&event={eventPath}";
+            var target = $"/plugins/{PluginProject.Id}/calendar/day/{Uri.EscapeDataString(dateKey)}?event={eventPath}";
             var subtitleParts = new List<string> { dateKey };
             if (!string.IsNullOrWhiteSpace(calTitle))
                 subtitleParts.Add(calTitle);

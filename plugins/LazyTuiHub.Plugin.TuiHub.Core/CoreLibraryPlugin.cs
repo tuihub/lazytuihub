@@ -1,7 +1,4 @@
-using LazyTuiHub.Nodes;
-using LazyTuiHub.Plugin.TuiHub.Core.Api;
 using LazyTuiHub.Sdk;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +8,6 @@ internal sealed class CoreLibraryPlugin : IApplicationPlugin
 {
     public void Configure(PluginRegistration registration)
     {
-        registration.Services.AddSingleton<IGreetingApi, GreetingApplication>();
         registration.RegisterNodes = (nodes, services) =>
             BuiltInNodes.Register(
                 nodes,
@@ -22,6 +18,5 @@ internal sealed class CoreLibraryPlugin : IApplicationPlugin
                         .ToHashSet(StringComparer.OrdinalIgnoreCase)
                     : null
             );
-        registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GreetingServiceEndpoint>();
     }
 }

@@ -160,11 +160,11 @@ internal sealed class RssStore(PluginDb db)
             .Select(feed =>
             {
                 var label = ResolveFeedLabel(feed);
-                var sourceParam = Uri.EscapeDataString($"feeds/{feed.Id}");
+                var feedId = Uri.EscapeDataString(feed.Id);
                 return new PluginSearchHit(
                     "feed",
                     label,
-                    $"/plugins/{ArticlesPluginId}/reader?source={sourceParam}",
+                    $"/plugins/{ArticlesPluginId}/reader/feeds/{feedId}",
                     feed.Url
                 );
             })

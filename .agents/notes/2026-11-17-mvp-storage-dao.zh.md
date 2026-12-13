@@ -16,7 +16,7 @@ category: architecture
 
 ### 多用户共享表、可读命名与禁用物理外键
 
-- **可读确定性前缀**：框架元数据保留 `_sys_*`（`_sys_migrations`、`_sys_kv`、`_sys_retention`、`_sys_receipts`、`_sys_pipelines` 等）。插件领域表、视图与索引使用经白名单校验的可读 ASCII 前缀 `p_<publisher>_<name>__<table>`（逻辑名强制校验 `^[a-z][a-z0-9_]{0,63}$`；所有运行时值与 FTS5 查询均保持参数化）。
+- **可读确定性前缀**：框架元数据保留 `_sys_*`（`_sys_migrations`、`_sys_kv`、`_sys_retention`、`_sys_receipts`、`_sys_plugin_catalog`、`_sys_access_users`、`_sys_access_devices`、`_sys_access_sessions`、`_sys_access_grants`）。插件领域表、视图与索引使用经白名单校验的可读 ASCII 前缀 `p_<publisher>_<name>__<table>`（逻辑名强制校验 `^[a-z][a-z0-9_]{0,63}$`；所有运行时值与 FTS5 查询均保持参数化）。
 - **多账户共享表**：同一插件的所有账户共享 `workspace.db` 内的同一套物理表，不按账户拆分为独立 `.db` 文件，避免 `O(用户数 * 插件数)` 的小文件膨胀，同时保证跨账户授权共享（`UriGrant`）、公共上游抓取去重与全局后台调度保持单条 SQL 简洁可控。
 - **聚合根归属与禁用物理 `FOREIGN KEY` 约束**：
   - 显式禁用 SQL 物理外键（`PRAGMA foreign_keys = OFF`）。
@@ -56,4 +56,4 @@ CREATE TABLE _sys_migrations (
 
 ## 开放项与目标范围
 
-单库 SQLite 基线、`_sys_migrations`、`_sys_kv`、`_sys_receipts`、`_sys_retention` 与作用域化的 `PluginStorage` 已落地于 [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Framework storage](../../src/LazyTuiHub.Framework/Storage/)，`Rss`、`Articles`、`Calendar` 与 `Games` 均已切换至可读表前缀与独立迁移轨。待与 Workflow 方案一同收尾的剩余项：在工作流完全转为代码内内存声明后移除过渡期 `pipelines` 引导表。
+单库 SQLite 基线、统一的 `_sys_*` 宿主表（`_sys_migrations`、`_sys_kv`、`_sys_receipts`、`_sys_retention`、`_sys_plugin_catalog`、`_sys_access_*`）、移除的 `pipelines` 表持久化以及作用域化的 `PluginStorage` 均已落地于 [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Framework storage](../../src/LazyTuiHub.Framework/Storage/)，`Rss`、`Articles`、`Calendar` 与 `Games` 均已切换至可读表前缀与独立迁移轨。

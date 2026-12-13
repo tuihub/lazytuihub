@@ -16,7 +16,7 @@ This Note defines the single-database SQLite baseline, readable namespace conven
 
 ### Shared multi-user tables, naming, and zero physical foreign keys
 
-- **Readable deterministic prefixes**: Framework metadata reserves `_sys_*` (`_sys_migrations`, `_sys_kv`, `_sys_retention`, `_sys_receipts`, `_sys_pipelines`, etc.). Plugin domain tables, views, and indexes use validated readable ASCII prefixes `p_<publisher>_<name>__<table>` (enforcing `^[a-z][a-z0-9_]{0,63}$` on logical names; all runtime values and FTS5 queries stay parameterized).
+- **Readable deterministic prefixes**: Framework metadata reserves `_sys_*` (`_sys_migrations`, `_sys_kv`, `_sys_retention`, `_sys_receipts`, `_sys_plugin_catalog`, `_sys_access_users`, `_sys_access_devices`, `_sys_access_sessions`, `_sys_access_grants`). Plugin domain tables, views, and indexes use validated readable ASCII prefixes `p_<publisher>_<name>__<table>` (enforcing `^[a-z][a-z0-9_]{0,63}$` on logical names; all runtime values and FTS5 queries stay parameterized).
 - **Shared tables across accounts**: All accounts share the same physical tables inside `workspace.db` rather than splitting into per-account `.db` files. This avoids `O(Users * Plugins)` small-file proliferation and keeps cross-account sharing (`UriGrant`), deduplicated upstream fetching, and global background scheduling single-query simple.
 - **Aggregate-root ownership & zero physical `FOREIGN KEY` constraints**:
   - Physical SQL `FOREIGN KEY` constraints are intentionally disabled (`PRAGMA foreign_keys = OFF`).
@@ -56,4 +56,4 @@ CREATE TABLE _sys_migrations (
 
 ## Open and target scope
 
-The single-database SQLite baseline, `_sys_migrations`, `_sys_kv`, `_sys_receipts`, `_sys_retention`, and scoped `PluginStorage` live in [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) and [Framework storage](../../src/LazyTuiHub.Framework/Storage/), with `Rss`, `Articles`, `Calendar`, and `Games` migrated to readable prefixes and independent tracks. Remaining MVP follow-up alongside the Workflow refinement: retire the temporary `pipelines` bootstrap table once workflows move exclusively in-memory.
+The single-database SQLite baseline, unified `_sys_*` host tables (`_sys_migrations`, `_sys_kv`, `_sys_receipts`, `_sys_retention`, `_sys_plugin_catalog`, `_sys_access_*`), retired `pipelines` persistence, and scoped `PluginStorage` live in [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) and [Framework storage](../../src/LazyTuiHub.Framework/Storage/), with `Rss`, `Articles`, `Calendar`, and `Games` migrated to readable prefixes and independent tracks.

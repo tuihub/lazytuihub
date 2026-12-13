@@ -16,6 +16,7 @@ import {
 import { formatSourceFallbackLabel } from '../format';
 import { useReaderData } from '../hooks/useReaderData';
 import { ReaderIntlProvider, resolveReaderLocale, useReaderI18n } from '../i18n';
+import { buildReaderHref, normalizeSubHref, parseReaderLocation } from '../routing';
 import {
   ReaderStoreContext,
   resolveReaderPaneWidths,
@@ -191,6 +192,7 @@ function ReaderWorkspace({
   }
 
   const scope = useReaderStore((state) => state.scope);
+  const appliedSearch = useReaderStore((state) => state.appliedSearch);
   const selectedArticleName = useReaderStore((state) => state.selectedArticleName);
   const narrowPane = useReaderStore((state) => state.narrowPane);
   const sourcesDrawerOpen = useReaderStore((state) => state.sourcesDrawerOpen);
@@ -199,7 +201,6 @@ function ReaderWorkspace({
   const preferredStreamWidth = useReaderStore((state) => state.preferredStreamWidth);
   const dialog = useReaderStore((state) => state.dialog);
 
-  const setNarrowPane = useReaderStore((state) => state.setNarrowPane);
   const setSourcesDrawerOpen = useReaderStore((state) => state.setSourcesDrawerOpen);
   const toggleSourcesDrawer = useReaderStore((state) => state.toggleSourcesDrawer);
   const toggleWideSidebar = useReaderStore((state) => state.toggleWideSidebar);
@@ -211,6 +212,8 @@ function ReaderWorkspace({
   const searchFieldRef = useRef<TextFieldRef<HTMLInputElement> | null>(null);
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const savedListScrollTopRef = useRef<number>(0);
+  const lastSyncedHrefRef = useRef<string | null>(null);
+  const mountedOnceRef = useRef(false);
 
   const [containerWidth, setContainerWidth] = useState<number>(() =>
     Math.max(320, Math.round(window.innerWidth)),
@@ -295,30 +298,59 @@ function ReaderWorkspace({
 
   const data = useReaderData(context);
 
-  // Consume deep-link query params (?article=<id> or ?source=feeds/<id>) from host global search.
+  // Direction 1: Sync external URL (initial mount, popstate Back/Forward, Global Search, 2A sidebar reset) -> Store.
   useEffect(() => {
-    const applyNavigationParams = () => {
-      const params = context.navigation.searchParams;
-      const articleParam = params.get('article')?.trim();
-      const sourceParam = params.get('source')?.trim();
-      if (articleParam) {
-        const normalized = articleParam.startsWith('articles/')
-          ? articleParam
-          : `articles/${articleParam}`;
-        store.getState().openArticleByName(normalized);
-        context.navigation.navigate('', { replace: true });
+    const syncFromUrl = () => {
+      const actualHref = normalizeSubHref(context.navigation.path, context.navigation.searchParams);
+      if (actualHref === lastSyncedHrefRef.current) {
         return;
       }
-      if (sourceParam) {
-        const state = store.getState();
-        state.clearSearch();
-        state.setScope({ kind: 'source', source: sourceParam });
-        context.navigation.navigate('', { replace: true });
+
+      const parsed = parseReaderLocation(context.navigation.path, context.navigation.searchParams);
+      const isInitialMount = !mountedOnceRef.current;
+      mountedOnceRef.current = true;
+
+      if (parsed.bareRoot) {
+        const targetScope = isInitialMount ? store.getState().scope : ({ kind: 'unread' } as const);
+        store.getState().applyRouteState({
+          scope: targetScope,
+          selectedArticleName: null,
+          query: '',
+        });
+        const canonical = buildReaderHref(targetScope, null, '');
+        lastSyncedHrefRef.current = canonical;
+        context.navigation.navigate(canonical, { replace: true });
+        return;
+      }
+
+      store.getState().applyRouteState({
+        scope: parsed.scope,
+        selectedArticleName: parsed.selectedArticleName,
+        query: parsed.query,
+      });
+      const canonical = buildReaderHref(parsed.scope, parsed.selectedArticleName, parsed.query);
+      lastSyncedHrefRef.current = canonical;
+      if (parsed.needsReplace || canonical !== actualHref) {
+        context.navigation.navigate(canonical, { replace: true });
       }
     };
-    applyNavigationParams();
-    return context.navigation.subscribe(applyNavigationParams);
+    syncFromUrl();
+    return context.navigation.subscribe(syncFromUrl);
   }, [context.navigation, store]);
+
+  // Direction 2: Sync user-initiated Store navigation -> URL (1B: scope & article push, ?q= replace).
+  useEffect(() => {
+    if (!mountedOnceRef.current) {
+      return;
+    }
+    const nextHref = buildReaderHref(scope, selectedArticleName, appliedSearch);
+    if (nextHref === lastSyncedHrefRef.current) {
+      return;
+    }
+    const replace = store.getState().lastNavKind === 'replace';
+    lastSyncedHrefRef.current = nextHref;
+    context.navigation.navigate(nextHref, { replace });
+  }, [appliedSearch, context.navigation, scope, selectedArticleName, store]);
 
   const selectedFeed =
     scope.kind === 'source' ? (data.feedsByName.get(scope.source) ?? null) : null;
@@ -403,7 +435,7 @@ function ReaderWorkspace({
       return;
     }
     if (layoutMode === 'narrow' && state.narrowPane === 'detail') {
-      state.setNarrowPane('list');
+      state.selectArticle(null);
     }
   }, [layoutMode, store]);
 
@@ -650,7 +682,7 @@ function ReaderWorkspace({
             isError={data.articleDetailQuery.isError}
             error={data.articleDetailQuery.error}
             isTogglingRead={data.toggleReadMutation.isPending}
-            onBack={() => setNarrowPane('list')}
+            onBack={() => store.getState().selectArticle(null)}
             onToggleRead={handleToggleRead}
             onRetry={() => void data.articleDetailQuery.refetch()}
           />

@@ -54,11 +54,18 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
     }
 
     public Task<WorkflowDescription> DescribeAsync(PipelineDefinition definition, CancellationToken token) =>
-        DescribeAsync(definition, null, token);
+        DescribeAsync(definition, null, enforceAccess: false, token);
+
+    public Task<WorkflowDescription> DescribeAsync(
+        PipelineDefinition definition,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? nodeRequirements,
+        CancellationToken token
+    ) => DescribeAsync(definition, nodeRequirements, enforceAccess: false, token);
 
     public async Task<WorkflowDescription> DescribeAsync(
         PipelineDefinition definition,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? nodeRequirements,
+        bool enforceAccess,
         CancellationToken token
     )
     {
@@ -80,7 +87,7 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         {
             try
             {
-                plan = await Runner.CreatePlanAsync(definition, nodeRequirements, token);
+                plan = await Runner.CreatePlanAsync(definition, nodeRequirements, enforceAccess, token);
             }
             catch (Exception error)
                 when (error is ArgumentException
@@ -108,7 +115,12 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         CancellationToken cancellationToken = default
     )
     {
-        var description = await DescribeAsync(Get(name), context?.NodeRequirements, cancellationToken);
+        var description = await DescribeAsync(
+            Get(name),
+            context?.NodeRequirements,
+            enforceAccess: true,
+            cancellationToken
+        );
         var plan = description.ExecutablePlan();
         if (activeTraceSink.Value is not { } sink)
         {

@@ -234,12 +234,46 @@ export function useReaderData(context: PluginMountContext) {
 
   // Listen for host SSE events scoped to this plugin so background refreshes stay live.
   useEffect(() => {
-    return context.events.subscribeAll(() => {
-      void queryClient.invalidateQueries({ queryKey: ['reader', 'summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['reader', 'today-count'] });
-      void queryClient.invalidateQueries({ queryKey: ['reader', 'articles'] });
+    let timer: number | null = null;
+    let needsSummary = false;
+    let needsContent = false;
+
+    const flush = () => {
+      timer = null;
+      const invalidateSummary = needsSummary;
+      const invalidateContent = needsContent;
+      needsSummary = false;
+      needsContent = false;
+
+      if (invalidateSummary) {
+        void queryClient.invalidateQueries({ queryKey: ['reader', 'summary'] });
+      }
+      if (invalidateContent) {
+        void queryClient.invalidateQueries({ queryKey: ['reader', 'today-count'] });
+        void queryClient.invalidateQueries({ queryKey: ['reader', 'articles'] });
+        if (rssAvailable) {
+          void queryClient.invalidateQueries({ queryKey: ['reader', 'feeds'] });
+        }
+      }
+    };
+
+    const unsubscribe = context.events.subscribeAll((event) => {
+      needsSummary = true;
+      if (event.type !== 'articles.read-state') {
+        needsContent = true;
+      }
+      if (timer === null) {
+        timer = window.setTimeout(flush, 150);
+      }
     });
-  }, [context.events, queryClient]);
+
+    return () => {
+      unsubscribe();
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [context.events, queryClient, rssAvailable]);
 
   const toggleReadMutation = useMutation({
     mutationFn: (input: { article: Article; nextRead: boolean }) =>
@@ -319,7 +353,10 @@ export function useReaderData(context: PluginMountContext) {
             filter: buildArticleFilter({ kind: 'source', source: feedName }, '', todaySinceIso),
           });
           if (firstPage.articles.length > 0) {
-            store.getState().selectArticle(firstPage.articles[0], { openDetail: false });
+            store.getState().selectArticle(firstPage.articles[0], {
+              openDetail: false,
+              replace: true,
+            });
           }
         }
 

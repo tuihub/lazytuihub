@@ -4,6 +4,7 @@ using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Api.Rss.V1;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
+using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +15,8 @@ internal sealed class RssApplication(
     RssStore store,
     IDataProtectionProvider protection,
     ILogger<RssApplication> logger,
-    ResourceAccess access
+    ResourceAccess access,
+    IWebEventBroadcaster? broadcaster = null
 ) : IRssApi
 {
     private const string FeedCollection = "feeds";
@@ -51,6 +53,7 @@ internal sealed class RssApplication(
                 );
             var requestId = NormalizeRequestId(request.RequestId);
             var feed = store.Subscribe(new SubscribeFeed(request.FeedId, uri, request.Feed.DisplayName, requestId));
+            broadcaster?.Publish(PluginProject.Articles, "feeds.changed");
             return Task.FromResult(ToFeed(feed));
         });
 
@@ -103,6 +106,7 @@ internal sealed class RssApplication(
                     "Only display_name is mutable."
                 );
             var record = store.Rename(RssServicePaths.FeedId(feed.Name), feed.DisplayName);
+            broadcaster?.Publish(PluginProject.Articles, "feeds.changed");
             return Task.FromResult(ToFeed(record));
         });
 
@@ -114,6 +118,7 @@ internal sealed class RssApplication(
         {
             cancellationToken.ThrowIfCancellationRequested();
             store.Delete(RssServicePaths.FeedId(request.Name));
+            broadcaster?.Publish(PluginProject.Articles, "feeds.changed");
             return Task.FromResult(new Google.Protobuf.WellKnownTypes.Empty());
         });
 

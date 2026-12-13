@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -16,7 +17,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
     "S2077:Formatting SQL queries is security-sensitive",
     Justification = "PluginDb emits validated ASCII table names and commands bind all runtime values."
 )]
-internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
+internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEventBroadcaster? broadcaster = null)
 {
     private const string Collection = GamesPlugin.Group;
     private const string GameId = "$id";
@@ -100,18 +101,22 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
 
     public bool CanEditGame(string id) => db.Allows(Collection, AccessMode.Read | AccessMode.Write, id);
 
-    public GameEntry Add(string title) =>
-        db.TransactionScoped((connection, transaction) => Insert(connection, transaction, title));
+    public GameEntry Add(string title)
+    {
+        var entry = db.TransactionScoped((connection, transaction) => Insert(connection, transaction, title));
+        NotifyChanged("add");
+        return entry;
+    }
 
     public GameEntry Import(GameMetadata metadata, string? target = null)
     {
         if (string.IsNullOrWhiteSpace(metadata.Provider) || string.IsNullOrWhiteSpace(metadata.ExternalId))
             throw new ArgumentException("Source metadata needs a provider and an external ID.", nameof(metadata));
-        return db.TransactionScoped(
+        var entry = db.TransactionScoped(
             (connection, transaction) =>
             {
                 var id = target ?? FindSingleBinding(connection, transaction, metadata);
-                var entry = id is null
+                var saved = id is null
                     ? Insert(connection, transaction, metadata.Title)
                     : Get(connection, transaction, id, AccessMode.Write);
                 using var save = Command(
@@ -123,13 +128,15 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
                     """,
                     ("$provider", metadata.Provider),
                     ("$external", metadata.ExternalId),
-                    (GameId, entry.Id),
+                    (GameId, saved.Id),
                     ("$metadata", JsonSerializer.Serialize(metadata))
                 );
                 save.ExecuteNonQuery();
-                return entry;
+                return saved;
             }
         );
+        NotifyChanged("import");
+        return entry;
     }
 
     private string? FindSingleBinding(DbConnection connection, DbTransaction transaction, GameMetadata metadata)
@@ -202,7 +209,7 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
     {
         if (title is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        return db.TransactionScoped(
+        var updated = db.TransactionScoped(
             (connection, transaction) =>
             {
                 var entry = Get(connection, transaction, id, AccessMode.Write);
@@ -220,6 +227,8 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
                 return edited;
             }
         );
+        NotifyChanged("edit");
+        return updated;
     }
 
     private void SaveEntry(DbConnection connection, DbTransaction transaction, GameEntry edited)
@@ -253,7 +262,11 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
                 command.ExecuteNonQuery();
             }
         );
+        NotifyChanged("session");
     }
+
+    private void NotifyChanged(string action) =>
+        broadcaster?.Publish(PluginProject.Id, "games.changed", new { action });
 
     private GameEntry Insert(DbConnection connection, DbTransaction transaction, string title)
     {

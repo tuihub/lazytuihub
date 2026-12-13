@@ -108,7 +108,9 @@ public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess
         CancellationToken token
     )
     {
-        var plan = (await workflows.DescribeAsync(await Definition(token, name, file), token)).ExecutablePlan();
+        var plan = (
+            await workflows.DescribeAsync(await Definition(token, name, file), null, enforceAccess: true, token)
+        ).ExecutablePlan();
         await workflows.Runner.RunAsync(
             plan,
             new(

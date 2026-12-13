@@ -756,51 +756,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RemovePluginEventsResponse"
-  /api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting:
-    post:
-      tags:
-        - GreetingService
-      description: >-
-        Generates a greeting for the requested recipient.
-
-         Returns `Hello, recipient!`, substituting `World` when `recipient` is omitted
-         or empty. Other values, including Unicode text, are used unchanged.
-         This stateless computation does not read or modify persistent resources.
-         Repeating the same request returns the same result and has no side effects.
-
-         Example request:
-
-         ```json
-         {"recipient":"Ada"}
-         ```
-
-         Example successful response (HTTP 200):
-
-         ```json
-         {"message":"Hello, Ada!"}
-         ```
-
-         Example HTTP request, with `BASE_URL` set to the server's base URL:
-
-         ```sh
-         curl -X POST "${BASE_URL}/api/plugins/lazytuihub.plugin.tuihub.core/v1:generateGreeting" \
-           -H 'Content-Type: application/json' \
-           -d '{"recipient":"Ada"}'
-         ```
-      operationId: GreetingService_GenerateGreeting
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GenerateGreetingRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GenerateGreetingResponse"
   /api/plugins/lazytuihub.plugin.tuihub.games/v1/catalog:importCatalogEntry:
     post:
       tags:
@@ -1672,8 +1627,8 @@ paths:
       tags:
         - ControlService
       description: |-
-        Returns published DAO providers, per-plugin DAO requirements and offers,
-         and delegated retention targets.
+        Returns workspace schema migration tracks and registered KV retention
+         targets.
       operationId: ControlService_InspectDao
       responses:
         "200":
@@ -3882,27 +3837,6 @@ components:
             Output only. Whether the caller may bind, sync, scan, or disconnect
              sources.
       description: Effective caller permissions within the game library.
-    GenerateGreetingRequest:
-      type: object
-      properties:
-        recipient:
-          type: string
-          description: >-
-            Optional. The recipient of the greeting. An omitted or empty value
-            uses
-             `World`. Non-empty values are used unchanged, including Unicode text.
-      description: Request for GenerateGreeting.
-    GenerateGreetingResponse:
-      type: object
-      properties:
-        message:
-          readOnly: true
-          type: string
-          description: >-
-            Output only. The generated greeting in the form `Hello, recipient!`.
-             When the request omits `recipient` or supplies an empty value, this is
-             `Hello, World!`.
-      description: Response for GenerateGreeting.
     ImportCalendarIcsRequest:
       required:
         - name
@@ -5976,8 +5910,6 @@ tags:
       Manages the personal game library, linked external catalog entries,
       account
        connections, local installation scans, and game news subscriptions.
-  - name: GreetingService
-    description: Generates greetings without changing application state.
   - name: RssService
     description: >-
       Reads and refreshes subscriptions through the shared node-based pipeline.

@@ -32,6 +32,8 @@ public static class ApplicationHost
         {
             var worker = builder.Configuration.GetValue<bool>("worker");
             var accessEnabled = builder.Configuration.GetValue<bool>(AccessEnabled);
+            if (accessEnabled && !worker)
+                plugins.Tasks.MarkDisabled("Account access mode requires explicit refresh.");
             ConfigureServerHost(builder, worker, accessEnabled);
             app = builder.Build();
             app.Services.GetRequiredService<PluginRuntime>().Activate(app.Services, worker ? null : app);

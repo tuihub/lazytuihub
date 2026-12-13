@@ -10,7 +10,7 @@ category: architecture
 
 MVP 合入 `main` 前所有技术与架构选择均保持临时性：以最终交付为目标自由替换原型代码、图定义与 SQLite Schema，不做历史原型兼容，同时遵守已冻结的仓库／API Note 生命周期（[项目约定](../../AGENTS.md)）。关联 MVP 契约见[节点执行](2026-11-17-mvp-node-execution.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)和[多节点协调](2026-11-19-mvp-coordination.zh.md)。
 
-LazyTuiHub 是遵循[API 传输与路由](2026-12-12-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
+LazyTuiHub 是遵循[API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
 
 | 层级／模块 | 职责 |
 | --- | --- |
@@ -49,4 +49,4 @@ LazyTuiHub 是遵循[API 传输与路由](2026-12-12-api-transport-and-routing.z
 
 ## 开放项与目标范围
 
-当前实现已由 `demo:workflow`、`demo:rss`、`test:multinode`（Docker 非对称网络、按源容错切换、资源增删、远程写入主节点）与 `mise run test` 覆盖。紧随 DAO 改造之后落地的 Workflow 目标项：（1）移除 SQLite `pipelines` 持久化表与 `SaveWorkflow`，工作流回归插件内存态代码声明；（2）将 `WorkerService` 与 `PacketOperation` 从 `1 -> 1` 升级为基于 HTTP/1.1 JSON 的通用 `0..N` 输入／`0..M` 多端口输出；（3）新增 `instance:<id>` 自动资源广告、运行期节点 `requires` 约束以及 `PipelineRunner` 边界端口直喂／直取；（4）清理两节点假 CRUD 管线与 `*.query`/`*.output` 假适配节点、剥离 `rss.parse` 中的隐式写库副作用、扩展 `Core` 通用 HTTP 节点，并将 `WorkflowsView` 改造为由设置「开发者模式」控制的只读可视化查看器。后续长期开放项：持久化运行历史与重放、容量调度与待对齐输入预算、计划执行中的动态成员变更、反馈环与跨设备同步端口。
+当前实现已由 `demo:workflow`、`demo:rss`、`test:multinode`（Docker 非对称网络、按源容错切换、资源增删、远程写入主节点）与 `mise run test` 覆盖。插件内存态代码声明工作流（移除 SQLite `pipelines` 表与 `SaveWorkflow`）、基于 HTTP/1.1 JSON 的通用 `0..N` 输入／`0..M` 多端口输出 `WorkerService` 与 `PacketOperation`、`instance:<id>` 自动资源广告、运行期节点 `requires` 约束、`PipelineRunner` 边界端口直喂／直取、无隐式写库副作用的 `rss.parse` 以及由设置「开发者模式」控制的只读工作流调试台均已落地。后续长期开放项：持久化运行历史与重放、容量调度与待对齐输入预算、计划执行中的动态成员变更、反馈环与跨设备同步端口。

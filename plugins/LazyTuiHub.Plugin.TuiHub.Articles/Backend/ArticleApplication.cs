@@ -4,6 +4,7 @@ using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
+using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +14,8 @@ internal sealed class ArticleApplication(
     ArticleStore store,
     IDataProtectionProvider protection,
     ILogger<ArticleApplication> logger,
-    ResourceAccess access
+    ResourceAccess access,
+    IWebEventBroadcaster? broadcaster = null
 ) : IArticleApi
 {
     private readonly PageTokens tokens = new(protection);
@@ -93,7 +95,10 @@ internal sealed class ArticleApplication(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var article = ArticleServicePaths.ArticleId(name);
-            return Task.FromResult(ToArticle(store.GetArticle(article, markRead)));
+            var record = store.GetArticle(article, markRead);
+            if (markRead is not null)
+                broadcaster?.Publish(PluginProject.Id, "articles.read-state");
+            return Task.FromResult(ToArticle(record));
         });
 
     private Task<T> RunAsync<T>(Func<Task<T>> run) => ApiErrors.RunAsync(run, logger);

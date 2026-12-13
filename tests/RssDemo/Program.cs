@@ -3,7 +3,7 @@ using LazyTuiHub.Examples;
 await (
     args.FirstOrDefault() switch
     {
-        "api" => GreetingDemo.RunAsync(),
+        "api" => ApiDemo.RunAsync(),
         "workflow" => WorkflowDemo.RunAsync(),
         _ => RssDemo.RunAsync(),
     }

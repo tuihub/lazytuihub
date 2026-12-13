@@ -55,11 +55,7 @@ internal sealed partial class ControlServiceEndpoint
                             "Both username and password are required."
                         );
                     var created = accessManagement.AddUser(request.Username, request.Password);
-                    broadcaster.Publish(
-                        "host",
-                        AccessChangedEvent,
-                        new { action = "add-user", username = created.Username }
-                    );
+                    broadcaster.Publish("host", AccessChangedEvent);
                     return new AddAccessUserResponse { User = ControlProtoMappers.ToManagedUserInfo(created) };
                 },
                 logger
@@ -81,11 +77,7 @@ internal sealed partial class ControlServiceEndpoint
                             "Both device and username are required."
                         );
                     var updated = accessManagement.AssignDeviceOwner(request.Device, request.Username);
-                    broadcaster.Publish(
-                        "host",
-                        AccessChangedEvent,
-                        new { action = "assign-device", device = updated.Device }
-                    );
+                    broadcaster.Publish("host", AccessChangedEvent);
                     return new AssignDeviceOwnerResponse { Device = ControlProtoMappers.ToManagedDeviceInfo(updated) };
                 },
                 logger
@@ -112,11 +104,7 @@ internal sealed partial class ControlServiceEndpoint
                         );
                     var mode = ParseGrantMode(request.Mode);
                     var updated = accessManagement.ConfigureGrant(request.Username, request.Uri, mode);
-                    broadcaster.Publish(
-                        "host",
-                        AccessChangedEvent,
-                        new { action = "configure-grant", uri = updated.Uri }
-                    );
+                    broadcaster.Publish("host", AccessChangedEvent);
                     return new ConfigureAccessGrantResponse
                     {
                         Username = updated.Username,

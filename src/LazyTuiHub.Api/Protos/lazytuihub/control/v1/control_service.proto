@@ -152,8 +152,8 @@ service ControlService {
     };
   }
 
-  // Returns published DAO providers, per-plugin DAO requirements and offers,
-  // and delegated retention targets.
+  // Returns workspace schema migration tracks and registered KV retention
+  // targets.
   rpc InspectDao(InspectDaoRequest) returns (InspectDaoResponse) {
     option (google.api.http) = {
       get: "/v1/dao:inspect"

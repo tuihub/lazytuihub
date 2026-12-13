@@ -8,7 +8,7 @@ category: architecture
 
 ## 有效契约与边界
 
-固定主节点的账户服务独占用户凭据、签发密钥、会话、账户归属与分层 URI 授权。进程内调用、Web UI、CLI、插件与远程请求执行完全相同的鉴权规则；同进程、回环地址或中继均不隐含权限（[多节点协调](2026-11-19-mvp-coordination.zh.md) · [API 传输与路由](2026-12-12-api-transport-and-routing.zh.md)）。
+固定主节点的账户服务独占用户凭据、签发密钥、会话、账户归属与分层 URI 授权。进程内调用、Web UI、CLI、插件与远程请求执行完全相同的鉴权规则；同进程、回环地址或中继均不隐含权限（[多节点协调](2026-11-19-mvp-coordination.zh.md) · [API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)）。
 
 ### 调用方身份与传输边界
 

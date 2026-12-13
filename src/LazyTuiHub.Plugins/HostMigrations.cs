@@ -9,7 +9,7 @@ public static class HostMigrations
         MigrationStep.Sql(
             "20261213_01_plugin_catalog",
             """
-            CREATE TABLE IF NOT EXISTS plugin_catalog (
+            CREATE TABLE IF NOT EXISTS _sys_plugin_catalog (
                 id TEXT PRIMARY KEY NOT NULL,
                 specification TEXT NOT NULL,
                 enabled INTEGER NOT NULL,
@@ -21,22 +21,22 @@ public static class HostMigrations
         MigrationStep.Sql(
             "20261213_02_access",
             """
-            CREATE TABLE IF NOT EXISTS access_users (
+            CREATE TABLE IF NOT EXISTS _sys_access_users (
                 id TEXT PRIMARY KEY,
                 account TEXT NOT NULL UNIQUE,
                 name TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS access_devices (
+            CREATE TABLE IF NOT EXISTS _sys_access_devices (
                 id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS access_sessions (
+            CREATE TABLE IF NOT EXISTS _sys_access_sessions (
                 digest TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL,
                 expires INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS access_grants (
+            CREATE TABLE IF NOT EXISTS _sys_access_grants (
                 principal TEXT NOT NULL,
                 uri TEXT NOT NULL,
                 mode INTEGER NOT NULL,

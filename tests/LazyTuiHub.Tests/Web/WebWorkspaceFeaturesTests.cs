@@ -114,6 +114,7 @@ public sealed class WebWorkspaceFeaturesTests
             using var aliceClient = TestTls.CreateClient(endpoint, certificate);
             _ = await AuthenticateAsync(aliceClient, Alice, password);
             await VerifyNonAdminDeviceGrantsAsync(aliceClient);
+            await VerifyScopedSseAndPausedTasksAsync(adminClient, aliceClient);
 
             aliceClient.DefaultRequestHeaders.Add(AccountHeader, adminAccount);
             var hiddenSearch = await aliceClient.GetFromJsonAsync<JsonElement>(
@@ -292,7 +293,7 @@ public sealed class WebWorkspaceFeaturesTests
         );
         Assert.Equal("Nebula Chronicle", articleHit.GetProperty("title").GetString());
         Assert.StartsWith(
-            $"/plugins/{ArticlesPluginId}/reader?article=",
+            $"/plugins/{ArticlesPluginId}/reader/all/articles/",
             articleHit.GetProperty("targetPath").GetString(),
             StringComparison.Ordinal
         );
@@ -303,7 +304,7 @@ public sealed class WebWorkspaceFeaturesTests
         );
         Assert.Equal("Nebula News Feed", feedHit.GetProperty("title").GetString());
         Assert.StartsWith(
-            $"/plugins/{ArticlesPluginId}/reader?source=",
+            $"/plugins/{ArticlesPluginId}/reader/feeds/",
             feedHit.GetProperty("targetPath").GetString(),
             StringComparison.Ordinal
         );
@@ -314,7 +315,7 @@ public sealed class WebWorkspaceFeaturesTests
         );
         Assert.Equal("Nebula Odyssey", gameHit.GetProperty("title").GetString());
         Assert.StartsWith(
-            $"/plugins/{GamesPluginId}/games?game=",
+            $"/plugins/{GamesPluginId}/games/all?game=",
             gameHit.GetProperty("targetPath").GetString(),
             StringComparison.Ordinal
         );
@@ -325,8 +326,11 @@ public sealed class WebWorkspaceFeaturesTests
         );
         Assert.Equal("Nebula Launch Party", eventHit.GetProperty("title").GetString());
         var eventPath = eventHit.GetProperty("targetPath").GetString()!;
-        Assert.Contains("date=2026-12-20", eventPath, StringComparison.Ordinal);
-        Assert.Contains("event=", eventPath, StringComparison.Ordinal);
+        Assert.StartsWith(
+            $"/plugins/{CalendarPluginId}/calendar/day/2026-12-20?event=",
+            eventPath,
+            StringComparison.Ordinal
+        );
 
         Assert.Contains(hits, item =>
             item.GetProperty("pluginId").GetString() == CalendarPluginId
@@ -470,5 +474,84 @@ public sealed class WebWorkspaceFeaturesTests
             afterRevoke.TryGetProperty("issuedGrants", out var remainingGrants)
                 && remainingGrants.EnumerateArray().Any(grant => grant.GetProperty("uri").GetString() == deviceJobsUri)
         );
+    }
+
+    private static async Task VerifyScopedSseAndPausedTasksAsync(HttpClient adminClient, HttpClient aliceClient)
+    {
+        var catalog = await adminClient.GetFromJsonAsync<JsonElement>("/api/v1/plugins:inspectPluginCatalog", Token);
+        var tasks = catalog.GetProperty("tasks").EnumerateArray().ToArray();
+        Assert.NotEmpty(tasks);
+        Assert.All(tasks, task => Assert.Equal("paused", task.GetProperty("state").GetString()));
+
+        var workflowCatalog = await adminClient.GetFromJsonAsync<JsonElement>(
+            "/api/v1/workflows:inspectWorkflowCatalog",
+            Token
+        );
+        Assert.NotEmpty(workflowCatalog.GetProperty("workflows").EnumerateArray());
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        using var adminStreamResp = await adminClient.GetAsync(
+            "/api/v1/events",
+            HttpCompletionOption.ResponseHeadersRead,
+            cts.Token
+        );
+        using var aliceStreamResp = await aliceClient.GetAsync(
+            "/api/v1/events",
+            HttpCompletionOption.ResponseHeadersRead,
+            cts.Token
+        );
+        Assert.Equal(HttpStatusCode.OK, adminStreamResp.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, aliceStreamResp.StatusCode);
+
+        await using var adminStream = await adminStreamResp.Content.ReadAsStreamAsync(cts.Token);
+        await using var aliceStream = await aliceStreamResp.Content.ReadAsStreamAsync(cts.Token);
+        using var adminReader = new StreamReader(adminStream);
+        using var aliceReader = new StreamReader(aliceStream);
+
+        Assert.Equal(": connected", await adminReader.ReadLineAsync(cts.Token));
+        _ = await adminReader.ReadLineAsync(cts.Token);
+        Assert.Equal(": connected", await aliceReader.ReadLineAsync(cts.Token));
+        _ = await aliceReader.ReadLineAsync(cts.Token);
+
+        using var addPrivateGame = await adminClient.PostAsJsonAsync(
+            $"{GamesPrefix}/games:addGame",
+            new { title = "Private Admin Event Game" },
+            cts.Token
+        );
+        Assert.Equal(HttpStatusCode.OK, addPrivateGame.StatusCode);
+
+        using var adminGameEvent = await ReadNextSseEventAsync(adminReader, cts.Token);
+        Assert.Equal(GamesPluginId, adminGameEvent.RootElement.GetProperty("pluginId").GetString());
+        Assert.Equal("games.changed", adminGameEvent.RootElement.GetProperty("type").GetString());
+
+        using var addBob = await adminClient.PostAsJsonAsync(
+            AddAccessUserPath,
+            new { username = "bob", password = "bob-password-123" },
+            cts.Token
+        );
+        Assert.Equal(HttpStatusCode.OK, addBob.StatusCode);
+
+        using var adminAccessEvent = await ReadNextSseEventAsync(adminReader, cts.Token);
+        Assert.Equal("host", adminAccessEvent.RootElement.GetProperty("pluginId").GetString());
+        Assert.Equal("access.changed", adminAccessEvent.RootElement.GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, adminAccessEvent.RootElement.GetProperty("payload").ValueKind);
+
+        using var aliceFirstEvent = await ReadNextSseEventAsync(aliceReader, cts.Token);
+        Assert.Equal("host", aliceFirstEvent.RootElement.GetProperty("pluginId").GetString());
+        Assert.Equal("access.changed", aliceFirstEvent.RootElement.GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, aliceFirstEvent.RootElement.GetProperty("payload").ValueKind);
+    }
+
+    private static async Task<JsonDocument> ReadNextSseEventAsync(StreamReader reader, CancellationToken token)
+    {
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(token);
+            Assert.NotNull(line);
+            if (line.StartsWith("data: ", StringComparison.Ordinal))
+                return JsonDocument.Parse(line["data: ".Length..]);
+        }
     }
 }

@@ -38,7 +38,7 @@ Calendar 插件（`lazytuihub.plugin.tuihub.calendar`，[LazyTuiHub.Plugin.TuiHu
 
 ### Proto AIP API、Web UI 与 CLI 对等能力
 
-Calendar 在 `/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*` 暴露包含 23 个 RPC 的 Proto + Google AIP `CalendarService`（[calendar.proto](../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/Api/Protos/lazytuihub/calendar/v1/calendar.proto) · [calendar_service.proto](../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/Api/Protos/lazytuihub/calendar/v1/calendar_service.proto) · [API 传输与路由](2026-12-12-api-transport-and-routing.zh.md)），覆盖权限检查、日历 CRUD（`DELETE` 支持 `?force=true`）、订阅、刷新、`.ics` 导入导出、事件 CRUD、实例展开（`QueryOccurrences`）、跨插件账本及 CalDAV 连接管理。
+Calendar 在 `/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*` 暴露包含 23 个 RPC 的 Proto + Google AIP `CalendarService`（[calendar.proto](../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/Api/Protos/lazytuihub/calendar/v1/calendar.proto) · [calendar_service.proto](../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/Api/Protos/lazytuihub/calendar/v1/calendar_service.proto) · [API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)），覆盖权限检查、日历 CRUD（`DELETE` 支持 `?force=true`）、订阅、刷新、`.ics` 导入导出、事件 CRUD、实例展开（`QueryOccurrences`）、跨插件账本及 CalDAV 连接管理。
 
 [日历 Web 界面](../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web/)将本地、CalDAV、订阅与插件日历统一呈现在同一工作区中，按来源决定编辑权限，且四种视图共享日期选择、实例数据与详情栏（[MVP Web 前端](2026-12-11-mvp-web-frontend.zh.md)）：
 

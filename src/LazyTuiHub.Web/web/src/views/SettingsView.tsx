@@ -13,7 +13,7 @@ import {
 } from '@react-spectrum/s2';
 import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useHostI18n } from '../i18n';
 import { appRouter } from '../services/router';
 import { type LocalePreference, useShellStore } from '../state/shellStore';
@@ -27,7 +27,8 @@ interface SettingsViewProps {
   initialTab?: string;
 }
 
-const VALID_TABS = new Set(['appearance', 'account', 'plugins', 'storage']);
+const ADMIN_TABS = new Set(['appearance', 'account', 'plugins', 'storage']);
+const USER_TABS = new Set(['appearance', 'account']);
 
 const pageContainer = style({
   display: 'flex',
@@ -89,22 +90,30 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
   const developerMode = useShellStore((state) => state.developerMode);
   const setDeveloperMode = useShellStore((state) => state.setDeveloperMode);
 
-  const normalizedInitial = initialTab && VALID_TABS.has(initialTab) ? initialTab : 'appearance';
+  const canManageOperations = bootstrap.session.canManageOperations;
+  const allowedTabs = useMemo(
+    () => (canManageOperations ? ADMIN_TABS : USER_TABS),
+    [canManageOperations],
+  );
+  const normalizedInitial = initialTab && allowedTabs.has(initialTab) ? initialTab : 'appearance';
   const [activeTab, setActiveTab] = useState<string>(normalizedInitial);
 
   useEffect(() => {
-    if (initialTab && VALID_TABS.has(initialTab)) {
+    if (initialTab && allowedTabs.has(initialTab)) {
       setActiveTab(initialTab);
+      return;
     }
-  }, [initialTab]);
+    setActiveTab('appearance');
+    appRouter.navigate('/settings/appearance', { replace: true });
+  }, [allowedTabs, initialTab]);
 
   const handleTabChange = (key: string | number) => {
     const next = String(key);
-    if (!VALID_TABS.has(next)) {
+    if (!allowedTabs.has(next)) {
       return;
     }
     setActiveTab(next);
-    appRouter.navigate(`/settings/${next}`, { replace: true });
+    appRouter.navigate(`/settings/${next}`);
   };
 
   return (
@@ -128,8 +137,8 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
           <TabList>
             <Tab id="appearance">{t('settings.tab.appearance')}</Tab>
             <Tab id="account">{t('settings.tab.account')}</Tab>
-            <Tab id="plugins">{t('settings.tab.plugins')}</Tab>
-            <Tab id="storage">{t('settings.tab.storage')}</Tab>
+            {canManageOperations ? <Tab id="plugins">{t('settings.tab.plugins')}</Tab> : null}
+            {canManageOperations ? <Tab id="storage">{t('settings.tab.storage')}</Tab> : null}
           </TabList>
 
           <TabPanel id="appearance">
@@ -221,17 +230,21 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
             </div>
           </TabPanel>
 
-          <TabPanel id="plugins">
-            <div className={tabPanelBody}>
-              <PluginsSettingsTab />
-            </div>
-          </TabPanel>
+          {canManageOperations ? (
+            <TabPanel id="plugins">
+              <div className={tabPanelBody}>
+                <PluginsSettingsTab />
+              </div>
+            </TabPanel>
+          ) : null}
 
-          <TabPanel id="storage">
-            <div className={tabPanelBody}>
-              <StorageSettingsTab />
-            </div>
-          </TabPanel>
+          {canManageOperations ? (
+            <TabPanel id="storage">
+              <div className={tabPanelBody}>
+                <StorageSettingsTab />
+              </div>
+            </TabPanel>
+          ) : null}
         </Tabs>
       </div>
     </div>

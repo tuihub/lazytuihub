@@ -118,6 +118,7 @@ interface GamesState {
   scope: ShelfScope;
   connectionId: string | null;
   query: string;
+  appliedQuery: string;
   category: string | null;
   provider: string | null;
   sort: ShelfSort;
@@ -136,6 +137,7 @@ interface GamesState {
   selectScope(scope: ShelfScope): void;
   selectConnection(connectionId: string | null): void;
   setQuery(query: string): void;
+  setAppliedQuery(query: string): void;
   setCategory(category: string | null): void;
   setProvider(provider: string | null): void;
   setSort(sort: ShelfSort): void;
@@ -148,6 +150,16 @@ interface GamesState {
   setPreferredInspectorWidth(width: number | null): void;
   closeOverlays(): void;
   selectGame(gameId: string | null, openInspector?: boolean): void;
+  applyRouteState(input: {
+    section: MainSection;
+    scope: ShelfScope;
+    connectionId: string | null;
+    selectedGameId: string | null;
+    query: string;
+    category: string | null;
+    provider: string | null;
+    sort: ShelfSort;
+  }): void;
   openDialog(dialog: ActiveDialog): void;
   closeDialog(): void;
   clearFilters(): void;
@@ -187,6 +199,7 @@ export function createGamesStore(storage: PluginScopedStorage): StoreApi<GamesSt
     scope: 'All',
     connectionId: null,
     query: '',
+    appliedQuery: '',
     category: null,
     provider: null,
     sort: readStoredSort(storage),
@@ -251,6 +264,10 @@ export function createGamesStore(storage: PluginScopedStorage): StoreApi<GamesSt
 
     setQuery(query) {
       set({ query });
+    },
+
+    setAppliedQuery(appliedQuery) {
+      set({ appliedQuery });
     },
 
     setCategory(category) {
@@ -380,6 +397,54 @@ export function createGamesStore(storage: PluginScopedStorage): StoreApi<GamesSt
       });
     },
 
+    applyRouteState({
+      section,
+      scope,
+      connectionId,
+      selectedGameId,
+      query,
+      category,
+      provider,
+      sort,
+    }) {
+      storage.set(STORAGE_SORT, sort);
+      set((state) => {
+        const openGameInspector = section === 'library' && Boolean(selectedGameId);
+        if (state.layoutMode === 'wide') {
+          const nextInspectorOpen = openGameInspector ? true : state.inspectorOpen;
+          if (nextInspectorOpen !== state.inspectorOpen) {
+            storage.set(STORAGE_INSPECTOR_OPEN, nextInspectorOpen);
+          }
+          return {
+            section,
+            scope,
+            connectionId,
+            selectedGameId,
+            query,
+            appliedQuery: query,
+            category,
+            provider,
+            sort,
+            inspectorOpen: nextInspectorOpen,
+            overlaySidebarOpen: false,
+          };
+        }
+        return {
+          section,
+          scope,
+          connectionId,
+          selectedGameId,
+          query,
+          appliedQuery: query,
+          category,
+          provider,
+          sort,
+          overlaySidebarOpen: false,
+          overlayInspectorOpen: openGameInspector,
+        };
+      });
+    },
+
     openDialog(dialog) {
       set({ activeDialog: dialog });
     },
@@ -391,6 +456,7 @@ export function createGamesStore(storage: PluginScopedStorage): StoreApi<GamesSt
     clearFilters() {
       set({
         query: '',
+        appliedQuery: '',
         category: null,
         provider: null,
         connectionId: null,

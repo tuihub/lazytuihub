@@ -13,9 +13,11 @@ import {
   getLocalTimeZone,
   indexOccurrencesByDate,
   keyToCivil,
+  todayDateKey,
   triggerFileDownload,
 } from './dateUtils';
 import { formatCalendarError, resolveCalendarDisplayName, useCalendarI18n } from './i18n';
+import { buildCalendarHref, normalizeSubHref, parseCalendarLocation } from './routing';
 import {
   CalendarStoreContext,
   INSPECTOR_MIN_WIDTH,
@@ -182,7 +184,10 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const layoutMode = useCalendarStore((s) => s.layoutMode);
   const viewMode = useCalendarStore((s) => s.viewMode);
   const anchorDateKey = useCalendarStore((s) => s.anchorDateKey);
+  const selectedEventName = useCalendarStore((s) => s.selectedEventName);
+  const selectedOccurrence = useCalendarStore((s) => s.selectedOccurrence);
   const searchQuery = useCalendarStore((s) => s.searchQuery);
+  const appliedSearchQuery = useCalendarStore((s) => s.appliedSearchQuery);
   const sidebarOpen = useCalendarStore((s) => s.sidebarOpen);
   const inspectorOpen = useCalendarStore((s) => s.inspectorOpen);
   const preferredSidebarWidth = useCalendarStore((s) => s.preferredSidebarWidth);
@@ -193,6 +198,7 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
 
   const setLayoutMode = useCalendarStore((s) => s.setLayoutMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
+  const setAppliedSearchQuery = useCalendarStore((s) => s.setAppliedSearchQuery);
   const goToToday = useCalendarStore((s) => s.goToToday);
   const stepPeriod = useCalendarStore((s) => s.stepPeriod);
   const setPreferredSidebarWidth = useCalendarStore((s) => s.setPreferredSidebarWidth);
@@ -204,11 +210,21 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   const [activeResizeSide, setActiveResizeSide] = useState<'left' | 'right' | null>(null);
   const [busyCalendarName, setBusyCalendarName] = useState<string | null>(null);
   const [busyConnectionName, setBusyConnectionName] = useState<string | null>(null);
-  const [pendingDeepLink, setPendingDeepLink] = useState<{
-    eventName: string | null;
-    calendarName: string | null;
-    dateKey: string | null;
-  } | null>(null);
+  const [pendingCalendarVisibility, setPendingCalendarVisibility] = useState<string | null>(null);
+  const lastSyncedHrefRef = useRef<string | null>(null);
+  const mountedOnceRef = useRef(false);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === appliedSearchQuery) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setAppliedSearchQuery(trimmed),
+      trimmed.length === 0 ? 0 : 200,
+    );
+    return () => window.clearTimeout(timer);
+  }, [appliedSearchQuery, searchQuery, setAppliedSearchQuery]);
 
   // Measure container width with ResizeObserver for responsive breakpoints and panel budgets.
   useEffect(() => {
@@ -314,53 +330,95 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
   );
   const activeDateDots = useMemo(() => new Set(occurrencesByDate.keys()), [occurrencesByDate]);
 
-  // Consume deep-link query params (?date=YYYY-MM-DD&event=calendars/.../events/... or ?calendar=calendars/...).
+  // Direction 1: Sync external URL (initial mount, popstate Back/Forward, Global Search, 2A sidebar reset) -> Store.
   useEffect(() => {
     if (!storeApi) {
       return;
     }
-    const applyNavigationParams = () => {
-      const params = context.navigation.searchParams;
-      const dateParam = params.get('date')?.trim() ?? '';
-      const eventParam = params.get('event')?.trim() ?? '';
-      const calendarParam = params.get('calendar')?.trim() ?? '';
-      if (!dateParam && !eventParam && !calendarParam) {
+    const syncFromUrl = () => {
+      const actualHref = normalizeSubHref(context.navigation.path, context.navigation.searchParams);
+      if (actualHref === lastSyncedHrefRef.current) {
         return;
       }
-      const state = storeApi.getState();
-      if (state.searchQuery.length > 0) {
-        state.setSearchQuery('');
+
+      const defaultView = storeApi.getState().viewMode;
+      const todayKey = todayDateKey();
+      const parsed = parseCalendarLocation(
+        context.navigation.path,
+        context.navigation.searchParams,
+        defaultView,
+        todayKey,
+      );
+      mountedOnceRef.current = true;
+
+      if (parsed.bareRoot) {
+        const snapshot = {
+          viewMode: defaultView,
+          anchorDateKey: todayKey,
+          selectedEventName: null,
+          searchQuery: '',
+        };
+        storeApi.getState().applyRouteState(snapshot);
+        const canonical = buildCalendarHref(snapshot);
+        lastSyncedHrefRef.current = canonical;
+        context.navigation.navigate(canonical, { replace: true });
+        return;
       }
-      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
-      if (validDate) {
-        state.selectDate(validDate, Boolean(eventParam));
-      }
-      let targetCalendar: string | null = calendarParam || null;
-      if (!targetCalendar && eventParam) {
-        const marker = eventParam.indexOf('/events/');
+
+      let targetCalendar: string | null = parsed.calendarParam;
+      if (!targetCalendar && parsed.selectedEventName) {
+        const marker = parsed.selectedEventName.indexOf('/events/');
         if (marker > 0) {
-          targetCalendar = eventParam.slice(0, marker);
+          targetCalendar = parsed.selectedEventName.slice(0, marker);
         }
       }
-      if (eventParam || targetCalendar) {
-        setPendingDeepLink({
-          eventName: eventParam || null,
-          calendarName: targetCalendar,
-          dateKey: validDate,
-        });
+      if (targetCalendar) {
+        setPendingCalendarVisibility(targetCalendar);
       }
-      context.navigation.navigate('', { replace: true });
+
+      storeApi.getState().applyRouteState(parsed);
+      const canonical = buildCalendarHref(parsed);
+      lastSyncedHrefRef.current = canonical;
+      if (parsed.needsReplace || canonical !== actualHref) {
+        context.navigation.navigate(canonical, { replace: true });
+      }
     };
-    applyNavigationParams();
-    return context.navigation.subscribe(applyNavigationParams);
+    syncFromUrl();
+    return context.navigation.subscribe(syncFromUrl);
   }, [context.navigation, storeApi]);
 
-  // Ensure the deep-linked calendar layer is visible when navigating from global search.
+  // Direction 2: Sync user-initiated Store navigation -> URL (1B: view/date push, ?event=/?q= replace).
   useEffect(() => {
-    if (!pendingDeepLink?.calendarName) {
+    if (!mountedOnceRef.current || !storeApi) {
       return;
     }
-    const target = calendarsByName.get(pendingDeepLink.calendarName);
+    const nextHref = buildCalendarHref({
+      viewMode,
+      anchorDateKey,
+      selectedEventName,
+      searchQuery: appliedSearchQuery,
+    });
+    if (nextHref === lastSyncedHrefRef.current) {
+      return;
+    }
+    const replace = storeApi.getState().lastNavKind === 'replace';
+    lastSyncedHrefRef.current = nextHref;
+    context.navigation.navigate(nextHref, { replace });
+  }, [
+    anchorDateKey,
+    appliedSearchQuery,
+    context.navigation,
+    selectedEventName,
+    storeApi,
+    viewMode,
+  ]);
+
+  // Ensure a deep-linked calendar layer is visible when navigating from global search or a direct event link.
+  useEffect(() => {
+    if (!pendingCalendarVisibility) {
+      return;
+    }
+    const target = calendarsByName.get(pendingCalendarVisibility);
     if (!target) {
       return;
     }
@@ -374,40 +432,43 @@ export function CalendarWorkspace({ context, colorScheme }: CalendarWorkspacePro
           // Ignore visibility toggle failures on read-only calendars.
         });
     }
-    if (!pendingDeepLink.eventName) {
-      setPendingDeepLink(null);
-    }
-  }, [api, calendarsByName, invalidateCalendarQueries, pendingDeepLink]);
+    setPendingCalendarVisibility(null);
+  }, [api, calendarsByName, invalidateCalendarQueries, pendingCalendarVisibility]);
 
-  // Select the deep-linked occurrence once occurrences for the target year load.
+  // Hydrate the selected occurrence whenever a URL specifies ?event=... (on mount, reload, Back/Forward, or search).
   useEffect(() => {
-    if (!storeApi || !pendingDeepLink?.eventName || occurrencesQuery.isFetching) {
+    if (!storeApi || !selectedEventName || occurrencesQuery.isFetching) {
       return;
     }
-    const matches = occurrences.filter((item) => item.calendarEvent === pendingDeepLink.eventName);
+    if (selectedOccurrence?.calendarEvent === selectedEventName) {
+      return;
+    }
+    const matches = occurrences.filter((item) => item.calendarEvent === selectedEventName);
     if (matches.length === 0) {
-      if (occurrencesQuery.isFetched) {
-        setPendingDeepLink(null);
+      if (occurrencesQuery.isFetched && !pendingCalendarVisibility) {
+        storeApi.getState().clearSelectedEvent();
       }
       return;
     }
-    const byDate = pendingDeepLink.dateKey
-      ? (occurrencesByDate
-          .get(pendingDeepLink.dateKey)
-          ?.find((item) => item.calendarEvent === pendingDeepLink.eventName) ?? null)
-      : null;
+    const byDate =
+      occurrencesByDate
+        .get(anchorDateKey)
+        ?.find((item) => item.calendarEvent === selectedEventName) ?? null;
     const chosen = byDate ?? matches[0];
     const resolvedDateKey =
-      pendingDeepLink.dateKey ??
-      `${String(chosen.startDate.year).padStart(4, '0')}-${String(chosen.startDate.month).padStart(2, '0')}-${String(chosen.startDate.day).padStart(2, '0')}`;
+      byDate !== null
+        ? anchorDateKey
+        : `${String(chosen.startDate.year).padStart(4, '0')}-${String(chosen.startDate.month).padStart(2, '0')}-${String(chosen.startDate.day).padStart(2, '0')}`;
     storeApi.getState().selectOccurrence(chosen, resolvedDateKey);
-    setPendingDeepLink(null);
   }, [
+    anchorDateKey,
     occurrences,
     occurrencesByDate,
     occurrencesQuery.isFetched,
     occurrencesQuery.isFetching,
-    pendingDeepLink,
+    pendingCalendarVisibility,
+    selectedEventName,
+    selectedOccurrence,
     storeApi,
   ]);
 

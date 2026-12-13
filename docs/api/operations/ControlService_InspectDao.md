@@ -5,8 +5,8 @@
 - **Operation ID:** `ControlService_InspectDao`
 - **Tags:** ControlService
 
-Returns published DAO providers, per-plugin DAO requirements and offers,
-and delegated retention targets.
+Returns workspace schema migration tracks and registered KV retention
+targets.
 
 ## Effective servers
 

@@ -25,7 +25,7 @@ import Search from '@react-spectrum/s2/icons/Search';
 import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { HostMessage, useHostI18n } from '../i18n';
 import { ApiError, formatHostError } from '../services/apiClient';
 import {
@@ -126,6 +126,20 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const location = useAppLocation();
   const route = useMemo(() => parseRoute(location.pathname), [location.pathname]);
+  const lastHrefBySectionRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    const fullHref = `${location.pathname}${location.search}`;
+    if (route.kind === 'plugin') {
+      lastHrefBySectionRef.current[`plugin:${route.pluginId}:${route.pageId}`] = fullHref;
+    } else if (route.kind === 'nodes') {
+      lastHrefBySectionRef.current.nodes = fullHref;
+    } else if (route.kind === 'workflows' || route.kind === 'operations') {
+      lastHrefBySectionRef.current.developer = fullHref;
+    } else if (route.kind === 'settings') {
+      lastHrefBySectionRef.current.settings = fullHref;
+    }
+  }, [location.pathname, location.search, route]);
 
   const colorScheme = useShellStore((state) => state.colorScheme);
   const toggleColorScheme = useShellStore((state) => state.toggleColorScheme);
@@ -316,6 +330,14 @@ export function AppShell() {
     appRouter.navigate(href);
     setMobileNavOpen(false);
   };
+  const navigateSidebarSection = (sectionKey: string, rootHref: string, isActive: boolean) => {
+    if (isActive) {
+      delete lastHrefBySectionRef.current[sectionKey];
+      navigateTo(rootHref);
+      return;
+    }
+    navigateTo(lastHrefBySectionRef.current[sectionKey] ?? rootHref);
+  };
 
   const activePluginPage =
     route.kind === 'plugin'
@@ -443,7 +465,9 @@ export function AppShell() {
                     className={`lth-nav-item${isActive ? ' is-active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
                     title={sidebarCollapsed ? pageTitle : undefined}
-                    onClick={() => navigateTo(href)}
+                    onClick={() =>
+                      navigateSidebarSection(`plugin:${page.pluginId}:${page.id}`, href, isActive)
+                    }
                   >
                     <span className="lth-nav-icon">{renderModuleIcon(page.icon)}</span>
                     {!sidebarCollapsed ? <span className="lth-nav-label">{pageTitle}</span> : null}
@@ -466,25 +490,27 @@ export function AppShell() {
               <div className="lth-nav-section-label">{t('shell.nav.system')}</div>
             ) : null}
 
-            <button
-              type="button"
-              className={`lth-nav-item${route.kind === 'nodes' ? ' is-active' : ''}`}
-              aria-current={route.kind === 'nodes' ? 'page' : undefined}
-              title={sidebarCollapsed ? t('shell.nav.nodes') : undefined}
-              onClick={() => navigateTo('/nodes')}
-            >
-              <span className="lth-nav-icon">
-                <GlobeGrid />
-              </span>
-              {!sidebarCollapsed ? (
-                <span className="lth-nav-label">{t('shell.nav.nodes')}</span>
-              ) : null}
-              {!sidebarCollapsed && bootstrap.cluster.peerCount > 0 ? (
-                <Badge size="S" variant="neutral" fillStyle="subtle">
-                  {bootstrap.cluster.peerCount + 1}
-                </Badge>
-              ) : null}
-            </button>
+            {bootstrap.session.canManageOperations ? (
+              <button
+                type="button"
+                className={`lth-nav-item${route.kind === 'nodes' ? ' is-active' : ''}`}
+                aria-current={route.kind === 'nodes' ? 'page' : undefined}
+                title={sidebarCollapsed ? t('shell.nav.nodes') : undefined}
+                onClick={() => navigateSidebarSection('nodes', '/nodes', route.kind === 'nodes')}
+              >
+                <span className="lth-nav-icon">
+                  <GlobeGrid />
+                </span>
+                {!sidebarCollapsed ? (
+                  <span className="lth-nav-label">{t('shell.nav.nodes')}</span>
+                ) : null}
+                {!sidebarCollapsed && bootstrap.cluster.peerCount > 0 ? (
+                  <Badge size="S" variant="neutral" fillStyle="subtle">
+                    {bootstrap.cluster.peerCount + 1}
+                  </Badge>
+                ) : null}
+              </button>
+            ) : null}
 
             {developerMode ? (
               <button
@@ -494,7 +520,13 @@ export function AppShell() {
                   route.kind === 'workflows' || route.kind === 'operations' ? 'page' : undefined
                 }
                 title={sidebarCollapsed ? t('shell.nav.developer') : undefined}
-                onClick={() => navigateTo('/workflows')}
+                onClick={() =>
+                  navigateSidebarSection(
+                    'developer',
+                    bootstrap.session.canManageOperations ? '/workflows' : '/operations',
+                    route.kind === 'workflows' || route.kind === 'operations',
+                  )
+                }
               >
                 <span className="lth-nav-icon">
                   <Layers />
@@ -510,7 +542,9 @@ export function AppShell() {
               className={`lth-nav-item${route.kind === 'settings' ? ' is-active' : ''}`}
               aria-current={route.kind === 'settings' ? 'page' : undefined}
               title={sidebarCollapsed ? t('shell.nav.settings') : undefined}
-              onClick={() => navigateTo('/settings')}
+              onClick={() =>
+                navigateSidebarSection('settings', '/settings', route.kind === 'settings')
+              }
             >
               <span className="lth-nav-icon">
                 <Settings />
@@ -637,16 +671,35 @@ export function AppShell() {
           ) : null}
 
           {route.kind === 'nodes' ? (
-            <Suspense
-              fallback={
-                <div className={fullCenter}>
-                  <ProgressCircle aria-label={t('shell.loading.nodesAria')} isIndeterminate />
-                  <Text>{t('shell.loading.nodesText')}</Text>
+            bootstrap.session.canManageOperations ? (
+              <Suspense
+                fallback={
+                  <div className={fullCenter}>
+                    <ProgressCircle aria-label={t('shell.loading.nodesAria')} isIndeterminate />
+                    <Text>{t('shell.loading.nodesText')}</Text>
+                  </div>
+                }
+              >
+                <LazyNodesView />
+              </Suspense>
+            ) : (
+              <div className={fullCenter}>
+                <div className={recoveryBox}>
+                  <InlineAlert variant="notice">
+                    <Heading>{t('nodes.title')}</Heading>
+                    <Content>{t('error.accessDenied')}</Content>
+                  </InlineAlert>
+                  <div className={recoveryActions}>
+                    <Button
+                      variant="accent"
+                      onPress={() => navigateTo(defaultRouteFor(bootstrap, locale))}
+                    >
+                      {t('shell.returnToWorkspace')}
+                    </Button>
+                  </div>
                 </div>
-              }
-            >
-              <LazyNodesView />
-            </Suspense>
+              </div>
+            )
           ) : null}
           {route.kind === 'workflows' || route.kind === 'operations' ? (
             developerMode ? (
@@ -658,7 +711,14 @@ export function AppShell() {
                   </div>
                 }
               >
-                <LazyDeveloperInspectorView clusterId={bootstrap.cluster.id} mode={route.kind} />
+                <LazyDeveloperInspectorView
+                  clusterId={bootstrap.cluster.id}
+                  mode={route.kind}
+                  canManageOperations={bootstrap.session.canManageOperations}
+                  routeWorkflow={route.kind === 'workflows' ? route.workflow : undefined}
+                  routeGroup={route.kind === 'operations' ? route.group : undefined}
+                  routeAction={route.kind === 'operations' ? route.action : undefined}
+                />
               </Suspense>
             ) : (
               <div className={fullCenter}>

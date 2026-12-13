@@ -52,6 +52,10 @@ import { WorkflowOutputSections, WorkflowTopologyCanvas } from './WorkflowTopolo
 interface DeveloperInspectorViewProps {
   clusterId: string;
   mode: 'workflows' | 'operations';
+  canManageOperations?: boolean;
+  routeWorkflow?: string;
+  routeGroup?: string;
+  routeAction?: string;
 }
 
 type CatalogFilter = 'all' | 'operations' | 'workflows';
@@ -143,9 +147,9 @@ function computeBreakpoint(width: number): LayoutBreakpoint {
 
 function targetHref(target: InspectorTarget): string {
   if (target.kind === 'workflow') {
-    return `/workflows?workflow=${encodeURIComponent(target.workflow)}`;
+    return `/workflows/${encodeURIComponent(target.workflow)}`;
   }
-  return `/operations?group=${encodeURIComponent(target.group)}&action=${encodeURIComponent(target.action)}`;
+  return `/operations/${encodeURIComponent(target.group)}/${encodeURIComponent(target.action)}`;
 }
 
 function WorkbenchResizer({
@@ -249,6 +253,7 @@ function DeveloperCatalogPane({
   onSearchChange,
   filter,
   onFilterChange,
+  canManageOperations,
   workflows,
   groups,
   totalWorkflows,
@@ -261,6 +266,7 @@ function DeveloperCatalogPane({
   onSearchChange: (value: string) => void;
   filter: CatalogFilter;
   onFilterChange: (value: CatalogFilter) => void;
+  canManageOperations: boolean;
   workflows: readonly WorkflowOverview[];
   groups: readonly CapabilityGroup[];
   totalWorkflows: number;
@@ -270,8 +276,8 @@ function DeveloperCatalogPane({
   onCloseDrawer?: () => void;
 }) {
   const { t } = useHostI18n();
-  const showWorkflows = filter === 'all' || filter === 'workflows';
-  const showOperations = filter === 'all' || filter === 'operations';
+  const showWorkflows = canManageOperations && (filter === 'all' || filter === 'workflows');
+  const showOperations = !canManageOperations || filter === 'all' || filter === 'operations';
   const hasAnyMatches =
     (showWorkflows && workflows.length > 0) || (showOperations && groups.length > 0);
 
@@ -304,35 +310,37 @@ function DeveloperCatalogPane({
           ) : null}
         </div>
 
-        <fieldset className="lth-dev-filter-bar" aria-label={t('developer.catalog.filterAria')}>
-          <button
-            type="button"
-            className={`lth-dev-filter-pill${filter === 'all' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'all'}
-            onClick={() => onFilterChange('all')}
-          >
-            <span>{t('developer.catalog.filterAll')}</span>
-            <span className="lth-dev-filter-count">{totalWorkflows + totalOperations}</span>
-          </button>
-          <button
-            type="button"
-            className={`lth-dev-filter-pill${filter === 'operations' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'operations'}
-            onClick={() => onFilterChange('operations')}
-          >
-            <span>{t('developer.catalog.filterOperations')}</span>
-            <span className="lth-dev-filter-count">{totalOperations}</span>
-          </button>
-          <button
-            type="button"
-            className={`lth-dev-filter-pill${filter === 'workflows' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'workflows'}
-            onClick={() => onFilterChange('workflows')}
-          >
-            <span>{t('developer.catalog.filterWorkflows')}</span>
-            <span className="lth-dev-filter-count">{totalWorkflows}</span>
-          </button>
-        </fieldset>
+        {canManageOperations ? (
+          <fieldset className="lth-dev-filter-bar" aria-label={t('developer.catalog.filterAria')}>
+            <button
+              type="button"
+              className={`lth-dev-filter-pill${filter === 'all' ? ' is-active' : ''}`}
+              aria-pressed={filter === 'all'}
+              onClick={() => onFilterChange('all')}
+            >
+              <span>{t('developer.catalog.filterAll')}</span>
+              <span className="lth-dev-filter-count">{totalWorkflows + totalOperations}</span>
+            </button>
+            <button
+              type="button"
+              className={`lth-dev-filter-pill${filter === 'operations' ? ' is-active' : ''}`}
+              aria-pressed={filter === 'operations'}
+              onClick={() => onFilterChange('operations')}
+            >
+              <span>{t('developer.catalog.filterOperations')}</span>
+              <span className="lth-dev-filter-count">{totalOperations}</span>
+            </button>
+            <button
+              type="button"
+              className={`lth-dev-filter-pill${filter === 'workflows' ? ' is-active' : ''}`}
+              aria-pressed={filter === 'workflows'}
+              onClick={() => onFilterChange('workflows')}
+            >
+              <span>{t('developer.catalog.filterWorkflows')}</span>
+              <span className="lth-dev-filter-count">{totalWorkflows}</span>
+            </button>
+          </fieldset>
+        ) : null}
       </div>
 
       <nav className="lth-dev-catalog-scroll" aria-label={t('developer.catalog.aria')}>
@@ -637,7 +645,14 @@ function DeveloperTopologyStage({
   );
 }
 
-export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorViewProps) {
+export function DeveloperInspectorView({
+  clusterId,
+  mode,
+  canManageOperations = true,
+  routeWorkflow,
+  routeGroup,
+  routeAction,
+}: DeveloperInspectorViewProps) {
   const { locale, t } = useHostI18n();
   const location = useAppLocation();
   const workbenchRef = useRef<HTMLDivElement | null>(null);
@@ -646,6 +661,7 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
   const workflowsQuery = useQuery({
     queryKey: ['host-workflows'],
     queryFn: inspectWorkflowCatalog,
+    enabled: canManageOperations,
     retry: false,
   });
 
@@ -700,11 +716,11 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
   }, [breakpoint, catalogDrawerOpen]);
 
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const urlWorkflow = params.get('workflow');
-  const urlGroup = params.get('group');
-  const urlAction = params.get('action');
+  const urlWorkflow = routeWorkflow ?? params.get('workflow');
+  const urlGroup = routeGroup ?? params.get('group');
+  const urlAction = routeAction ?? params.get('action');
 
-  const workflows = workflowsQuery.data?.workflows ?? [];
+  const workflows = canManageOperations ? (workflowsQuery.data?.workflows ?? []) : [];
   const allGroups = capabilitiesQuery.data?.groups ?? [];
   const totalOperations = useMemo(
     () => allGroups.reduce((sum, group) => sum + group.actions.length, 0),
@@ -792,8 +808,31 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
     if (target.kind === 'workflow') {
       setStageCollapsed(false);
     }
-    appRouter.navigate(targetHref(target), { replace: true });
+    appRouter.navigate(targetHref(target));
   };
+
+  // Canonicalize bare /workflows, /operations, or legacy query URLs to explicit sub-routes.
+  useEffect(() => {
+    if (
+      capabilitiesQuery.isLoading ||
+      (canManageOperations && workflowsQuery.isLoading) ||
+      !activeTarget
+    ) {
+      return;
+    }
+    const expected = targetHref(activeTarget);
+    const current = `${location.pathname}${location.search}`;
+    if (current !== expected) {
+      appRouter.navigate(expected, { replace: true });
+    }
+  }, [
+    activeTarget,
+    canManageOperations,
+    capabilitiesQuery.isLoading,
+    location.pathname,
+    location.search,
+    workflowsQuery.isLoading,
+  ]);
 
   const opKey = selectedAction ? `${selectedAction.group}:${selectedAction.action.action}` : null;
   const activeOpSession = opKey ? opSessions[opKey] : undefined;
@@ -828,17 +867,21 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
     });
   };
 
-  const isLoading = capabilitiesQuery.isLoading || workflowsQuery.isLoading;
+  const isLoading =
+    capabilitiesQuery.isLoading || (canManageOperations && workflowsQuery.isLoading);
   const loadError = capabilitiesQuery.isError
     ? capabilitiesQuery.error
-    : workflowsQuery.isError
+    : canManageOperations && workflowsQuery.isError
       ? workflowsQuery.error
       : null;
 
-  const isRefreshing = capabilitiesQuery.isFetching || workflowsQuery.isFetching;
+  const isRefreshing =
+    capabilitiesQuery.isFetching || (canManageOperations && workflowsQuery.isFetching);
   const handleRefreshAll = () => {
     void capabilitiesQuery.refetch();
-    void workflowsQuery.refetch();
+    if (canManageOperations) {
+      void workflowsQuery.refetch();
+    }
   };
 
   const showRightStage = breakpoint === 'narrow' || !stageCollapsed;
@@ -957,6 +1000,7 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
                     onSearchChange={setSearch}
                     filter={filter}
                     onFilterChange={setFilter}
+                    canManageOperations={canManageOperations}
                     workflows={filteredWorkflows}
                     groups={filteredGroups}
                     totalWorkflows={workflows.length}
@@ -993,6 +1037,7 @@ export function DeveloperInspectorView({ clusterId, mode }: DeveloperInspectorVi
                   onSearchChange={setSearch}
                   filter={filter}
                   onFilterChange={setFilter}
+                  canManageOperations={canManageOperations}
                   workflows={filteredWorkflows}
                   groups={filteredGroups}
                   totalWorkflows={workflows.length}

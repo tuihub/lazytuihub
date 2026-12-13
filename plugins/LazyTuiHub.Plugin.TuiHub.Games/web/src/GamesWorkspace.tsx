@@ -41,6 +41,7 @@ import { PosterGrid } from './components/PosterGrid';
 import { ShelfToolbar } from './components/ShelfToolbar';
 import { SourcesView } from './components/SourcesView';
 import { formatGamesError, useGamesI18n } from './i18n';
+import { buildGamesHref, buildGamesPath, normalizeSubHref, parseGamesLocation } from './routing';
 import {
   GamesStoreContext,
   INSPECTOR_MIN_WIDTH,
@@ -237,6 +238,7 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
   const scope = useGamesStore((state) => state.scope);
   const connectionId = useGamesStore((state) => state.connectionId);
   const query = useGamesStore((state) => state.query);
+  const appliedQuery = useGamesStore((state) => state.appliedQuery);
   const category = useGamesStore((state) => state.category);
   const provider = useGamesStore((state) => state.provider);
   const sort = useGamesStore((state) => state.sort);
@@ -247,10 +249,12 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
   const preferredInspectorWidth = useGamesStore((state) => state.preferredInspectorWidth);
   const overlaySidebarOpen = useGamesStore((state) => state.overlaySidebarOpen);
   const overlayInspectorOpen = useGamesStore((state) => state.overlayInspectorOpen);
+  const selectedGameId = useGamesStore((state) => state.selectedGameId);
   const activeDialog = useGamesStore((state) => state.activeDialog);
 
   const setLayoutMode = useGamesStore((state) => state.setLayoutMode);
   const setSection = useGamesStore((state) => state.setSection);
+  const setAppliedQuery = useGamesStore((state) => state.setAppliedQuery);
   const toggleSidebar = useGamesStore((state) => state.toggleSidebar);
   const setPreferredSidebarWidth = useGamesStore((state) => state.setPreferredSidebarWidth);
   const setPreferredInspectorWidth = useGamesStore((state) => state.setPreferredInspectorWidth);
@@ -261,8 +265,20 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
   const [containerWidth, setContainerWidth] = useState(1280);
   const [activeResizeSide, setActiveResizeSide] = useState<'left' | 'right' | null>(null);
   const [mobileSearchFocusNonce, setMobileSearchFocusNonce] = useState(0);
+  const lastSyncedHrefRef = useRef<string | null>(null);
+  const lastSyncedPathRef = useRef<string | null>(null);
+  const mountedOnceRef = useRef(false);
 
   const deferredQuery = useDeferredValue(query);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed === appliedQuery) {
+      return;
+    }
+    const timer = window.setTimeout(() => setAppliedQuery(trimmed), trimmed.length === 0 ? 0 : 200);
+    return () => window.clearTimeout(timer);
+  }, [appliedQuery, query, setAppliedQuery]);
 
   // Measure container width with ResizeObserver for responsive breakpoints and panel budgets.
   useEffect(() => {
@@ -335,25 +351,95 @@ export function GamesWorkspace({ context, colorScheme }: GamesWorkspaceProps) {
     });
   }, [context.events, queryClient]);
 
-  // Consume deep-link query params (?game=<id>) from host global search.
+  // Direction 1: Sync external URL (initial mount, popstate Back/Forward, Global Search, 2A sidebar reset) -> Store.
   useEffect(() => {
     if (!storeApi) {
       return;
     }
-    const applyNavigationParams = () => {
-      const gameId = context.navigation.searchParams.get('game')?.trim();
-      if (!gameId) {
+    const syncFromUrl = () => {
+      const actualHref = normalizeSubHref(context.navigation.path, context.navigation.searchParams);
+      if (actualHref === lastSyncedHrefRef.current) {
         return;
       }
-      const state = storeApi.getState();
-      state.clearFilters();
-      state.setSection('library');
-      state.selectGame(gameId, true);
-      context.navigation.navigate('', { replace: true });
+
+      const defaultSort = storeApi.getState().sort;
+      const parsed = parseGamesLocation(
+        context.navigation.path,
+        context.navigation.searchParams,
+        defaultSort,
+      );
+      mountedOnceRef.current = true;
+
+      if (parsed.bareRoot) {
+        const snapshot = {
+          section: 'library' as const,
+          scope: 'All' as const,
+          connectionId: null,
+          selectedGameId: null,
+          query: '',
+          category: null,
+          provider: null,
+          sort: defaultSort,
+        };
+        storeApi.getState().applyRouteState(snapshot);
+        const canonical = buildGamesHref(snapshot);
+        lastSyncedPathRef.current = buildGamesPath(
+          snapshot.section,
+          snapshot.scope,
+          snapshot.connectionId,
+        );
+        lastSyncedHrefRef.current = canonical;
+        context.navigation.navigate(canonical, { replace: true });
+        return;
+      }
+
+      storeApi.getState().applyRouteState(parsed);
+      const canonical = buildGamesHref(parsed);
+      lastSyncedPathRef.current = buildGamesPath(parsed.section, parsed.scope, parsed.connectionId);
+      lastSyncedHrefRef.current = canonical;
+      if (parsed.needsReplace || canonical !== actualHref) {
+        context.navigation.navigate(canonical, { replace: true });
+      }
     };
-    applyNavigationParams();
-    return context.navigation.subscribe(applyNavigationParams);
+    syncFromUrl();
+    return context.navigation.subscribe(syncFromUrl);
   }, [context.navigation, storeApi]);
+
+  // Direction 2: Sync user-initiated Store navigation -> URL (1B: path changes push, ?game=/filters replace).
+  useEffect(() => {
+    if (!mountedOnceRef.current) {
+      return;
+    }
+    const snapshot = {
+      section,
+      scope,
+      connectionId,
+      selectedGameId,
+      query: appliedQuery,
+      category,
+      provider,
+      sort,
+    };
+    const nextPath = buildGamesPath(section, scope, connectionId);
+    const nextHref = buildGamesHref(snapshot);
+    if (nextHref === lastSyncedHrefRef.current) {
+      return;
+    }
+    const replace = nextPath === lastSyncedPathRef.current;
+    lastSyncedPathRef.current = nextPath;
+    lastSyncedHrefRef.current = nextHref;
+    context.navigation.navigate(nextHref, { replace });
+  }, [
+    appliedQuery,
+    category,
+    connectionId,
+    context.navigation,
+    provider,
+    scope,
+    section,
+    selectedGameId,
+    sort,
+  ]);
 
   // Dismiss overlay sidebar/inspector drawers on Escape when no modal dialog is active.
   useEffect(() => {

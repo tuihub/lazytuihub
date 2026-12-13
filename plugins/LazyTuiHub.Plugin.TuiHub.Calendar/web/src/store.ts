@@ -114,7 +114,10 @@ interface CalendarState {
   viewMode: CalendarViewMode;
   anchorDateKey: string;
   selectedOccurrence: CalendarOccurrenceItem | null;
+  selectedEventName: string | null;
   searchQuery: string;
+  appliedSearchQuery: string;
+  lastNavKind: 'push' | 'replace';
   sidebarOpen: boolean;
   inspectorOpen: boolean;
   preferredSidebarWidth: number | null;
@@ -132,7 +135,15 @@ interface CalendarState {
   drillToDay(dateKey: string): void;
   drillToMonth(dateKey: string): void;
   selectOccurrence(occurrence: CalendarOccurrenceItem | null, dateKey?: string): void;
+  clearSelectedEvent(): void;
+  applyRouteState(input: {
+    viewMode: CalendarViewMode;
+    anchorDateKey: string;
+    selectedEventName: string | null;
+    searchQuery: string;
+  }): void;
   setSearchQuery(query: string): void;
+  setAppliedSearchQuery(query: string): void;
   setSidebarOpen(open: boolean): void;
   toggleSidebar(): void;
   setInspectorOpen(open: boolean): void;
@@ -179,7 +190,10 @@ export function createCalendarStore(storage: PluginScopedStorage): StoreApi<Cale
     viewMode: readEnum<CalendarViewMode>(storage, KEY_VIEW_MODE, VALID_VIEWS, 'month'),
     anchorDateKey: initialToday,
     selectedOccurrence: null,
+    selectedEventName: null,
     searchQuery: '',
+    appliedSearchQuery: '',
+    lastNavKind: 'replace',
     sidebarOpen: readBool(storage, KEY_SIDEBAR_OPEN, true),
     inspectorOpen: readBool(storage, KEY_INSPECTOR_OPEN, true),
     preferredSidebarWidth: readOptionalWidth(
@@ -214,28 +228,47 @@ export function createCalendarStore(storage: PluginScopedStorage): StoreApi<Cale
 
     setViewMode(viewMode) {
       storage.set(KEY_VIEW_MODE, viewMode);
-      set({ viewMode });
+      set({ viewMode, lastNavKind: 'push' });
     },
 
     goToToday() {
-      set({ anchorDateKey: todayDateKey(), selectedOccurrence: null });
+      set({
+        anchorDateKey: todayDateKey(),
+        selectedOccurrence: null,
+        selectedEventName: null,
+        lastNavKind: 'push',
+      });
     },
 
     stepPeriod(direction) {
       set((state) => ({
         anchorDateKey: stepAnchorDate(state.anchorDateKey, state.viewMode, direction),
         selectedOccurrence: null,
+        selectedEventName: null,
+        lastNavKind: 'push',
       }));
     },
 
     selectDate(anchorDateKey, openInspector = false) {
-      set({ anchorDateKey, selectedOccurrence: null });
+      set({
+        anchorDateKey,
+        selectedOccurrence: null,
+        selectedEventName: null,
+        lastNavKind: 'push',
+      });
       if (openInspector) get().setInspectorOpen(true);
     },
 
     drillToDay(anchorDateKey) {
       storage.set(KEY_VIEW_MODE, 'day');
-      set({ viewMode: 'day', anchorDateKey, selectedOccurrence: null, overlaySidebarOpen: false });
+      set({
+        viewMode: 'day',
+        anchorDateKey,
+        selectedOccurrence: null,
+        selectedEventName: null,
+        overlaySidebarOpen: false,
+        lastNavKind: 'push',
+      });
     },
 
     drillToMonth(anchorDateKey) {
@@ -244,17 +277,55 @@ export function createCalendarStore(storage: PluginScopedStorage): StoreApi<Cale
         viewMode: 'month',
         anchorDateKey,
         selectedOccurrence: null,
+        selectedEventName: null,
         overlaySidebarOpen: false,
+        lastNavKind: 'push',
       });
     },
 
     selectOccurrence(selectedOccurrence, dateKey) {
-      set({ selectedOccurrence, anchorDateKey: dateKey ?? get().anchorDateKey });
+      set({
+        selectedOccurrence,
+        selectedEventName: selectedOccurrence ? selectedOccurrence.calendarEvent : null,
+        anchorDateKey: dateKey ?? get().anchorDateKey,
+        lastNavKind: 'replace',
+      });
       if (selectedOccurrence) get().setInspectorOpen(true);
     },
 
+    clearSelectedEvent() {
+      set({ selectedOccurrence: null, selectedEventName: null, lastNavKind: 'replace' });
+    },
+
+    applyRouteState({ viewMode, anchorDateKey, selectedEventName, searchQuery }) {
+      storage.set(KEY_VIEW_MODE, viewMode);
+      set((state) => {
+        const keepOcc =
+          selectedEventName && state.selectedOccurrence?.calendarEvent === selectedEventName
+            ? state.selectedOccurrence
+            : null;
+        return {
+          viewMode,
+          anchorDateKey,
+          selectedEventName,
+          selectedOccurrence: keepOcc,
+          searchQuery,
+          appliedSearchQuery: searchQuery,
+          overlaySidebarOpen: false,
+          lastNavKind: 'replace',
+        };
+      });
+      if (selectedEventName) {
+        get().setInspectorOpen(true);
+      }
+    },
+
     setSearchQuery(searchQuery) {
-      set({ searchQuery });
+      set({ searchQuery, lastNavKind: 'replace' });
+    },
+
+    setAppliedSearchQuery(appliedSearchQuery) {
+      set({ appliedSearchQuery, lastNavKind: 'replace' });
     },
 
     setSidebarOpen(open) {

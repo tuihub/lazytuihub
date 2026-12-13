@@ -136,13 +136,21 @@ interface ReaderState {
   feedErrors: Record<string, unknown>;
   refreshingFeeds: Record<string, boolean>;
   dialog: ActiveDialog;
+  lastNavKind: 'push' | 'replace';
 
   setScope(scope: ReaderScope): void;
   setSearchInput(value: string): void;
   setAppliedSearch(value: string): void;
   clearSearch(): void;
-  selectArticle(article: Article | null, options?: { openDetail?: boolean }): void;
-  openArticleByName(articleName: string): void;
+  selectArticle(
+    article: Article | null,
+    options?: { openDetail?: boolean; replace?: boolean },
+  ): void;
+  applyRouteState(input: {
+    scope: ReaderScope;
+    selectedArticleName: string | null;
+    query: string;
+  }): void;
   syncPinnedArticle(article: Article): void;
   setNarrowPane(pane: 'list' | 'detail'): void;
   setSourcesDrawerOpen(open: boolean): void;
@@ -261,6 +269,7 @@ export function createReaderStore(storage: PluginScopedStorage): StoreApi<Reader
     feedErrors: {},
     refreshingFeeds: {},
     dialog: null,
+    lastNavKind: 'replace',
 
     setScope(scope) {
       safeStoreSet(storage, SCOPE_STORAGE_KEY, scope);
@@ -268,6 +277,7 @@ export function createReaderStore(storage: PluginScopedStorage): StoreApi<Reader
         scope,
         sourcesDrawerOpen: false,
         narrowPane: 'list',
+        lastNavKind: 'push',
         ...(isSameScope(state.scope, scope)
           ? {}
           : { selectedArticleName: null, pinnedArticle: null }),
@@ -279,37 +289,47 @@ export function createReaderStore(storage: PluginScopedStorage): StoreApi<Reader
     },
 
     setAppliedSearch(value) {
-      set({ appliedSearch: value });
+      set({ appliedSearch: value, lastNavKind: 'replace' });
     },
 
     clearSearch() {
-      set({ searchInput: '', appliedSearch: '' });
+      set({ searchInput: '', appliedSearch: '', lastNavKind: 'replace' });
     },
 
     selectArticle(article, options) {
+      const navKind = options?.replace ? 'replace' : 'push';
       if (!article) {
-        set({ selectedArticleName: null, pinnedArticle: null, narrowPane: 'list' });
+        set({
+          selectedArticleName: null,
+          pinnedArticle: null,
+          narrowPane: 'list',
+          lastNavKind: navKind,
+        });
         return;
       }
       set({
         selectedArticleName: article.name,
         pinnedArticle: article,
         narrowPane: options?.openDetail === false ? 'list' : 'detail',
+        lastNavKind: navKind,
       });
     },
 
-    openArticleByName(articleName) {
-      const nextScope: ReaderScope = { kind: 'all' };
-      safeStoreSet(storage, SCOPE_STORAGE_KEY, nextScope);
-      set({
-        scope: nextScope,
-        searchInput: '',
-        appliedSearch: '',
-        selectedArticleName: articleName,
-        pinnedArticle: null,
-        narrowPane: 'detail',
+    applyRouteState({ scope, selectedArticleName, query }) {
+      safeStoreSet(storage, SCOPE_STORAGE_KEY, scope);
+      set((state) => ({
+        scope,
+        searchInput: query,
+        appliedSearch: query,
+        selectedArticleName,
+        pinnedArticle:
+          selectedArticleName && state.pinnedArticle?.name === selectedArticleName
+            ? state.pinnedArticle
+            : null,
+        narrowPane: selectedArticleName ? 'detail' : 'list',
         sourcesDrawerOpen: false,
-      });
+        lastNavKind: 'replace',
+      }));
     },
 
     syncPinnedArticle(article) {

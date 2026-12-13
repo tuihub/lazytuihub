@@ -213,7 +213,7 @@ internal sealed class ArticleStore(PluginDb db)
                 new(
                     "article",
                     title,
-                    $"/plugins/{PluginProject.Id}/reader?article={Uri.EscapeDataString(id)}",
+                    $"/plugins/{PluginProject.Id}/reader/all/articles/{Uri.EscapeDataString(id)}",
                     string.IsNullOrWhiteSpace(source) ? null : source
                 )
             );

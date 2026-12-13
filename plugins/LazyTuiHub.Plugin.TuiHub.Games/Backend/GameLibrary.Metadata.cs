@@ -21,7 +21,8 @@ internal sealed partial class GameLibrary
         return result;
     }
 
-    public void SetField(string id, string field, string? value) =>
+    public void SetField(string id, string field, string? value)
+    {
         db.TransactionScoped(
             (connection, tx) =>
             {
@@ -29,6 +30,8 @@ internal sealed partial class GameLibrary
                 SaveField(connection, tx, id, field, value);
             }
         );
+        NotifyChanged("metadata");
+    }
 
     public void UpdateMetadata(
         string id,
@@ -64,6 +67,7 @@ internal sealed partial class GameLibrary
                         SaveField(connection, tx, id, pair.Key, pair.Value);
             }
         );
+        NotifyChanged("metadata");
     }
 
     private void SaveField(DbConnection connection, DbTransaction tx, string id, string field, string? value)
@@ -86,7 +90,8 @@ internal sealed partial class GameLibrary
         cmd.ExecuteNonQuery();
     }
 
-    public void Unlink(string id, string provider, string external) =>
+    public void Unlink(string id, string provider, string external)
+    {
         db.TransactionScoped(
             (connection, tx) =>
             {
@@ -102,6 +107,8 @@ internal sealed partial class GameLibrary
                 cmd.ExecuteNonQuery();
             }
         );
+        NotifyChanged("unlink");
+    }
 
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
     {
@@ -140,7 +147,7 @@ internal sealed partial class GameLibrary
         return new(
             "game",
             item.Title,
-            $"/plugins/{PluginProject.Id}/games?game={Uri.EscapeDataString(item.Id)}",
+            $"/plugins/{PluginProject.Id}/games/all?game={Uri.EscapeDataString(item.Id)}",
             subtitle
         );
     }

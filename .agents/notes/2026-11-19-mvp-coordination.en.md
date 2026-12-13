@@ -8,7 +8,7 @@ English | [中文](2026-11-19-mvp-coordination.zh.md)
 
 ## Effective contract and boundaries
 
-One fixed primary owns all workflow planning, scheduling, account resource bindings, and the full set of deployment business plugins; when the primary is offline, the system is unavailable. It hosts the isolated account service ([account identity](2026-11-19-mvp-account-identity.en.md)) and executes every step locally whenever it holds the required resources and permissions, delegating only when local execution cannot satisfy a step and the operation permits fallback ([framework](2026-11-17-mvp-framework.en.md) · [API transport and routing](2026-12-12-api-transport-and-routing.en.md)).
+One fixed primary owns all workflow planning, scheduling, account resource bindings, and the full set of deployment business plugins; when the primary is offline, the system is unavailable. It hosts the isolated account service ([account identity](2026-11-19-mvp-account-identity.en.md)) and executes every step locally whenever it holds the required resources and permissions, delegating only when local execution cannot satisfy a step and the operation permits fallback ([framework](2026-11-17-mvp-framework.en.md) · [API transport and routing](2026-12-13-api-transport-and-routing.en.md)).
 
 ### Worker eligibility and current push prototype
 

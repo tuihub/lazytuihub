@@ -5,8 +5,7 @@ using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Rss.V1;
 using LazyTuiHub.Examples;
 using LazyTuiHub.Framework;
-using LazyTuiHub.Plugin.TuiHub.Core.Api;
-using LazyTuiHub.Plugin.TuiHub.Core.Frontend;
+using LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
@@ -205,11 +204,11 @@ public sealed class PluginProcessTests
                     TestContext.Current.CancellationToken
                 );
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-                var greeting = await new GreetingHttpClient(http).GenerateGreetingAsync(
+                var summary = await new ArticleHttpClient(http).SummarizeArticlesAsync(
                     new(),
                     TestContext.Current.CancellationToken
                 );
-                Assert.Equal("Hello, World!", greeting.Message);
+                Assert.NotNull(summary);
             }
             finally
             {
@@ -235,7 +234,9 @@ public sealed class PluginProcessTests
                     .Availability
             );
             Assert.NotEmpty(minimal.Services.GetRequiredService<WorkflowRuntime>().List());
-            Assert.Null(minimal.Services.GetService<IGreetingApi>());
+            Assert.DoesNotContain(minimal.Services.GetRequiredService<WorkflowRuntime>().Registry.Descriptors, item =>
+                item.Type == "builtin.timer"
+            );
         }
         finally
         {

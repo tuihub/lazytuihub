@@ -145,12 +145,40 @@ function formatTaskStateLabel(state: string, t: HostTranslateFn): string {
   switch (state.toLowerCase()) {
     case 'ready':
       return t('plugins.taskState.ready');
+    case 'running':
+      return t('plugins.taskState.running');
+    case 'paused':
+      return t('plugins.taskState.paused');
+    case 'completed':
+      return t('plugins.taskState.completed');
+    case 'stopped':
+      return t('plugins.taskState.stopped');
+    case 'unavailable':
+      return t('plugins.taskState.unavailable');
+    case 'failed':
+      return t('plugins.taskState.failed');
     case 'active':
       return t('plugins.taskState.active');
     case 'blocked':
       return t('plugins.taskState.blocked');
     default:
       return state;
+  }
+}
+
+function taskStatusVariant(state: string): 'positive' | 'neutral' | 'notice' | 'negative' {
+  switch (state.toLowerCase()) {
+    case 'running':
+    case 'active':
+    case 'ready':
+      return 'positive';
+    case 'completed':
+    case 'stopped':
+      return 'neutral';
+    case 'failed':
+      return 'negative';
+    default:
+      return 'notice';
   }
 }
 
@@ -271,14 +299,7 @@ function PluginRowCard({
           {tasks.map((task) => (
             <div key={`${task.pluginId}:${task.taskId}`} className="lth-task-row">
               <code>{task.taskId}</code>
-              <StatusLight
-                size="S"
-                variant={
-                  task.state.toLowerCase() === 'ready' || task.state.toLowerCase() === 'active'
-                    ? 'positive'
-                    : 'notice'
-                }
-              >
+              <StatusLight size="S" variant={taskStatusVariant(task.state)}>
                 {formatTaskStateLabel(task.state, t)}
               </StatusLight>
               {task.detail ? <span className="lth-muted-inline">{task.detail}</span> : null}

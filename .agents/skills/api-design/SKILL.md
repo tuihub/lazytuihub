@@ -5,11 +5,11 @@ description: Design, implement, or review this repository's Proto API contracts 
 
 # Design project APIs
 
-Read [API transport, Google AIP adoption, and 4-quadrant routing](../../notes/2026-12-12-api-transport-and-routing.en.md) ([中文](../../notes/2026-12-12-api-transport-and-routing.zh.md)), then inspect the affected `.proto` files and C# application service. The [API reference](../../../docs/api/index.md) is generated from Proto.
+Read [API transport, Google AIP adoption, and 4-quadrant routing](../../notes/2026-12-13-api-transport-and-routing.en.md) ([中文](../../notes/2026-12-13-api-transport-and-routing.zh.md)), then inspect the affected `.proto` files and C# application service. The [API reference](../../../docs/api/index.md) is generated from Proto.
 
 ## 4-quadrant scope and local wire rules
 
-- **Host and official plugins mandate Proto + Google AIP**: Host services mount under `/api/v1/*` (`app.MapGroup("/api")`) and official bundled plugins (`Core`, `Rss`, `Articles`, `Games`) mount under `/api/plugins/{pluginId}/v1/*` (`PluginEndpoints`). Keep `google.api.http` paths idiomatic (`/v1/...`) inside `.proto` so `api-linter` passes with zero disabled rules; `.agents/scripts/api.mjs` synthesizes `/api` and `/api/plugins/<PluginId>` onto OpenAPI, NSwag C# clients, and `docs/api/`.
+- **Host and official plugins mandate Proto + Google AIP**: Host services mount under `/api/v1/*` (`app.MapGroup("/api")`) and official bundled plugins exposing HTTP APIs (`Rss`, `Articles`, `Calendar`, `Games`) mount under `/api/plugins/{pluginId}/v1/*` (`PluginEndpoints`). Keep `google.api.http` paths idiomatic (`/v1/...`) inside `.proto` so `api-linter` passes with zero disabled rules; `.agents/scripts/api.mjs` synthesizes `/api` and `/api/plugins/<PluginId>` onto OpenAPI, NSwag C# clients, and `docs/api/`.
 - **Third-party plugins are format-unrestricted**: Third-party plugins may expose REST, RPC, Proto, or custom HTTP routes under `/api/plugins/{pluginId}/*` while automatically inheriting `AccessHosting` HTTPS/Bearer auth and active-only `404` lifecycle.
 - **Scalar non-recursive schema rule**: Never use `google.protobuf.Struct` or `google.protobuf.Value` in API messages (their recursive schemas trigger `@scalar/openapi-to-markdown` depth truncation and fail generation). Encode opaque plugin settings or arbitrary payloads as UTF-8 JSON `string` fields (e.g., `settings_json`, `payload_json`) or `bytes`.
 - **Proto3 canonical JSON defaults**: `Grpc.JsonTranscoding` omits default values (`false`, `0`, `""`, `[]`, `{}`) on the wire. TypeScript and HTTP clients must normalize omitted defaults explicitly.

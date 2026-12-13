@@ -20,7 +20,7 @@ depends = ["restore:api"]
 run = "node .agents/scripts/api.mjs generate"
 
 [tasks."demo:api"]
-description = "Run Hello World through local and generated HTTP clients"
+description = "Verify matching in-process and generated HTTP client responses"
 env.database = "{{config_root}}/.local/demo-api/workspace.db"
 depends = ["check:api"]
 wait_for = ["check:analyzers", "test"]

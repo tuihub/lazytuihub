@@ -8,7 +8,7 @@ category: architecture
 
 ## 有效契约与边界
 
-本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-12-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
+本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
 
 ### 执行模型与打包约定
 
@@ -16,7 +16,7 @@ category: architecture
 | --- | --- |
 | 执行与信任 | 宿主与插件同进程运行，直接通过 C# 调用并共用默认 `AssemblyLoadContext`（私托管依赖经 `AssemblyDependencyResolver` 解析）。插件完全受信任，不提供进程内沙箱、运行期卸载或热重载。 |
 | 生命周期 | 仅在冷启动时加载。启停状态、设置与程序集替换均在下次重启生效。 |
-| 核心必需插件 | 宿主仅将 `Core`（问候、定时器、通用 HTTP 节点）标记为必需；工作区 SQLite DAO、独立迁移与保留清理由宿主与框架内置提供。其余内置插件均可停用；即使必需插件缺失，最小框架仍可启动并保留诊断与已存元数据。 |
+| 核心必需插件 | 宿主仅将 `Core`（定时器、通用 HTTP 节点）标记为必需；工作区 SQLite DAO、独立迁移与保留清理由宿主与框架内置提供。其余内置插件均可停用；即使必需插件缺失，最小框架仍可启动并保留诊断与已存元数据。 |
 | 源码与标识 | 每个插件 ID（`lazytuihub.plugin.<publisher>.<name>`，小写 ASCII／数字／连字符）在 [plugins](../../plugins/) 下拥有一个根项目及 `plugins/<id>/` 中的入口 DLL。默认项目、程序集和根命名空间采用完整点分 PascalCase ID，`PackageId` 可独立变化。每个宿主进程对同一 ID 最多装配一个实例。 |
 
 ### 入口点、SDK 与四象限集成
@@ -34,7 +34,7 @@ category: architecture
 - **`Client`**：注册跨界面共享的交互能力（`AddCapabilities<T>` / `[Capability]`），并为 CLI 绑定本地服务或远程 HTTP 客户端。
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。
-  - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。官方内置插件（`Core`、`Rss`、`Articles`、`Calendar`、`Games`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
+  - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
   - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；插件资源 URI 锚定在 `lazytuihub://<pluginId>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
 
 ### 插件关系与版本
@@ -58,7 +58,7 @@ category: architecture
 | --- | --- |
 | 停用／启动缺失 | 隐藏能力、路由、页面、工作流并使资产返回 `404`，停止任务；完整保留业务数据、迁移记录、元数据与配置。绝不调用 `cleanup` 或 `uninstall`。 |
 | 重新启用／恢复 DLL | 自动补齐期间跳过的 `_sys_migrations`，按既有标识、配置和数据重新绑定，不重复创建默认任务或覆盖用户修改。 |
-| 显式 `cleanup` / `uninstall` | 仅在用户确认后通过 `--command plugins` 或宿主设置（`ControlService.InvokePluginHook`）触发。已停用目标可在维护模式冷加载以执行钩子（不激活节点、路由、命令或任务）。执行 `uninstall` 时，在运行可选插件钩子后，宿主确定性地清除该插件的 `p_<publisher>_<name>__*` 表／视图、`_sys_kv`、`_sys_receipts`、`_sys_retention` 与 `_sys_migrations`（即使插件 DLL 已缺失）。`uninstall` 暂不删 DLL 或目录行。 |
+| 显式 `cleanup` / `uninstall` | 仅在用户确认后通过 `--command plugins` 或宿主设置（`ControlService.InvokePluginHook`）触发。已停用目标若声明自定义 C# `cleanup`/`uninstall` 钩子，需通过 CLI 冷启动维护模式执行（仅加载钩子，不激活节点、路由、命令或任务）。执行 `uninstall` 时，在运行可选插件钩子后，宿主可直接在 CLI 或 Web 设置中确定性地清除该插件的 `p_<publisher>_<name>__*` 表／视图、`_sys_kv`、`_sys_receipts`、`_sys_retention` 与 `_sys_migrations`（即使已停用或插件 DLL 已缺失）。`uninstall` 暂不删 DLL 或目录行。 |
 | 显式保留清理 | 显式 `PluginRegistration.Retentions` 独立于启停授权 `_sys_kv` 集合定时过期；归属插件停用或缺失时，宿主内置清理器仍继续清理。 |
 
 ## 关键设计取舍

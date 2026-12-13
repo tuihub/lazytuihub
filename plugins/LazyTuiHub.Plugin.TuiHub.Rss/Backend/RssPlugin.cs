@@ -62,7 +62,14 @@ internal sealed class RssPlugin : IApplicationPlugin
             services.GetRequiredService<IWorkflowExecutor>(),
             interval
         ));
-        registration.Services.AddSingleton<IRssApi, RssApplication>();
+        registration.Services.AddSingleton<IRssApi>(services => new RssApplication(
+            services.GetRequiredService<RssOperations>(),
+            services.GetRequiredService<RssStore>(),
+            services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+            services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RssApplication>>(),
+            services.GetRequiredService<LazyTuiHub.Framework.ResourceAccess>(),
+            services.GetService<IWebEventBroadcaster>()
+        ));
         registration.Services.AddSingleton(services => new FeedSubscriptions(
             services.GetRequiredService<RssStore>(),
             services.GetRequiredService<IRssApi>()
@@ -73,7 +80,8 @@ internal sealed class RssPlugin : IApplicationPlugin
             RssModule.Register(
                 nodes,
                 services.GetRequiredService<RssStore>(),
-                services.GetRequiredService<RssDetails>()
+                services.GetRequiredService<RssDetails>(),
+                services.GetService<IWebEventBroadcaster>()
             );
         foreach (var workflow in RssModule.Pipelines(interval))
             registration.Workflows.Add(workflow);

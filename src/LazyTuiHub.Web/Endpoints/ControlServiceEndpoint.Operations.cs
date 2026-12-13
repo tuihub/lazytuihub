@@ -64,7 +64,12 @@ internal sealed partial class ControlServiceEndpoint
             {
                 RequireOperationsWrite();
                 var name = ParseWorkflowName(request.Workflow);
-                var description = await workflows.DescribeAsync(workflows.Get(name), context.CancellationToken);
+                var description = await workflows.DescribeAsync(
+                    workflows.Get(name),
+                    null,
+                    enforceAccess: true,
+                    context.CancellationToken
+                );
                 var plan = description.ExecutablePlan();
                 var boundaryInputs = ParseBoundaryInputs(plan, request.BoundaryInputs);
                 var response = new ExecuteWorkflowResponse { Workflow = name };

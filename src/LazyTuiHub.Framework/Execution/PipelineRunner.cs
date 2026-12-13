@@ -9,11 +9,18 @@ public sealed class PipelineRunner(
 )
 {
     public Task<PipelinePlan> CreatePlanAsync(PipelineDefinition definition, CancellationToken token = default) =>
-        CreatePlanAsync(definition, null, token);
+        CreatePlanAsync(definition, null, enforceAccess: true, token);
+
+    public Task<PipelinePlan> CreatePlanAsync(
+        PipelineDefinition definition,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? nodeRequirements,
+        CancellationToken token = default
+    ) => CreatePlanAsync(definition, nodeRequirements, enforceAccess: true, token);
 
     public async Task<PipelinePlan> CreatePlanAsync(
         PipelineDefinition definition,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? nodeRequirements,
+        bool enforceAccess,
         CancellationToken token = default
     )
     {
@@ -22,7 +29,10 @@ public sealed class PipelineRunner(
         var inventory = definition.Nodes.Any(node => registry.Get(node.Type).InvokePacket is not null)
             ? await instances.InspectAsync(token)
             : instances.LocalInventory;
-        return new PipelinePlanner(registry, inventory, access).Create(definition, nodeRequirements);
+        return new PipelinePlanner(registry, inventory, enforceAccess ? access : null).Create(
+            definition,
+            nodeRequirements
+        );
     }
 
     public async Task RunAsync(
