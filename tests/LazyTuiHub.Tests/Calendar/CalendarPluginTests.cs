@@ -721,29 +721,12 @@ public sealed class CalendarPluginTests
                 );
 
                 // Channel 2: Workflow node calendar.upsert-events
-                StreamNodes.Source<PluginCalendarUpsertBatch>(
-                    workflows.Registry.Registration,
-                    "test.calendar-batch-source",
-                    "test",
-                    (context, _) =>
-                        new[]
-                        {
-                            new DataPacket<PluginCalendarUpsertBatch>((PluginCalendarUpsertBatch)context.Run.Input!),
-                        }.ToAsyncEnumerable()
-                );
-                StreamNodes.RegisterOutput<CalendarSyncResult>(
-                    workflows.Registry.Registration,
-                    "test.calendar-sync-out",
-                    "test"
-                );
-                workflows.Save(
+                workflows.Register(
                     StreamWorkflow.Chain(
                         "test.calendar-ledger-flow",
-                        [
-                            PipelineNode.Create("src", "test.calendar-batch-source"),
-                            PipelineNode.Create("upsert", "calendar.upsert-events"),
-                            PipelineNode.Create("out", "test.calendar-sync-out"),
-                        ]
+                        [PipelineNode.Create("upsert", "calendar.upsert-events")],
+                        boundaryInput: true,
+                        boundaryOutput: true
                     )
                 );
                 var executor = app.Services.GetRequiredService<IWorkflowExecutor>();

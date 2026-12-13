@@ -1,4 +1,5 @@
 using System.Net;
+using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
@@ -28,7 +29,7 @@ public sealed class PluginLifecycleTests
         ];
         await File.WriteAllTextAsync(
             Path.Combine(workspace.Plugins, "plugins.json"),
-            System.Text.Json.JsonSerializer.Serialize(selections, PipelineStore.JsonOptions),
+            System.Text.Json.JsonSerializer.Serialize(selections, WorkflowJson.Options),
             TestContext.Current.CancellationToken
         );
         var diagnostics = new List<string>();
@@ -202,32 +203,31 @@ public sealed class PluginLifecycleTests
     }
 
     [Fact]
-    public void BusinessSubmissionAndFrameworkRegistrationCommitTogether()
+    public void PluginDbTransactionRollsBackDataAndReceiptsTogether()
     {
         using var workspace = new PluginWorkspace();
-        var source = new SqliteDatabase(workspace.Database);
-        var storage = new BusinessStorage(source);
-        using (var connection = source.Open())
-        {
-            using var schema = connection.CreateCommand();
-            schema.CommandText = "CREATE TABLE example_business (id TEXT PRIMARY KEY)";
-            schema.ExecuteNonQuery();
-        }
-        Assert.Throws<SqliteException>(() => storage.Write(source, (connection, transaction) =>
+        using var source = new SqliteDatabase(workspace.Database);
+        const string owner = "lazytuihub.plugin.tests.tx";
+        var table = DaoIdentifiers.Table(owner, "example");
+        new SchemaMigrator(source).Migrate(
+            owner,
+            [MigrationStep.Sql("20261213_01_init", $"CREATE TABLE {table} (id TEXT PRIMARY KEY)")]
+        );
+        var db = new PluginDb(source, owner, new(singleAccount: true));
+        Assert.Throws<InvalidOperationException>(() =>
+            db.Transaction("example", AccessMode.Write, (connection, transaction) =>
             {
                 using var write = connection.CreateCommand();
                 write.Transaction = transaction;
-                write.CommandText = "INSERT INTO example_business VALUES ('entry')";
+                write.CommandText = $"INSERT INTO {table} VALUES ('entry')";
                 write.ExecuteNonQuery();
-                return new BusinessChange<bool>(
-                    true,
-                    [new("example.item", "entry")],
-                    [new(new("example.item", "entry"), new("missing.item", "absent"), "points-to")]
-                );
-            }));
+                db.WriteReceipt(connection, transaction, "example.create", "req-1", "entry", "hash-1");
+                throw new InvalidOperationException("Deliberate failure.");
+            })
+        );
         using var check = source.Open();
         using var query = check.CreateCommand();
-        query.CommandText = "SELECT (SELECT count(*) FROM example_business) + (SELECT count(*) FROM data_objects)";
+        query.CommandText = $"SELECT (SELECT count(*) FROM {table}) + (SELECT count(*) FROM _sys_receipts)";
         Assert.Equal(0L, query.ExecuteScalar());
     }
 

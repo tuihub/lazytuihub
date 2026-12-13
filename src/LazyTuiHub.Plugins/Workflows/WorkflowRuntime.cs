@@ -5,15 +5,13 @@ namespace LazyTuiHub.Plugins;
 
 public sealed class WorkflowRuntime : IWorkflowExecutor
 {
-    private readonly PipelineStore pipelines;
+    private readonly Dictionary<string, PipelineDefinition> pipelines = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> owners = new(StringComparer.Ordinal);
     private readonly Func<string, string?> retainedOwner;
     private readonly ResourceAccess access;
 
-    internal WorkflowRuntime(SqliteDatabase database, Func<string, string?> retainedOwner, ResourceAccess access)
+    internal WorkflowRuntime(Func<string, string?> retainedOwner, ResourceAccess access)
     {
-        pipelines = new(database);
-        Catalog = new(database);
         this.retainedOwner = retainedOwner;
         this.access = access;
         Runner = new(Registry, access: access);
@@ -24,11 +22,13 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
 
     internal void PlaceOn(ExecutionTopology topology) => Runner = new(Registry, topology, access);
 
-    public DataCatalog Catalog { get; }
+    public IReadOnlyList<PipelineDefinition> List() =>
+        pipelines.Values.OrderBy(definition => definition.Name, StringComparer.Ordinal).ToArray();
 
-    public IReadOnlyList<PipelineDefinition> List() => pipelines.List();
-
-    public PipelineDefinition Get(string name) => pipelines.Get(name);
+    public PipelineDefinition Get(string name) =>
+        pipelines.TryGetValue(name, out var definition)
+            ? definition
+            : throw new KeyNotFoundException($"Pipeline not found: {name}.");
 
     internal void Register(string pluginId, NodeRegistry nodes)
     {
@@ -37,18 +37,29 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
             owners.Add(descriptor.Type, pluginId);
     }
 
-    public void Save(PipelineDefinition definition, bool replace = true) =>
-        pipelines.Save(
-            definition with
-            {
-                Nodes = definition
-                    .Nodes.Select(node => node with { PluginId = node.PluginId ?? Owner(node.Type) })
-                    .ToArray(),
-            },
-            replace
-        );
+    public void Register(PipelineDefinition definition, bool replace = true, string? defaultPluginId = null)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        if (string.IsNullOrWhiteSpace(definition.Name))
+            throw new ArgumentException("Workflow name cannot be empty.", nameof(definition));
+        if (!replace && pipelines.ContainsKey(definition.Name))
+            throw new InvalidOperationException($"Workflow already registered: {definition.Name}.");
+        pipelines[definition.Name] = definition with
+        {
+            Nodes = definition
+                .Nodes.Select(node => node with { PluginId = node.PluginId ?? Owner(node.Type) ?? defaultPluginId })
+                .ToArray(),
+        };
+    }
 
-    public async Task<WorkflowDescription> DescribeAsync(PipelineDefinition definition, CancellationToken token)
+    public Task<WorkflowDescription> DescribeAsync(PipelineDefinition definition, CancellationToken token) =>
+        DescribeAsync(definition, null, token);
+
+    public async Task<WorkflowDescription> DescribeAsync(
+        PipelineDefinition definition,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? nodeRequirements,
+        CancellationToken token
+    )
     {
         var available = Registry.Descriptors.Select(node => node.Type).ToHashSet(StringComparer.Ordinal);
         var problems = new List<WorkflowProblem>();
@@ -68,7 +79,7 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         {
             try
             {
-                plan = await Runner.CreatePlanAsync(definition, token);
+                plan = await Runner.CreatePlanAsync(definition, nodeRequirements, token);
             }
             catch (Exception error)
                 when (error is ArgumentException
@@ -87,7 +98,7 @@ public sealed class WorkflowRuntime : IWorkflowExecutor
         CancellationToken cancellationToken = default
     )
     {
-        var description = await DescribeAsync(Get(name), cancellationToken);
+        var description = await DescribeAsync(Get(name), context?.NodeRequirements, cancellationToken);
         await Runner.RunAsync(description.ExecutablePlan(), context, cancellationToken);
     }
 

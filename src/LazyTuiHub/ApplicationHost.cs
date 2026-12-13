@@ -57,6 +57,7 @@ public static class ApplicationHost
             if (accessEnabled)
                 builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
             builder.Services.AddLazyTuiHubWeb();
+            builder.Services.AddHostedService<RetentionCleanupService>();
         }
         if (worker || accessEnabled)
             return;

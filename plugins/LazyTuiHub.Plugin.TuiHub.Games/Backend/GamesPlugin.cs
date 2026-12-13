@@ -1,4 +1,3 @@
-using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
@@ -13,11 +12,11 @@ internal sealed class GamesPlugin : IApplicationPlugin
 
     public void Configure(PluginRegistration registration)
     {
-        registration.Daos.Requirements.Add(new("database", DaoMode.Native, DaoContracts.Relational, Backend: "sqlite"));
+        var (schemaMigration, observationsView) = GameLibrary.Schema(registration.Storage.Db);
+        registration.Migrations.Add(schemaMigration);
+        registration.RepeatableMigrations.Add(observationsView);
         registration.Services.AddSingleton(services => new GameLibrary(
-            registration.Daos,
-            registration.Storage,
-            services.GetRequiredService<ResourceAccess>(),
+            registration.Storage.Db,
             services.GetRequiredService<GameIdIndex>()
         ));
         registration.Services.AddSingleton(GameIdIndex.Bundled);
@@ -45,14 +44,6 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.RegisterNodes = (nodes, services) =>
         {
             var library = services.GetRequiredService<GameLibrary>();
-            StreamNodes.Source<string>(nodes, "games.query", Group, (context, _) =>
-            {
-                var text = (context.Run.Input as GameRequest)?.Text
-                    ?? context.Node.Settings.GetProperty("text").GetString();
-                if (string.IsNullOrWhiteSpace(text))
-                    throw new InvalidOperationException("The game query needs a title or source ID.");
-                return new[] { new DataPacket<string>(text) }.ToAsyncEnumerable();
-            });
             StreamNodes.Transform<GameMetadata, GameImport>(
                 nodes,
                 "games.prepare-import",
@@ -81,9 +72,6 @@ internal sealed class GamesPlugin : IApplicationPlugin
                     );
                 }
             );
-            StreamNodes.RegisterOutput<GameMetadata[]>(nodes, "games.search-output", Group);
-            StreamNodes.RegisterOutput<GameMetadata>(nodes, "games.lookup-output", Group);
-            StreamNodes.RegisterOutput<GameEntry>(nodes, "games.import-output", Group);
         };
     }
 }

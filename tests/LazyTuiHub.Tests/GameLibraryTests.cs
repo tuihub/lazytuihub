@@ -23,11 +23,11 @@ public sealed class GameLibraryTests
         var workflows = app.Services.GetRequiredService<IWorkflowExecutor>();
         var token = TestContext.Current.CancellationToken;
         Task<IReadOnlyList<GameMetadata[]>> Search() =>
-            workflows.CollectAsync<GameMetadata[]>("steam.search", new GameRequest("CLANNAD"), token);
+            workflows.CollectAsync<GameMetadata[]>("steam.search", "CLANNAD", token);
         var result = Assert.Single(Assert.Single(await Search()));
         Assert.Equal("324160", result.ExternalId);
         var denied = await Assert.ThrowsAsync<PipelineExecutionException>(() =>
-            workflows.CollectAsync<GameMetadata>("steam.lookup", new GameRequest("324160"), token)
+            workflows.CollectAsync<GameMetadata>("steam.lookup", "324160", token)
         );
         Assert.Contains("robots.txt", denied.Message);
         platform.Interrupt = true;
@@ -44,7 +44,14 @@ public sealed class GameLibraryTests
         using var http = new HttpClient();
         await using var app = PluginTestHost.Create(workspace.Database, http);
         var runtime = app.Services.GetRequiredService<PluginRuntime>();
-        runtime.Workflows.Save(new("steam.import", [PipelineNode.Create("query", "games.query")], []));
+        runtime.Workflows.Registry.Registration.Register(
+            new("test.noop", "test", [PortDescriptor.Stream<string>("input")], []),
+            (_, _) => Task.CompletedTask
+        );
+        runtime.Workflows.Register(
+            new("steam.import", [PipelineNode.Create("provider", "test.noop")], [], Inputs: [new("provider", "input")]),
+            replace: true
+        );
         var operations = new CapabilityCatalog(runtime.Capabilities);
         var token = TestContext.Current.CancellationToken;
         foreach (var (group, action) in new[] { ("games", "link"), ("steam", "import") })
@@ -86,10 +93,9 @@ public sealed class GameLibraryTests
             )
         )
         {
-            var workflows = app.Services.GetRequiredService<IWorkflowExecutor>();
-            Task<IReadOnlyList<GameEntry>> Import(string? target = null) =>
-                workflows.CollectAsync<GameEntry>("steam.import", new GameRequest("42", target), token);
-            first = Assert.Single(await Import()).Id;
+            var curation = app.Services.GetRequiredService<GameCuration>();
+            Task<GameEntry> Import(string? target = null) => curation.LinkAsync(target, new("steam", "42"), token);
+            first = (await Import()).Id;
             var library = app.Services.GetRequiredService<GameLibrary>();
             library.Edit(first, "My edition", "Favourites", null);
             second = library.Add("Other edition").Id;

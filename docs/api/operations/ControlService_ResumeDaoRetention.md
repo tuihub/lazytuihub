@@ -22,12 +22,12 @@ schema: [ResumeDaoRetentionRequest](../models/ResumeDaoRetentionRequest.md)
 
 Request for ResumeDaoRetention.
 
+- **`collection` (required)**: `string`
+
+  Required. Logical KV collection name within the owner scope.
 - **`owner` (required)**: `string`
 
-  Required. Plugin identifier owning the delegated retention target.
-- **`table` (required)**: `string`
-
-  Required. Table name within the owner namespace.
+  Required. Plugin identifier owning the registered retention target.
 
 ## Responses
 
@@ -41,4 +41,4 @@ Response for ResumeDaoRetention.
 
 - **`retention`**: array of [RetentionTargetView](../models/RetentionTargetView.md), readOnly
 
-  Output only. Updated state of all delegated retention targets.
+  Output only. Updated state of all registered retention targets.

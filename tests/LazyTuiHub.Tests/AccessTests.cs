@@ -44,6 +44,7 @@ public sealed class AccessTests
             $"--Cluster:Token={peerSecret}",
             "--Cluster:AllowInsecureHttp=true",
             "--Cluster:Export:0=builtin.http-fetch",
+            "--Cluster:Export:1=rss.parse",
             $"--Cluster:FetchOrigins:0={new Uri(fixture.Urls.Single()).GetLeftPart(UriPartial.Authority)}",
         ]);
         await worker.StartAsync(Token);

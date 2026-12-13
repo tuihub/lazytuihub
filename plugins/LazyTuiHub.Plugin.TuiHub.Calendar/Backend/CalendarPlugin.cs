@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Api;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Frontend;
@@ -27,7 +26,8 @@ internal sealed class CalendarPlugin : IApplicationPlugin
             throw new ArgumentOutOfRangeException(nameof(registration), "Calendar refresh interval must be positive.");
 
         var worker = registration.Configuration.GetValue<bool>("worker");
-        registration.Daos.Requirements.Add(new("database", DaoMode.Native, DaoContracts.Relational, Backend: "sqlite"));
+        foreach (var step in CalendarSchema.Migrations(registration.Storage.Db))
+            registration.Migrations.Add(step);
 
         registration.Services.AddKeyedSingleton<HttpMessageHandler>(PluginProject.Id, (_, _) => new HttpClientHandler
             {
@@ -36,11 +36,7 @@ internal sealed class CalendarPlugin : IApplicationPlugin
                 UseProxy = !worker,
             });
 
-        registration.Services.AddSingleton(services => new CalendarStore(
-            registration.Daos,
-            registration.Storage,
-            services.GetRequiredService<ResourceAccess>()
-        ));
+        registration.Services.AddSingleton(_ => new CalendarStore(registration.Storage.Db));
         registration.Services.AddSingleton<CalDavClient>();
         registration.Services.AddSingleton<CalDavSyncService>();
         registration.Services.AddSingleton(services => new CalendarOperationsRunner(

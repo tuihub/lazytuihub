@@ -1,19 +1,15 @@
 using System.Globalization;
 using Google.Protobuf.WellKnownTypes;
-using Grpc.Core;
-using LazyTuiHub.Api;
 using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
-using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
 internal sealed class ArticleApplication(
-    IWorkflowExecutor workflows,
     ArticleStore store,
     IDataProtectionProvider protection,
     ILogger<ArticleApplication> logger,
@@ -48,26 +44,27 @@ internal sealed class ArticleApplication(
         ListArticlesRequest request,
         CancellationToken cancellationToken = default
     ) =>
-        RunAsync(async () =>
+        RunAsync(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
             var filter = ArticleFilter.Parse(request.Filter);
             var scope = $"{access.Account}:articles:{request.Filter}";
             var cursor = tokens.Decode(scope, request.PageToken, "").Split('|', 2);
             var sequence = cursor[0].Length > 0 ? long.Parse(cursor[0], CultureInfo.InvariantCulture) : long.MaxValue;
-            var articles = await workflows.CollectAsync<ArticleRecord>(
-                "articles.list",
-                filter with
-                {
-                    BeforeSequence = sequence,
-                    BeforeDate = cursor.ElementAtOrDefault(1),
-                    Count = (long)size + 1,
-                },
-                cancellationToken
-            );
+            var articles = store
+                .ReadArticles(
+                    filter with
+                    {
+                        BeforeSequence = sequence,
+                        BeforeDate = cursor.ElementAtOrDefault(1),
+                        Count = (long)size + 1,
+                    }
+                )
+                .ToArray();
             var response = new ListArticlesResponse { TotalSize = store.Count(filter) };
             response.Articles.AddRange(articles.Take(size).Select(ToArticle));
-            if (articles.Count > size)
+            if (articles.Length > size)
                 response.NextPageToken = tokens.Encode(
                     scope,
                     string.Create(
@@ -75,28 +72,28 @@ internal sealed class ArticleApplication(
                         $"{articles[size - 1].Sequence}|{articles[size - 1].Article.PublishedAt:O}"
                     )
                 );
-            return response;
+            return Task.FromResult(response);
         });
 
     public Task<Article> GetArticleAsync(GetArticleRequest request, CancellationToken cancellationToken = default) =>
-        ReadArticleAsync("articles.get", request.Name, cancellationToken);
+        ReadArticleAsync(request.Name, markRead: null, cancellationToken);
 
     public Task<Article> MarkArticleReadAsync(
         MarkArticleReadRequest request,
         CancellationToken cancellationToken = default
-    ) => ReadArticleAsync("articles.mark-read", request.Name, cancellationToken);
+    ) => ReadArticleAsync(request.Name, markRead: true, cancellationToken);
 
     public Task<Article> MarkArticleUnreadAsync(
         MarkArticleUnreadRequest request,
         CancellationToken cancellationToken = default
-    ) => ReadArticleAsync("articles.mark-unread", request.Name, cancellationToken);
+    ) => ReadArticleAsync(request.Name, markRead: false, cancellationToken);
 
-    private Task<Article> ReadArticleAsync(string pipeline, string name, CancellationToken cancellationToken) =>
-        RunAsync(async () =>
+    private Task<Article> ReadArticleAsync(string name, bool? markRead, CancellationToken cancellationToken) =>
+        RunAsync(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var article = ArticleServicePaths.ArticleId(name);
-            var articles = await workflows.CollectAsync<ArticleRecord>(pipeline, article, cancellationToken);
-            return ToArticle(articles.Single());
+            return Task.FromResult(ToArticle(store.GetArticle(article, markRead)));
         });
 
     private Task<T> RunAsync<T>(Func<Task<T>> run) => ApiErrors.RunAsync(run, logger);

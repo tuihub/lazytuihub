@@ -1861,10 +1861,9 @@ paths:
     post:
       tags:
         - ControlService
-      description: >-
-        Runs a saved workflow once to completion and returns emitted output
-        packets
-         and node execution progress items.
+      description: |-
+        Runs a declared workflow once to completion and returns emitted output
+         packets and node execution progress items.
       operationId: ControlService_ExecuteWorkflow
       parameters:
         - name: workflow
@@ -1890,10 +1889,9 @@ paths:
     get:
       tags:
         - ControlService
-      description: >-
-        Returns a single saved workflow along with its current execution plan
-        and
-         diagnostics. Unknown workflow names return NOT_FOUND.
+      description: |-
+        Returns a single declared workflow along with its current execution plan
+         and diagnostics. Unknown workflow names return NOT_FOUND.
       operationId: ControlService_InspectWorkflow
       parameters:
         - name: workflow
@@ -1913,10 +1911,9 @@ paths:
     get:
       tags:
         - ControlService
-      description: >-
-        Returns registered workflow node descriptors and all saved workflows
-        with
-         their current execution plans and diagnostics.
+      description: |-
+        Returns registered workflow node descriptors and all declared workflows
+         with their current execution plans and diagnostics.
       operationId: ControlService_InspectWorkflowCatalog
       responses:
         "200":
@@ -1925,28 +1922,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InspectWorkflowCatalogResponse"
-  /api/v1/workflows:saveWorkflow:
-    post:
-      tags:
-        - ControlService
-      description: >-
-        Creates or replaces a workflow definition and returns its updated
-        overview,
-         execution plan, and diagnostics.
-      operationId: ControlService_SaveWorkflow
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveWorkflowRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SaveWorkflowResponse"
   /api/v1/workspace:bootstrap:
     get:
       tags:
@@ -1999,7 +1974,8 @@ paths:
       tags:
         - WorkerService
       description: >-
-        Runs one registered operation and returns one complete output packet.
+        Runs one registered packet operation with zero or more port-tagged input
+         packets and returns zero or more port-tagged output packets.
          The coordinator supplies its worker bearer credential over a trusted channel.
          Repeatable transforms may move to another candidate after loss of a response.
          For an owner-bound write a lost response leaves the outcome unknown.
@@ -2667,7 +2643,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all delegated retention targets.
+          description: Output only. Updated state of all registered retention targets.
       description: Response for CleanDaoRetention.
     ClusterSummary:
       type: object
@@ -2796,105 +2772,6 @@ components:
           description: Discovered and initially synced CalDAV calendars belonging to this
             connection.
       description: Response for ConnectCalDavAccount.
-    DaoCapabilityInfo:
-      type: object
-      properties:
-        mode:
-          readOnly: true
-          type: string
-          description: Output only. Access mode such as `Portable`, `BackendSpecific`, or
-            `Native`.
-        contract:
-          readOnly: true
-          type: string
-          description: Output only. Logical DAO contract name.
-        instance:
-          readOnly: true
-          type: string
-          description: Output only. Storage instance name such as `workspace`.
-        backend:
-          readOnly: true
-          type: string
-          description: Output only. Storage backend identifier such as `sqlite`.
-      description: A DAO capability published by a storage provider plugin.
-    DaoPluginRequirementInfo:
-      type: object
-      properties:
-        plugin:
-          readOnly: true
-          type: string
-          description: Output only. Plugin identifier.
-        daoRequirements:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/DaoRequirementInfo"
-          description: Output only. DAO capabilities required by the plugin.
-        daoOffers:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/DaoCapabilityInfo"
-          description: Output only. DAO capabilities offered by the plugin.
-        activation:
-          readOnly: true
-          type: string
-          description: Output only. Current plugin activation state.
-        reason:
-          readOnly: true
-          type: string
-          description: Output only. Diagnostic message explaining blocked or failed state,
-            if any.
-      description: Summary of one plugin's DAO requirements, offers, and activation state.
-    DaoPublicationInfo:
-      type: object
-      properties:
-        provider:
-          readOnly: true
-          type: string
-          description: Output only. Provider plugin identifier.
-        capability:
-          readOnly: true
-          allOf:
-            - $ref: "#/components/schemas/DaoCapabilityInfo"
-          description: Output only. Published DAO capability details.
-      description: Association between a provider plugin and one offered DAO capability.
-    DaoRequirementInfo:
-      type: object
-      properties:
-        key:
-          readOnly: true
-          type: string
-          description: Output only. Local requirement key within the plugin.
-        mode:
-          readOnly: true
-          type: string
-          description: Output only. Required DAO access mode.
-        contract:
-          readOnly: true
-          type: string
-          description: Output only. Required DAO contract name.
-        instance:
-          readOnly: true
-          type: string
-          description: Output only. Required storage instance name.
-        backend:
-          readOnly: true
-          type: string
-          description: Output only. Required storage backend identifier, if restricted.
-      description: A DAO requirement declared by a plugin.
-    DaoTableInfo:
-      type: object
-      properties:
-        tableNamespace:
-          readOnly: true
-          type: string
-          description: Output only. Owning plugin or logical namespace of the table.
-        table:
-          readOnly: true
-          type: string
-          description: Output only. Table name within the namespace.
-      description: Namespaced table identity used by DAO storage and retention.
     DeclaredNodeSummary:
       type: object
       properties:
@@ -3146,7 +3023,6 @@ components:
         - instance
         - nodeType
         - settings
-        - input
       type: object
       properties:
         instance:
@@ -3161,11 +3037,12 @@ components:
           type: string
           description: Required. The node settings encoded as a UTF-8 JSON object.
           format: bytes
-        input:
-          type: string
-          description: Required. A UTF-8 JSON packet with a typed value and optional data
-            reference.
-          format: bytes
+        inputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/WirePortPacket"
+          description: Optional. Input packets keyed by input port name; empty for
+            zero-input source operations.
         requiredResources:
           type: array
           items:
@@ -3182,12 +3059,13 @@ components:
     ExecutePacketResponse:
       type: object
       properties:
-        output:
+        outputs:
           readOnly: true
-          type: string
-          description: Output only. A UTF-8 JSON packet containing the result value and
-            its data reference.
-          format: bytes
+          type: array
+          items:
+            $ref: "#/components/schemas/WirePortPacket"
+          description: Output only. Output packets emitted across the operation's output
+            ports.
       description: Response for ExecutePacket.
     ExecuteWorkflowRequest:
       required:
@@ -3925,25 +3803,19 @@ components:
           readOnly: true
           type: string
           description: Output only. Notice describing the scope of shared retention cleanup.
-        providers:
+        migrations:
           readOnly: true
           type: array
           items:
-            $ref: "#/components/schemas/DaoPublicationInfo"
-          description: Output only. DAO capabilities currently published by active plugins.
-        requirements:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/DaoPluginRequirementInfo"
-          description: Output only. Per-plugin DAO requirements, offers, and activation
-            status.
+            $ref: "#/components/schemas/SchemaMigrationTrackInfo"
+          description: Output only. Applied schema migration tracks in the workspace
+            database.
         retention:
           readOnly: true
           type: array
           items:
             $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Delegated retention targets managed by the retention
+          description: Output only. Registered retention targets managed by the retention
             runtime.
       description: Response for InspectDao.
     InspectGameResponse:
@@ -4113,7 +3985,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkflowOverview"
-          description: Output only. Saved workflows with their current plans and
+          description: Output only. Declared workflows with their current plans and
             diagnostics.
       description: Response for InspectWorkflowCatalog.
     InspectWorkflowResponse:
@@ -4411,15 +4283,15 @@ components:
     PauseDaoRetentionRequest:
       required:
         - owner
-        - table
+        - collection
       type: object
       properties:
         owner:
           type: string
-          description: Required. Plugin identifier owning the delegated retention target.
-        table:
+          description: Required. Plugin identifier owning the registered retention target.
+        collection:
           type: string
-          description: Required. Table name within the owner namespace.
+          description: Required. Logical KV collection name within the owner scope.
       description: Request for PauseDaoRetention.
     PauseDaoRetentionResponse:
       type: object
@@ -4429,7 +4301,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all delegated retention targets.
+          description: Output only. Updated state of all registered retention targets.
       description: Response for PauseDaoRetention.
     PeerNodeStatus:
       type: object
@@ -4551,18 +4423,6 @@ components:
           type: boolean
           description: Output only. Whether the plugin provides an `uninstall` lifecycle
             hook.
-        daoOffers:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/DaoCapabilityInfo"
-          description: Output only. DAO capabilities offered by this plugin.
-        daoRequirements:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/DaoRequirementInfo"
-          description: Output only. DAO capabilities required by this plugin.
         pages:
           readOnly: true
           type: array
@@ -4863,15 +4723,15 @@ components:
     ResumeDaoRetentionRequest:
       required:
         - owner
-        - table
+        - collection
       type: object
       properties:
         owner:
           type: string
-          description: Required. Plugin identifier owning the delegated retention target.
-        table:
+          description: Required. Plugin identifier owning the registered retention target.
+        collection:
           type: string
-          description: Required. Table name within the owner namespace.
+          description: Required. Logical KV collection name within the owner scope.
       description: Request for ResumeDaoRetention.
     ResumeDaoRetentionResponse:
       type: object
@@ -4881,7 +4741,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all delegated retention targets.
+          description: Output only. Updated state of all registered retention targets.
       description: Response for ResumeDaoRetention.
     RetentionRecordInfo:
       type: object
@@ -4889,17 +4749,11 @@ components:
         owner:
           readOnly: true
           type: string
-          description: Output only. Plugin identifier owning the delegated table.
-        requirement:
+          description: Output only. Plugin identifier owning the retention collection.
+        collection:
           readOnly: true
-          allOf:
-            - $ref: "#/components/schemas/DaoRequirementInfo"
-          description: Output only. DAO requirement backing this retention target.
-        table:
-          readOnly: true
-          allOf:
-            - $ref: "#/components/schemas/DaoTableInfo"
-          description: Output only. Target table identity.
+          type: string
+          description: Output only. Logical KV collection name within the owner scope.
         enabled:
           readOnly: true
           type: boolean
@@ -4919,7 +4773,7 @@ components:
           readOnly: true
           type: string
           description: Output only. Error recorded during the last cleanup attempt, if any.
-      description: Persisted state of one explicitly delegated retention target.
+      description: Persisted state of one explicitly registered retention target.
     RetentionTargetView:
       type: object
       properties:
@@ -4931,13 +4785,14 @@ components:
         state:
           readOnly: true
           type: string
-          description: Output only. Live retention state such as `active`, `paused`, or
-            `missing`.
+          description: Output only. Live retention state such as `ready`, `paused`, or
+            `failed`.
         reason:
           readOnly: true
           type: string
-          description: Output only. Diagnostic explanation when cleanup cannot run, if any.
-      description: Combined persisted state and live status of a delegated retention target.
+          description: Output only. Diagnostic explanation when cleanup failed, if any.
+      description: Combined persisted state and live status of a registered retention
+        target.
     RevokeSessionRequest:
       type: object
       properties: {}
@@ -4946,25 +4801,6 @@ components:
       type: object
       properties: {}
       description: Response for RevokeSession.
-    SaveWorkflowRequest:
-      required:
-        - definition
-      type: object
-      properties:
-        definition:
-          allOf:
-            - $ref: "#/components/schemas/WorkflowDefinition"
-          description: Required. Complete workflow graph definition to create or replace.
-      description: Request for SaveWorkflow.
-    SaveWorkflowResponse:
-      type: object
-      properties:
-        workflow:
-          readOnly: true
-          allOf:
-            - $ref: "#/components/schemas/WorkflowOverview"
-          description: Output only. Saved workflow overview, plan, and diagnostics.
-      description: Response for SaveWorkflow.
     SavedPluginRecord:
       type: object
       properties:
@@ -5019,6 +4855,30 @@ components:
           description: Output only. Subdirectory paths that could not be read during the
             scan.
       description: Response for ScanInstallations.
+    SchemaMigrationTrackInfo:
+      type: object
+      properties:
+        ownerId:
+          readOnly: true
+          type: string
+          description: Output only. Migration track owner identifier (`host` or plugin ID).
+        appliedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Total number of applied migrations recorded for this
+            owner.
+          format: int32
+        latestMigrationId:
+          readOnly: true
+          type: string
+          description: Output only. Highest applied migration identifier on this track.
+        lastApplyTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of the most recently applied migration, if
+            any.
+          format: date-time
+      description: Summary of applied schema migrations for the host or a plugin owner.
     SearchCatalogResponse:
       type: object
       properties:
@@ -5317,26 +5177,49 @@ components:
              owning plugin.
       description: Navigation metadata and asset locations for a declared plugin Web
         UI page.
+    WirePortPacket:
+      type: object
+      properties:
+        port:
+          type: string
+          description: Optional. Port name declared on the node descriptor.
+        packet:
+          type: string
+          description: Optional. UTF-8 JSON packet containing a typed value and optional
+            data reference.
+          format: bytes
+      description: A typed UTF-8 JSON packet bound to a named node port.
+    WorkflowBoundaryPort:
+      type: object
+      properties:
+        node:
+          readOnly: true
+          type: string
+          description: Output only. Node identifier within the workflow graph.
+        port:
+          readOnly: true
+          type: string
+          description: Output only. Port name on the referenced node.
+      description: A boundary port exposed on a workflow definition or execution plan.
     WorkflowConnection:
-      required:
-        - source
-        - sourcePort
-        - target
-        - targetPort
       type: object
       properties:
         source:
+          readOnly: true
           type: string
-          description: Required. Identifier of the source node.
+          description: Output only. Identifier of the source node.
         sourcePort:
+          readOnly: true
           type: string
-          description: Required. Output port name on the source node.
+          description: Output only. Output port name on the source node.
         target:
+          readOnly: true
           type: string
-          description: Required. Identifier of the target node.
+          description: Output only. Identifier of the target node.
         targetPort:
+          readOnly: true
           type: string
-          description: Required. Input port name on the target node.
+          description: Output only. Input port name on the target node.
       description: A directed connection from one node's output port to another's
         input port.
     WorkflowDataReference:
@@ -5357,52 +5240,70 @@ components:
       description: Reference identifying a business data entity carried by a workflow
         packet.
     WorkflowDefinition:
-      required:
-        - workflow
       type: object
       properties:
         workflow:
+          readOnly: true
           type: string
-          description: Required. Unique workflow identifier.
+          description: Output only. Unique workflow identifier.
         nodes:
+          readOnly: true
           type: array
           items:
             $ref: "#/components/schemas/WorkflowNode"
-          description: Optional. Nodes included in this workflow graph.
+          description: Output only. Nodes included in this workflow graph.
         connections:
+          readOnly: true
           type: array
           items:
             $ref: "#/components/schemas/WorkflowConnection"
-          description: Optional. Directed connections between node output and input ports.
+          description: Output only. Directed connections between node output and input
+            ports.
         bufferCapacity:
+          readOnly: true
           type: integer
-          description: Optional. Bounded channel buffer capacity between connected nodes.
+          description: Output only. Bounded channel buffer capacity between connected nodes.
           format: int32
-      description: Graph definition of a workflow pipeline.
+        inputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoundaryPort"
+          description: Output only. Workflow boundary input ports fed directly by callers.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoundaryPort"
+          description: Output only. Workflow boundary output ports collected by callers.
+      description: Graph definition of a declared workflow pipeline.
     WorkflowNode:
-      required:
-        - id
-        - type
       type: object
       properties:
         id:
+          readOnly: true
           type: string
-          description: Required. Node identifier unique within the workflow definition.
+          description: Output only. Node identifier unique within the workflow definition.
         type:
+          readOnly: true
           type: string
-          description: Required. Registered node type identifier.
+          description: Output only. Registered node type identifier.
         pluginId:
+          readOnly: true
           type: string
-          description: Optional. Owning plugin identifier retained for diagnostics when
+          description: Output only. Owning plugin identifier retained for diagnostics when
             missing.
         requiredResources:
+          readOnly: true
           type: array
           items:
             type: string
-          description: Optional. Additional resource names required to schedule this node.
+          description: Output only. Additional resource names required to schedule this
+            node.
         settingsJson:
+          readOnly: true
           type: string
-          description: Optional. Node settings encoded as a UTF-8 JSON object string.
+          description: Output only. Node settings encoded as a UTF-8 JSON object string.
       description: A single configured node instance inside a workflow graph.
     WorkflowNodeDescriptor:
       type: object
@@ -5497,7 +5398,7 @@ components:
           readOnly: true
           allOf:
             - $ref: "#/components/schemas/WorkflowDefinition"
-          description: Output only. Persisted workflow graph definition.
+          description: Output only. Declared workflow graph definition.
         executable:
           readOnly: true
           type: boolean
@@ -5513,7 +5414,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/WorkflowPlan"
           description: Output only. Resolved execution plan when the workflow is executable.
-      description: Overview of a saved workflow, its validation problems, and
+      description: Overview of a declared workflow, its validation problems, and
         execution plan.
     WorkflowPlan:
       type: object
@@ -5542,6 +5443,18 @@ components:
             type: string
           description: Output only. Map from unreachable peer endpoint to its diagnostic
             error.
+        inputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoundaryPort"
+          description: Output only. Boundary input ports exposed by the planned workflow.
+        outputs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoundaryPort"
+          description: Output only. Boundary output ports exposed by the planned workflow.
       description: Resolved placement and routing plan for an executable workflow.
     WorkflowPortDescriptor:
       type: object

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
@@ -23,9 +22,28 @@ internal sealed class RssPlugin : IApplicationPlugin
                 : registration.Configuration.GetValue<TimeSpan?>("refresh-interval") ?? DefaultInterval;
         if (interval <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(registration), "Refresh interval must be positive.");
-        registration.Daos.Requirements.Add(new("database", DaoMode.Native, DaoContracts.Relational, Backend: "sqlite"));
-        registration.Daos.Requirements.Add(new("details", DaoMode.Unified, DaoContracts.Records));
-        registration.Retentions.Add(new("details", registration.Daos.Table("fetch_details")));
+
+        var feedsTable = registration.Storage.Db.Table(RssStore.CollectionName);
+        registration.Migrations.Add(
+            MigrationStep.Sql(
+                "20261213_01_feeds",
+                $"""
+                CREATE TABLE {feedsTable} (
+                    id TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    feed_title TEXT NOT NULL DEFAULT '',
+                    request_id TEXT,
+                    PRIMARY KEY(account_id, id),
+                    UNIQUE(account_id, url),
+                    UNIQUE(account_id, request_id)
+                );
+                """
+            )
+        );
+        registration.Retentions.Add(RssDetails.CollectionName);
+
         var retention =
             registration.Settings.TryGetProperty("detailRetention", out var duration)
             && duration.ValueKind != JsonValueKind.Null
@@ -33,23 +51,22 @@ internal sealed class RssPlugin : IApplicationPlugin
                 : (TimeSpan?)null;
         if (retention is { } configured && configured <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(registration), "Detail retention must be positive.");
-        registration.Services.AddSingleton(services => new RssStore(
-            registration.Daos,
-            registration.Storage,
-            services.GetRequiredService<ResourceAccess>()
-        ));
-        registration.Services.AddSingleton(services => new RssDetails(
-            registration.Daos,
+
+        registration.Services.AddSingleton(_ => new RssStore(registration.Storage.Db));
+        registration.Services.AddSingleton(_ => new RssDetails(
+            registration.Storage.UserKv,
             retention,
-            TimeProvider.System,
-            services.GetRequiredService<ResourceAccess>()
+            TimeProvider.System
         ));
         registration.Services.AddSingleton(services => new RssOperations(
             services.GetRequiredService<IWorkflowExecutor>(),
             interval
         ));
         registration.Services.AddSingleton<IRssApi, RssApplication>();
-        registration.Services.AddSingleton<FeedSubscriptions>();
+        registration.Services.AddSingleton(services => new FeedSubscriptions(
+            services.GetRequiredService<RssStore>(),
+            services.GetRequiredService<IRssApi>()
+        ));
         registration.Services.AddSingleton<RssRefreshWorker>();
         registration.DataTypes.Add("rss.feed");
         registration.RegisterNodes = (nodes, services) =>

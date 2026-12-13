@@ -840,6 +840,11 @@ samp {
   border-radius: 999px;
   border: 2px solid var(--lth-bg-surface);
   background: var(--lth-accent);
+  pointer-events: none;
+}
+
+.react-flow .react-flow__handle.lth-wf-handle.is-boundary {
+  background: #12805c;
 }
 
 .lth-wf-settings {
@@ -866,41 +871,23 @@ samp {
   color: var(--lth-text);
 }
 
-.lth-wf-settings-error-dot {
-  margin-left: auto;
-  color: var(--lth-danger);
-  font-size: 11px;
-}
-
 .lth-wf-settings-body {
   margin-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
-.lth-wf-settings-textarea {
-  width: 100%;
-  box-sizing: border-box;
+.lth-wf-settings-pre {
+  margin: 0;
+  padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--lth-border-strong);
+  border: 1px solid var(--lth-border);
   background: var(--lth-bg-sidebar);
   color: var(--lth-text);
   font-family: var(--lazytuihub-font-mono);
   font-size: 11.5px;
   line-height: 1.4;
-  padding: 6px 8px;
-  resize: vertical;
-}
-
-.lth-wf-settings-textarea:focus {
-  outline: 2px solid var(--lth-accent);
-  outline-offset: -1px;
-}
-
-.lth-wf-settings-error {
-  font-size: 11px;
-  color: var(--lth-danger);
+  max-height: 140px;
+  overflow: auto;
+  user-select: text;
 }
 
 .lth-drawer-panel {

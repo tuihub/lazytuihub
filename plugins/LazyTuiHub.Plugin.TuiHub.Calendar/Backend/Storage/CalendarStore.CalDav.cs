@@ -21,11 +21,10 @@ internal sealed partial class CalendarStore
         string protectedSecret
     )
     {
-        access.Require(ConnectionsCollectionUri, AccessMode.Read | AccessMode.Write);
-        var account = access.Account;
+        var account = db.CurrentAccount;
         var now = DateTimeOffset.UtcNow;
 
-        using var connection = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             INSERT INTO {connectionsTable} (
@@ -54,12 +53,12 @@ internal sealed partial class CalendarStore
 
     public IReadOnlyList<CalDavConnectionRecord> ListCalDavConnections(string afterId = "", long count = long.MaxValue)
     {
-        var account = access.Account;
-        var allowed = access.ReadableChildren(ConnectionsCollectionUri);
+        var account = db.CurrentAccount;
+        var allowed = db.ReadableChildren(ConnectionsResource);
         if (allowed is { Length: 0 })
             return [];
 
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {CalDavConnectionSelectColumns}
@@ -83,9 +82,8 @@ internal sealed partial class CalendarStore
 
     public CalDavConnectionRecord GetCalDavConnection(string connectionId)
     {
-        var account = access.Account;
-        access.Require(ConnectionUri(account, connectionId), AccessMode.Read);
-        using var connection = database.Open();
+        var account = db.CurrentAccount;
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read, connectionId);
         return ReadCalDavConnectionByIdCore(connection, null, account, connectionId)
             ?? throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
     }
@@ -93,10 +91,9 @@ internal sealed partial class CalendarStore
     public CalendarRecord UpsertCalDavCalendar(string connectionId, CalDavDiscoveredCalendar discovered)
     {
         var normalizedColor = CalendarSemantics.NormalizeColor(discovered.Color);
-        return submissions.Write(database, (connection, transaction) =>
+        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = access.Account;
-            access.Require(CalendarCollectionUri, AccessMode.Read | AccessMode.Write);
+            var account = db.CurrentAccount;
             var existing = FindCalDavCalendar(connection, transaction, account, connectionId, discovered.RemoteUri);
             var now = DateTimeOffset.UtcNow;
 
@@ -121,8 +118,7 @@ internal sealed partial class CalendarStore
                 update.AddValue(AccountParam, account);
                 update.AddValue(IdParam, existing.Id);
                 update.ExecuteNonQuery();
-                var refreshed = ReadCalendarByIdCore(connection, transaction, account, existing.Id)!;
-                return new BusinessChange<CalendarRecord>(refreshed, [refreshed.Reference], []);
+                return ReadCalendarByIdCore(connection, transaction, account, existing.Id)!;
             }
 
             var id = Guid.NewGuid().ToString("D");
@@ -152,8 +148,7 @@ internal sealed partial class CalendarStore
             insert.AddValue(WritableParam, discovered.Writable ? 1 : 0);
             insert.AddValue(NowParam, FormatUtc(now));
             insert.ExecuteNonQuery();
-            var created = ReadCalendarByIdCore(connection, transaction, account, id)!;
-            return new BusinessChange<CalendarRecord>(created, [created.Reference], []);
+            return ReadCalendarByIdCore(connection, transaction, account, id)!;
         });
     }
 
@@ -173,92 +168,141 @@ internal sealed partial class CalendarStore
             .ToArray();
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
 
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            var account = access.Account;
-            access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            if (ReadCalendarByIdCore(connection, transaction, account, calendarId) is null)
-                throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-
-            var existingByUid = LoadEventKeysByUid(connection, transaction, account, calendarId);
-            var savedEvents = new List<CalendarEventRecord>(prepared.Length);
-            var now = DateTimeOffset.UtcNow;
-
-            var removed = 0;
-            if (removedRemoteHrefs.Count > 0)
+        return db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
             {
-                using var del = connection.CreateCommand();
-                del.Transaction = transaction;
-                del.CommandText = $"""
-                    DELETE FROM {eventsTable}
-                    WHERE account_id = $account
-                      AND calendar_id = $calendarId
-                      AND remote_href IN (SELECT value FROM json_each($hrefs))
-                    """;
-                del.AddValue(AccountParam, account);
-                del.AddValue(CalendarIdParam, calendarId);
-                del.AddValue("$hrefs", JsonSerializer.Serialize(removedRemoteHrefs));
-                removed = del.ExecuteNonQuery();
-            }
+                var account = db.CurrentAccount;
+                if (ReadCalendarByIdCore(connection, transaction, account, calendarId) is null)
+                    throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
 
-            foreach (var (href, etag, draft) in prepared)
-            {
-                var key = (draft.IcalUid, draft.RecurrenceId);
-                if (existingByUid.TryGetValue(key, out var existingId))
+                var existingByUid = LoadEventKeysByUid(connection, transaction, account, calendarId);
+                var now = DateTimeOffset.UtcNow;
+
+                var removed = DeleteRemovedCalDavEvents(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    removedRemoteHrefs
+                );
+
+                foreach (var (href, etag, draft) in prepared)
                 {
-                    UpdateEventRow(connection, transaction, account, calendarId, existingId, draft, href, etag, now);
-                    savedEvents.Add(ReadEventByIdCore(connection, transaction, account, calendarId, existingId)!);
+                    var key = (draft.IcalUid, draft.RecurrenceId);
+                    if (existingByUid.TryGetValue(key, out var existingId))
+                    {
+                        UpdateEventRow(
+                            connection,
+                            transaction,
+                            account,
+                            calendarId,
+                            existingId,
+                            draft,
+                            href,
+                            etag,
+                            now
+                        );
+                    }
+                    else
+                    {
+                        var id = Guid.NewGuid().ToString("D");
+                        _ = InsertEventCore(
+                            connection,
+                            transaction,
+                            account,
+                            calendarId,
+                            id,
+                            draft,
+                            href,
+                            etag,
+                            "",
+                            now
+                        );
+                        existingByUid[key] = id;
+                    }
                 }
-                else
-                {
-                    var id = Guid.NewGuid().ToString("D");
-                    var created = InsertEventCore(
-                        connection,
-                        transaction,
-                        account,
-                        calendarId,
-                        id,
-                        draft,
-                        href,
-                        etag,
-                        "",
-                        now
-                    );
-                    existingByUid[key] = id;
-                    savedEvents.Add(created);
-                }
-            }
 
-            using (var updateCal = connection.CreateCommand())
-            {
-                updateCal.Transaction = transaction;
-                updateCal.CommandText = $"""
-                    UPDATE {calendarsTable}
-                    SET upstream_title = CASE WHEN $upstreamTitle <> '' THEN $upstreamTitle ELSE upstream_title END,
-                        description = CASE WHEN description = '' AND $desc <> '' THEN $desc ELSE description END,
-                        color = CASE WHEN color = '' AND $color <> '' THEN $color ELSE color END,
-                        remote_ctag = $ctag,
-                        remote_writable = $writable,
-                        last_sync_utc = $now,
-                        last_sync_error = '',
-                        updated_utc = $now
-                    WHERE account_id = $account AND id = $id
-                    """;
-                updateCal.AddValue(UpstreamTitleParam, upstreamTitle);
-                updateCal.AddValue(DescParam, description);
-                updateCal.AddValue(ColorParam, normalizedColor);
-                updateCal.AddValue("$ctag", newCtag);
-                updateCal.AddValue(WritableParam, writable ? 1 : 0);
-                updateCal.AddValue(NowParam, FormatUtc(now));
-                updateCal.AddValue(AccountParam, account);
-                updateCal.AddValue(IdParam, calendarId);
-                updateCal.ExecuteNonQuery();
-            }
+                UpdateCalDavCalendarMetadata(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    upstreamTitle,
+                    description,
+                    normalizedColor,
+                    newCtag,
+                    writable,
+                    now
+                );
 
-            var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
-            var (objects, relations) = BuildEventChangeMetadata(refreshed, savedEvents);
-            return new BusinessChange<(int, int)>((prepared.Length, removed), objects, relations);
-        });
+                return (prepared.Length, removed);
+            },
+            calendarId
+        );
+    }
+
+    private int DeleteRemovedCalDavEvents(
+        DbConnection connection,
+        DbTransaction transaction,
+        string account,
+        string calendarId,
+        IReadOnlyCollection<string> removedRemoteHrefs
+    )
+    {
+        if (removedRemoteHrefs.Count == 0)
+            return 0;
+        using var del = connection.CreateCommand();
+        del.Transaction = transaction;
+        del.CommandText = $"""
+            DELETE FROM {eventsTable}
+            WHERE account_id = $account
+              AND calendar_id = $calendarId
+              AND remote_href IN (SELECT value FROM json_each($hrefs))
+            """;
+        del.AddValue(AccountParam, account);
+        del.AddValue(CalendarIdParam, calendarId);
+        del.AddValue("$hrefs", JsonSerializer.Serialize(removedRemoteHrefs));
+        return del.ExecuteNonQuery();
+    }
+
+    private void UpdateCalDavCalendarMetadata(
+        DbConnection connection,
+        DbTransaction transaction,
+        string account,
+        string calendarId,
+        string upstreamTitle,
+        string description,
+        string normalizedColor,
+        string newCtag,
+        bool writable,
+        DateTimeOffset now
+    )
+    {
+        using var updateCal = connection.CreateCommand();
+        updateCal.Transaction = transaction;
+        updateCal.CommandText = $"""
+            UPDATE {calendarsTable}
+            SET upstream_title = CASE WHEN $upstreamTitle <> '' THEN $upstreamTitle ELSE upstream_title END,
+                description = CASE WHEN description = '' AND $desc <> '' THEN $desc ELSE description END,
+                color = CASE WHEN color = '' AND $color <> '' THEN $color ELSE color END,
+                remote_ctag = $ctag,
+                remote_writable = $writable,
+                last_sync_utc = $now,
+                last_sync_error = '',
+                updated_utc = $now
+            WHERE account_id = $account AND id = $id
+            """;
+        updateCal.AddValue(UpstreamTitleParam, upstreamTitle);
+        updateCal.AddValue(DescParam, description);
+        updateCal.AddValue(ColorParam, normalizedColor);
+        updateCal.AddValue("$ctag", newCtag);
+        updateCal.AddValue(WritableParam, writable ? 1 : 0);
+        updateCal.AddValue(NowParam, FormatUtc(now));
+        updateCal.AddValue(AccountParam, account);
+        updateCal.AddValue(IdParam, calendarId);
+        updateCal.ExecuteNonQuery();
     }
 
     public void TouchCalDavCalendarSynced(
@@ -269,10 +313,10 @@ internal sealed partial class CalendarStore
         bool writable
     )
     {
-        var account = access.Account;
+        var account = db.CurrentAccount;
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
         var now = DateTimeOffset.UtcNow;
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             UPDATE {calendarsTable}
@@ -297,9 +341,9 @@ internal sealed partial class CalendarStore
 
     public void RecordCalDavConnectionSync(string connectionId, string errorMessage)
     {
-        var account = access.Account;
+        var account = db.CurrentAccount;
         var now = DateTimeOffset.UtcNow;
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = string.IsNullOrEmpty(errorMessage)
             ? $"""
@@ -324,89 +368,93 @@ internal sealed partial class CalendarStore
         bool deleteCalendars
     )
     {
-        var account = access.Account;
-        access.Require(ConnectionUri(account, connectionId), AccessMode.Read | AccessMode.Write);
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        if (ReadCalDavConnectionByIdCore(connection, transaction, account, connectionId) is null)
-            throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
-
-        var attachedIds = new List<string>();
-        using (var select = connection.CreateCommand())
-        {
-            select.Transaction = transaction;
-            select.CommandText =
-                $"SELECT id FROM {calendarsTable} WHERE account_id = $account AND caldav_connection_id = $connId";
-            select.AddValue(AccountParam, account);
-            select.AddValue(ConnIdParam, connectionId);
-            using var reader = select.ExecuteReader();
-            while (reader.Read())
-                attachedIds.Add(ReadString(reader, "id"));
-        }
-
-        int deletedCount = 0;
-        int preservedCount = 0;
-
-        if (deleteCalendars)
-        {
-            foreach (var calendarId in attachedIds)
-                access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            if (attachedIds.Count > 0)
+        var account = db.CurrentAccount;
+        return db.Transaction(
+            ConnectionsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
             {
-                using (var delEvents = connection.CreateCommand())
-                {
-                    delEvents.Transaction = transaction;
-                    delEvents.CommandText = $"""
-                        DELETE FROM {eventsTable}
-                        WHERE account_id = $account
-                          AND calendar_id IN (SELECT value FROM json_each($ids))
-                        """;
-                    delEvents.AddValue(AccountParam, account);
-                    delEvents.AddValue("$ids", JsonSerializer.Serialize(attachedIds));
-                    delEvents.ExecuteNonQuery();
-                }
-                using (var delCals = connection.CreateCommand())
-                {
-                    delCals.Transaction = transaction;
-                    delCals.CommandText = $"""
-                        DELETE FROM {calendarsTable}
-                        WHERE account_id = $account
-                          AND id IN (SELECT value FROM json_each($ids))
-                        """;
-                    delCals.AddValue(AccountParam, account);
-                    delCals.AddValue("$ids", JsonSerializer.Serialize(attachedIds));
-                    deletedCount = delCals.ExecuteNonQuery();
-                }
-            }
-        }
-        else
-        {
-            using var detach = connection.CreateCommand();
-            detach.Transaction = transaction;
-            detach.CommandText = $"""
-                UPDATE {calendarsTable}
-                SET caldav_connection_id = NULL,
-                    remote_writable = 0,
-                    updated_utc = $now
-                WHERE account_id = $account AND caldav_connection_id = $connId
-                """;
-            detach.AddValue(NowParam, FormatUtc(DateTimeOffset.UtcNow));
-            detach.AddValue(AccountParam, account);
-            detach.AddValue(ConnIdParam, connectionId);
-            preservedCount = detach.ExecuteNonQuery();
-        }
+                if (ReadCalDavConnectionByIdCore(connection, transaction, account, connectionId) is null)
+                    throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
 
-        using (var delConn = connection.CreateCommand())
-        {
-            delConn.Transaction = transaction;
-            delConn.CommandText = $"DELETE FROM {connectionsTable} WHERE account_id = $account AND id = $id";
-            delConn.AddValue(AccountParam, account);
-            delConn.AddValue(IdParam, connectionId);
-            delConn.ExecuteNonQuery();
-        }
+                var attachedIds = new List<string>();
+                using (var select = connection.CreateCommand())
+                {
+                    select.Transaction = transaction;
+                    select.CommandText =
+                        $"SELECT id FROM {calendarsTable} WHERE account_id = $account AND caldav_connection_id = $connId";
+                    select.AddValue(AccountParam, account);
+                    select.AddValue(ConnIdParam, connectionId);
+                    using var reader = select.ExecuteReader();
+                    while (reader.Read())
+                        attachedIds.Add(ReadString(reader, "id"));
+                }
 
-        transaction.Commit();
-        return (deletedCount, preservedCount);
+                int deletedCount = 0;
+                int preservedCount = 0;
+
+                if (deleteCalendars)
+                {
+                    foreach (var calendarId in attachedIds)
+                        db.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, calendarId);
+                    if (attachedIds.Count > 0)
+                    {
+                        using (var delEvents = connection.CreateCommand())
+                        {
+                            delEvents.Transaction = transaction;
+                            delEvents.CommandText = $"""
+                                DELETE FROM {eventsTable}
+                                WHERE account_id = $account
+                                  AND calendar_id IN (SELECT value FROM json_each($ids))
+                                """;
+                            delEvents.AddValue(AccountParam, account);
+                            delEvents.AddValue("$ids", JsonSerializer.Serialize(attachedIds));
+                            delEvents.ExecuteNonQuery();
+                        }
+                        using (var delCals = connection.CreateCommand())
+                        {
+                            delCals.Transaction = transaction;
+                            delCals.CommandText = $"""
+                                DELETE FROM {calendarsTable}
+                                WHERE account_id = $account
+                                  AND id IN (SELECT value FROM json_each($ids))
+                                """;
+                            delCals.AddValue(AccountParam, account);
+                            delCals.AddValue("$ids", JsonSerializer.Serialize(attachedIds));
+                            deletedCount = delCals.ExecuteNonQuery();
+                        }
+                    }
+                }
+                else
+                {
+                    using var detach = connection.CreateCommand();
+                    detach.Transaction = transaction;
+                    detach.CommandText = $"""
+                        UPDATE {calendarsTable}
+                        SET caldav_connection_id = NULL,
+                            remote_writable = 0,
+                            updated_utc = $now
+                        WHERE account_id = $account AND caldav_connection_id = $connId
+                        """;
+                    detach.AddValue(NowParam, FormatUtc(DateTimeOffset.UtcNow));
+                    detach.AddValue(AccountParam, account);
+                    detach.AddValue(ConnIdParam, connectionId);
+                    preservedCount = detach.ExecuteNonQuery();
+                }
+
+                using (var delConn = connection.CreateCommand())
+                {
+                    delConn.Transaction = transaction;
+                    delConn.CommandText = $"DELETE FROM {connectionsTable} WHERE account_id = $account AND id = $id";
+                    delConn.AddValue(AccountParam, account);
+                    delConn.AddValue(IdParam, connectionId);
+                    delConn.ExecuteNonQuery();
+                }
+
+                return (deletedCount, preservedCount);
+            },
+            connectionId
+        );
     }
 
     private string CalDavConnectionSelectColumns =>

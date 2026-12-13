@@ -25,10 +25,11 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     private readonly Dictionary<string, PluginRegistration> configured = new(StringComparer.Ordinal);
     private readonly HashSet<string> active = new(StringComparer.Ordinal);
     private readonly IConfiguration configuration;
-    private readonly BusinessStorage storage;
     private readonly ResourceAccess access;
     private readonly SqliteDatabase workspace;
-    public DaoRegistry Daos { get; } = new();
+    private readonly bool hadExistingMigrationsAtStartup;
+    private bool preMigrateBackupTaken;
+    public SchemaMigrator Migrator { get; }
     public RetentionRuntime Retention { get; }
     public PluginTaskRunner Tasks { get; }
     private readonly string directory;
@@ -40,18 +41,22 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         IConfiguration configuration,
         string directory,
         ResourceAccess? resourceAccess = null,
-        IReadOnlyCollection<string>? hostGroups = null
+        IReadOnlyCollection<string>? hostGroups = null,
+        HostMigrationState? hostMigrationState = null
     )
     {
         this.hostGroups = hostGroups ?? [];
         this.configuration = configuration;
         this.directory = Path.GetFullPath(directory);
-        catalog = new(database);
         workspace = database;
-        Retention = new(database, Daos);
-        storage = new(database);
+        Migrator = new(database);
+        var migrationState = hostMigrationState ?? HostMigrations.Apply(database, Migrator);
+        hadExistingMigrationsAtStartup = migrationState.HadExistingMigrations;
+        preMigrateBackupTaken = migrationState.BackupTaken;
+        catalog = new(database);
+        Retention = new(database);
         access = resourceAccess ?? new(singleAccount: true);
-        Workflows = new(database, RetainedOwner, access);
+        Workflows = new(RetainedOwner, access);
         Tasks = new(this);
         assemblies = new();
     }
@@ -69,20 +74,31 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         var records = catalog.Read();
         foreach (var record in records)
             observations.Add(record.Spec.Id, new(record, "missing", "inactive", "No current entry declaration."));
+
         var candidates = new List<PluginSpec>();
+        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
         PluginSpec? maintenance = null;
         foreach (var spec in specs)
         {
             var path = Path.Combine(directory, spec.Assembly);
             if (!File.Exists(path))
+            {
                 Observe(spec.Id, "missing", "inactive", $"Missing assembly: {path}");
-            else if (observations[spec.Id].Saved.Enabled || spec.Required)
+                continue;
+            }
+            if (!TryClaimTablePrefix(spec.Id, prefixes, out var collisionReason))
+            {
+                Observe(spec.Id, Present, Blocked, collisionReason);
+                continue;
+            }
+            if (observations[spec.Id].Saved.Enabled || spec.Required)
                 candidates.Add(spec);
             else if (IsMaintenanceTarget(spec.Id))
                 maintenance = spec;
             else
                 Observe(spec.Id, Present, "disabled", null);
         }
+
         PluginLoadPlan.Configure(
             candidates,
             spec => ConfigurePlugin(spec, services),
@@ -97,6 +113,31 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
                 Observe(maintenance.Id, Present, Blocked, string.Join(Environment.NewLine, problems));
             else
                 ConfigurePlugin(maintenance, services);
+        }
+    }
+
+    private static bool TryClaimTablePrefix(
+        string pluginId,
+        Dictionary<string, string> prefixes,
+        [NotNullWhen(false)] out string? reason
+    )
+    {
+        try
+        {
+            var prefix = DaoIdentifiers.TablePrefix(pluginId);
+            if (prefixes.TryGetValue(prefix, out var owner))
+            {
+                reason = $"DAO table prefix '{prefix}' collides with plugin '{owner}'.";
+                return false;
+            }
+            prefixes.Add(prefix, pluginId);
+            reason = null;
+            return true;
+        }
+        catch (ArgumentException error)
+        {
+            reason = error.Message;
+            return false;
         }
     }
 
@@ -123,20 +164,11 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         var path = Path.Combine(directory, spec.Assembly);
         try
         {
-            var registration = new PluginRegistration(
-                spec.Id,
-                record.Settings,
-                configuration,
-                storage,
-                workspace,
-                workspace.DirectoryPath,
-                Daos
-            );
+            var registration = new PluginRegistration(spec.Id, record.Settings, configuration, workspace, access);
             var assembly = assemblies.LoadAssembly(path);
             if (spec.EntryPoints.Server is { } server)
                 assemblies.Load<IApplicationPlugin>(path, server).Configure(registration);
             ValidateServiceRegistrations(spec.Id, registration.Services);
-            _ = registration.Daos.Requirements.ToDictionary(requirement => requirement.Name, StringComparer.Ordinal);
             catalog.Contributions(registration);
             foreach (var service in registration.Services)
                 services.Add(service);
@@ -157,6 +189,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         if (services.GetService<ExecutionTopology>() is { } topology)
             Workflows.PlaceOn(topology);
         var pending = configured.Keys.ToHashSet(StringComparer.Ordinal);
+        EnsurePreMigrateBackup(pending);
         while (pending.Count > 0)
         {
             if (ActivateReady(services, routes, pending))
@@ -168,13 +201,9 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
                     Blocked,
                     string.Join(
                         Environment.NewLine,
-                        configured[id]
-                            .Daos.Problems()
-                            .Concat(
-                                observations[id]
-                                    .Saved.Spec.RequiredIds.Where(dependency => !active.Contains(dependency))
-                                    .Select(dependency => $"Required plugin '{dependency}' is not active.")
-                            )
+                        observations[id]
+                            .Saved.Spec.RequiredIds.Where(dependency => !active.Contains(dependency))
+                            .Select(dependency => $"Required plugin '{dependency}' is not active.")
                     )
                 );
             break;
@@ -182,7 +211,26 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         foreach (var id in active)
         {
             foreach (var workflow in configured[id].Workflows)
-                Workflows.Save(workflow, replace: false);
+                Workflows.Register(workflow, replace: false, defaultPluginId: id);
+        }
+    }
+
+    private void EnsurePreMigrateBackup(HashSet<string> pending)
+    {
+        if (preMigrateBackupTaken || !hadExistingMigrationsAtStartup)
+            return;
+        foreach (var id in pending)
+        {
+            var saved = observations[id].Saved;
+            if (!saved.Enabled && !saved.Spec.Required)
+                continue;
+            var registration = configured[id];
+            if (Migrator.HasPending(id, registration.Migrations.ToArray(), registration.RepeatableMigrations.ToArray()))
+            {
+                workspace.BackupTo(workspace.PreMigrateBackupPath);
+                preMigrateBackupTaken = true;
+                return;
+            }
         }
     }
 
@@ -216,8 +264,6 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             Observe(id, Present, Blocked, $"Required plugins failed activation: {string.Join(", ", missing)}");
             return true;
         }
-        if (registration.Daos.Problems().Count > 0)
-            return false;
         if (!observations[id].Saved.Enabled && !observations[id].Saved.Spec.Required)
         {
             Observe(id, Present, "maintenance", null);
@@ -226,6 +272,10 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         try
         {
             ActivatePlugin(registration, services, routes);
+        }
+        catch (SchemaCompatibilityException error)
+        {
+            Observe(id, Present, Blocked, error.Message);
         }
         catch (Exception error)
         {
@@ -241,6 +291,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     )
     {
         var id = registration.Id;
+        Migrator.Migrate(id, registration.Migrations.ToArray(), registration.RepeatableMigrations.ToArray());
         var nodes = new NodeRegistry();
         registration.RegisterNodes?.Invoke(nodes.Registration, services);
         var endpoints = routes is null ? null : new PluginEndpoints(routes, id);
@@ -252,7 +303,6 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         Retention.Observe(registration);
         catalog.Declare(id, Declaration(registration, nodes));
         endpoints?.Commit();
-        Daos.Publish(id, registration.DaoServices);
         foreach (var group in groups)
             capabilities.Add(group.Name, group);
         active.Add(id);
@@ -265,7 +315,8 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         _ = registration.Pages.ToDictionary(page => page.Id, StringComparer.Ordinal);
         if (registration.Pages.Any(page => string.Equals(page.Id, "assets", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Plugin page id 'assets' is reserved.");
-        Daos.Validate(registration.DaoServices);
+        foreach (var collection in registration.Retentions)
+            DaoIdentifiers.ValidateLogicalName(collection, nameof(registration));
         var duplicate = capabilities
             .Keys.Concat(hostGroups)
             .Intersect(commands, StringComparer.Ordinal)
@@ -292,8 +343,6 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             registration.Hooks.Uninstall is not null
         )
         {
-            DaoRequirements = registration.Daos.Requirements.ToArray(),
-            DaoOffers = registration.DaoServices.Select(service => service.Capability).ToArray(),
             Pages = registration.Pages.ToArray(),
         };
 
@@ -368,6 +417,14 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
 
     public async Task InvokeHookAsync(string id, string operation, IServiceProvider services, CancellationToken token)
     {
+        if (string.Equals(operation, "uninstall", StringComparison.Ordinal))
+        {
+            await InvokeUninstallAsync(id, services, token);
+            return;
+        }
+        if (!string.Equals(operation, "cleanup", StringComparison.Ordinal))
+            throw new ArgumentException("Choose cleanup or uninstall.", nameof(operation));
+
         if (
             !configured.TryGetValue(id, out var registration)
             || (
@@ -376,15 +433,36 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             )
         )
             throw new InvalidOperationException($"Plugin '{id}' has no available implementation for its hook.");
-        var hook = operation switch
+        if (registration.Hooks.Cleanup is null)
+            throw new InvalidOperationException($"Plugin '{id}' does not provide a cleanup hook.");
+        await registration.Hooks.Cleanup(services, token);
+    }
+
+    private async Task InvokeUninstallAsync(string id, IServiceProvider services, CancellationToken token)
+    {
+        if (!observations.TryGetValue(id, out var view))
+            throw new KeyNotFoundException($"Unknown plugin '{id}'.");
+        if (view.Saved.Spec.Required)
+            throw new InvalidOperationException($"Core plugin '{id}' cannot be uninstalled.");
+
+        var isExecutable =
+            configured.TryGetValue(id, out var registration)
+            && (active.Contains(id) || string.Equals(view.Activation, "maintenance", StringComparison.Ordinal));
+        if (isExecutable)
         {
-            "cleanup" => registration.Hooks.Cleanup,
-            "uninstall" => registration.Hooks.Uninstall,
-            _ => throw new ArgumentException("Choose cleanup or uninstall.", nameof(operation)),
-        };
-        if (hook is null)
-            throw new InvalidOperationException($"Plugin '{id}' does not provide a {operation} hook.");
-        await hook(services, token);
+            if (registration!.Hooks.Uninstall is { } customHook)
+                await customHook(services, token);
+        }
+        else if (
+            view.Saved.Declaration.HasUninstall && string.Equals(view.Availability, Present, StringComparison.Ordinal)
+        )
+        {
+            throw new InvalidOperationException(
+                $"Plugin '{id}' declares a custom uninstall hook and must be active or in maintenance mode to uninstall."
+            );
+        }
+
+        Migrator.PurgeOwner(id);
     }
 
     private bool IsMaintenanceTarget(string id) =>
@@ -403,5 +481,9 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     private void Observe(string id, string availability, string activation, string? reason) =>
         observations[id] = new(observations[id].Saved, availability, activation, reason);
 
-    public void Dispose() => assemblies.Dispose();
+    public void Dispose()
+    {
+        assemblies.Dispose();
+        workspace.Dispose();
+    }
 }

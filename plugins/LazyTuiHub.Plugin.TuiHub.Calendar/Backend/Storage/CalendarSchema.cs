@@ -1,50 +1,30 @@
-using System.Data.Common;
-using System.Diagnostics.CodeAnalysis;
 using LazyTuiHub.Dao;
+using LazyTuiHub.Framework;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 
-[SuppressMessage(
-    "Security",
-    "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "All interpolated table/index identifiers come from hexadecimal DaoNames."
-)]
-[SuppressMessage(
-    "Major Code Smell",
-    "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "Interpolated identifiers are generated from fixed prefixes and hexadecimal encoding."
-)]
 internal static class CalendarSchema
 {
-    private const string CalendarsKey = "calendars";
-    private const string EventsKey = "events";
-    private const string ConnectionsKey = "caldav_connections";
+    internal const string CalendarsKey = "calendars";
+    internal const string EventsKey = "events";
+    internal const string ConnectionsKey = "caldav_connections";
 
-    public static (string Calendars, string Events, string CalDavConnections) Initialize(
-        IConnectionSource database,
-        DaoScope daos
-    )
+    public static IReadOnlyList<MigrationStep> Migrations(PluginDb db) =>
+        [
+            MigrationStep.Sql(
+                "20261213_01_calendar",
+                string.Join(Environment.NewLine, CalendarsSql(db), EventsSql(db), ConnectionsSql(db))
+            ),
+        ];
+
+    private static string CalendarsSql(PluginDb db)
     {
-        var calendars = DaoNames.Table(daos.Table(CalendarsKey));
-        var events = DaoNames.Table(daos.Table(EventsKey));
-        var connections = DaoNames.Table(daos.Table(ConnectionsKey));
-
-        using var connection = database.Open();
-        CreateCalendarsTable(connection, daos, calendars);
-        CreateEventsTable(connection, daos, events);
-        CreateConnectionsTable(connection, connections);
-        return (calendars, events, connections);
-    }
-
-    private static void CreateCalendarsTable(DbConnection connection, DaoScope daos, string calendars)
-    {
-        var subIdx = DaoNames.Index(daos.Table(CalendarsKey), "by_sub_uri");
-        var pluginIdx = DaoNames.Index(daos.Table(CalendarsKey), "by_plugin_key");
-        var calDavIdx = DaoNames.Index(daos.Table(CalendarsKey), "by_caldav_uri");
-        Execute(
-            connection,
-            $$"""
-            CREATE TABLE IF NOT EXISTS {{calendars}} (
+        var calendars = db.Table(CalendarsKey);
+        var subIdx = db.Index(CalendarsKey, "by_sub_uri");
+        var pluginIdx = db.Index(CalendarsKey, "by_plugin_key");
+        var calDavIdx = db.Index(CalendarsKey, "by_caldav_uri");
+        return $$"""
+            CREATE TABLE {{calendars}} (
                 id TEXT NOT NULL,
                 account_id TEXT NOT NULL,
                 source_kind INTEGER NOT NULL,
@@ -70,27 +50,25 @@ internal static class CalendarSchema
                 PRIMARY KEY(account_id, id),
                 UNIQUE(account_id, request_id)
             );
-            CREATE UNIQUE INDEX IF NOT EXISTS {{subIdx}}
+            CREATE UNIQUE INDEX {{subIdx}}
                 ON {{calendars}}(account_id, subscription_uri)
                 WHERE subscription_uri IS NOT NULL;
-            CREATE UNIQUE INDEX IF NOT EXISTS {{pluginIdx}}
+            CREATE UNIQUE INDEX {{pluginIdx}}
                 ON {{calendars}}(account_id, owner_plugin_id, external_calendar_key)
                 WHERE owner_plugin_id IS NOT NULL AND external_calendar_key IS NOT NULL;
-            CREATE UNIQUE INDEX IF NOT EXISTS {{calDavIdx}}
+            CREATE UNIQUE INDEX {{calDavIdx}}
                 ON {{calendars}}(account_id, caldav_connection_id, remote_uri)
                 WHERE caldav_connection_id IS NOT NULL AND remote_uri IS NOT NULL;
-            """
-        );
+            """;
     }
 
-    private static void CreateEventsTable(DbConnection connection, DaoScope daos, string events)
+    private static string EventsSql(PluginDb db)
     {
-        var calendarIdx = DaoNames.Index(daos.Table(EventsKey), "by_calendar");
-        var hrefIdx = DaoNames.Index(daos.Table(EventsKey), "by_href");
-        Execute(
-            connection,
-            $$"""
-            CREATE TABLE IF NOT EXISTS {{events}} (
+        var events = db.Table(EventsKey);
+        var calendarIdx = db.Index(EventsKey, "by_calendar");
+        var hrefIdx = db.Index(EventsKey, "by_href");
+        return $$"""
+            CREATE TABLE {{events}} (
                 id TEXT NOT NULL,
                 account_id TEXT NOT NULL,
                 calendar_id TEXT NOT NULL,
@@ -121,17 +99,16 @@ internal static class CalendarSchema
                 UNIQUE(account_id, calendar_id, ical_uid, recurrence_id),
                 UNIQUE(account_id, calendar_id, request_id)
             );
-            CREATE INDEX IF NOT EXISTS {{calendarIdx}} ON {{events}}(account_id, calendar_id, id);
-            CREATE INDEX IF NOT EXISTS {{hrefIdx}} ON {{events}}(account_id, calendar_id, remote_href);
-            """
-        );
+            CREATE INDEX {{calendarIdx}} ON {{events}}(account_id, calendar_id, id);
+            CREATE INDEX {{hrefIdx}} ON {{events}}(account_id, calendar_id, remote_href);
+            """;
     }
 
-    private static void CreateConnectionsTable(DbConnection connection, string connections) =>
-        Execute(
-            connection,
-            $$"""
-            CREATE TABLE IF NOT EXISTS {{connections}} (
+    private static string ConnectionsSql(PluginDb db)
+    {
+        var connections = db.Table(ConnectionsKey);
+        return $$"""
+            CREATE TABLE {{connections}} (
                 id TEXT NOT NULL,
                 account_id TEXT NOT NULL,
                 display_name TEXT NOT NULL DEFAULT '',
@@ -146,13 +123,6 @@ internal static class CalendarSchema
                 updated_utc TEXT NOT NULL,
                 PRIMARY KEY(account_id, id)
             );
-            """
-        );
-
-    private static void Execute(DbConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
+            """;
     }
 }

@@ -30,7 +30,7 @@ internal static class EmbeddedManifest
             var length = reader.ReadInt32();
             if (length < 0 || length > reader.RemainingBytes)
                 throw new JsonException("Invalid manifest resource length.");
-            return JsonSerializer.Deserialize<PluginSpec>(reader.ReadBytes(length), PipelineStore.JsonOptions)
+            return JsonSerializer.Deserialize<PluginSpec>(reader.ReadBytes(length), WorkflowJson.Options)
                 ?? throw new JsonException("Empty plugin declaration.");
         }
         throw new JsonException("The assembly has no embedded LazyTuiHub plugin declaration.");

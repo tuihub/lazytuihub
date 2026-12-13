@@ -1,11 +1,9 @@
-using System.Globalization;
 using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Api.Rss.V1;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
-using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +12,6 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 internal sealed class RssApplication(
     RssOperations workspace,
     RssStore store,
-    IWorkflowExecutor workflows,
     IDataProtectionProvider protection,
     ILogger<RssApplication> logger,
     ResourceAccess access
@@ -27,8 +24,9 @@ internal sealed class RssApplication(
     private readonly PageTokens tokens = new(protection);
 
     public Task<Feed> CreateFeedAsync(CreateFeedRequest request, CancellationToken cancellationToken = default) =>
-        RunAsync(async () =>
+        RunAsync(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (
                 request.Feed is null
                 || !Uri.TryCreate(request.Feed.Uri, UriKind.Absolute, out var uri)
@@ -52,33 +50,26 @@ internal sealed class RssApplication(
                     "The feed ID must be a lowercase, hyphenated UUID."
                 );
             var requestId = NormalizeRequestId(request.RequestId);
-            var feeds = await workflows.CollectAsync<FeedRecord>(
-                "rss.subscribe",
-                new SubscribeFeed(request.FeedId, uri, request.Feed.DisplayName, requestId),
-                cancellationToken
-            );
-            return ToFeed(feeds.Single());
+            var feed = store.Subscribe(new SubscribeFeed(request.FeedId, uri, request.Feed.DisplayName, requestId));
+            return Task.FromResult(ToFeed(feed));
         });
 
     public Task<ListFeedsResponse> ListFeedsAsync(
         ListFeedsRequest request,
         CancellationToken cancellationToken = default
     ) =>
-        RunAsync(async () =>
+        RunAsync(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
             var scope = ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection);
             var after = tokens.Decode(scope, request.PageToken, string.Empty);
-            var feeds = await workflows.CollectAsync<FeedRecord>(
-                "rss.feeds",
-                new FeedSelection(AfterId: after, Count: (long)size + 1),
-                cancellationToken
-            );
+            var feeds = store.ReadFeeds(new FeedSelection(AfterId: after, Count: (long)size + 1)).ToArray();
             var response = new ListFeedsResponse();
             response.Feeds.AddRange(feeds.Take(size).Select(ToFeed));
-            if (feeds.Count > size)
+            if (feeds.Length > size)
                 response.NextPageToken = tokens.Encode(scope, feeds[size - 1].Id);
-            return response;
+            return Task.FromResult(response);
         });
 
     public Task<CheckFeedAccessResponse> CheckFeedAccessAsync(
@@ -127,7 +118,11 @@ internal sealed class RssApplication(
         });
 
     public Task<Feed> GetFeedAsync(GetFeedRequest request, CancellationToken cancellationToken = default) =>
-        RunAsync(async () => ToFeed(await FindFeedAsync(RssServicePaths.FeedId(request.Name), cancellationToken)));
+        RunAsync(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(ToFeed(FindFeed(RssServicePaths.FeedId(request.Name))));
+        });
 
     public Task<RefreshFeedResponse> RefreshFeedAsync(
         RefreshFeedRequest request,
@@ -140,19 +135,16 @@ internal sealed class RssApplication(
                 ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection, id),
                 AccessMode.Write
             );
-            await FindFeedAsync(id, cancellationToken);
+            FindFeed(id);
             return new RefreshFeedResponse
             {
                 ProcessedArticleCount = await workspace.RefreshAsync(new(id), cancellationToken),
             };
         });
 
-    private async Task<FeedRecord> FindFeedAsync(string id, CancellationToken cancellationToken)
-    {
-        var feeds = await workflows.CollectAsync<FeedRecord>("rss.feeds", new FeedSelection(id), cancellationToken);
-        return feeds.SingleOrDefault()
-            ?? throw RpcErrors.Create(StatusCode.NotFound, "FEED_NOT_FOUND", "The subscription does not exist.");
-    }
+    private FeedRecord FindFeed(string id) =>
+        store.ReadFeeds(new FeedSelection(id)).SingleOrDefault()
+        ?? throw RpcErrors.Create(StatusCode.NotFound, "FEED_NOT_FOUND", "The subscription does not exist.");
 
     private static string NormalizeRequestId(string value)
     {

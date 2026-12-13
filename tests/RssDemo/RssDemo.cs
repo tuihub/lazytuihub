@@ -30,7 +30,7 @@ public static class RssDemo
             var headlines = 0;
             var articleType = workspace
                 .Registry.Descriptors.Single(node => string.Equals(node.Type, "rss.parse", StringComparison.Ordinal))
-                .Outputs.Single()
+                .Outputs.Single(port => string.Equals(port.Name, "output", StringComparison.Ordinal))
                 .DataType;
             workspace.Registry.Registration.Register(
                 new("demo.headlines", "another-business", [new("input", articleType, PortDelivery.Streaming)], []),
@@ -45,13 +45,14 @@ public static class RssDemo
                 }
             );
             var ingestion = workspace.Get("rss.ingest");
-            workspace.Save(
+            workspace.Register(
                 ingestion with
                 {
                     Nodes = [.. ingestion.Nodes, PipelineNode.Create("headlines", "demo.headlines")],
                     Edges = [.. ingestion.Edges, new("parse", "output", "headlines", "input")],
                     BufferCapacity = 1,
-                }
+                },
+                replace: true
             );
             await app.StartAsync(app.Lifetime.ApplicationStopping);
             try

@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using LazyTuiHub.Access;
+using LazyTuiHub.Dao;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
@@ -33,6 +35,11 @@ internal static class HostComposition
         return path;
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "PluginRuntime owns and disposes the workspace database; startup failures dispose it here."
+    )]
     public static PluginRuntime Configure(
         IServiceCollection services,
         IConfiguration configuration,
@@ -40,62 +47,67 @@ internal static class HostComposition
     )
     {
         var database = new SqliteDatabase(WorkspacePath(configuration));
-        var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
-        services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
-        ClusterConfiguration.Register(services, configuration);
-        services.AddSingleton(_ =>
-        {
-            var client = configuration.GetValue<bool>("worker")
-                ? new HttpClient(
-                    new HttpClientHandler
-                    {
-                        CheckCertificateRevocationList = true,
-                        AllowAutoRedirect = false,
-                        UseProxy = false,
-                    }
-                )
-                : new HttpClient();
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
-            return client;
-        });
-        var enabled = configuration.GetValue<bool>("Access:Enabled");
-        var authority =
-            enabled && !configuration.GetValue<bool>("worker")
-                ? new AccountAuthority(database, configuration, TimeProvider.System)
-                : null;
-        if (authority is not null)
-            services.AddSingleton(authority);
-        AccessPrincipal? principal = null;
-        if (attachCliSession && authority is not null)
-        {
-            var session = new ClientSession(configuration["Access:Session"]);
-            void SetPrincipal()
-            {
-                var account = configuration["Access:Account"];
-                var selectedAccount = string.IsNullOrEmpty(account) ? null : account;
-                var authenticated = session.Token is { } token ? authority.Authenticate(token, selectedAccount) : null;
-                Volatile.Write(ref principal, authenticated);
-            }
-            try
-            {
-                SetPrincipal();
-            }
-            catch (AccessRequiredException)
-            {
-                session.SignOut();
-            }
-            session.Changed += (_, _) => SetPrincipal();
-            services.AddSingleton(session);
-        }
-        var plugins = new PluginRuntime(
-            database,
-            configuration,
-            PluginDirectory(configuration),
-            new ResourceAccess(singleAccount: !enabled, sessionPrincipal: () => Volatile.Read(ref principal)),
-            Operations.WorkspaceCapabilities.Groups
-        );
+        PluginRuntime? plugins = null;
         try
         {
+            var hostMigrationState = HostMigrations.Apply(database, new SchemaMigrator(database));
+            var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
+            services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
+            ClusterConfiguration.Register(services, configuration);
+            services.AddSingleton(_ =>
+            {
+                var client = configuration.GetValue<bool>("worker")
+                    ? new HttpClient(
+                        new HttpClientHandler
+                        {
+                            CheckCertificateRevocationList = true,
+                            AllowAutoRedirect = false,
+                            UseProxy = false,
+                        }
+                    )
+                    : new HttpClient();
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
+                return client;
+            });
+            var enabled = configuration.GetValue<bool>("Access:Enabled");
+            var authority =
+                enabled && !configuration.GetValue<bool>("worker")
+                    ? new AccountAuthority(database, configuration, TimeProvider.System)
+                    : null;
+            if (authority is not null)
+                services.AddSingleton(authority);
+            AccessPrincipal? principal = null;
+            if (attachCliSession && authority is not null)
+            {
+                var session = new ClientSession(configuration["Access:Session"]);
+                void SetPrincipal()
+                {
+                    var account = configuration["Access:Account"];
+                    var selectedAccount = string.IsNullOrEmpty(account) ? null : account;
+                    var authenticated = session.Token is { } token
+                        ? authority.Authenticate(token, selectedAccount)
+                        : null;
+                    Volatile.Write(ref principal, authenticated);
+                }
+                try
+                {
+                    SetPrincipal();
+                }
+                catch (AccessRequiredException)
+                {
+                    session.SignOut();
+                }
+                session.Changed += (_, _) => SetPrincipal();
+                services.AddSingleton(session);
+            }
+            plugins = new PluginRuntime(
+                database,
+                configuration,
+                PluginDirectory(configuration),
+                new ResourceAccess(singleAccount: !enabled, sessionPrincipal: () => Volatile.Read(ref principal)),
+                Operations.WorkspaceCapabilities.Groups,
+                hostMigrationState
+            );
             plugins.Configure(services);
             services.AddSingleton(_ => plugins);
             services.AddTransient(Operations.WorkspaceCapabilities.Create);
@@ -108,7 +120,10 @@ internal static class HostComposition
         }
         catch
         {
-            plugins.Dispose();
+            if (plugins is not null)
+                plugins.Dispose();
+            else
+                database.Dispose();
             throw;
         }
     }

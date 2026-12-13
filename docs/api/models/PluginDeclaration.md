@@ -7,12 +7,6 @@ Contributions last declared by a plugin.
 - **`commands`**: `array of string`, readOnly
 
   Output only. Interactive capability group names declared by this plugin.
-- **`daoOffers`**: array of [DaoCapabilityInfo](../models/DaoCapabilityInfo.md), readOnly
-
-  Output only. DAO capabilities offered by this plugin.
-- **`daoRequirements`**: array of [DaoRequirementInfo](../models/DaoRequirementInfo.md), readOnly
-
-  Output only. DAO capabilities required by this plugin.
 - **`dataTypes`**: `array of string`, readOnly
 
   Output only. Logical data types declared by this plugin.
@@ -50,12 +44,6 @@ Contributions last declared by a plugin.
   ],
   "hasCleanup": true,
   "hasUninstall": true,
-  "daoOffers": [
-    {}
-  ],
-  "daoRequirements": [
-    {}
-  ],
   "pages": [
     {}
   ]

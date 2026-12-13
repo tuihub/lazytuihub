@@ -52,7 +52,6 @@ public static class GameProviderRegistration
     {
         var nodes = new List<PipelineNode>
         {
-            PipelineNode.Create("query", "games.query", pluginId: PluginProject.Id),
             PipelineNode.Create("provider", provider + "." + (action is Search ? Search : Lookup), pluginId: pluginId),
         };
         if (action is "import")
@@ -60,7 +59,6 @@ public static class GameProviderRegistration
             nodes.Add(PipelineNode.Create("prepare", "games.prepare-import", pluginId: PluginProject.Id));
             nodes.Add(PipelineNode.Create("store", "games.store", pluginId: PluginProject.Id));
         }
-        nodes.Add(PipelineNode.Create("output", $"games.{action}-output", pluginId: PluginProject.Id));
-        return StreamWorkflow.Chain(provider + "." + action, nodes);
+        return StreamWorkflow.Chain(provider + "." + action, nodes, boundaryInput: true, boundaryOutput: true);
     }
 }

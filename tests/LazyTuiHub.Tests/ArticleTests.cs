@@ -27,7 +27,7 @@ public sealed class ArticleTests
         StreamNodes.Source<ArticleDraft>(workflows.Registry.Registration, "notes.emit", "notes", (context, _) =>
             new[] { new DataPacket<ArticleDraft>((ArticleDraft)context.Run.Input!) }.ToAsyncEnumerable()
         );
-        workflows.Save(
+        workflows.Register(
             new(
                 "notes.import",
                 [PipelineNode.Create("source", "notes.emit"), PipelineNode.Create("save", "articles.store")],
@@ -108,19 +108,12 @@ public sealed class ArticleTests
                 ),
             }.ToAsyncEnumerable()
         );
-        StreamNodes.RegisterOutput<ArticleDraft>(workflows.Registry.Registration, "fixture.drafts", "fixture");
-        workflows.Save(
+        workflows.Register(
             new(
                 "fixture.parse",
-                [
-                    PipelineNode.Create("source", "fixture.feed"),
-                    PipelineNode.Create("parse", "rss.parse"),
-                    PipelineNode.Create("drafts", "fixture.drafts"),
-                ],
-                [
-                    new("source", StreamNodes.Output, "parse", StreamNodes.Input),
-                    new("parse", StreamNodes.Output, "drafts", StreamNodes.Input),
-                ]
+                [PipelineNode.Create("source", "fixture.feed"), PipelineNode.Create("parse", "rss.parse")],
+                [new("source", StreamNodes.Output, "parse", StreamNodes.Input)],
+                Outputs: [new("parse", StreamNodes.Output)]
             )
         );
         var drafts = await workflows.CollectAsync<ArticleDraft>("fixture.parse", cancellationToken: token);

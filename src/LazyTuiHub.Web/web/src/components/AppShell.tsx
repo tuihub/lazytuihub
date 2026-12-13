@@ -131,6 +131,8 @@ export function AppShell() {
 
   const colorScheme = useShellStore((state) => state.colorScheme);
   const toggleColorScheme = useShellStore((state) => state.toggleColorScheme);
+  const developerMode = useShellStore((state) => state.developerMode);
+  const setDeveloperMode = useShellStore((state) => state.setDeveloperMode);
   const sidebarCollapsed = useShellStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useShellStore((state) => state.toggleSidebar);
   const mobileNavOpen = useShellStore((state) => state.mobileNavOpen);
@@ -485,20 +487,22 @@ export function AppShell() {
               ) : null}
             </button>
 
-            <button
-              type="button"
-              className={`lth-nav-item${route.kind === 'workflows' ? ' is-active' : ''}`}
-              aria-current={route.kind === 'workflows' ? 'page' : undefined}
-              title={sidebarCollapsed ? t('shell.nav.workflows') : undefined}
-              onClick={() => navigateTo('/workflows')}
-            >
-              <span className="lth-nav-icon">
-                <Layers />
-              </span>
-              {!sidebarCollapsed ? (
-                <span className="lth-nav-label">{t('shell.nav.workflows')}</span>
-              ) : null}
-            </button>
+            {developerMode ? (
+              <button
+                type="button"
+                className={`lth-nav-item${route.kind === 'workflows' ? ' is-active' : ''}`}
+                aria-current={route.kind === 'workflows' ? 'page' : undefined}
+                title={sidebarCollapsed ? t('shell.nav.workflows') : undefined}
+                onClick={() => navigateTo('/workflows')}
+              >
+                <span className="lth-nav-icon">
+                  <Layers />
+                </span>
+                {!sidebarCollapsed ? (
+                  <span className="lth-nav-label">{t('shell.nav.workflows')}</span>
+                ) : null}
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -659,16 +663,38 @@ export function AppShell() {
             </Suspense>
           ) : null}
           {route.kind === 'workflows' ? (
-            <Suspense
-              fallback={
-                <div className={fullCenter}>
-                  <ProgressCircle aria-label={t('shell.loading.workflowsAria')} isIndeterminate />
-                  <Text>{t('shell.loading.workflowsText')}</Text>
+            developerMode ? (
+              <Suspense
+                fallback={
+                  <div className={fullCenter}>
+                    <ProgressCircle aria-label={t('shell.loading.workflowsAria')} isIndeterminate />
+                    <Text>{t('shell.loading.workflowsText')}</Text>
+                  </div>
+                }
+              >
+                <LazyWorkflowsView clusterId={bootstrap.cluster.id} />
+              </Suspense>
+            ) : (
+              <div className={fullCenter}>
+                <div className={recoveryBox}>
+                  <InlineAlert variant="informative">
+                    <Heading>{t('shell.developerModeRequiredHeading')}</Heading>
+                    <Content>{t('shell.developerModeRequiredBody')}</Content>
+                  </InlineAlert>
+                  <div className={recoveryActions}>
+                    <Button variant="accent" onPress={() => setDeveloperMode(true)}>
+                      {t('shell.enableDeveloperMode')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onPress={() => navigateTo(defaultRouteFor(bootstrap, locale))}
+                    >
+                      {t('shell.returnToWorkspace')}
+                    </Button>
+                  </div>
                 </div>
-              }
-            >
-              <LazyWorkflowsView clusterId={bootstrap.cluster.id} />
-            </Suspense>
+              </div>
+            )
           ) : null}
           {route.kind === 'operations' ? (
             <Suspense

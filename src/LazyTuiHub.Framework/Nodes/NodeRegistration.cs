@@ -14,7 +14,7 @@ public sealed class NodeRegistration
     internal void Register(
         NodeDescriptor descriptor,
         Func<NodeContext, CancellationToken, Task> run,
-        Func<byte[], JsonElement, CancellationToken, Task<byte[]>>? invokePacket,
+        Func<IReadOnlyList<WirePacket>, JsonElement, CancellationToken, Task<IReadOnlyList<WirePacket>>>? invokePacket,
         PacketExecutionMode? mode = null
     )
     {

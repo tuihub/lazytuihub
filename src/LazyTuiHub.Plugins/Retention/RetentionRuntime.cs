@@ -1,50 +1,39 @@
 using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;
 
 public sealed class RetentionRuntime : IRetentionCleanup
 {
-    public const string CleanupNotice = "Expired records in tables managed by retention will be permanently deleted.";
+    public const string CleanupNotice =
+        "Expired records in collections registered for retention will be permanently deleted.";
 
-    private readonly DaoRegistry daos;
     private readonly RetentionCatalog catalog;
+    private readonly SqliteKvStore kv;
 
-    internal RetentionRuntime(SqliteDatabase database, DaoRegistry daos)
+    internal RetentionRuntime(SqliteDatabase database)
     {
-        this.daos = daos;
         catalog = new(database);
+        kv = new(database);
     }
 
     internal void Observe(PluginRegistration registration)
     {
-        foreach (var delegation in registration.Retentions)
-        {
-            var requirement = registration.Daos.Requirements.Single(item =>
-                string.Equals(item.Name, delegation.Dao, StringComparison.Ordinal)
-            );
-            if (
-                requirement.Mode != DaoMode.Unified
-                || !string.Equals(requirement.Contract, DaoContracts.Records, StringComparison.Ordinal)
-            )
-                throw new ArgumentException("Retention requires the unified records contract.", nameof(registration));
-            catalog.Observe(registration.Id, requirement, delegation.Table);
-        }
+        foreach (var collection in registration.Retentions)
+            catalog.Observe(registration.Id, collection);
     }
 
     public IReadOnlyList<RetentionView> List() => catalog.Read().Select(Describe).ToArray();
 
-    private RetentionView Describe(RetentionRecord record)
+    private static RetentionView Describe(RetentionRecord record)
     {
         if (!record.Enabled)
             return new(record, "paused", null);
-        if (daos.Problem(record.Requirement) is { } problem)
-            return new(record, "unavailable", problem);
         return new(record, record.LastError is null ? "ready" : "failed", record.LastError);
     }
 
-    public void SetEnabled(string owner, DaoTable table, bool enabled) => catalog.SetEnabled(owner, table, enabled);
+    public void SetEnabled(string owner, string collection, bool enabled) =>
+        catalog.SetEnabled(owner, collection, enabled);
 
     void IRetentionCleanup.Clean(DateTimeOffset now, CancellationToken token) => Clean(now, token);
 
@@ -53,12 +42,12 @@ public sealed class RetentionRuntime : IRetentionCleanup
         foreach (var record in catalog.Read())
         {
             token.ThrowIfCancellationRequested();
-            if (!record.Enabled || daos.Problem(record.Requirement) is not null)
+            if (!record.Enabled)
                 continue;
             int deleted;
             try
             {
-                deleted = daos.Resolve<IRecordDao>(record.Requirement).DeleteExpired(record.Table, now);
+                deleted = kv.DeleteExpired(record.Owner, record.Collection, now);
             }
             catch (Exception error)
             {

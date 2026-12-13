@@ -31,7 +31,7 @@ public sealed class ExecutionSnapshot
     )
     {
         var candidates = new List<ExecutionTarget>();
-        if (requirements.All(resources.Contains))
+        if (Satisfies(instance, resources, requirements))
             candidates.Add(new(instance, null));
         if (node.InvokePacket is not null)
             candidates.AddRange(
@@ -41,7 +41,8 @@ public sealed class ExecutionSnapshot
                             node.Mode == PacketExecutionMode.Owned
                                 ? worker.Inventory.OwnedOperations
                                 : worker.Inventory.RepeatableOperations
-                        ).Contains(node.Descriptor.Type) && requirements.All(worker.Inventory.Resources.Contains)
+                        ).Contains(node.Descriptor.Type)
+                        && Satisfies(worker.Inventory.Instance, worker.Inventory.Resources, requirements)
                     )
                     .Select(worker => new ExecutionTarget(worker.Inventory.Instance, worker.Peer))
             );
@@ -70,4 +71,10 @@ public sealed class ExecutionSnapshot
 
     internal string Diagnostics() =>
         string.Join(" ", Unavailable.Select(pair => $"Inventory unavailable at {pair.Key}: {pair.Value}"));
+
+    private static bool Satisfies(string instanceId, IReadOnlySet<string> offered, IReadOnlyList<string> requirements)
+    {
+        var identity = ExecutionTopology.InstanceResource(instanceId);
+        return requirements.All(req => offered.Contains(req) || string.Equals(req, identity, StringComparison.Ordinal));
+    }
 }

@@ -5,28 +5,10 @@ using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;
 
-internal sealed class PluginCatalog
+internal sealed class PluginCatalog(SqliteDatabase database)
 {
-    private readonly SqliteDatabase database;
     private const string IdParameter = "$id";
-    private static JsonSerializerOptions Json => PipelineStore.JsonOptions;
-
-    public PluginCatalog(SqliteDatabase database)
-    {
-        this.database = database;
-        using var connection = database.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS plugin_catalog (
-                id TEXT PRIMARY KEY NOT NULL,
-                specification TEXT NOT NULL,
-                enabled INTEGER NOT NULL,
-                settings TEXT NOT NULL,
-                declaration TEXT NOT NULL
-            );
-            """;
-        command.ExecuteNonQuery();
-    }
+    private static JsonSerializerOptions Json => WorkflowJson.Options;
 
     public IReadOnlyList<PluginRecord> Read()
     {
@@ -91,8 +73,6 @@ internal sealed class PluginCatalog
                 Tasks = registration.Tasks.Select(task => new DeclaredTask(task.Id, task.Workflows)).ToArray(),
                 HasCleanup = registration.Hooks.Cleanup is not null,
                 HasUninstall = registration.Hooks.Uninstall is not null,
-                DaoRequirements = registration.Daos.Requirements.ToArray(),
-                DaoOffers = registration.DaoServices.Select(service => service.Capability).ToArray(),
                 Pages = registration.Pages.ToArray(),
             }
         );

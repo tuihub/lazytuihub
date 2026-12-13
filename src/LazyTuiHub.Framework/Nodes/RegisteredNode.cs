@@ -5,6 +5,6 @@ namespace LazyTuiHub.Framework;
 internal sealed record RegisteredNode(
     NodeDescriptor Descriptor,
     Func<NodeContext, CancellationToken, Task> Run,
-    Func<byte[], JsonElement, CancellationToken, Task<byte[]>>? InvokePacket,
+    Func<IReadOnlyList<WirePacket>, JsonElement, CancellationToken, Task<IReadOnlyList<WirePacket>>>? InvokePacket,
     PacketExecutionMode? Mode
 );

@@ -8,19 +8,24 @@ using LazyTuiHub.Plugins;
 
 namespace LazyTuiHub.Execution;
 
-internal sealed partial class WorkerApplication(
-    IConfiguration configuration,
-    WorkflowRuntime workflows,
-    ILogger<WorkerApplication> logger
-) : IWorkerApi
+internal sealed partial class WorkerApplication : IWorkerApi
 {
-    private readonly string instance = ClusterConfiguration.Required(configuration.GetSection("Cluster"), "Id");
-    private readonly HashSet<string> exports = ClusterConfiguration.Set(configuration.GetSection("Cluster"), "Export");
+    private readonly WorkflowRuntime workflows;
+    private readonly ILogger<WorkerApplication> logger;
+    private readonly string instance;
+    private readonly HashSet<string> exports;
+    private readonly HashSet<string> resources;
 
-    private readonly HashSet<string> resources = ClusterConfiguration.Set(
-        configuration.GetSection("Cluster"),
-        "Resources"
-    );
+    public WorkerApplication(IConfiguration configuration, WorkflowRuntime workflows, ILogger<WorkerApplication> logger)
+    {
+        this.workflows = workflows;
+        this.logger = logger;
+        var section = configuration.GetSection("Cluster");
+        instance = ClusterConfiguration.Required(section, "Id");
+        exports = ClusterConfiguration.Set(section, "Export");
+        resources = ClusterConfiguration.Set(section, "Resources");
+        resources.Add(ExecutionTopology.InstanceResource(instance));
+    }
 
     public Task<DescribeWorkerResponse> DescribeWorkerAsync(CancellationToken cancellationToken = default)
     {
@@ -70,16 +75,25 @@ internal sealed partial class WorkerApplication(
             var settings = JsonSerializer.Deserialize<JsonElement>(request.Settings.Span);
             if (settings.ValueKind != JsonValueKind.Object)
                 throw new JsonException("Node settings must be an object.");
-            var output = await workflows.Registry.InvokePacketAsync(
+            var inputs = request.Inputs.Select(item => new WirePacket(item.Port, item.Packet.ToByteArray())).ToArray();
+            var outputs = await workflows.Registry.InvokePacketAsync(
                 request.NodeType,
                 request.Repeatable ? PacketExecutionMode.Repeatable : PacketExecutionMode.Owned,
                 resources,
-                request.Input.ToByteArray(),
+                inputs,
                 settings,
                 cancellationToken
             );
             LogCompletion(logger, instance, request.NodeType);
-            return new() { Output = ByteString.CopyFrom(output) };
+            var response = new ExecutePacketResponse();
+            response.Outputs.AddRange(
+                outputs.Select(item => new WirePortPacket
+                {
+                    Port = item.Port,
+                    Packet = ByteString.CopyFrom(item.Packet),
+                })
+            );
+            return response;
         }
         catch (InstanceUnavailableException error)
         {

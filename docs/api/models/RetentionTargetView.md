@@ -2,17 +2,17 @@
 
 **Type:** `object`
 
-Combined persisted state and live status of a delegated retention target.
+Combined persisted state and live status of a registered retention target.
 
 - **`reason`**: `string`, readOnly
 
-  Output only. Diagnostic explanation when cleanup cannot run, if any.
+  Output only. Diagnostic explanation when cleanup failed, if any.
 - **`saved`**: [RetentionRecordInfo](../models/RetentionRecordInfo.md), readOnly
 
   Output only. Persisted retention target record.
 - **`state`**: `string`, readOnly
 
-  Output only. Live retention state such as `active`, `paused`, or `missing`.
+  Output only. Live retention state such as `ready`, `paused`, or `failed`.
 
 **Example:**
 

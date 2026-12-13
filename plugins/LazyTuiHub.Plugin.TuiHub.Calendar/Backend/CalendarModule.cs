@@ -16,8 +16,6 @@ internal static class CalendarModule
         IWebEventBroadcaster? broadcaster
     )
     {
-        StreamNodes.RegisterOutput<SubscriptionApplyResult>(registry, "calendar.output", Module);
-
         StreamNodes.Transform<TimerTick, FetchRequest>(
             registry,
             "calendar.subscription-requests",
@@ -112,7 +110,6 @@ internal static class CalendarModule
                 PipelineNode.Create("subscriptions", "calendar.subscription-requests"),
                 PipelineNode.Create("fetch", "builtin.http-fetch", pluginId: PluginProject.Core),
                 PipelineNode.Create("apply", "calendar.apply-subscription"),
-                PipelineNode.Create("output", "calendar.output"),
             ]
         );
     }

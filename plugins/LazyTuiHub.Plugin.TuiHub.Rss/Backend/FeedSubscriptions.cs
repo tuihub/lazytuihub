@@ -1,18 +1,23 @@
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
-using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
-public sealed class FeedSubscriptions(IWorkflowExecutor workflows, IRssApi api)
+public sealed class FeedSubscriptions
 {
+    private readonly RssStore store;
+    private readonly IRssApi api;
+
+    internal FeedSubscriptions(RssStore store, IRssApi api)
+    {
+        this.store = store;
+        this.api = api;
+    }
+
     public async Task<string> FollowAsync(Uri url, string title, bool refresh, CancellationToken token)
     {
-        var feeds = await workflows.CollectAsync<FeedRecord>(
-            "rss.follow",
-            new SubscribeFeed("", url, title, ""),
-            token
-        );
-        var name = "feeds/" + feeds.Single().Id;
+        token.ThrowIfCancellationRequested();
+        var feed = store.Subscribe(new SubscribeFeed("", url, title, ""), reuseUrl: true);
+        var name = "feeds/" + feed.Id;
         if (refresh)
             await api.RefreshFeedAsync(new() { Name = name }, token);
         return name;

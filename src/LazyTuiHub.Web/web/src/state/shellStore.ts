@@ -5,6 +5,7 @@ import { create } from 'zustand';
 const STORAGE_KEYS = {
   colorScheme: 'lth:host:colorScheme',
   reducedMotion: 'lth:host:reducedMotion',
+  developerMode: 'lth:host:developerMode',
   localePreference: 'lth:host:localePreference',
   sidebarCollapsed: 'lth:host:sidebarCollapsed',
   authToken: 'lth:host:authToken',
@@ -99,6 +100,7 @@ interface DirectoryPromptRequest {
 interface ShellState {
   colorScheme: ColorScheme;
   reducedMotion: boolean;
+  developerMode: boolean;
   localePreference: LocalePreference;
   locale: SupportedLocale;
   sidebarCollapsed: boolean;
@@ -115,6 +117,7 @@ interface ShellState {
   setColorScheme(scheme: ColorScheme): void;
   toggleColorScheme(): void;
   setReducedMotion(enabled: boolean): void;
+  setDeveloperMode(enabled: boolean): void;
   setLocalePreference(preference: LocalePreference): void;
   refreshSystemLocale(): void;
   toggleSidebar(): void;
@@ -138,6 +141,7 @@ export function pageBadgeKey(pluginId: string, pageId: string): string {
 export const useShellStore = create<ShellState>((set, get) => ({
   colorScheme: initialColorScheme(),
   reducedMotion: initialReducedMotion(),
+  developerMode: readStorage(STORAGE_KEYS.developerMode) === 'true',
   localePreference: initialLocalePref,
   locale: resolveEffectiveLocale(initialLocalePref),
   sidebarCollapsed: readStorage(STORAGE_KEYS.sidebarCollapsed) === 'true',
@@ -165,6 +169,11 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setReducedMotion: (reducedMotion) => {
     writeStorage(STORAGE_KEYS.reducedMotion, String(reducedMotion));
     set({ reducedMotion });
+  },
+
+  setDeveloperMode: (developerMode) => {
+    writeStorage(STORAGE_KEYS.developerMode, String(developerMode));
+    set({ developerMode });
   },
 
   setLocalePreference: (localePreference) => {

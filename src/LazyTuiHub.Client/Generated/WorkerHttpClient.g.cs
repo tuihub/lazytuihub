@@ -137,7 +137,8 @@ namespace LazyTuiHub.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <remarks>
-        /// Runs one registered operation and returns one complete output packet.
+        /// Runs one registered packet operation with zero or more port-tagged input
+        /// <br/> packets and returns zero or more port-tagged output packets.
         /// <br/> The coordinator supplies its worker bearer credential over a trusted channel.
         /// <br/> Repeatable transforms may move to another candidate after loss of a response.
         /// <br/> For an owner-bound write a lost response leaves the outcome unknown.

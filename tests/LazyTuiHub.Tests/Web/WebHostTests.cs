@@ -257,12 +257,15 @@ public sealed class WebHostTests
                 new { definition = new { workflow = "web.custom" } },
                 Token
             );
-            Assert.Equal(HttpStatusCode.OK, saveResp.StatusCode);
-            var savedWf = await http.GetFromJsonAsync<JsonElement>(
-                "/api/v1/workflows/web.custom:inspectWorkflow",
+            Assert.Equal(HttpStatusCode.NotFound, saveResp.StatusCode);
+            var ingestWf = await http.GetFromJsonAsync<JsonElement>(
+                "/api/v1/workflows/rss.ingest:inspectWorkflow",
                 Token
             );
-            Assert.Equal("web.custom", savedWf.GetProperty("workflow").GetProperty("workflow").GetString());
+            Assert.Equal("rss.ingest", ingestWf.GetProperty("workflow").GetProperty("workflow").GetString());
+            Assert.NotEmpty(
+                ingestWf.GetProperty("workflow").GetProperty("definition").GetProperty("outputs").EnumerateArray()
+            );
 
             var plugins = await http.GetFromJsonAsync<JsonElement>("/api/v1/plugins:inspectPluginCatalog", Token);
             Assert.NotEmpty(plugins.GetProperty("plugins").EnumerateArray());
@@ -294,7 +297,7 @@ public sealed class WebHostTests
             Assert.True(enableJson.GetProperty("restartRequired").GetBoolean());
 
             var dao = await http.GetFromJsonAsync<JsonElement>("/api/v1/dao:inspect", Token);
-            Assert.NotEmpty(dao.GetProperty("providers").EnumerateArray());
+            Assert.NotEmpty(dao.GetProperty("migrations").EnumerateArray());
             using var cleanResp = await http.PostAsJsonAsync("/api/v1/dao:cleanDaoRetention", new { }, Token);
             Assert.Equal(HttpStatusCode.OK, cleanResp.StatusCode);
 
@@ -479,7 +482,7 @@ public sealed class WebHostTests
             .ToArray();
         await File.WriteAllTextAsync(
             Path.Combine(workspace.Plugins, "plugins.json"),
-            JsonSerializer.Serialize(selected, PipelineStore.JsonOptions),
+            JsonSerializer.Serialize(selected, WorkflowJson.Options),
             Token
         );
 

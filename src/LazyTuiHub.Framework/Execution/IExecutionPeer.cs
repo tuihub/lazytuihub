@@ -6,13 +6,13 @@ public interface IExecutionPeer
 {
     string Endpoint { get; }
     Task<WorkerInventory> InspectAsync(CancellationToken token);
-    Task<byte[]> InvokeAsync(
+    Task<IReadOnlyList<WirePacket>> InvokeAsync(
         string instance,
         string operation,
         IReadOnlyList<string> requirements,
         PacketExecutionMode mode,
         JsonElement settings,
-        byte[] input,
+        IReadOnlyList<WirePacket> inputs,
         CancellationToken token
     );
 }

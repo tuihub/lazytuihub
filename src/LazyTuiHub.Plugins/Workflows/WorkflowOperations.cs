@@ -32,18 +32,11 @@ public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess
             Delivery = port.Delivery.ToString(),
         };
 
-    [Capability("List saved workflows and their availability.")]
+    [Capability("List registered workflows and their availability.")]
     public Task<WorkflowDescription[]> List(CancellationToken token) =>
         Task.WhenAll(workflows.List().Select(d => workflows.DescribeAsync(d, token)));
 
-    [Capability("Read the data relations for this account and key.")]
-    public object Relations(string dataType, string dataKey)
-    {
-        access.Require(ResourceUri.AccountRelations(access.Account), AccessMode.Read);
-        return workflows.Catalog.ReadRelations(new(dataType, dataKey, access.Account));
-    }
-
-    [Capability("Open a saved workflow by name or load a JSON definition from a file.")]
+    [Capability("Open a registered workflow by name or load a JSON definition from a file.")]
     public async Task<PipelineDefinition> Definition(
         CancellationToken token,
         string? pipelineName = null,
@@ -52,19 +45,11 @@ public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess
         pipelineFile is not null
             ? JsonSerializer.Deserialize<PipelineDefinition>(
                 await File.ReadAllTextAsync(pipelineFile, token),
-                PipelineStore.JsonOptions
+                WorkflowJson.Options
             ) ?? throw new FormatException("The pipeline file is empty.")
             : workflows.Get(
                 pipelineName ?? throw new ArgumentException("Provide a pipeline name or file.", nameof(pipelineName))
             );
-
-    [Capability("Save a JSON workflow definition to the workspace.")]
-    public async Task<WorkflowDescription> Save(string pipelineFile, CancellationToken token)
-    {
-        var definition = await Definition(token, pipelineFile: pipelineFile);
-        workflows.Save(definition);
-        return await workflows.DescribeAsync(workflows.Get(definition.Name), token);
-    }
 
     [Capability("Build an execution plan for a named workflow or a file.")]
     public async Task<object> Plan(CancellationToken token, string? pipelineName = null, string? pipelineFile = null)
@@ -90,6 +75,8 @@ public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess
                 Outputs = node.Descriptor.Outputs.Select(Port),
             }),
             plan.Connections,
+            plan.Inputs,
+            plan.Outputs,
             UnavailablePeers = plan.Inventory.Unavailable,
         };
     }
@@ -132,7 +119,7 @@ public sealed class WorkflowOperations(WorkflowRuntime workflows, ResourceAccess
                     return ValueTask.CompletedTask;
                 },
                 Continuous: continuous,
-                Progress: progress ? p => output.Notify(JsonSerializer.Serialize(p, PipelineStore.JsonOptions)) : null
+                Progress: progress ? p => output.Notify(JsonSerializer.Serialize(p, WorkflowJson.Options)) : null
             ),
             token
         );

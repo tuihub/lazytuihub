@@ -11,28 +11,44 @@ internal sealed class ArticlePlugin : IApplicationPlugin
 {
     public void Configure(PluginRegistration registration)
     {
-        registration.Daos.Requirements.Add(new("database", DaoMode.Native, DaoContracts.Relational, Backend: "sqlite"));
-        registration.Daos.Requirements.Add(
-            new("search", DaoMode.BackendSpecific, DaoContracts.SqliteSearch, Backend: "sqlite")
+        var db = registration.Storage.Db;
+        var articlesTable = db.Table(ArticleStore.CollectionName);
+        var bySourceIndex = db.Index(ArticleStore.CollectionName, "by_source");
+        var searchSql = SqliteFtsIndex.CreateTableSql(PluginProject.Id, ArticleStore.SearchTableName);
+        registration.Migrations.Add(
+            MigrationStep.Sql(
+                "20261213_01_articles",
+                $"""
+                CREATE TABLE {articlesTable} (
+                    sequence INTEGER PRIMARY KEY,
+                    id TEXT UNIQUE NOT NULL,
+                    account_id TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    entry_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    published_at TEXT,
+                    is_read INTEGER NOT NULL DEFAULT 0,
+                    UNIQUE(account_id, source, entry_id)
+                );
+                CREATE INDEX {bySourceIndex} ON {articlesTable}(account_id, source, sequence);
+                {searchSql};
+                """
+            )
         );
-        registration.Services.AddSingleton(services => new ArticleStore(
-            registration.Daos,
-            registration.Storage,
-            services.GetRequiredService<ResourceAccess>()
-        ));
+        registration.Services.AddSingleton(_ => new ArticleStore(db));
         registration.Services.AddSingleton<IArticleApi, ArticleApplication>();
         registration.DataTypes.Add("articles.article");
         registration.RegisterNodes = (nodes, services) =>
             ArticleModule.Register(nodes, services.GetRequiredService<ArticleStore>());
-        foreach (var workflow in ArticleModule.Pipelines())
-            registration.Workflows.Add(workflow);
         registration.AddCapabilities<LocalArticleOperations>("articles");
         registration.Pages.Add(
             new(
                 "reader",
                 "Reader",
                 "book",
-                new(PluginProject.Id, "articles", AccessMode.Read),
+                new(PluginProject.Id, ArticleStore.CollectionName, AccessMode.Read),
                 Order: 10,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "阅读" }
             )

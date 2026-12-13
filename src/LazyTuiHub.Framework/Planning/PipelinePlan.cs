@@ -7,7 +7,9 @@ public sealed class PipelinePlan
         PlannedNode[] nodes,
         PipelineEdge[] connections,
         int bufferCapacity,
-        ExecutionSnapshot snapshot
+        ExecutionSnapshot snapshot,
+        PipelinePort[]? inputs = null,
+        PipelinePort[]? outputs = null
     )
     {
         Name = name;
@@ -15,6 +17,8 @@ public sealed class PipelinePlan
         Nodes = Array.AsReadOnly(nodes);
         Connections = Array.AsReadOnly(connections);
         BufferCapacity = bufferCapacity;
+        Inputs = Array.AsReadOnly(inputs ?? []);
+        Outputs = Array.AsReadOnly(outputs ?? []);
     }
 
     public ExecutionSnapshot Inventory { get; }
@@ -22,4 +26,6 @@ public sealed class PipelinePlan
     public IReadOnlyList<PlannedNode> Nodes { get; }
     public IReadOnlyList<PipelineEdge> Connections { get; }
     public int BufferCapacity { get; }
+    public IReadOnlyList<PipelinePort> Inputs { get; }
+    public IReadOnlyList<PipelinePort> Outputs { get; }
 }

@@ -182,6 +182,11 @@ function PluginRowCard({
   const canInvokeHooks =
     plugin.activation.toLowerCase() === 'active' ||
     plugin.activation.toLowerCase() === 'maintenance';
+  const canInvokeUninstall =
+    !spec.required &&
+    (canInvokeHooks ||
+      plugin.availability.toLowerCase() === 'missing' ||
+      !declaration.hasUninstall);
 
   const handleSave = async () => {
     try {
@@ -301,12 +306,12 @@ function PluginRowCard({
               {t('plugins.runCleanupHook')}
             </Button>
           ) : null}
-          {declaration.hasUninstall ? (
+          {!spec.required ? (
             <Button
               size="S"
               variant="negative"
               fillStyle="outline"
-              isDisabled={!canInvokeHooks || busy}
+              isDisabled={!canInvokeUninstall || busy}
               onPress={() => onRequestHook(spec.id, spec.displayName, 'uninstall')}
             >
               {t('plugins.runUninstallHook')}

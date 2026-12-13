@@ -5,8 +5,8 @@
 - **Operation ID:** `ControlService_InspectWorkflow`
 - **Tags:** ControlService
 
-Returns a single saved workflow along with its current execution plan and
-diagnostics. Unknown workflow names return NOT_FOUND.
+Returns a single declared workflow along with its current execution plan
+and diagnostics. Unknown workflow names return NOT_FOUND.
 
 ## Effective servers
 

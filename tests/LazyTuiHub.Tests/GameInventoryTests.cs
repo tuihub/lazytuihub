@@ -67,7 +67,6 @@ public sealed class GameInventoryTests
         Assert.Equal("Original", games.Show(game.Id).Fields.Single(x => x.Name == "Description").Value);
         games.Unlink(game.Id, "bangumi", "13");
         Assert.Empty(games.Show(game.Id).Sources);
-        Assert.Empty(new DataCatalog(new(workspace.Database)).ReadRelations(new("bangumi.game", "13", "local")));
     }
 
     [Fact]

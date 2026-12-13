@@ -12,31 +12,24 @@ public sealed class PluginRegistration : PluginServices
         string id,
         JsonElement settings,
         IConfiguration configuration,
-        BusinessStorage storage,
-        IConnectionSource workspace,
-        string workspaceDirectory,
-        DaoRegistry daos
+        SqliteDatabase database,
+        ResourceAccess access
     )
         : base(id)
     {
         Settings = settings;
         Configuration = configuration;
-        Storage = storage;
-        Workspace = workspace;
-        WorkspaceDirectory = workspaceDirectory;
-        PluginDataDirectory = Path.Combine(workspaceDirectory, "plugins", id);
-        Daos = new(id, daos);
+        Storage = new(database, id, access);
+        PluginDataDirectory = Path.Combine(database.DirectoryPath, "plugins", id);
     }
 
     public JsonElement Settings { get; }
     public IConfiguration Configuration { get; }
-    public BusinessStorage Storage { get; }
-    public IConnectionSource Workspace { get; }
-    public string WorkspaceDirectory { get; }
+    public PluginStorage Storage { get; }
     public string PluginDataDirectory { get; }
-    public DaoScope Daos { get; }
-    public ICollection<DaoService> DaoServices { get; } = new List<DaoService>();
-    public ICollection<RetentionDelegation> Retentions { get; } = new List<RetentionDelegation>();
+    public IList<MigrationStep> Migrations { get; } = [];
+    public IList<RepeatableMigration> RepeatableMigrations { get; } = [];
+    public ISet<string> Retentions { get; } = new HashSet<string>(StringComparer.Ordinal);
     public ICollection<string> DataTypes { get; } = [];
     public ICollection<PipelineDefinition> Workflows { get; } = [];
     public ICollection<PluginTask> Tasks { get; } = [];

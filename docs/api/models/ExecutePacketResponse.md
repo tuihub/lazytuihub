@@ -4,14 +4,16 @@
 
 Response for ExecutePacket.
 
-- **`output`**: `string`, format: `bytes`, readOnly
+- **`outputs`**: array of [WirePortPacket](../models/WirePortPacket.md), readOnly
 
-  Output only. A UTF-8 JSON packet containing the result value and its data reference.
+  Output only. Output packets emitted across the operation's output ports.
 
 **Example:**
 
 ```json
 {
-  "output": ""
+  "outputs": [
+    {}
+  ]
 }
 ```

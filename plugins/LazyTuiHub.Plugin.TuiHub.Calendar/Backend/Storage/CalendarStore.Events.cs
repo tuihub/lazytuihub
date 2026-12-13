@@ -29,45 +29,50 @@ internal sealed partial class CalendarStore
         var normalizedRequestId = CalendarSemantics.NormalizeRequestId(requestId);
         var prepared = PrepareDraft(draft);
 
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            var account = access.Account;
-            access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-                ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-            if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
-                throw CalendarException.FailedPrecondition(
-                    CalendarReadOnlyReason,
-                    "Events in read-only calendars cannot be created directly."
-                );
-
-            if (FindEventByRequestId(connection, transaction, account, calendarId, normalizedRequestId) is { } existing)
+        return db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
             {
-                if (!string.Equals(existing.Summary, prepared.Summary, StringComparison.Ordinal))
-                    throw CalendarException.InvalidArgument(
-                        "REQUEST_ID_REUSED",
-                        "The request ID was already used for a different event."
+                var account = db.CurrentAccount;
+                var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+                if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
+                    throw CalendarException.FailedPrecondition(
+                        CalendarReadOnlyReason,
+                        "Events in read-only calendars cannot be created directly."
                     );
-                return new BusinessChange<CalendarEventRecord>(existing, [existing.Reference], []);
-            }
 
-            var id = string.IsNullOrEmpty(normalizedEventId) ? Guid.NewGuid().ToString("D") : normalizedEventId;
-            var now = DateTimeOffset.UtcNow;
-            var inserted = InsertEventCore(
-                connection,
-                transaction,
-                account,
-                calendarId,
-                id,
-                prepared,
-                remoteHref,
-                remoteEtag,
-                normalizedRequestId,
-                now
-            );
-            var (objects, relations) = BuildEventChangeMetadata(calendar, [inserted]);
-            return new BusinessChange<CalendarEventRecord>(inserted, objects, relations);
-        });
+                if (
+                    FindEventByRequestId(connection, transaction, account, calendarId, normalizedRequestId) is
+                    { } existing
+                )
+                {
+                    if (!string.Equals(existing.Summary, prepared.Summary, StringComparison.Ordinal))
+                        throw CalendarException.InvalidArgument(
+                            "REQUEST_ID_REUSED",
+                            "The request ID was already used for a different event."
+                        );
+                    return existing;
+                }
+
+                var id = string.IsNullOrEmpty(normalizedEventId) ? Guid.NewGuid().ToString("D") : normalizedEventId;
+                var now = DateTimeOffset.UtcNow;
+                return InsertEventCore(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    id,
+                    prepared,
+                    remoteHref,
+                    remoteEtag,
+                    normalizedRequestId,
+                    now
+                );
+            },
+            calendarId
+        );
     }
 
     public IReadOnlyList<CalendarEventRecord> ListEvents(
@@ -76,9 +81,8 @@ internal sealed partial class CalendarStore
         long count = long.MaxValue
     )
     {
-        var account = access.Account;
-        access.Require(CalendarUri(account, calendarId), AccessMode.Read);
-        using var connection = database.Open();
+        var account = db.CurrentAccount;
+        using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
         if (ReadCalendarByIdCore(connection, null, account, calendarId) is null)
             throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
 
@@ -101,8 +105,8 @@ internal sealed partial class CalendarStore
     {
         if (calendarIds.Count == 0)
             return [];
-        var account = access.Account;
-        using var connection = database.Open();
+        var account = db.CurrentAccount;
+        using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {EventSelectColumns}
@@ -118,9 +122,8 @@ internal sealed partial class CalendarStore
 
     public CalendarEventRecord GetEvent(string calendarId, string eventId)
     {
-        var account = access.Account;
-        access.Require(CalendarUri(account, calendarId), AccessMode.Read);
-        using var connection = database.Open();
+        var account = db.CurrentAccount;
+        using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
         return ReadEventByIdCore(connection, null, account, calendarId, eventId)
             ?? throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
     }
@@ -135,56 +138,72 @@ internal sealed partial class CalendarStore
     )
     {
         var prepared = PrepareDraft(updatedDraft);
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            var account = access.Account;
-            access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-                ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-            if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
-                throw CalendarException.FailedPrecondition(
-                    CalendarReadOnlyReason,
-                    "Events in read-only calendars cannot be modified directly."
+        return db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
+            {
+                var account = db.CurrentAccount;
+                var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+                if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
+                    throw CalendarException.FailedPrecondition(
+                        CalendarReadOnlyReason,
+                        "Events in read-only calendars cannot be modified directly."
+                    );
+
+                var current = ReadEventByIdCore(connection, transaction, account, calendarId, eventId)
+                    ?? throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
+
+                var nextHref = remoteHref ?? current.RemoteHref;
+                var nextEtag = remoteEtag ?? current.RemoteEtag;
+                var now = DateTimeOffset.UtcNow;
+                UpdateEventRow(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    eventId,
+                    prepared,
+                    nextHref,
+                    nextEtag,
+                    now
                 );
 
-            var current = ReadEventByIdCore(connection, transaction, account, calendarId, eventId)
-                ?? throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
-
-            var nextHref = remoteHref ?? current.RemoteHref;
-            var nextEtag = remoteEtag ?? current.RemoteEtag;
-            var now = DateTimeOffset.UtcNow;
-            UpdateEventRow(connection, transaction, account, calendarId, eventId, prepared, nextHref, nextEtag, now);
-
-            var updated = ReadEventByIdCore(connection, transaction, account, calendarId, eventId)!;
-            var (objects, relations) = BuildEventChangeMetadata(calendar, [updated]);
-            return new BusinessChange<CalendarEventRecord>(updated, objects, relations);
-        });
+                return ReadEventByIdCore(connection, transaction, account, calendarId, eventId)!;
+            },
+            calendarId
+        );
     }
 
     public void DeleteEvent(string calendarId, string eventId, bool allowReadOnlyCalendar = false)
     {
-        var account = access.Account;
-        access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-            ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-        if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
-            throw CalendarException.FailedPrecondition(
-                CalendarReadOnlyReason,
-                "Events in read-only calendars cannot be deleted directly."
-            );
+        var account = db.CurrentAccount;
+        db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
+            {
+                var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+                if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
+                    throw CalendarException.FailedPrecondition(
+                        CalendarReadOnlyReason,
+                        "Events in read-only calendars cannot be deleted directly."
+                    );
 
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = transaction;
-        cmd.CommandText =
-            $"DELETE FROM {eventsTable} WHERE account_id = $account AND calendar_id = $calendarId AND id = $id";
-        cmd.AddValue(AccountParam, account);
-        cmd.AddValue(CalendarIdParam, calendarId);
-        cmd.AddValue(IdParam, eventId);
-        if (cmd.ExecuteNonQuery() == 0)
-            throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
-        transaction.Commit();
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText =
+                    $"DELETE FROM {eventsTable} WHERE account_id = $account AND calendar_id = $calendarId AND id = $id";
+                cmd.AddValue(AccountParam, account);
+                cmd.AddValue(CalendarIdParam, calendarId);
+                cmd.AddValue(IdParam, eventId);
+                if (cmd.ExecuteNonQuery() == 0)
+                    throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
+            },
+            calendarId
+        );
     }
 
     public (CalendarRecord Calendar, int Imported, int Updated, int Removed) ImportIcsIntoLocalCalendar(
@@ -194,96 +213,93 @@ internal sealed partial class CalendarStore
     )
     {
         var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            var account = access.Account;
-            access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-                ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-            if (calendar.SourceKind != CalendarSourceKind.Local)
-                throw CalendarException.FailedPrecondition(
-                    CalendarReadOnlyReason,
-                    "Only local calendars accept direct .ics imports."
-                );
+        return db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
+            {
+                var account = db.CurrentAccount;
+                var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+                if (calendar.SourceKind != CalendarSourceKind.Local)
+                    throw CalendarException.FailedPrecondition(
+                        CalendarReadOnlyReason,
+                        "Only local calendars accept direct .ics imports."
+                    );
 
-            var (imported, updated, removed, savedEvents) = ReconcileEventsByUidCore(
-                connection,
-                transaction,
-                account,
-                calendarId,
-                preparedEvents,
-                pruneMissing: replaceExisting
-            );
-            var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
-            var (objects, relations) = BuildEventChangeMetadata(refreshed, savedEvents);
-            return new BusinessChange<(CalendarRecord, int, int, int)>(
-                (refreshed, imported, updated, removed),
-                objects,
-                relations
-            );
-        });
+                var (imported, updated, removed) = ReconcileEventsByUidCore(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    preparedEvents,
+                    pruneMissing: replaceExisting
+                );
+                var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
+                return (refreshed, imported, updated, removed);
+            },
+            calendarId
+        );
     }
 
     public SubscriptionApplyResult ApplySubscriptionSnapshot(string calendarId, ParsedIcsCalendar parsed)
     {
         var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            var account = access.Account;
-            access.Require(CalendarUri(account, calendarId), AccessMode.Read | AccessMode.Write);
-            var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-                ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-            if (calendar.SourceKind != CalendarSourceKind.Subscription)
-                throw CalendarException.FailedPrecondition(
-                    "INVALID_CALENDAR_SOURCE",
-                    "Only subscription calendars accept subscription snapshots."
-                );
-
-            var now = DateTimeOffset.UtcNow;
-            var nextUpstreamTitle = !string.IsNullOrWhiteSpace(parsed.UpstreamTitle)
-                ? parsed.UpstreamTitle.Trim()
-                : calendar.UpstreamTitle;
-            var nextDesc =
-                !string.IsNullOrWhiteSpace(parsed.Description) && string.IsNullOrWhiteSpace(calendar.Description)
-                    ? parsed.Description.Trim()
-                    : calendar.Description;
-
-            using (var updateCal = connection.CreateCommand())
+        return db.Transaction(
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
             {
-                updateCal.Transaction = transaction;
-                updateCal.CommandText = $"""
-                    UPDATE {calendarsTable}
-                    SET upstream_title = $upstreamTitle,
-                        description = $desc,
-                        last_sync_utc = $now,
-                        last_sync_error = '',
-                        updated_utc = $now
-                    WHERE account_id = $account AND id = $id
-                    """;
-                updateCal.AddValue(UpstreamTitleParam, nextUpstreamTitle);
-                updateCal.AddValue(DescParam, nextDesc);
-                updateCal.AddValue(NowParam, FormatUtc(now));
-                updateCal.AddValue(AccountParam, account);
-                updateCal.AddValue(IdParam, calendarId);
-                updateCal.ExecuteNonQuery();
-            }
+                var account = db.CurrentAccount;
+                var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+                if (calendar.SourceKind != CalendarSourceKind.Subscription)
+                    throw CalendarException.FailedPrecondition(
+                        "INVALID_CALENDAR_SOURCE",
+                        "Only subscription calendars accept subscription snapshots."
+                    );
 
-            var (imported, updated, removed, savedEvents) = ReconcileEventsByUidCore(
-                connection,
-                transaction,
-                account,
-                calendarId,
-                preparedEvents,
-                pruneMissing: true
-            );
-            var refreshed = ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
-            var (objects, relations) = BuildEventChangeMetadata(refreshed, savedEvents);
-            return new BusinessChange<SubscriptionApplyResult>(
-                new(calendarId, imported + updated, removed),
-                objects,
-                relations
-            );
-        });
+                var now = DateTimeOffset.UtcNow;
+                var nextUpstreamTitle = !string.IsNullOrWhiteSpace(parsed.UpstreamTitle)
+                    ? parsed.UpstreamTitle.Trim()
+                    : calendar.UpstreamTitle;
+                var nextDesc =
+                    !string.IsNullOrWhiteSpace(parsed.Description) && string.IsNullOrWhiteSpace(calendar.Description)
+                        ? parsed.Description.Trim()
+                        : calendar.Description;
+
+                using (var updateCal = connection.CreateCommand())
+                {
+                    updateCal.Transaction = transaction;
+                    updateCal.CommandText = $"""
+                        UPDATE {calendarsTable}
+                        SET upstream_title = $upstreamTitle,
+                            description = $desc,
+                            last_sync_utc = $now,
+                            last_sync_error = '',
+                            updated_utc = $now
+                        WHERE account_id = $account AND id = $id
+                        """;
+                    updateCal.AddValue(UpstreamTitleParam, nextUpstreamTitle);
+                    updateCal.AddValue(DescParam, nextDesc);
+                    updateCal.AddValue(NowParam, FormatUtc(now));
+                    updateCal.AddValue(AccountParam, account);
+                    updateCal.AddValue(IdParam, calendarId);
+                    updateCal.ExecuteNonQuery();
+                }
+
+                var (imported, updated, removed) = ReconcileEventsByUidCore(
+                    connection,
+                    transaction,
+                    account,
+                    calendarId,
+                    preparedEvents,
+                    pruneMissing: true
+                );
+                return new SubscriptionApplyResult(calendarId, imported + updated, removed);
+            },
+            calendarId
+        );
     }
 
     public CalendarRecord EnsurePluginCalendar(PluginCalendarSpec spec)
@@ -296,21 +312,17 @@ internal sealed partial class CalendarStore
             JsonOptions
         );
 
-        return submissions.Write(database, (connection, transaction) =>
-        {
-            access.Require(CalendarCollectionUri, AccessMode.Read | AccessMode.Write);
-            var account = access.Account;
-            var record = EnsurePluginCalendarCore(
+        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+            EnsurePluginCalendarCore(
                 connection,
                 transaction,
-                account,
+                db.CurrentAccount,
                 spec,
                 normalizedTz,
                 normalizedColor,
                 localizedJson
-            );
-            return new BusinessChange<CalendarRecord>(record, [record.Reference], []);
-        });
+            )
+        );
     }
 
     public CalendarSyncResult UpsertPluginEvents(PluginCalendarUpsertBatch batch)
@@ -324,10 +336,9 @@ internal sealed partial class CalendarStore
         );
         var preparedEvents = batch.Events.Select(PrepareDraft).ToArray();
 
-        return submissions.Write(database, (connection, transaction) =>
+        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            access.Require(CalendarCollectionUri, AccessMode.Read | AccessMode.Write);
-            var account = access.Account;
+            var account = db.CurrentAccount;
             var calendar = EnsurePluginCalendarCore(
                 connection,
                 transaction,
@@ -337,7 +348,7 @@ internal sealed partial class CalendarStore
                 normalizedColor,
                 localizedJson
             );
-            var (imported, updated, removed, savedEvents) = ReconcileEventsByUidCore(
+            var (imported, updated, removed) = ReconcileEventsByUidCore(
                 connection,
                 transaction,
                 account,
@@ -360,12 +371,7 @@ internal sealed partial class CalendarStore
                 touch.ExecuteNonQuery();
             }
 
-            var (objects, relations) = BuildEventChangeMetadata(calendar, savedEvents);
-            return new BusinessChange<CalendarSyncResult>(
-                new(calendar.Id, imported + updated, removed),
-                objects,
-                relations
-            );
+            return new CalendarSyncResult(calendar.Id, imported + updated, removed);
         });
     }
 
@@ -385,29 +391,27 @@ internal sealed partial class CalendarStore
         if (uids.Length == 0)
             return 0;
 
-        access.Require(CalendarCollectionUri, AccessMode.Read | AccessMode.Write);
-        var account = access.Account;
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        var calendar = FindPluginCalendar(connection, transaction, account, pluginId, calendarKey);
-        if (calendar is null)
-            return 0;
+        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        {
+            var account = db.CurrentAccount;
+            var calendar = FindPluginCalendar(connection, transaction, account, pluginId, calendarKey);
+            if (calendar is null)
+                return 0;
 
-        access.Require(CalendarUri(account, calendar.Id), AccessMode.Read | AccessMode.Write);
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = transaction;
-        cmd.CommandText = $"""
-            DELETE FROM {eventsTable}
-            WHERE account_id = $account
-              AND calendar_id = $calendarId
-              AND ical_uid IN (SELECT value FROM json_each($uids))
-            """;
-        cmd.AddValue(AccountParam, account);
-        cmd.AddValue(CalendarIdParam, calendar.Id);
-        cmd.AddValue("$uids", JsonSerializer.Serialize(uids));
-        var deleted = cmd.ExecuteNonQuery();
-        transaction.Commit();
-        return deleted;
+            db.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, calendar.Id);
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = $"""
+                DELETE FROM {eventsTable}
+                WHERE account_id = $account
+                  AND calendar_id = $calendarId
+                  AND ical_uid IN (SELECT value FROM json_each($uids))
+                """;
+            cmd.AddValue(AccountParam, account);
+            cmd.AddValue(CalendarIdParam, calendar.Id);
+            cmd.AddValue("$uids", JsonSerializer.Serialize(uids));
+            return cmd.ExecuteNonQuery();
+        });
     }
 
     private CalendarRecord EnsurePluginCalendarCore(
@@ -427,7 +431,7 @@ internal sealed partial class CalendarStore
 
         if (FindPluginCalendar(connection, transaction, account, pluginId, calendarKey) is { } existing)
         {
-            access.Require(CalendarUri(account, existing.Id), AccessMode.Read | AccessMode.Write);
+            db.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, existing.Id);
             using var update = connection.CreateCommand();
             update.Transaction = transaction;
             update.CommandText = $"""
@@ -501,7 +505,7 @@ internal sealed partial class CalendarStore
         return reader.Read() ? ReadCalendarRow(reader) : null;
     }
 
-    private (int Imported, int Updated, int Removed, List<CalendarEventRecord> Saved) ReconcileEventsByUidCore(
+    private (int Imported, int Updated, int Removed) ReconcileEventsByUidCore(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -512,7 +516,6 @@ internal sealed partial class CalendarStore
     {
         var existingByKey = LoadEventKeysByUid(connection, transaction, account, calendarId);
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
-        var saved = new List<CalendarEventRecord>(drafts.Length);
         var now = DateTimeOffset.UtcNow;
         var imported = 0;
         var updated = 0;
@@ -525,16 +528,14 @@ internal sealed partial class CalendarStore
                 UpdateEventRow(connection, transaction, account, calendarId, existingId, draft, null, null, now);
                 seenIds.Add(existingId);
                 updated++;
-                saved.Add(ReadEventByIdCore(connection, transaction, account, calendarId, existingId)!);
             }
             else
             {
                 var id = Guid.NewGuid().ToString("D");
-                var created = InsertEventCore(connection, transaction, account, calendarId, id, draft, "", "", "", now);
+                _ = InsertEventCore(connection, transaction, account, calendarId, id, draft, "", "", "", now);
                 existingByKey[key] = id;
                 seenIds.Add(id);
                 imported++;
-                saved.Add(created);
             }
         }
 
@@ -546,7 +547,7 @@ internal sealed partial class CalendarStore
                 removed = DeleteEventIdsCore(connection, transaction, account, calendarId, toDelete);
         }
 
-        return (imported, updated, removed, saved);
+        return (imported, updated, removed);
     }
 
     private Dictionary<(string IcalUid, string RecurrenceId), string> LoadEventKeysByUid(
@@ -798,21 +799,6 @@ internal sealed partial class CalendarStore
             CreatedAt: ParseUtc(ReadString(reader, "created_utc")),
             UpdatedAt: ParseUtc(ReadString(reader, "updated_utc"))
         );
-
-    private static (List<DataReference> Objects, List<DataRelation> Relations) BuildEventChangeMetadata(
-        CalendarRecord calendar,
-        List<CalendarEventRecord> events
-    )
-    {
-        var objects = new List<DataReference>(events.Count + 1) { calendar.Reference };
-        var relations = new List<DataRelation>(events.Count);
-        foreach (var evRef in events.Select(ev => ev.Reference))
-        {
-            objects.Add(evRef);
-            relations.Add(new(calendar.Reference, evRef, "contains"));
-        }
-        return (objects, relations);
-    }
 
     private static void ValidatePluginSpec(PluginCalendarSpec spec)
     {

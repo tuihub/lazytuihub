@@ -6,10 +6,6 @@ import type {
   CapabilityInvokeResponse,
   CapabilityParameter,
   CapabilityParameterKind,
-  DaoCapability,
-  DaoPluginRequirement,
-  DaoPublication,
-  DaoRequirement,
   DaoResponse,
   FsBrowseResponse,
   NodesResponse,
@@ -21,8 +17,10 @@ import type {
   PluginToggleResponse,
   PluginView,
   RetentionView,
+  SchemaMigrationTrack,
   WebPageSummary,
   WebStatusResponse,
+  WorkflowBoundaryPort,
   WorkflowCatalogResponse,
   WorkflowConnection,
   WorkflowDataReference,
@@ -87,6 +85,15 @@ function normalizeConnection(raw: Partial<WorkflowConnection> | undefined): Work
   };
 }
 
+function normalizeBoundaryPort(
+  raw: Partial<WorkflowBoundaryPort> | undefined,
+): WorkflowBoundaryPort {
+  return {
+    node: raw?.node ?? '',
+    port: raw?.port ?? '',
+  };
+}
+
 function normalizeDataReference(
   raw: Partial<WorkflowDataReference> | undefined,
 ): WorkflowDataReference | null {
@@ -113,6 +120,8 @@ interface RawWorkflowDefinition {
   nodes?: RawWorkflowNode[];
   connections?: Partial<WorkflowConnection>[];
   bufferCapacity?: number;
+  inputs?: Partial<WorkflowBoundaryPort>[];
+  outputs?: Partial<WorkflowBoundaryPort>[];
 }
 
 interface RawWorkflowPlan {
@@ -128,6 +137,8 @@ interface RawWorkflowPlan {
   }>;
   connections?: Partial<WorkflowConnection>[];
   unavailablePeers?: Record<string, string>;
+  inputs?: Partial<WorkflowBoundaryPort>[];
+  outputs?: Partial<WorkflowBoundaryPort>[];
 }
 
 interface RawWorkflowOverview {
@@ -153,6 +164,8 @@ function normalizeWorkflowDefinition(
     })),
     connections: (raw?.connections ?? []).map(normalizeConnection),
     bufferCapacity: Number(raw?.bufferCapacity ?? 0),
+    inputs: (raw?.inputs ?? []).map(normalizeBoundaryPort),
+    outputs: (raw?.outputs ?? []).map(normalizeBoundaryPort),
   };
 }
 
@@ -173,6 +186,8 @@ function normalizeWorkflowPlan(raw: RawWorkflowPlan | undefined): WorkflowPlan |
     })),
     connections: (raw.connections ?? []).map(normalizeConnection),
     unavailablePeers: normalizeStringMap(raw.unavailablePeers),
+    inputs: (raw.inputs ?? []).map(normalizeBoundaryPort),
+    outputs: (raw.outputs ?? []).map(normalizeBoundaryPort),
   };
 }
 
@@ -192,30 +207,10 @@ function normalizeWorkflowOverview(raw: RawWorkflowOverview | undefined): Workfl
   };
 }
 
-function normalizeDaoCapability(raw: Partial<DaoCapability> | undefined): DaoCapability {
-  return {
-    mode: raw?.mode ?? '',
-    contract: raw?.contract ?? '',
-    instance: raw?.instance ?? '',
-    backend: raw?.backend ?? '',
-  };
-}
-
-function normalizeDaoRequirement(raw: Partial<DaoRequirement> | undefined): DaoRequirement {
-  return {
-    key: raw?.key ?? '',
-    mode: raw?.mode ?? '',
-    contract: raw?.contract ?? '',
-    instance: raw?.instance ?? '',
-    backend: raw?.backend ?? '',
-  };
-}
-
 interface RawRetentionTargetView {
   saved?: {
     owner?: string;
-    requirement?: Partial<DaoRequirement>;
-    table?: { tableNamespace?: string; table?: string };
+    collection?: string;
     enabled?: boolean;
     lastCleanTime?: string;
     lastDeletedCount?: number;
@@ -230,11 +225,7 @@ function normalizeRetentionView(raw: RawRetentionTargetView | undefined): Retent
   return {
     saved: {
       owner: saved?.owner ?? '',
-      requirement: saved?.requirement ? normalizeDaoRequirement(saved.requirement) : null,
-      table: {
-        tableNamespace: saved?.table?.tableNamespace ?? '',
-        table: saved?.table?.table ?? '',
-      },
+      collection: saved?.collection ?? '',
       enabled: Boolean(saved?.enabled),
       lastCleanTime: saved?.lastCleanTime || null,
       lastDeletedCount: Number(saved?.lastDeletedCount ?? 0),
@@ -425,32 +416,6 @@ export async function inspectWorkflowCatalog(): Promise<WorkflowCatalogResponse>
   };
 }
 
-export async function saveWorkflow(definition: WorkflowDefinition): Promise<WorkflowOverview> {
-  const payload = {
-    definition: {
-      workflow: definition.workflow,
-      nodes: definition.nodes.map((node) => ({
-        id: node.id,
-        type: node.type,
-        ...(node.pluginId ? { pluginId: node.pluginId } : {}),
-        ...(node.requiredResources.length > 0 ? { requiredResources: node.requiredResources } : {}),
-        settingsJson: node.settingsJson,
-      })),
-      connections: definition.connections,
-      bufferCapacity: definition.bufferCapacity,
-    },
-  };
-
-  const raw = await hostFetchJson<{ workflow?: RawWorkflowOverview }>(
-    '/api/v1/workflows:saveWorkflow',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    },
-  );
-  return normalizeWorkflowOverview(raw?.workflow);
-}
-
 export async function executeWorkflow(workflowName: string): Promise<WorkflowExecuteResponse> {
   interface RawExecute {
     workflow?: string;
@@ -617,8 +582,6 @@ export async function inspectPluginCatalog(): Promise<PluginsResponse> {
           tasks?: unknown[];
           hasCleanup?: boolean;
           hasUninstall?: boolean;
-          daoOffers?: Partial<DaoCapability>[];
-          daoRequirements?: Partial<DaoRequirement>[];
           pages?: unknown[];
         };
       };
@@ -659,8 +622,6 @@ export async function inspectPluginCatalog(): Promise<PluginsResponse> {
           tasks: Array.isArray(decl?.tasks) ? decl.tasks : [],
           hasCleanup: Boolean(decl?.hasCleanup),
           hasUninstall: Boolean(decl?.hasUninstall),
-          daoOffers: (decl?.daoOffers ?? []).map(normalizeDaoCapability),
-          daoRequirements: (decl?.daoRequirements ?? []).map(normalizeDaoRequirement),
           pages: Array.isArray(decl?.pages) ? decl.pages : [],
         },
       },
@@ -742,34 +703,26 @@ export async function invokePluginHook(
 export async function inspectDao(): Promise<DaoResponse> {
   interface RawDao {
     cleanupNotice?: string;
-    providers?: Array<{ provider?: string; capability?: Partial<DaoCapability> }>;
-    requirements?: Array<{
-      plugin?: string;
-      daoRequirements?: Partial<DaoRequirement>[];
-      daoOffers?: Partial<DaoCapability>[];
-      activation?: string;
-      reason?: string;
+    migrations?: Array<{
+      ownerId?: string;
+      appliedCount?: number;
+      latestMigrationId?: string;
+      lastApplyTime?: string;
     }>;
     retention?: RawRetentionTargetView[];
   }
 
   const raw = await hostFetchJson<RawDao>('/api/v1/dao:inspect');
-  const providers: DaoPublication[] = (raw?.providers ?? []).map((pub) => ({
-    provider: pub.provider ?? '',
-    capability: normalizeDaoCapability(pub.capability),
-  }));
-  const requirements: DaoPluginRequirement[] = (raw?.requirements ?? []).map((req) => ({
-    plugin: req.plugin ?? '',
-    daoRequirements: (req.daoRequirements ?? []).map(normalizeDaoRequirement),
-    daoOffers: (req.daoOffers ?? []).map(normalizeDaoCapability),
-    activation: req.activation ?? '',
-    reason: req.reason || null,
+  const migrations: SchemaMigrationTrack[] = (raw?.migrations ?? []).map((track) => ({
+    ownerId: track.ownerId ?? '',
+    appliedCount: Number(track.appliedCount ?? 0),
+    latestMigrationId: track.latestMigrationId ?? '',
+    lastApplyTime: track.lastApplyTime || null,
   }));
 
   return {
     cleanupNotice: raw?.cleanupNotice ?? '',
-    providers,
-    requirements,
+    migrations,
     retention: (raw?.retention ?? []).map(normalizeRetentionView),
   };
 }
@@ -785,23 +738,29 @@ export async function cleanDaoRetention(): Promise<RetentionView[]> {
   return (raw?.retention ?? []).map(normalizeRetentionView);
 }
 
-export async function pauseDaoRetention(owner: string, table: string): Promise<RetentionView[]> {
+export async function pauseDaoRetention(
+  owner: string,
+  collection: string,
+): Promise<RetentionView[]> {
   const raw = await hostFetchJson<{ retention?: RawRetentionTargetView[] }>(
     '/api/v1/dao:pauseDaoRetention',
     {
       method: 'POST',
-      body: JSON.stringify({ owner, table }),
+      body: JSON.stringify({ owner, collection }),
     },
   );
   return (raw?.retention ?? []).map(normalizeRetentionView);
 }
 
-export async function resumeDaoRetention(owner: string, table: string): Promise<RetentionView[]> {
+export async function resumeDaoRetention(
+  owner: string,
+  collection: string,
+): Promise<RetentionView[]> {
   const raw = await hostFetchJson<{ retention?: RawRetentionTargetView[] }>(
     '/api/v1/dao:resumeDaoRetention',
     {
       method: 'POST',
-      body: JSON.stringify({ owner, table }),
+      body: JSON.stringify({ owner, collection }),
     },
   );
   return (raw?.retention ?? []).map(normalizeRetentionView);

@@ -18,11 +18,11 @@ public sealed class NodeRegistry
     public IEnumerable<string> PacketOperations(PacketExecutionMode mode) =>
         nodes.Values.Where(node => node.Mode == mode).Select(node => node.Descriptor.Type);
 
-    public Task<byte[]> InvokePacketAsync(
+    public Task<IReadOnlyList<WirePacket>> InvokePacketAsync(
         string operation,
         PacketExecutionMode mode,
         IReadOnlySet<string> resources,
-        byte[] input,
+        IReadOnlyList<WirePacket> inputs,
         JsonElement settings,
         CancellationToken token
     )
@@ -31,7 +31,7 @@ public sealed class NodeRegistry
             throw new InstanceUnavailableException($"Packet operation '{operation}' is unavailable.");
         if (node.Descriptor.RequiredResource is { } required && !resources.Contains(required))
             throw new InstanceUnavailableException($"This instance does not offer '{required}'.");
-        return node.InvokePacket(input, settings, token);
+        return node.InvokePacket(inputs, settings, token);
     }
 
     public void Import(NodeRegistry source)

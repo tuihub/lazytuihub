@@ -25,7 +25,7 @@ internal sealed class NodeInbox
                 plan.Connections.Count(edge =>
                     string.Equals(edge.Target, nodeId, StringComparison.Ordinal)
                     && string.Equals(edge.TargetPort, port.Name, StringComparison.Ordinal)
-                ),
+                ) + (plan.Inputs.Contains(new PipelinePort(nodeId, port.Name)) ? 1 : 0),
             StringComparer.Ordinal
         );
         synchronized = node

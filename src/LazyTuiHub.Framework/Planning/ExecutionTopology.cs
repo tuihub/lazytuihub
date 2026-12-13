@@ -1,21 +1,36 @@
 namespace LazyTuiHub.Framework;
 
-public sealed class ExecutionTopology(
-    string instance,
-    IReadOnlySet<string> resources,
-    IReadOnlyList<IExecutionPeer> peers
-)
+public sealed class ExecutionTopology
 {
     public const string PrimaryWorkspace = "workspace.primary";
+    private const string InstanceResourcePrefix = "instance:";
+    private readonly IReadOnlyList<IExecutionPeer> peers;
+
+    public ExecutionTopology(string instance, IReadOnlySet<string> resources, IReadOnlyList<IExecutionPeer> peers)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instance);
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(peers);
+        Instance = instance;
+        this.peers = peers;
+        var effectiveResources = new HashSet<string>(resources, StringComparer.Ordinal) { InstanceResource(instance) };
+        Resources = effectiveResources;
+        LocalInventory = new(instance, effectiveResources, [], new Dictionary<string, string>(StringComparer.Ordinal));
+    }
+
     public static ExecutionTopology Standalone { get; } =
         new("local", new HashSet<string>(StringComparer.Ordinal) { PrimaryWorkspace }, []);
 
-    public string Instance => instance;
-    public IReadOnlySet<string> Resources => resources;
-    public IReadOnlyList<IExecutionPeer> Peers => peers;
+    public static string InstanceResource(string instance)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(instance);
+        return $"{InstanceResourcePrefix}{instance}";
+    }
 
-    public ExecutionSnapshot LocalInventory { get; } =
-        new(instance, resources, [], new Dictionary<string, string>(StringComparer.Ordinal));
+    public string Instance { get; }
+    public IReadOnlySet<string> Resources { get; }
+    public IReadOnlyList<IExecutionPeer> Peers => peers;
+    public ExecutionSnapshot LocalInventory { get; }
 
     public async Task<ExecutionSnapshot> InspectAsync(CancellationToken token)
     {
@@ -42,13 +57,13 @@ public sealed class ExecutionTopology(
             .Select(report => (report.Peer, Inventory: report.Inventory!))
             .OrderBy(report => report.Inventory.Instance, StringComparer.Ordinal)
             .ToArray();
-        var names = new HashSet<string>(StringComparer.Ordinal) { instance };
+        var names = new HashSet<string>(StringComparer.Ordinal) { Instance };
         var duplicate = available.Select(report => report.Inventory.Instance).FirstOrDefault(id => !names.Add(id));
         if (duplicate is not null)
             throw new InvalidOperationException($"Duplicate execution instance '{duplicate}'.");
         return new(
-            instance,
-            resources,
+            Instance,
+            Resources,
             available,
             reports
                 .Where(report => report.Failure is not null)

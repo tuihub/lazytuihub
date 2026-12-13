@@ -13,26 +13,19 @@ internal sealed partial class GameLibrary
     private const string ConnectionsResource = "connections";
     private const string OriginId = "$origin";
     private const string EvidenceId = "$evidence";
-    private readonly string origins;
-    private readonly string holdings;
-    private readonly string activity;
-    private readonly string overrides;
+    private readonly string origins = db.Table("connections");
+    private readonly string holdings = db.Table("inventory");
+    private readonly string activity = db.Table("activity");
+    private readonly string overrides = db.Table("overrides");
 
-    public bool CanReadConnections =>
-        access.Allows(ResourceUri.InAccount(PluginProject.Id, access.Account, ConnectionsResource), AccessMode.Read);
-    public bool CanManageConnections =>
-        access.Allows(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, ConnectionsResource),
-            AccessMode.Read | AccessMode.Write
-        );
+    public bool CanReadConnections => db.Allows(ConnectionsResource, AccessMode.Read);
+    public bool CanManageConnections => db.Allows(ConnectionsResource, AccessMode.Read | AccessMode.Write);
 
-    internal void RequireOrigins(AccessMode mode) =>
-        access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, ConnectionsResource), mode);
+    internal void RequireOrigins(AccessMode mode) => db.Require(ConnectionsResource, mode);
 
     public IReadOnlyList<GameOrigin> Origins()
     {
-        RequireOrigins(AccessMode.Read);
-        using var connection = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read);
         using var cmd = Command(
             connection,
             null,
@@ -58,8 +51,7 @@ internal sealed partial class GameLibrary
 
     internal GameOrigin Connect(string provider, PlatformIdentity identity, bool local, string credential)
     {
-        RequireOrigins(AccessMode.Read | AccessMode.Write);
-        using var connection = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
         using var cmd = Command(
             connection,
             null,
@@ -93,8 +85,7 @@ internal sealed partial class GameLibrary
 
     internal string Credential(GameOrigin origin)
     {
-        RequireOrigins(AccessMode.Read | AccessMode.Write);
-        using var connection = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
         using var cmd = Command(
             connection,
             null,
@@ -108,8 +99,7 @@ internal sealed partial class GameLibrary
 
     public void Disconnect(string id)
     {
-        RequireOrigins(AccessMode.Write);
-        using var connection = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Write);
         using var cmd = Command(
             connection,
             null,
@@ -128,11 +118,7 @@ internal sealed partial class GameLibrary
     )
     {
         RequireOrigins(AccessMode.Read | AccessMode.Write);
-        access.Require(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, Collection),
-            AccessMode.Read | AccessMode.Write
-        );
-        return storage.Write(database, (connection, transaction) =>
+        return db.Transaction(Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
             using var stamp = Command(
                 connection,
@@ -168,11 +154,10 @@ internal sealed partial class GameLibrary
                 (OriginId, origin.Id)
             );
             clearActivity.ExecuteNonQuery();
-            var registered = new List<DataReference>();
             foreach (var row in rows)
             {
                 token.ThrowIfCancellationRequested();
-                var game = ResolveInventoryGame(connection, transaction, origin, row, registered);
+                var game = ResolveInventoryGame(connection, transaction, origin, row);
                 using var save = Command(
                     connection,
                     transaction,
@@ -204,17 +189,11 @@ internal sealed partial class GameLibrary
                 }
             }
             token.ThrowIfCancellationRequested();
-            return new BusinessChange<int>(rows.Count, registered, []);
+            return rows.Count;
         });
     }
 
-    private string ResolveInventoryGame(
-        DbConnection connection,
-        DbTransaction tx,
-        GameOrigin origin,
-        PlatformGame item,
-        List<DataReference> registered
-    )
+    private string ResolveInventoryGame(DbConnection connection, DbTransaction tx, GameOrigin origin, PlatformGame item)
     {
         // An explicit previous assignment survives disappearance and reappearance.
         using var prior = Command(
@@ -238,7 +217,7 @@ internal sealed partial class GameLibrary
                 return existing;
         }
         if (item.Path is not null && item.Installation?.Store is null && origin.Provider is "discover" or "folder")
-            return RegisterGame(connection, tx, item.Title, registered);
+            return Insert(connection, tx, item.Title).Id;
         var key = new CatalogKey(item.Installation?.Store ?? origin.Provider, item.Id);
         var match = index.Match(key);
         var gamesFound = new HashSet<string>(StringComparer.Ordinal);
@@ -260,23 +239,15 @@ internal sealed partial class GameLibrary
         }
         if (gamesFound.Count == 1)
             return gamesFound.Single();
-        return RegisterGame(connection, tx, item.Title, registered);
-    }
-
-    private string RegisterGame(DbConnection connection, DbTransaction tx, string title, List<DataReference> registered)
-    {
-        var entry = Insert(connection, tx, title);
-        registered.Add(Reference(entry.Id));
-        return entry.Id;
+        return Insert(connection, tx, item.Title).Id;
     }
 
     internal Dictionary<CatalogKey, string> SourceTitles(string origin)
     {
-        RequireOrigins(AccessMode.Read);
         var visible = List().ToDictionary(entry => entry.Id, entry => entry.Title, StringComparer.Ordinal);
-        using var db = database.Open();
+        using var connection = db.Open(ConnectionsResource, AccessMode.Read);
         using var command = Command(
-            db,
+            connection,
             null,
             $"SELECT provider,external,game FROM {observations} WHERE account=$account AND origin=$origin AND present=1 ORDER BY provider,external,game",
             (OriginId, origin)
@@ -296,11 +267,10 @@ internal sealed partial class GameLibrary
 
     private GameEntry MoveObservation(string origin, string evidence, string? target, string? title)
     {
-        RequireOrigins(AccessMode.Read | AccessMode.Write);
-        return storage.Write(database, (db, tx) =>
+        return db.Transaction(ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
         {
             using var previous = Command(
-                db,
+                connection,
                 tx,
                 $"SELECT game FROM {holdings} WHERE account=$account AND origin=$origin AND evidence=$evidence",
                 (OriginId, origin),
@@ -309,9 +279,11 @@ internal sealed partial class GameLibrary
             if (previous.ExecuteScalar() is not string from)
                 throw new KeyNotFoundException("Library observation not found.");
             Require(from, AccessMode.Read | AccessMode.Write);
-            var entry = target is not null ? Get(db, tx, target, AccessMode.Write) : Insert(db, tx, title!);
+            var entry = target is not null
+                ? Get(connection, tx, target, AccessMode.Write)
+                : Insert(connection, tx, title!);
             using var cmd = Command(
-                db,
+                connection,
                 tx,
                 $"""
                 UPDATE {holdings} SET game=$id WHERE account=$account AND
@@ -324,7 +296,7 @@ internal sealed partial class GameLibrary
                 (EvidenceId, evidence)
             );
             cmd.ExecuteNonQuery();
-            return new BusinessChange<GameEntry>(entry, target is null ? [Reference(entry.Id)] : [], []);
+            return entry;
         });
     }
 
@@ -333,10 +305,9 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        var visible = access.ReadableChildren(ResourceUri.InAccount(PluginProject.Id, access.Account, Collection));
-        using var db = database.Open();
+        using var connection = db.OpenScoped();
         using var cmd = Command(
-            db,
+            connection,
             null,
             $"""
             SELECT h.origin,count(DISTINCT h.game)
@@ -346,7 +317,7 @@ internal sealed partial class GameLibrary
               AND ($ids IS NULL OR g.id IN (SELECT value FROM json_each($ids)))
             GROUP BY h.origin
             """,
-            ("$ids", visible is null ? null : JsonSerializer.Serialize(visible))
+            ("$ids", db.ReadableChildrenJson(Collection))
         );
         using var rows = cmd.ExecuteReader();
         while (rows.Read())
@@ -387,9 +358,9 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, InventorySummary>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        using var db = database.Open();
+        using var connection = db.OpenScoped();
         using var cmd = Command(
-            db,
+            connection,
             null,
             $"""
             SELECT h.game,count(DISTINCT CASE WHEN NOT h.local THEN h.origin END) AS accounts,count(DISTINCT h.physical) AS installs,
@@ -425,7 +396,7 @@ internal sealed partial class GameLibrary
         if (origin is not null)
             RequireOrigins(AccessMode.Read);
         var counts = InventorySummaries(origin);
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         var snapshots = new Dictionary<string, List<GameMetadata>>(StringComparer.Ordinal);
         using (
             var cmd = Command(
@@ -549,19 +520,14 @@ internal sealed partial class GameLibrary
             _ => throw new ArgumentException($"Unknown shelf scope '{scope}'.", nameof(scope)),
         };
 
-    private List<GameAvailability> Availability(DbConnection db, DbTransaction tx, string id)
+    private List<GameAvailability> Availability(DbConnection connection, DbTransaction tx, string id)
     {
         var list = new List<GameAvailability>();
         var physical = new HashSet<string>(StringComparer.Ordinal);
-        if (
-            !access.Allows(
-                ResourceUri.InAccount(PluginProject.Id, access.Account, ConnectionsResource),
-                AccessMode.Read
-            )
-        )
+        if (!CanReadConnections)
             return list;
         using var cmd = Command(
-            db,
+            connection,
             tx,
             $"""
             SELECT h.origin AS id,h.provider,CASE WHEN h.local THEN h.device ELSE h.label END AS label,

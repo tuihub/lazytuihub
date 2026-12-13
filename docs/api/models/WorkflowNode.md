@@ -4,21 +4,21 @@
 
 A single configured node instance inside a workflow graph.
 
-- **`id` (required)**: `string`
+- **`id`**: `string`, readOnly
 
-  Required. Node identifier unique within the workflow definition.
-- **`type` (required)**: `string`
+  Output only. Node identifier unique within the workflow definition.
+- **`pluginId`**: `string`, readOnly
 
-  Required. Registered node type identifier.
-- **`pluginId`**: `string`
+  Output only. Owning plugin identifier retained for diagnostics when missing.
+- **`requiredResources`**: `array of string`, readOnly
 
-  Optional. Owning plugin identifier retained for diagnostics when missing.
-- **`requiredResources`**: `array of string`
+  Output only. Additional resource names required to schedule this node.
+- **`settingsJson`**: `string`, readOnly
 
-  Optional. Additional resource names required to schedule this node.
-- **`settingsJson`**: `string`
+  Output only. Node settings encoded as a UTF-8 JSON object string.
+- **`type`**: `string`, readOnly
 
-  Optional. Node settings encoded as a UTF-8 JSON object string.
+  Output only. Registered node type identifier.
 
 **Example:**
 

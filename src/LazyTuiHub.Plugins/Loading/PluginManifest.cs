@@ -15,7 +15,7 @@ public static partial class PluginManifest
     public static IReadOnlyList<PluginSpec> Read(string directory, Action<string> report)
     {
         using var file = File.OpenRead(Path.Combine(directory, "plugins.json"));
-        var selected = JsonSerializer.Deserialize<PluginSelection[]>(file, PipelineStore.JsonOptions)
+        var selected = JsonSerializer.Deserialize<PluginSelection[]>(file, WorkflowJson.Options)
             ?? throw new JsonException("The distribution must select an array of plugins.");
         var specs = new List<PluginSpec>();
         foreach (var group in selected.GroupBy(item => item?.Id, StringComparer.Ordinal))

@@ -5,6 +5,7 @@ namespace LazyTuiHub.Framework;
 public sealed class NodeContext
 {
     private readonly Func<string, DataPacket, string?, CancellationToken, ValueTask> publish;
+    private readonly Dictionary<string, PortDescriptor> inputPorts;
     private readonly Dictionary<string, PortDescriptor> outputs;
     private readonly IAsyncEnumerable<NodeInput> input;
     private readonly PlannedNode planned;
@@ -28,6 +29,7 @@ public sealed class NodeContext
         Run = run;
         this.input = input;
         this.publish = publish;
+        inputPorts = node.Descriptor.Inputs.ToDictionary(port => port.Name, StringComparer.Ordinal);
         outputs = node.Descriptor.Outputs.ToDictionary(port => port.Name, StringComparer.Ordinal);
     }
 
@@ -36,16 +38,15 @@ public sealed class NodeContext
 
     public IAsyncEnumerable<NodeInput> ReadEventsAsync() => input;
 
-    internal async Task<DataPacket<TOutput>> ExecutePacketAsync<TInput, TOutput>(
-        DataPacket<TInput> packet,
-        Func<DataPacket<TInput>, JsonElement, CancellationToken, Task<DataPacket<TOutput>>> execute,
+    internal async Task<IReadOnlyList<PortPacket>> ExecutePacketAsync(
+        IReadOnlyList<PortPacket> batch,
+        Func<IReadOnlyList<PortPacket>, JsonElement, CancellationToken, Task<IReadOnlyList<PortPacket>>> execute,
         CancellationToken token
     )
-        where TInput : notnull
-        where TOutput : notnull
     {
-        byte[]? wireInput = null;
+        IReadOnlyList<WirePacket>? wireInputs = null;
         var failures = new List<string>();
+        var reference = batch.Count > 0 ? batch[0].Packet.Reference : null;
         foreach (var target in planned.Targets)
         {
             token.ThrowIfCancellationRequested();
@@ -57,22 +58,22 @@ public sealed class NodeContext
             Report("attempt", target.Instance);
             try
             {
-                DataPacket<TOutput> result;
+                IReadOnlyList<PortPacket> result;
                 if (target.Peer is null)
-                    result = await execute(packet, Node.Settings, token);
+                    result = await execute(batch, Node.Settings, token);
                 else
                 {
-                    wireInput ??= JsonSerializer.SerializeToUtf8Bytes(packet, PipelineStore.JsonOptions);
-                    var bytes = await target.Peer.InvokeAsync(
+                    wireInputs ??= EncodeInputs(batch);
+                    var wireOutputs = await target.Peer.InvokeAsync(
                         target.Instance,
                         Node.Type,
                         planned.Requirements,
                         planned.Registration.Mode!.Value,
                         Node.Settings,
-                        wireInput,
+                        wireInputs,
                         token
                     );
-                    result = PacketOperation.Decode<TOutput>(bytes);
+                    result = DecodeOutputs(wireOutputs);
                 }
                 Report("delivered", target.Instance);
                 return result;
@@ -105,7 +106,36 @@ public sealed class NodeContext
         );
 
         void Report(string state, string instance, string? detail = null) =>
-            Run.Progress?.Invoke(new(Node.Id, state, Instance: instance, Detail: detail, Reference: packet.Reference));
+            Run.Progress?.Invoke(new(Node.Id, state, Instance: instance, Detail: detail, Reference: reference));
+    }
+
+    private WirePacket[] EncodeInputs(IReadOnlyList<PortPacket> batch)
+    {
+        var encoded = new WirePacket[batch.Count];
+        for (var i = 0; i < batch.Count; i++)
+        {
+            var item = batch[i];
+            if (!inputPorts.TryGetValue(item.Port, out var port))
+                throw new ArgumentException($"Unknown input port '{item.Port}'.", nameof(batch));
+            encoded[i] = new WirePacket(item.Port, PacketCodec.Encode(port.DataType, item.Packet));
+        }
+        return encoded;
+    }
+
+    private PortPacket[] DecodeOutputs(IReadOnlyList<WirePacket> wireOutputs)
+    {
+        var decoded = new PortPacket[wireOutputs.Count];
+        for (var i = 0; i < wireOutputs.Count; i++)
+        {
+            var item = wireOutputs[i];
+            if (!outputs.TryGetValue(item.Port, out var port))
+                throw new PacketRejectedException(
+                    $"Unknown output port '{item.Port}' returned by '{Node.Type}'.",
+                    new InvalidDataException($"Port '{item.Port}' is undeclared.")
+                );
+            decoded[i] = new PortPacket(item.Port, PacketCodec.Decode(port.DataType, item.Packet));
+        }
+        return decoded;
     }
 
     private bool AuthorizeAttempt(ExecutionTarget target)
@@ -139,5 +169,28 @@ public sealed class NodeContext
                 nameof(messageKey)
             );
         return publish(port, new DataPacket<T>(value, reference), messageKey, cancellationToken);
+    }
+
+    public ValueTask WritePacketAsync(
+        string port,
+        DataPacket packet,
+        CancellationToken cancellationToken,
+        string? messageKey = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+        if (!outputs.TryGetValue(port, out var descriptor))
+            throw new ArgumentException($"Unknown output port '{port}'.", nameof(port));
+        if (!descriptor.DataType.IsInstanceOfType(packet.Payload))
+            throw new ArgumentException(
+                $"Output '{port}' declares {descriptor.DataType}, not {packet.Payload.GetType()}.",
+                nameof(packet)
+            );
+        if ((descriptor.Delivery == PortDelivery.Synchronized) != (messageKey is not null))
+            throw new ArgumentException(
+                $"Output '{port}' requires a key exactly when synchronized.",
+                nameof(messageKey)
+            );
+        return publish(port, packet, messageKey, cancellationToken);
     }
 }

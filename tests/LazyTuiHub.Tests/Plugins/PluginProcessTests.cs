@@ -46,28 +46,9 @@ public sealed class PluginProcessTests
                 "--pipeline-name",
                 "rss.ingest"
             );
-            definition = definition with
-            {
-                BufferCapacity = 1,
-                Nodes = definition
-                    .Nodes.Select(node =>
-                        node with
-                        {
-                            Settings = JsonSerializer.SerializeToElement(
-                                new { preserved = new { text = "opaque settings" }, interval = "00:00:07" }
-                            ),
-                        }
-                    )
-                    .ToArray(),
-            };
-            var file = Path.Combine(workspace.DirectoryPath, "workflow.json");
-            await File.WriteAllTextAsync(
-                file,
-                JsonSerializer.Serialize(definition, PipelineStore.JsonOptions),
-                TestContext.Current.CancellationToken
-            );
-            await workspace.SuccessAsync("workflow", "save", "--pipeline-file", file);
-            var saved = await workspace.SuccessAsync("workflow", "definition", "--pipeline-name", "rss.ingest");
+            Assert.Equal(6, definition.Nodes.Count);
+            Assert.Contains(definition.Nodes, node => node.Id == "record" && node.Type == "rss.record-fetch");
+            Assert.Equal([new PipelinePort("store", "output")], definition.Outputs);
             var settings = Path.Combine(workspace.DirectoryPath, "settings.json");
             await File.WriteAllTextAsync(
                 settings,
@@ -81,14 +62,6 @@ public sealed class PluginProcessTests
                 "lazytuihub.plugin.tuihub.rss",
                 "--file",
                 settings
-            );
-            var relations = await workspace.SuccessAsync(
-                "workflow",
-                "relations",
-                "--data-type",
-                "rss.feed",
-                "--data-key",
-                feed.Name.Split('/')[1]
             );
 
             await workspace.SuccessAsync("plugins", "disable", "--plugin", "lazytuihub.plugin.tuihub.rss");
@@ -108,25 +81,8 @@ public sealed class PluginProcessTests
             Assert.Equal("disabled", disabled.Activation);
             Assert.NotEmpty(disabled.Saved.Declaration.Nodes);
             Assert.Equal("00:00:07", disabled.Saved.Settings.GetProperty("refreshInterval").GetString());
-            Assert.Equal(
-                saved,
-                await workspace.SuccessAsync("workflow", "definition", "--pipeline-name", "rss.ingest")
-            );
-            Assert.Equal(
-                relations,
-                await workspace.SuccessAsync(
-                    "workflow",
-                    "relations",
-                    "--data-type",
-                    "rss.feed",
-                    "--data-key",
-                    feed.Name.Split('/')[1]
-                )
-            );
+            Assert.Equal(1, (await workspace.RunAsync("workflow", "definition", "--pipeline-name", "rss.ingest")).Code);
             Assert.Equal(1, (await workspace.RunAsync("rss", "feeds")).Code);
-            var blocked = await workspace.RunAsync("workflow", "plan", "--pipeline-name", "rss.ingest");
-            Assert.Equal(1, blocked.Code);
-            Assert.Contains("rss", blocked.Output);
             Assert.DoesNotContain("rss.parse", await workspace.SuccessAsync("workflow", "nodes"));
             Assert.Contains("unavailable", await workspace.SuccessAsync("plugins", "list"));
 
@@ -146,10 +102,7 @@ public sealed class PluginProcessTests
             Assert.True(missing.Saved.Enabled);
             Assert.Equal("missing", missing.Availability);
             Assert.Equal(disabled.Saved.Declaration.Nodes.Count, missing.Saved.Declaration.Nodes.Count);
-            Assert.Equal(
-                saved,
-                await workspace.SuccessAsync("workflow", "definition", "--pipeline-name", "rss.ingest")
-            );
+            Assert.Equal(1, (await workspace.RunAsync("workflow", "definition", "--pipeline-name", "rss.ingest")).Code);
             File.Move(dll + ".absent", dll);
             var restored = await workspace.JsonAsync<PluginView>(
                 "plugins",
@@ -164,9 +117,15 @@ public sealed class PluginProcessTests
             );
             Assert.Equal(2, retained.Articles.Count);
             Assert.True(retained.Articles.Single(value => value.Name == article.Name).Read);
+            var restoredDefinition = await workspace.JsonAsync<PipelineDefinition>(
+                "workflow",
+                "definition",
+                "--pipeline-name",
+                "rss.ingest"
+            );
             Assert.Equal(
-                saved,
-                await workspace.SuccessAsync("workflow", "definition", "--pipeline-name", "rss.ingest")
+                "00:00:07",
+                restoredDefinition.Nodes.Single(node => node.Id == "timer").Settings.GetProperty("interval").GetString()
             );
             Assert.Equal(
                 1,
@@ -199,17 +158,6 @@ public sealed class PluginProcessTests
                 "core",
                 (await workspace.RunAsync("workflow", "plan", "--pipeline-name", "rss.ingest")).Output
             );
-            Assert.Contains(
-                "articles.article",
-                await workspace.SuccessAsync(
-                    "workflow",
-                    "relations",
-                    "--data-type",
-                    "rss.feed",
-                    "--data-key",
-                    feed.Name.Split('/')[1]
-                )
-            );
             File.Delete(Path.Combine(workspace.Plugins, "plugins.json"));
             Assert.Equal(
                 "missing",
@@ -222,10 +170,7 @@ public sealed class PluginProcessTests
                     )
                 ).Availability
             );
-            Assert.Equal(
-                saved,
-                await workspace.SuccessAsync("workflow", "definition", "--pipeline-name", "rss.ingest")
-            );
+            Assert.Empty(await workspace.JsonAsync<WorkflowDescription[]>("workflow", "list"));
         }
         finally
         {
@@ -320,12 +265,15 @@ public sealed class PluginProcessTests
         );
         await File.WriteAllTextAsync(
             file,
-            JsonSerializer.Serialize(definition, PipelineStore.JsonOptions),
+            JsonSerializer.Serialize(definition, WorkflowJson.Options),
             TestContext.Current.CancellationToken
         );
-        var saved = await workspace.JsonAsync<WorkflowDescription>("workflow", "save", "--pipeline-file", file);
-        Assert.False(saved.Executable);
-        Assert.Null(Assert.Single(saved.Problems).PluginId);
-        Assert.True(saved.Definition.Nodes[0].Settings.GetProperty("opaque").GetBoolean());
+        var plan = await workspace.RunAsync("workflow", "plan", "--pipeline-file", file);
+        Assert.Equal(1, plan.Code);
+        var described = JsonSerializer.Deserialize<WorkflowDescription>(plan.Output, WorkflowJson.Options)!;
+        Assert.False(described.Executable);
+        Assert.Null(Assert.Single(described.Problems).PluginId);
+        Assert.True(described.Definition.Nodes[0].Settings.GetProperty("opaque").GetBoolean());
+        Assert.Equal(1, (await workspace.RunAsync("workflow", "save", "--pipeline-file", file)).Code);
     }
 }

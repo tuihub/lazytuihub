@@ -9,7 +9,7 @@ Response for InspectWorkflowCatalog.
   Output only. Registered workflow node descriptors available on this host.
 - **`workflows`**: array of [WorkflowOverview](../models/WorkflowOverview.md), readOnly
 
-  Output only. Saved workflows with their current plans and diagnostics.
+  Output only. Declared workflows with their current plans and diagnostics.
 
 **Example:**
 

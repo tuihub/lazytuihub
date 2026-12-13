@@ -2,20 +2,26 @@
 
 **Type:** `object`
 
-Graph definition of a workflow pipeline.
+Graph definition of a declared workflow pipeline.
 
-- **`workflow` (required)**: `string`
+- **`bufferCapacity`**: `integer`, format: `int32`, readOnly
 
-  Required. Unique workflow identifier.
-- **`bufferCapacity`**: `integer`, format: `int32`
+  Output only. Bounded channel buffer capacity between connected nodes.
+- **`connections`**: array of [WorkflowConnection](../models/WorkflowConnection.md), readOnly
 
-  Optional. Bounded channel buffer capacity between connected nodes.
-- **`connections`**: array of [WorkflowConnection](../models/WorkflowConnection.md)
+  Output only. Directed connections between node output and input ports.
+- **`inputs`**: array of [WorkflowBoundaryPort](../models/WorkflowBoundaryPort.md), readOnly
 
-  Optional. Directed connections between node output and input ports.
-- **`nodes`**: array of [WorkflowNode](../models/WorkflowNode.md)
+  Output only. Workflow boundary input ports fed directly by callers.
+- **`nodes`**: array of [WorkflowNode](../models/WorkflowNode.md), readOnly
 
-  Optional. Nodes included in this workflow graph.
+  Output only. Nodes included in this workflow graph.
+- **`outputs`**: array of [WorkflowBoundaryPort](../models/WorkflowBoundaryPort.md), readOnly
+
+  Output only. Workflow boundary output ports collected by callers.
+- **`workflow`**: `string`, readOnly
+
+  Output only. Unique workflow identifier.
 
 **Example:**
 
@@ -28,6 +34,12 @@ Graph definition of a workflow pipeline.
   "connections": [
     {}
   ],
-  "bufferCapacity": 1
+  "bufferCapacity": 1,
+  "inputs": [
+    {}
+  ],
+  "outputs": [
+    {}
+  ]
 }
 ```

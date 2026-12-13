@@ -1,40 +1,22 @@
 using System.Globalization;
-using System.Text.Json;
 using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 
 namespace LazyTuiHub.Plugins;
 
-internal sealed class RetentionCatalog
+internal sealed class RetentionCatalog(SqliteDatabase database)
 {
-    private readonly SqliteDatabase database;
-
-    public RetentionCatalog(SqliteDatabase database)
+    public void Observe(string owner, string collection)
     {
-        this.database = database;
+        DaoIdentifiers.ValidateLogicalName(collection, nameof(collection));
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            CREATE TABLE IF NOT EXISTS dao_retentions (
-                owner TEXT NOT NULL, target TEXT NOT NULL, requirement TEXT NOT NULL, enabled INTEGER NOT NULL,
-                last_cleaned TEXT, last_deleted INTEGER NOT NULL DEFAULT 0, last_error TEXT,
-                PRIMARY KEY(owner, target)
-            );
-            """;
-        command.ExecuteNonQuery();
-    }
-
-    public void Observe(string owner, DaoRequirement requirement, DaoTable table)
-    {
-        using var connection = database.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO dao_retentions(owner, target, requirement, enabled) VALUES ($owner, $target, $requirement, 1)
-            ON CONFLICT(owner, target) DO UPDATE SET requirement = excluded.requirement
+            INSERT INTO _sys_retention(owner, collection, enabled)
+            VALUES ($owner, $collection, 1)
+            ON CONFLICT(owner, collection) DO NOTHING
             """;
         command.AddValue("$owner", owner);
-        command.AddValue("$target", Target(table));
-        command.AddValue("$requirement", JsonSerializer.Serialize(requirement, PipelineStore.JsonOptions));
+        command.AddValue("$collection", collection);
         command.ExecuteNonQuery();
     }
 
@@ -42,63 +24,54 @@ internal sealed class RetentionCatalog
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT owner, target, requirement, enabled, last_cleaned, last_deleted, last_error FROM dao_retentions ORDER BY owner, target";
+        command.CommandText = """
+            SELECT owner, collection, enabled, last_cleaned, last_deleted, last_error
+            FROM _sys_retention
+            ORDER BY owner, collection
+            """;
         using var reader = command.ExecuteReader();
         var result = new List<RetentionRecord>();
         while (reader.Read())
             result.Add(
                 new(
                     reader.GetString(reader.GetOrdinal("owner")),
-                    JsonSerializer.Deserialize<DaoRequirement>(
-                        reader.GetString(reader.GetOrdinal("requirement")),
-                        PipelineStore.JsonOptions
-                    )!,
-                    JsonSerializer.Deserialize<DaoTable>(
-                        reader.GetString(reader.GetOrdinal("target")),
-                        PipelineStore.JsonOptions
-                    )!,
+                    reader.GetString(reader.GetOrdinal("collection")),
                     reader.GetBoolean(reader.GetOrdinal("enabled")),
-                    reader.IsDBNull(reader.GetOrdinal("last_cleaned"))
-                        ? null
-                        : DateTimeOffset.Parse(
-                            reader.GetString(reader.GetOrdinal("last_cleaned")),
-                            CultureInfo.InvariantCulture
-                        ),
+                    reader.ReadUtcOrNull("last_cleaned"),
                     reader.GetInt32(reader.GetOrdinal("last_deleted")),
-                    reader.IsDBNull(reader.GetOrdinal("last_error"))
-                        ? null
-                        : reader.GetString(reader.GetOrdinal("last_error"))
+                    reader.ReadStringOrNull("last_error")
                 )
             );
         return result;
     }
 
-    public void SetEnabled(string owner, DaoTable table, bool enabled)
+    public void SetEnabled(string owner, string collection, bool enabled)
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE dao_retentions SET enabled = $enabled WHERE owner = $owner AND target = $target";
+        command.CommandText =
+            "UPDATE _sys_retention SET enabled = $enabled WHERE owner = $owner AND collection = $collection";
         command.AddValue("$enabled", enabled);
         command.AddValue("$owner", owner);
-        command.AddValue("$target", Target(table));
+        command.AddValue("$collection", collection);
         if (command.ExecuteNonQuery() != 1)
-            throw new KeyNotFoundException("Unknown retention delegation.");
+            throw new KeyNotFoundException("Unknown retention target.");
     }
 
     public void Result(RetentionRecord record, DateTimeOffset time, int deleted, string? error)
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
-        command.CommandText =
-            "UPDATE dao_retentions SET last_cleaned = $time, last_deleted = $deleted, last_error = $error WHERE owner = $owner AND target = $target";
+        command.CommandText = """
+            UPDATE _sys_retention
+            SET last_cleaned = $time, last_deleted = $deleted, last_error = $error
+            WHERE owner = $owner AND collection = $collection
+            """;
         command.AddValue("$time", time.ToString("O", CultureInfo.InvariantCulture));
         command.AddValue("$deleted", deleted);
         command.AddValue("$error", error);
         command.AddValue("$owner", record.Owner);
-        command.AddValue("$target", Target(record.Table));
+        command.AddValue("$collection", record.Collection);
         command.ExecuteNonQuery();
     }
-
-    private static string Target(DaoTable table) => JsonSerializer.Serialize(table, PipelineStore.JsonOptions);
 }

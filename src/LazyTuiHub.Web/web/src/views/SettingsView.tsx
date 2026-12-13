@@ -130,6 +130,8 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
   const setLocalePreference = useShellStore((state) => state.setLocalePreference);
   const reducedMotion = useShellStore((state) => state.reducedMotion);
   const setReducedMotion = useShellStore((state) => state.setReducedMotion);
+  const developerMode = useShellStore((state) => state.developerMode);
+  const setDeveloperMode = useShellStore((state) => state.setDeveloperMode);
   const selectedAccount = useShellStore((state) => state.selectedAccount);
   const setSelectedAccount = useShellStore((state) => state.setSelectedAccount);
   const clearSession = useShellStore((state) => state.clearSession);
@@ -279,6 +281,20 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
                   </div>
                   <Switch isSelected={reducedMotion} onChange={setReducedMotion}>
                     {t('settings.appearance.reducedMotionLabel')}
+                  </Switch>
+                </div>
+
+                <Divider />
+
+                <div className={rowBetween}>
+                  <div>
+                    <Heading level={3} styles={style({ margin: 0, font: 'heading-xs' })}>
+                      {t('settings.appearance.developerModeTitle')}
+                    </Heading>
+                    <Text styles={mutedText}>{t('settings.appearance.developerModeDesc')}</Text>
+                  </div>
+                  <Switch isSelected={developerMode} onChange={setDeveloperMode}>
+                    {t('settings.appearance.developerModeLabel')}
                   </Switch>
                 </div>
               </section>

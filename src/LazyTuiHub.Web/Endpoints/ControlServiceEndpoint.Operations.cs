@@ -3,7 +3,6 @@ using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Control.V1;
 using LazyTuiHub.Api.Hosting;
-using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 
@@ -51,23 +50,6 @@ internal sealed partial class ControlServiceEndpoint
                 var name = ParseWorkflowName(request.Workflow);
                 var description = await workflows.DescribeAsync(workflows.Get(name), context.CancellationToken);
                 return new InspectWorkflowResponse { Workflow = ControlProtoMappers.ToWorkflowOverview(description) };
-            },
-            logger
-        );
-
-    public override Task<SaveWorkflowResponse> SaveWorkflow(SaveWorkflowRequest request, ServerCallContext context) =>
-        ApiErrors.RunAsync(
-            async () =>
-            {
-                RequireOperationsWrite();
-                var definition = ControlProtoMappers.ToPipelineDefinition(request.Definition);
-                workflows.Save(definition, replace: true);
-                broadcaster.Publish("host", "workflows.changed", new { name = definition.Name });
-                var description = await workflows.DescribeAsync(
-                    workflows.Get(definition.Name),
-                    context.CancellationToken
-                );
-                return new SaveWorkflowResponse { Workflow = ControlProtoMappers.ToWorkflowOverview(description) };
             },
             logger
         );
@@ -235,17 +217,8 @@ internal sealed partial class ControlServiceEndpoint
                 {
                     RequireOperationsWrite();
                     var response = new InspectDaoResponse { CleanupNotice = RetentionRuntime.CleanupNotice };
-                    response.Providers.AddRange(
-                        plugins
-                            .Daos.List()
-                            .Select(publication => new DaoPublicationInfo
-                            {
-                                Provider = publication.Provider,
-                                Capability = ControlProtoMappers.ToDaoCapability(publication.Capability),
-                            })
-                    );
-                    response.Requirements.AddRange(
-                        plugins.List().Select(ControlProtoMappers.ToDaoPluginRequirementInfo)
+                    response.Migrations.AddRange(
+                        plugins.Migrator.InspectTracks().Select(ControlProtoMappers.ToSchemaMigrationTrackInfo)
                     );
                     response.Retention.AddRange(
                         plugins.Retention.List().Select(ControlProtoMappers.ToRetentionTargetView)
@@ -284,7 +257,7 @@ internal sealed partial class ControlServiceEndpoint
                 () =>
                 {
                     var response = new PauseDaoRetentionResponse();
-                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Table, enabled: false));
+                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Collection, enabled: false));
                     return response;
                 },
                 logger
@@ -300,23 +273,23 @@ internal sealed partial class ControlServiceEndpoint
                 () =>
                 {
                     var response = new ResumeDaoRetentionResponse();
-                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Table, enabled: true));
+                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Collection, enabled: true));
                     return response;
                 },
                 logger
             )
         );
 
-    private IEnumerable<RetentionTargetView> ToggleRetention(string owner, string table, bool enabled)
+    private IEnumerable<RetentionTargetView> ToggleRetention(string owner, string collection, bool enabled)
     {
         RequireOperationsWrite();
-        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(table))
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(collection))
             throw RpcErrors.Create(
                 StatusCode.InvalidArgument,
                 "INVALID_RETENTION_TARGET",
-                "Both owner and table are required."
+                "Both owner and collection are required."
             );
-        plugins.Retention.SetEnabled(owner, new DaoTable(owner, table), enabled);
+        plugins.Retention.SetEnabled(owner, collection, enabled);
         broadcaster.Publish("host", "dao.changed", new { action = enabled ? "resume" : "pause" });
         return plugins.Retention.List().Select(ControlProtoMappers.ToRetentionTargetView);
     }

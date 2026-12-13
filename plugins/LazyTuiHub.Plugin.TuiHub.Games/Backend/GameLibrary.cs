@@ -9,149 +9,132 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 [SuppressMessage(
     "Security",
     "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Statements interpolate only encoded DAO table names. All values use parameters."
+    Justification = "Statements interpolate only validated DAO table names from PluginDb. All values use parameters."
 )]
 [SuppressMessage(
     "Major Code Smell",
     "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "DaoNames encodes table names and the command binds record values."
+    Justification = "PluginDb emits validated ASCII table names and commands bind all runtime values."
 )]
-internal sealed partial class GameLibrary
+internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index)
 {
     private const string Collection = GamesPlugin.Group;
     private const string GameId = "$id";
-    private readonly IConnectionSource database;
-    private readonly BusinessStorage storage;
-    private readonly ResourceAccess access;
-    private readonly GameIdIndex index;
-    private readonly string games;
-    private readonly string sources;
-    private readonly string sessions;
-    private readonly string installations;
-    private readonly string observations;
+    private readonly string games = db.Table("library");
+    private readonly string sources = db.Table("sources");
+    private readonly string sessions = db.Table("sessions");
+    private readonly string installations = db.Table("installations");
+    private readonly string observations = db.Table("observations");
 
-    public GameLibrary(DaoScope daos, BusinessStorage storage, ResourceAccess access, GameIdIndex index)
+    internal static (MigrationStep Versioned, RepeatableMigration View) Schema(PluginDb db)
     {
-        database = daos.Get<IConnectionSource>("database");
-        this.storage = storage;
-        this.access = access;
-        this.index = index;
-        games = DaoNames.Table(daos.Table("library"));
-        sources = DaoNames.Table(daos.Table("sources"));
-        origins = DaoNames.Table(daos.Table("connections"));
-        holdings = DaoNames.Table(daos.Table("inventory"));
-        installations = DaoNames.Table(daos.Table("installations"));
-        observations = DaoNames.Table(daos.Table("observations"));
-        activity = DaoNames.Table(daos.Table("activity"));
-        overrides = DaoNames.Table(daos.Table("overrides"));
-        sessions = DaoNames.Table(daos.Table("sessions"));
-        using var connection = database.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = $"""
-            CREATE TABLE IF NOT EXISTS {games} (
+        var gamesTable = db.Table("library");
+        var sourcesTable = db.Table("sources");
+        var originsTable = db.Table("connections");
+        var holdingsTable = db.Table("inventory");
+        var installationsTable = db.Table("installations");
+        var observationsView = db.Table("observations");
+        var activityTable = db.Table("activity");
+        var overridesTable = db.Table("overrides");
+        var sessionsTable = db.Table("sessions");
+        var physicalIdx = db.Index("installations", "physical");
+        var externalIdx = db.Index("inventory", "external");
+
+        var versioned = MigrationStep.Sql(
+            "20261213_01_games",
+            $"""
+            CREATE TABLE {gamesTable} (
                 account TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, categories TEXT NOT NULL DEFAULT '[]',
                 PRIMARY KEY(account, id)
             );
-            CREATE TABLE IF NOT EXISTS {sources} (
+            CREATE TABLE {sourcesTable} (
                 account TEXT NOT NULL, provider TEXT NOT NULL, external_id TEXT NOT NULL, game TEXT NOT NULL, metadata TEXT NOT NULL,
-                PRIMARY KEY(account, provider, external_id, game), FOREIGN KEY(account, game) REFERENCES {games}(account, id)
+                PRIMARY KEY(account, provider, external_id, game)
             );
-            CREATE TABLE IF NOT EXISTS {origins} (
+            CREATE TABLE {originsTable} (
                 account TEXT NOT NULL, id TEXT NOT NULL, provider TEXT NOT NULL, external TEXT NOT NULL, label TEXT NOT NULL,
                 local INTEGER NOT NULL, connected INTEGER NOT NULL, credential TEXT, synced TEXT, revision INTEGER NOT NULL,
                 PRIMARY KEY(account,id), UNIQUE(account,provider,external,local)
             );
-            CREATE TABLE IF NOT EXISTS {holdings} (
+            CREATE TABLE {holdingsTable} (
                 account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, external TEXT NOT NULL, game TEXT NOT NULL, status TEXT NOT NULL, path TEXT, present INTEGER NOT NULL,
-                PRIMARY KEY(account,origin,evidence), FOREIGN KEY(account,game) REFERENCES {games}(account,id),
-                FOREIGN KEY(account,origin) REFERENCES {origins}(account,id)
+                PRIMARY KEY(account,origin,evidence)
             );
-            CREATE TABLE IF NOT EXISTS {installations} (
+            CREATE TABLE {installationsTable} (
                 account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, physical TEXT NOT NULL, detail TEXT,
-                PRIMARY KEY(account,origin,evidence),
-                FOREIGN KEY(account,origin,evidence) REFERENCES {holdings}(account,origin,evidence)
+                PRIMARY KEY(account,origin,evidence)
             );
-            CREATE INDEX IF NOT EXISTS {DaoNames.Index(daos.Table("installations"), "physical")} ON {installations}(account,physical);
-            CREATE VIEW IF NOT EXISTS {observations} AS
+            CREATE INDEX {physicalIdx} ON {installationsTable}(account,physical);
+            CREATE TABLE {activityTable} (
+                account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, snapshot TEXT NOT NULL,
+                PRIMARY KEY(account,origin,evidence)
+            );
+            CREATE INDEX {externalIdx} ON {holdingsTable}(account,external);
+            CREATE TABLE {overridesTable} (
+                account TEXT NOT NULL, game TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
+                PRIMARY KEY(account,game,field)
+            );
+            CREATE TABLE {sessionsTable} (
+                account TEXT NOT NULL, game TEXT NOT NULL, session TEXT NOT NULL
+            );
+            """
+        );
+
+        var view = new RepeatableMigration(
+            "observations_view",
+            $"""
+            DROP VIEW IF EXISTS {observationsView};
+            CREATE VIEW {observationsView} AS
                 SELECT h.*,o.local,o.connected,o.label,substr(o.external,1,instr(o.external,'/')-1) AS device,
                        COALESCE(json_extract(i.detail,'$.Store'),o.provider) AS provider,i.detail,
                        COALESCE(i.physical,substr(o.external,1,instr(o.external,'/')) || h.path) AS physical
-                FROM {holdings} h JOIN {origins} o ON o.account=h.account AND o.id=h.origin
-                LEFT JOIN {installations} i ON i.account=h.account AND i.origin=h.origin AND i.evidence=h.evidence;
-            CREATE TABLE IF NOT EXISTS {activity} (
-                account TEXT NOT NULL, origin TEXT NOT NULL, evidence TEXT NOT NULL, snapshot TEXT NOT NULL,
-                PRIMARY KEY(account,origin,evidence),
-                FOREIGN KEY(account,origin,evidence) REFERENCES {holdings}(account,origin,evidence)
-            );
-            CREATE INDEX IF NOT EXISTS {DaoNames.Index(
-                daos.Table("inventory"),
-                "external"
-            )} ON {holdings}(account,external);
-            CREATE TABLE IF NOT EXISTS {overrides} (
-                account TEXT NOT NULL, game TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
-                PRIMARY KEY(account,game,field), FOREIGN KEY(account,game) REFERENCES {games}(account,id)
-            );
-            CREATE TABLE IF NOT EXISTS {sessions} (
-                account TEXT NOT NULL, game TEXT NOT NULL, session TEXT NOT NULL,
-                FOREIGN KEY(account, game) REFERENCES {games}(account, id)
-            );
-            """;
-        command.ExecuteNonQuery();
+                FROM {holdingsTable} h JOIN {originsTable} o ON o.account=h.account AND o.id=h.origin
+                LEFT JOIN {installationsTable} i ON i.account=h.account AND i.origin=h.origin AND i.evidence=h.evidence;
+            """
+        );
+
+        return (versioned, view);
     }
 
-    public bool CanAddGames =>
-        access.Allows(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, Collection),
-            AccessMode.Read | AccessMode.Write
-        );
+    public bool CanAddGames => db.Allows(Collection, AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditGame(string id) =>
-        access.Allows(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, Collection, id),
-            AccessMode.Read | AccessMode.Write
-        );
+    public bool CanEditGame(string id) => db.Allows(Collection, AccessMode.Read | AccessMode.Write, id);
 
-    public GameEntry Add(string title) => storage.Write(database, (connection, transaction) =>
-        {
-            var entry = Insert(connection, transaction, title);
-            return new BusinessChange<GameEntry>(entry, [Reference(entry.Id)], []);
-        });
+    public GameEntry Add(string title) =>
+        db.TransactionScoped((connection, transaction) => Insert(connection, transaction, title));
 
     public GameEntry Import(GameMetadata metadata, string? target = null)
     {
         if (string.IsNullOrWhiteSpace(metadata.Provider) || string.IsNullOrWhiteSpace(metadata.ExternalId))
             throw new ArgumentException("Source metadata needs a provider and an external ID.", nameof(metadata));
-        return storage.Write(database, (connection, transaction) =>
-        {
-            var id = target ?? FindSingleBinding(connection, transaction, metadata);
-            var entry = id is null
-                ? Insert(connection, transaction, metadata.Title)
-                : Get(connection, transaction, id, AccessMode.Write);
-            using var save = Command(
-                connection,
-                transaction,
-                $"""
-                INSERT INTO {sources}(account,provider,external_id,game,metadata) VALUES ($account,$provider,$external,$id,$metadata)
-                ON CONFLICT(account,provider,external_id,game) DO UPDATE SET metadata=excluded.metadata
-                """,
-                ("$provider", metadata.Provider),
-                ("$external", metadata.ExternalId),
-                (GameId, entry.Id),
-                ("$metadata", JsonSerializer.Serialize(metadata))
-            );
-            save.ExecuteNonQuery();
-            var source = new DataReference(metadata.Provider + ".game", metadata.ExternalId, access.Account);
-            var game = Reference(entry.Id);
-            return new BusinessChange<GameEntry>(entry, [source, game], [new(source, game, "describes")]);
-        });
+        return db.TransactionScoped(
+            (connection, transaction) =>
+            {
+                var id = target ?? FindSingleBinding(connection, transaction, metadata);
+                var entry = id is null
+                    ? Insert(connection, transaction, metadata.Title)
+                    : Get(connection, transaction, id, AccessMode.Write);
+                using var save = Command(
+                    connection,
+                    transaction,
+                    $"""
+                    INSERT INTO {sources}(account,provider,external_id,game,metadata) VALUES ($account,$provider,$external,$id,$metadata)
+                    ON CONFLICT(account,provider,external_id,game) DO UPDATE SET metadata=excluded.metadata
+                    """,
+                    ("$provider", metadata.Provider),
+                    ("$external", metadata.ExternalId),
+                    (GameId, entry.Id),
+                    ("$metadata", JsonSerializer.Serialize(metadata))
+                );
+                save.ExecuteNonQuery();
+                return entry;
+            }
+        );
     }
 
     private string? FindSingleBinding(DbConnection connection, DbTransaction transaction, GameMetadata metadata)
     {
-        access.Require(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, Collection),
-            AccessMode.Read | AccessMode.Write
-        );
+        db.Require(Collection, AccessMode.Read | AccessMode.Write);
         using var command = Command(
             connection,
             transaction,
@@ -174,8 +157,7 @@ internal sealed partial class GameLibrary
 
     public IReadOnlyList<GameEntry> List()
     {
-        var visible = access.ReadableChildren(ResourceUri.InAccount(PluginProject.Id, access.Account, Collection));
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         using var command = Command(
             connection,
             null,
@@ -183,7 +165,7 @@ internal sealed partial class GameLibrary
             SELECT id,title,categories FROM {games} WHERE account=$account
             AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids))) ORDER BY title,id
             """,
-            ("$ids", visible is null ? null : JsonSerializer.Serialize(visible))
+            ("$ids", db.ReadableChildrenJson(Collection))
         );
         using var reader = command.ExecuteReader();
         var entries = new List<GameEntry>();
@@ -194,7 +176,7 @@ internal sealed partial class GameLibrary
 
     public GameDetails Show(string id)
     {
-        using var connection = database.Open();
+        using var connection = db.OpenScoped();
         using var transaction = connection.BeginTransaction();
         var entry = Get(connection, transaction, id, AccessMode.Read);
         return new(
@@ -220,22 +202,24 @@ internal sealed partial class GameLibrary
     {
         if (title is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        var entry = Get(connection, transaction, id, AccessMode.Write);
-        var categories = entry.Categories.ToHashSet(StringComparer.Ordinal);
-        if (addCategory is not null)
-            categories.Add(addCategory);
-        if (removeCategory is not null)
-            categories.Remove(removeCategory);
-        var edited = entry with
-        {
-            Title = title ?? entry.Title,
-            Categories = categories.Order(StringComparer.Ordinal).ToArray(),
-        };
-        SaveEntry(connection, transaction, edited);
-        transaction.Commit();
-        return edited;
+        return db.TransactionScoped(
+            (connection, transaction) =>
+            {
+                var entry = Get(connection, transaction, id, AccessMode.Write);
+                var categories = entry.Categories.ToHashSet(StringComparer.Ordinal);
+                if (addCategory is not null)
+                    categories.Add(addCategory);
+                if (removeCategory is not null)
+                    categories.Remove(removeCategory);
+                var edited = entry with
+                {
+                    Title = title ?? entry.Title,
+                    Categories = categories.Order(StringComparer.Ordinal).ToArray(),
+                };
+                SaveEntry(connection, transaction, edited);
+                return edited;
+            }
+        );
     }
 
     private void SaveEntry(DbConnection connection, DbTransaction transaction, GameEntry edited)
@@ -255,27 +239,26 @@ internal sealed partial class GameLibrary
     {
         if (string.IsNullOrWhiteSpace(session.Device) || session.Duration < TimeSpan.Zero)
             throw new ArgumentException("A play session needs a device and a nonnegative duration.", nameof(session));
-        using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
-        _ = Get(connection, transaction, id, AccessMode.Write);
-        using var command = Command(
-            connection,
-            transaction,
-            $"INSERT INTO {sessions}(account,game,session) VALUES ($account,$id,$session)",
-            (GameId, id),
-            ("$session", JsonSerializer.Serialize(session))
+        db.TransactionScoped(
+            (connection, transaction) =>
+            {
+                _ = Get(connection, transaction, id, AccessMode.Write);
+                using var command = Command(
+                    connection,
+                    transaction,
+                    $"INSERT INTO {sessions}(account,game,session) VALUES ($account,$id,$session)",
+                    (GameId, id),
+                    ("$session", JsonSerializer.Serialize(session))
+                );
+                command.ExecuteNonQuery();
+            }
         );
-        command.ExecuteNonQuery();
-        transaction.Commit();
     }
 
     private GameEntry Insert(DbConnection connection, DbTransaction transaction, string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        access.Require(
-            ResourceUri.InAccount(PluginProject.Id, access.Account, Collection),
-            AccessMode.Read | AccessMode.Write
-        );
+        db.Require(Collection, AccessMode.Read | AccessMode.Write);
         var id = Guid.NewGuid().ToString("N");
         using var command = Command(
             connection,
@@ -301,10 +284,7 @@ internal sealed partial class GameLibrary
         return reader.Read() ? ReadEntry(reader) : throw new KeyNotFoundException("The game does not exist.");
     }
 
-    private void Require(string id, AccessMode mode) =>
-        access.Require(ResourceUri.InAccount(PluginProject.Id, access.Account, Collection, id), mode);
-
-    private DataReference Reference(string id) => new("games.game", id, access.Account);
+    private void Require(string id, AccessMode mode) => db.Require(Collection, mode, id);
 
     private static GameEntry ReadEntry(DbDataReader reader) =>
         new(
@@ -333,7 +313,7 @@ internal sealed partial class GameLibrary
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.AddValue("$account", access.Account);
+        command.AddValue("$account", db.CurrentAccount);
         foreach (var (name, value) in values)
             command.AddValue(name, value);
         return command;

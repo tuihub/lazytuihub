@@ -1,7 +1,6 @@
-import { ActionButton, Badge, StatusLight } from '@react-spectrum/s2';
+import { Badge, StatusLight } from '@react-spectrum/s2';
 import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
-import Delete from '@react-spectrum/s2/icons/Delete';
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { useState } from 'react';
 import { useHostI18n } from '../i18n';
@@ -18,14 +17,13 @@ interface WorkflowCanvasNodeData extends Record<string, unknown> {
   pluginId: string | null;
   requiredResources: string[];
   settingsText: string;
-  settingsError: string | null;
   descriptor: WorkflowNodeDescriptor | null;
   planned: WorkflowPlannedNode | null;
   problems: WorkflowProblem[];
+  boundaryInputs: string[];
+  boundaryOutputs: string[];
   fallbackInputs: WorkflowPortDescriptor[];
   fallbackOutputs: WorkflowPortDescriptor[];
-  onSettingsTextChange: (nodeId: string, nextText: string) => void;
-  onDeleteNode: (nodeId: string) => void;
 }
 
 export type WorkflowCanvasNode = Node<WorkflowCanvasNodeData, 'workflowNode'>;
@@ -39,19 +37,30 @@ function shortTypeName(fullType: string): string {
 
 export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNode>) {
   const { t } = useHostI18n();
-  const [settingsExpanded, setSettingsExpanded] = useState(
-    () => data.settingsText.trim() !== '{}' && data.settingsText.trim().length > 0,
-  );
+  const hasSettings = data.settingsText.trim() !== '{}' && data.settingsText.trim().length > 0;
+  const [settingsExpanded, setSettingsExpanded] = useState(hasSettings);
 
   const isAvailable = data.descriptor !== null;
   const hasProblems = data.problems.length > 0 || !isAvailable;
   const inputs = data.descriptor ? data.descriptor.inputs : data.fallbackInputs;
   const outputs = data.descriptor ? data.descriptor.outputs : data.fallbackOutputs;
+  const boundaryInSet = new Set(data.boundaryInputs);
+  const boundaryOutSet = new Set(data.boundaryOutputs);
+  const effectiveRequirements = Array.from(
+    new Set([
+      ...(data.descriptor?.requiredResource ? [data.descriptor.requiredResource] : []),
+      ...data.requiredResources,
+    ]),
+  );
   const ownerLabel =
     data.descriptor?.ownerPlugin ??
     data.pluginId ??
     data.descriptor?.module ??
     t('workflows.node.unregistered');
+  const placementTitle =
+    data.planned && data.planned.candidates.length > 1
+      ? t('workflows.node.candidatesTitle', { candidates: data.planned.candidates.join(', ') })
+      : undefined;
 
   return (
     <div
@@ -77,17 +86,6 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
             </div>
           </div>
         </div>
-
-        <div className="lth-wf-node-actions nodrag">
-          <ActionButton
-            size="XS"
-            isQuiet
-            aria-label={t('workflows.node.removeAria', { nodeId: data.nodeId })}
-            onPress={() => data.onDeleteNode(data.nodeId)}
-          >
-            <Delete />
-          </ActionButton>
-        </div>
       </div>
 
       <div className="lth-wf-node-meta">
@@ -95,13 +93,26 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
           {ownerLabel}
         </Badge>
         {data.planned ? (
-          <Badge variant="informative" fillStyle="subtle" size="S">
-            {data.planned.instance} · {data.planned.executionMode}
+          <span title={placementTitle}>
+            <Badge variant="informative" fillStyle="subtle" size="S">
+              {data.planned.instance} · {data.planned.executionMode}
+              {data.planned.candidates.length > 1 ? ` (${data.planned.candidates.length})` : ''}
+            </Badge>
+          </span>
+        ) : null}
+        {effectiveRequirements.map((resource) => (
+          <Badge key={resource} variant="notice" fillStyle="subtle" size="S">
+            {t('workflows.node.requiredPrefix', { resource })}
+          </Badge>
+        ))}
+        {data.boundaryInputs.length > 0 ? (
+          <Badge variant="positive" fillStyle="subtle" size="S">
+            {t('workflows.node.boundaryInBadge')}
           </Badge>
         ) : null}
-        {data.descriptor?.requiredResource ? (
-          <Badge variant="notice" fillStyle="subtle" size="S">
-            {t('workflows.node.requiredPrefix', { resource: data.descriptor.requiredResource })}
+        {data.boundaryOutputs.length > 0 ? (
+          <Badge variant="positive" fillStyle="subtle" size="S">
+            {t('workflows.node.boundaryOutBadge')}
           </Badge>
         ) : null}
       </div>
@@ -125,7 +136,8 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
                 type="target"
                 position={Position.Left}
                 id={port.port}
-                className="lth-wf-handle lth-wf-handle-in"
+                isConnectable={false}
+                className={`lth-wf-handle lth-wf-handle-in${boundaryInSet.has(port.port) ? ' is-boundary' : ''}`}
               />
               <span
                 className="lth-wf-port-name"
@@ -152,42 +164,32 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<WorkflowCanvasNod
                 type="source"
                 position={Position.Right}
                 id={port.port}
-                className="lth-wf-handle lth-wf-handle-out"
+                isConnectable={false}
+                className={`lth-wf-handle lth-wf-handle-out${boundaryOutSet.has(port.port) ? ' is-boundary' : ''}`}
               />
             </div>
           ))}
         </div>
       </div>
 
-      <div className="lth-wf-settings nodrag">
-        <button
-          type="button"
-          className="lth-wf-settings-toggle nodrag"
-          onClick={() => setSettingsExpanded((open) => !open)}
-        >
-          {settingsExpanded ? <ChevronDown /> : <ChevronRight />}
-          <span>{t('workflows.node.settingsJson')}</span>
-          {data.settingsError ? (
-            <span className="lth-wf-settings-error-dot">{t('workflows.node.invalidJson')}</span>
-          ) : null}
-        </button>
+      {hasSettings ? (
+        <div className="lth-wf-settings nodrag">
+          <button
+            type="button"
+            className="lth-wf-settings-toggle nodrag"
+            onClick={() => setSettingsExpanded((open) => !open)}
+          >
+            {settingsExpanded ? <ChevronDown /> : <ChevronRight />}
+            <span>{t('workflows.node.settingsJson')}</span>
+          </button>
 
-        {settingsExpanded ? (
-          <div className="lth-wf-settings-body nodrag nowheel">
-            <textarea
-              className="lth-wf-settings-textarea nodrag nowheel"
-              aria-label={t('workflows.node.settingsAria', { nodeId: data.nodeId })}
-              value={data.settingsText}
-              onChange={(event) => data.onSettingsTextChange(data.nodeId, event.target.value)}
-              spellCheck={false}
-              rows={4}
-            />
-            {data.settingsError ? (
-              <div className="lth-wf-settings-error">{data.settingsError}</div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+          {settingsExpanded ? (
+            <div className="lth-wf-settings-body nodrag nowheel">
+              <pre className="lth-wf-settings-pre nodrag nowheel">{data.settingsText}</pre>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -4,9 +4,6 @@
 
 Request for ExecutePacket.
 
-- **`input` (required)**: `string`, format: `bytes`
-
-  Required. A UTF-8 JSON packet with a typed value and optional data reference.
 - **`instance` (required)**: `string`
 
   Required. The configured execution instance expected by the coordinator.
@@ -16,6 +13,9 @@ Request for ExecutePacket.
 - **`settings` (required)**: `string`, format: `bytes`
 
   Required. The node settings encoded as a UTF-8 JSON object.
+- **`inputs`**: array of [WirePortPacket](../models/WirePortPacket.md)
+
+  Optional. Input packets keyed by input port name; empty for zero-input source operations.
 - **`repeatable`**: `boolean`
 
   Optional. True for a repeatable transform. The worker checks the execution
@@ -31,7 +31,9 @@ Request for ExecutePacket.
   "instance": "",
   "nodeType": "",
   "settings": "",
-  "input": "",
+  "inputs": [
+    {}
+  ],
   "requiredResources": [
     ""
   ],

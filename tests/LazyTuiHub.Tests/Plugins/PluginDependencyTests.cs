@@ -34,7 +34,7 @@ public sealed class PluginDependencyTests
         selected.Insert(0, new(Probe, Path.GetFileName(file)));
         await File.WriteAllTextAsync(
             Path.Combine(workspace.Plugins, "plugins.json"),
-            JsonSerializer.Serialize(selected, PipelineStore.JsonOptions),
+            JsonSerializer.Serialize(selected, WorkflowJson.Options),
             TestContext.Current.CancellationToken
         );
 

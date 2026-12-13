@@ -35,7 +35,7 @@ internal static class GameSnapshot
     {
         await foreach (var line in File.ReadLinesAsync(path, token))
         {
-            var item = JsonSerializer.Deserialize<GameMetadata>(line, PipelineStore.JsonOptions);
+            var item = JsonSerializer.Deserialize<GameMetadata>(line, WorkflowJson.Options);
             if (
                 item is null
                 || string.IsNullOrWhiteSpace(item.ExternalId)

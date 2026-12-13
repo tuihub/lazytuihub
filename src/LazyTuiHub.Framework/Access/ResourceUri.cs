@@ -11,8 +11,6 @@ public static class ResourceUri
 
     public static string AccountGrants(string account) => Create("core", "accounts", account, "grants");
 
-    public static string AccountRelations(string account) => Create("core", "accounts", account, "relations");
-
     public static string DeviceGrants(string device) => Create("core", "devices", device, "grants");
 
     public static string SystemControl(string name) => Create("core", "system", name);

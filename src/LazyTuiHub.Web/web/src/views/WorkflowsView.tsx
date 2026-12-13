@@ -2,10 +2,7 @@ import {
   ActionButton,
   Badge,
   Button,
-  ButtonGroup,
   Content,
-  Dialog,
-  DialogContainer,
   Divider,
   Heading,
   InlineAlert,
@@ -14,24 +11,18 @@ import {
   ProgressCircle,
   StatusLight,
   Text,
-  TextField,
 } from '@react-spectrum/s2';
-import Add from '@react-spectrum/s2/icons/Add';
 import Layers from '@react-spectrum/s2/icons/Layers';
 import Layout from '@react-spectrum/s2/icons/Layout';
 import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
-import SaveFloppy from '@react-spectrum/s2/icons/SaveFloppy';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
-  addEdge,
   Background,
   BackgroundVariant,
-  type Connection,
   Controls,
   type Edge,
-  type EdgeChangeset,
   MarkerType,
   MiniMap,
   type NodeChangeset,
@@ -40,13 +31,12 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type HostTranslateFn, useHostI18n } from '../i18n';
+import { useHostI18n } from '../i18n';
 import { formatHostError } from '../services/apiClient';
-import { executeWorkflow, inspectWorkflowCatalog, saveWorkflow } from '../services/controlApi';
+import { executeWorkflow, inspectWorkflowCatalog } from '../services/controlApi';
 import { notifyHost, useShellStore } from '../state/shellStore';
 import type {
   WorkflowConnection,
-  WorkflowDefinition,
   WorkflowExecuteResponse,
   WorkflowNode,
   WorkflowNodeDescriptor,
@@ -94,6 +84,14 @@ const toolbarGroup = style({
   alignItems: 'end',
   gap: 8,
   flexWrap: 'wrap',
+});
+
+const toolbarMeta = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  flexWrap: 'wrap',
+  paddingBottom: 4,
 });
 
 const bannerStack = style({
@@ -240,7 +238,6 @@ function computeAutoLayout(
     }
   }
 
-  // Fallback for cyclic or disconnected components
   for (const node of nodes) {
     if (!level.has(node.id)) {
       level.set(node.id, 0);
@@ -331,32 +328,9 @@ function formatSettingsJson(settingsJson: string | undefined): string {
   }
 }
 
-function parseNodeSettings(
-  text: string,
-  t: HostTranslateFn,
-  locale: string,
-): {
-  value: Record<string, unknown> | null;
-  error: string | null;
-} {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { value: null, error: t('workflows.error.settingsObject') };
-    }
-    return { value: parsed as Record<string, unknown>, error: null };
-  } catch (error) {
-    return {
-      value: null,
-      error: formatHostError(error, t, t('workflows.error.invalidJsonSyntax'), locale),
-    };
-  }
-}
-
 function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const { locale, t } = useHostI18n();
   const colorScheme = useShellStore((state) => state.colorScheme);
-  const queryClient = useQueryClient();
 
   const workflowsQuery = useQuery({
     queryKey: ['host-workflows'],
@@ -367,11 +341,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [nodes, setNodes] = useState<WorkflowCanvasNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
-  const [bufferCapacity, setBufferCapacity] = useState<number>(16);
-  const [dirty, setDirty] = useState(false);
-  const [addNodeType, setAddNodeType] = useState<string>('');
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newWorkflowName, setNewWorkflowName] = useState('');
   const [executionResult, setExecutionResult] = useState<WorkflowExecuteResponse | null>(null);
   const [executionError, setExecutionError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -404,40 +373,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     }
   }, [selectedName, workflows]);
 
-  useEffect(() => {
-    if (!addNodeType && (workflowsQuery.data?.nodes.length ?? 0) > 0) {
-      setAddNodeType(workflowsQuery.data?.nodes[0].type ?? '');
-    }
-  }, [addNodeType, workflowsQuery.data?.nodes]);
-
-  const handleSettingsTextChange = useCallback(
-    (nodeId: string, nextText: string) => {
-      const parsed = parseNodeSettings(nextText, t, locale);
-      setNodes((prev) =>
-        prev.map((node) =>
-          node.id === nodeId
-            ? {
-                ...node,
-                data: {
-                  ...node.data,
-                  settingsText: nextText,
-                  settingsError: parsed.error,
-                },
-              }
-            : node,
-        ),
-      );
-      setDirty(true);
-    },
-    [locale, t],
-  );
-
-  const handleDeleteNode = useCallback((nodeId: string) => {
-    setNodes((prev) => prev.filter((node) => node.id !== nodeId));
-    setEdges((prev) => prev.filter((edge) => edge.source !== nodeId && edge.target !== nodeId));
-    setDirty(true);
-  }, []);
-
   const lastLoadedRef = useRef<{ name: string; signature: string } | null>(null);
 
   const hydrateFromWorkflow = useCallback(
@@ -455,6 +390,12 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
         const nodeProblems = workflow.problems.filter(
           (problem) => problem.nodeId === pipelineNode.id,
         );
+        const boundaryInputs = def.inputs
+          .filter((port) => port.node === pipelineNode.id)
+          .map((port) => port.port);
+        const boundaryOutputs = def.outputs
+          .filter((port) => port.node === pipelineNode.id)
+          .map((port) => port.port);
         const position = savedPositions[pipelineNode.id] ??
           autoPositions[pipelineNode.id] ?? {
             x: 64,
@@ -470,31 +411,27 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             pluginId: pipelineNode.pluginId ?? descriptor?.ownerPlugin ?? null,
             requiredResources: [...pipelineNode.requiredResources],
             settingsText: formatSettingsJson(pipelineNode.settingsJson),
-            settingsError: null,
             descriptor,
             planned: plannedById.get(pipelineNode.id) ?? null,
             problems: nodeProblems,
+            boundaryInputs,
+            boundaryOutputs,
             fallbackInputs: fallbackPorts.inputs,
             fallbackOutputs: fallbackPorts.outputs,
-            onSettingsTextChange: handleSettingsTextChange,
-            onDeleteNode: handleDeleteNode,
           },
         };
       });
 
       setNodes(canvasNodes);
       setEdges(buildCanvasEdges(def.connections));
-      setBufferCapacity(def.bufferCapacity > 0 ? def.bufferCapacity : 16);
-      setDirty(false);
     },
-    [clusterId, descriptorsByType, handleDeleteNode, handleSettingsTextChange],
+    [clusterId, descriptorsByType],
   );
 
   useEffect(() => {
     if (!activeWorkflow) {
       setNodes([]);
       setEdges([]);
-      setDirty(false);
       lastLoadedRef.current = null;
       return;
     }
@@ -504,9 +441,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       problems: activeWorkflow.problems,
       plan: activeWorkflow.plan,
     });
-    if (dirty && lastLoadedRef.current?.name === activeWorkflow.workflow) {
-      return;
-    }
     if (
       lastLoadedRef.current?.name !== activeWorkflow.workflow ||
       lastLoadedRef.current.signature !== signature
@@ -514,13 +448,12 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       lastLoadedRef.current = { name: activeWorkflow.workflow, signature };
       hydrateFromWorkflow(activeWorkflow);
     }
-  }, [activeWorkflow, dirty, hydrateFromWorkflow]);
+  }, [activeWorkflow, hydrateFromWorkflow]);
 
   const handleSelectWorkflow = (name: string) => {
     setSelectedName(name);
     setExecutionResult(null);
     setExecutionError(null);
-    setDirty(false);
     lastLoadedRef.current = null;
     const found = workflows.find((wf) => wf.workflow === name);
     if (found) {
@@ -531,7 +464,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<WorkflowCanvasNode>) => {
       const positionChanges = changes.getByType('position');
-      const removeChanges = changes.getByType('remove');
       setNodes((prev) => {
         const updated = changes.applyTo(prev);
         if (activeWorkflow && positionChanges.some((change) => !change.dragging)) {
@@ -539,119 +471,18 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
         }
         return updated;
       });
-      if (removeChanges.length > 0) {
-        setDirty(true);
-      }
     },
     [activeWorkflow, clusterId],
   );
-
-  const handleEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
-    const removeChanges = changes.getByType('remove');
-    setEdges((prev) => changes.applyTo(prev));
-    if (removeChanges.length > 0) {
-      setDirty(true);
-    }
-  }, []);
-
-  const handleConnect = useCallback((connection: Connection) => {
-    if (!connection.source || !connection.target) {
-      return;
-    }
-    const sourcePort = connection.sourceHandle ?? 'output';
-    const targetPort = connection.targetHandle ?? 'input';
-    setEdges((prev) => {
-      const duplicate = prev.some(
-        (existing) =>
-          existing.source === connection.source &&
-          existing.sourceHandle === sourcePort &&
-          existing.target === connection.target &&
-          existing.targetHandle === targetPort,
-      );
-      if (duplicate) {
-        return prev;
-      }
-      const edgeId = makeEdgeId(connection.source, sourcePort, connection.target, targetPort);
-      return addEdge(
-        {
-          ...connection,
-          id: edgeId,
-          sourceHandle: sourcePort,
-          targetHandle: targetPort,
-          type: 'smoothstep',
-          markerEnd: { type: MarkerType.ArrowClosed },
-        },
-        prev,
-      );
-    });
-    setDirty(true);
-  }, []);
-
-  const handleAddNode = () => {
-    if (!addNodeType || !activeWorkflow) {
-      return;
-    }
-    const descriptor = descriptorsByType.get(addNodeType) ?? null;
-    const baseId = addNodeType.replace(/[^a-zA-Z0-9_-]+/g, '-');
-    const existingIds = new Set(nodes.map((node) => node.id));
-    let suffix = 1;
-    let candidateId = `${baseId}-${suffix}`;
-    while (existingIds.has(candidateId)) {
-      suffix += 1;
-      candidateId = `${baseId}-${suffix}`;
-    }
-
-    const maxX = nodes.reduce((acc, node) => Math.max(acc, node.position.x), 48);
-    const nextNode: WorkflowCanvasNode = {
-      id: candidateId,
-      type: 'workflowNode',
-      position: {
-        x: nodes.length === 0 ? 64 : maxX + 320,
-        y: 64 + (nodes.length % 3) * 140,
-      },
-      data: {
-        nodeId: candidateId,
-        nodeType: addNodeType,
-        pluginId: descriptor?.ownerPlugin ?? null,
-        requiredResources: descriptor?.requiredResource ? [descriptor.requiredResource] : [],
-        settingsText: '{}',
-        settingsError: null,
-        descriptor,
-        planned: null,
-        problems: [],
-        fallbackInputs: [],
-        fallbackOutputs: [],
-        onSettingsTextChange: handleSettingsTextChange,
-        onDeleteNode: handleDeleteNode,
-      },
-    };
-
-    setNodes((prev) => {
-      const next = [...prev, nextNode];
-      writeStoredPositions(clusterId, activeWorkflow.workflow, next);
-      return next;
-    });
-    setDirty(true);
-  };
 
   const handleAutoLayout = () => {
     if (!activeWorkflow) {
       return;
     }
-    const currentWorkflowNodes: WorkflowNode[] = nodes.map((node) => ({
-      id: node.id,
-      type: node.data.nodeType,
-      pluginId: node.data.pluginId,
-      requiredResources: node.data.requiredResources,
-      settingsJson: '{}',
-    }));
-    const currentConnections: WorkflowConnection[] = edges.map((edge) => ({
-      source: edge.source,
-      sourcePort: edge.sourceHandle ?? 'output',
-      target: edge.target,
-      targetPort: edge.targetHandle ?? 'input',
-    }));
-    const positions = computeAutoLayout(currentWorkflowNodes, currentConnections);
+    const positions = computeAutoLayout(
+      activeWorkflow.definition.nodes,
+      activeWorkflow.definition.connections,
+    );
     setNodes((prev) => {
       const next = prev.map((node) => ({
         ...node,
@@ -661,105 +492,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
       return next;
     });
   };
-
-  const serializeDefinition = (workflowName: string): WorkflowDefinition => {
-    const workflowNodes: WorkflowNode[] = [];
-    for (const node of nodes) {
-      const parsed = parseNodeSettings(node.data.settingsText, t, locale);
-      if (parsed.error || !parsed.value) {
-        throw new Error(
-          t('workflows.error.nodeInvalidSettings', {
-            nodeId: node.id,
-            detail: parsed.error ?? t('workflows.error.invalidJsonSyntax'),
-          }),
-        );
-      }
-      workflowNodes.push({
-        id: node.id,
-        type: node.data.nodeType,
-        pluginId: node.data.pluginId,
-        requiredResources: [...node.data.requiredResources],
-        settingsJson: JSON.stringify(parsed.value),
-      });
-    }
-
-    const workflowConnections: WorkflowConnection[] = edges.map((edge) => ({
-      source: edge.source,
-      sourcePort: edge.sourceHandle ?? 'output',
-      target: edge.target,
-      targetPort: edge.targetHandle ?? 'input',
-    }));
-
-    return {
-      workflow: workflowName,
-      nodes: workflowNodes,
-      connections: workflowConnections,
-      bufferCapacity,
-    };
-  };
-
-  const saveMutation = useMutation({
-    mutationFn: async (workflowName: string) => {
-      const definition = serializeDefinition(workflowName);
-      return saveWorkflow(definition);
-    },
-    onSuccess: (updated) => {
-      writeStoredPositions(clusterId, updated.workflow, nodes);
-      setDirty(false);
-      lastLoadedRef.current = null;
-      void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
-      notifyHost({
-        tone: 'positive',
-        title: t('workflows.toast.savedTitle'),
-        description: t('workflows.toast.savedDesc', {
-          workflow: updated.workflow,
-          count: updated.definition.nodes.length,
-        }),
-      });
-    },
-    onError: (error) => {
-      notifyHost({
-        tone: 'negative',
-        title: t('workflows.toast.saveFailedTitle'),
-        description: formatHostError(error, t, t('workflows.toast.saveFailedFallback'), locale),
-      });
-    },
-  });
-
-  const createWorkflowMutation = useMutation({
-    mutationFn: async (name: string) => {
-      const trimmed = name.trim();
-      if (!trimmed) {
-        throw new Error(t('workflows.error.nameRequired'));
-      }
-      const emptyDef: WorkflowDefinition = {
-        workflow: trimmed,
-        nodes: [],
-        connections: [],
-        bufferCapacity: 16,
-      };
-      return saveWorkflow(emptyDef);
-    },
-    onSuccess: (created) => {
-      setCreateDialogOpen(false);
-      setNewWorkflowName('');
-      setSelectedName(created.workflow);
-      lastLoadedRef.current = null;
-      void queryClient.invalidateQueries({ queryKey: ['host-workflows'] });
-      notifyHost({
-        tone: 'positive',
-        title: t('workflows.toast.createdTitle'),
-        description: t('workflows.toast.createdDesc', { workflow: created.workflow }),
-      });
-    },
-    onError: (error) => {
-      notifyHost({
-        tone: 'negative',
-        title: t('workflows.toast.createFailedTitle'),
-        description: formatHostError(error, t, t('workflows.toast.createFailedFallback'), locale),
-      });
-    },
-  });
 
   const executeMutation = useMutation({
     mutationFn: (workflowName: string) => executeWorkflow(workflowName),
@@ -788,7 +520,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
     },
   });
 
-  const hasInvalidSettings = nodes.some((node) => node.data.settingsError !== null);
   const unavailablePeers = activeWorkflow?.plan?.unavailablePeers ?? {};
   const unavailablePeerEntries = Object.entries(unavailablePeers);
   const workflowProblems = activeWorkflow?.problems ?? [];
@@ -830,7 +561,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
                 handleSelectWorkflow(key);
               }
             }}
-            styles={style({ minWidth: '[220px]' })}
+            styles={style({ minWidth: '[240px]' })}
           >
             {workflows.map((wf) => (
               <PickerItem key={wf.workflow} id={wf.workflow} textValue={wf.workflow}>
@@ -844,50 +575,43 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
             ))}
           </Picker>
 
-          <ActionButton onPress={() => setCreateDialogOpen(true)}>
-            <Add />
-            <Text>{t('workflows.newButton')}</Text>
-          </ActionButton>
-
           {activeWorkflow ? (
-            <StatusLight variant={activeWorkflow.executable ? 'positive' : 'negative'}>
-              {activeWorkflow.executable
-                ? t('workflows.status.executable')
-                : t('workflows.status.blocked')}
-            </StatusLight>
-          ) : null}
-          {dirty ? (
-            <Badge variant="notice" fillStyle="subtle">
-              {t('workflows.unsavedBadge')}
-            </Badge>
+            <div className={toolbarMeta}>
+              <StatusLight variant={activeWorkflow.executable ? 'positive' : 'negative'}>
+                {activeWorkflow.executable
+                  ? t('workflows.status.executable')
+                  : t('workflows.status.blocked')}
+              </StatusLight>
+              <Badge variant="neutral" fillStyle="subtle">
+                {t('workflows.readOnlyBadge')}
+              </Badge>
+              <Badge variant="neutral" fillStyle="subtle">
+                {t('workflows.bufferBadge', {
+                  capacity:
+                    activeWorkflow.definition.bufferCapacity > 0
+                      ? activeWorkflow.definition.bufferCapacity
+                      : 16,
+                })}
+              </Badge>
+              {activeWorkflow.definition.inputs.length > 0 ? (
+                <Badge variant="informative" fillStyle="subtle">
+                  {t('workflows.boundaryInCount', {
+                    count: activeWorkflow.definition.inputs.length,
+                  })}
+                </Badge>
+              ) : null}
+              {activeWorkflow.definition.outputs.length > 0 ? (
+                <Badge variant="informative" fillStyle="subtle">
+                  {t('workflows.boundaryOutCount', {
+                    count: activeWorkflow.definition.outputs.length,
+                  })}
+                </Badge>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
         <div className={toolbarGroup}>
-          <Picker
-            label={t('workflows.addNodeLabel')}
-            placeholder={t('workflows.addNodePlaceholder')}
-            selectedKey={addNodeType || null}
-            onSelectionChange={(key) => {
-              if (typeof key === 'string') {
-                setAddNodeType(key);
-              }
-            }}
-            isDisabled={!activeWorkflow || (workflowsQuery.data?.nodes.length ?? 0) === 0}
-            styles={style({ minWidth: '[220px]' })}
-          >
-            {(workflowsQuery.data?.nodes ?? []).map((descriptor) => (
-              <PickerItem key={descriptor.type} id={descriptor.type} textValue={descriptor.type}>
-                {descriptor.type}
-              </PickerItem>
-            ))}
-          </Picker>
-
-          <ActionButton onPress={handleAddNode} isDisabled={!activeWorkflow || !addNodeType}>
-            <Add />
-            <Text>{t('common.add')}</Text>
-          </ActionButton>
-
           <ActionButton
             onPress={handleAutoLayout}
             isDisabled={!activeWorkflow || nodes.length === 0}
@@ -906,23 +630,9 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
           </ActionButton>
 
           <Button
-            variant="secondary"
-            isPending={saveMutation.isPending}
-            isDisabled={!activeWorkflow || !dirty || hasInvalidSettings || saveMutation.isPending}
-            onPress={() => {
-              if (activeWorkflow) {
-                saveMutation.mutate(activeWorkflow.workflow);
-              }
-            }}
-          >
-            <SaveFloppy />
-            <Text>{t('common.save')}</Text>
-          </Button>
-
-          <Button
             variant="accent"
             isPending={executeMutation.isPending}
-            isDisabled={!activeWorkflow?.executable || dirty || executeMutation.isPending}
+            isDisabled={!activeWorkflow?.executable || executeMutation.isPending}
             onPress={() => {
               if (activeWorkflow) {
                 executeMutation.mutate(activeWorkflow.workflow);
@@ -986,9 +696,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
                 {t('workflows.emptyHeading')}
               </Heading>
               <Text>{t('workflows.emptyBody')}</Text>
-              <Button variant="accent" onPress={() => setCreateDialogOpen(true)}>
-                {t('workflows.createButton')}
-              </Button>
             </div>
           ) : (
             <ReactFlow
@@ -998,9 +705,10 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
               nodeTypes={nodeTypes}
               className={colorScheme}
               onNodesChange={handleNodesChange}
-              onEdgesChange={handleEdgesChange}
-              onConnect={handleConnect}
-              deleteKeyCode={['Backspace', 'Delete']}
+              nodesDraggable
+              nodesConnectable={false}
+              edgesFocusable={false}
+              deleteKeyCode={null}
               minZoom={0.2}
               maxZoom={1.75}
               fitView
@@ -1008,7 +716,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
               proOptions={{ hideAttribution: true }}
             >
               <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-              <Controls />
+              <Controls showInteractive={false} />
               <MiniMap pannable zoomable />
             </ReactFlow>
           )}
@@ -1060,7 +768,7 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
                   <div className="lth-progress-list">
                     {executionResult.progress.map((item) => (
                       <div
-                        key={`${item.nodeId}:${item.state}:${item.messageKey ?? ''}:${item.instance ?? ''}:${item.detail ?? ''}`}
+                        key={`${item.nodeId}:${item.state}:${item.messageKey ?? ''}:${item.instance ?? ''}:${item.reference?.key ?? ''}:${item.detail ?? ''}`}
                         className="lth-progress-item"
                       >
                         <code>{item.nodeId}</code>
@@ -1115,38 +823,6 @@ function WorkflowsCanvasInner({ clusterId }: WorkflowsViewProps) {
           ) : null}
         </section>
       ) : null}
-
-      <DialogContainer onDismiss={() => setCreateDialogOpen(false)}>
-        {createDialogOpen ? (
-          <Dialog size="S">
-            <Heading slot="title">{t('workflows.createDialog.title')}</Heading>
-            <Content>
-              <TextField
-                label={t('workflows.createDialog.nameLabel')}
-                value={newWorkflowName}
-                onChange={setNewWorkflowName}
-                placeholder={t('workflows.createDialog.namePlaceholder')}
-                autoFocus
-                isRequired
-                styles={style({ width: 'full' })}
-              />
-            </Content>
-            <ButtonGroup>
-              <Button variant="secondary" onPress={() => setCreateDialogOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="accent"
-                isPending={createWorkflowMutation.isPending}
-                isDisabled={!newWorkflowName.trim() || createWorkflowMutation.isPending}
-                onPress={() => createWorkflowMutation.mutate(newWorkflowName)}
-              >
-                {t('common.create')}
-              </Button>
-            </ButtonGroup>
-          </Dialog>
-        ) : null}
-      </DialogContainer>
     </div>
   );
 }

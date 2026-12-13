@@ -103,11 +103,18 @@ export interface WorkflowConnection {
   targetPort: string;
 }
 
+export interface WorkflowBoundaryPort {
+  node: string;
+  port: string;
+}
+
 export interface WorkflowDefinition {
   workflow: string;
   nodes: WorkflowNode[];
   connections: WorkflowConnection[];
   bufferCapacity: number;
+  inputs: WorkflowBoundaryPort[];
+  outputs: WorkflowBoundaryPort[];
 }
 
 export interface WorkflowProblem {
@@ -132,6 +139,8 @@ export interface WorkflowPlan {
   nodes: WorkflowPlannedNode[];
   connections: WorkflowConnection[];
   unavailablePeers: Record<string, string>;
+  inputs: WorkflowBoundaryPort[];
+  outputs: WorkflowBoundaryPort[];
 }
 
 export interface WorkflowOverview {
@@ -212,26 +221,6 @@ export interface CapabilityInvokeResponse {
   notifications: string[];
 }
 
-export interface DaoCapability {
-  mode: string;
-  contract: string;
-  instance: string;
-  backend: string;
-}
-
-export interface DaoRequirement {
-  key: string;
-  mode: string;
-  contract: string;
-  instance: string;
-  backend: string;
-}
-
-export interface DaoTable {
-  tableNamespace: string;
-  table: string;
-}
-
 export interface PluginSpec {
   id: string;
   displayName: string;
@@ -248,8 +237,6 @@ export interface PluginDeclaration {
   tasks: unknown[];
   hasCleanup: boolean;
   hasUninstall: boolean;
-  daoOffers: DaoCapability[];
-  daoRequirements: DaoRequirement[];
   pages: unknown[];
 }
 
@@ -298,23 +285,16 @@ export interface PluginHookResponse {
   completed: boolean;
 }
 
-export interface DaoPublication {
-  provider: string;
-  capability: DaoCapability;
-}
-
-export interface DaoPluginRequirement {
-  plugin: string;
-  daoRequirements: DaoRequirement[];
-  daoOffers: DaoCapability[];
-  activation: string;
-  reason: string | null;
+export interface SchemaMigrationTrack {
+  ownerId: string;
+  appliedCount: number;
+  latestMigrationId: string;
+  lastApplyTime: string | null;
 }
 
 export interface RetentionRecord {
   owner: string;
-  requirement: DaoRequirement | null;
-  table: DaoTable;
+  collection: string;
   enabled: boolean;
   lastCleanTime: string | null;
   lastDeletedCount: number;
@@ -329,8 +309,7 @@ export interface RetentionView {
 
 export interface DaoResponse {
   cleanupNotice: string;
-  providers: DaoPublication[];
-  requirements: DaoPluginRequirement[];
+  migrations: SchemaMigrationTrack[];
   retention: RetentionView[];
 }
 

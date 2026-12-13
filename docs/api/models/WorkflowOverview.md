@@ -2,11 +2,11 @@
 
 **Type:** `object`
 
-Overview of a saved workflow, its validation problems, and execution plan.
+Overview of a declared workflow, its validation problems, and execution plan.
 
 - **`definition`**: [WorkflowDefinition](../models/WorkflowDefinition.md), readOnly
 
-  Output only. Persisted workflow graph definition.
+  Output only. Declared workflow graph definition.
 - **`executable`**: `boolean`, readOnly
 
   Output only. Whether the workflow currently has an executable plan.

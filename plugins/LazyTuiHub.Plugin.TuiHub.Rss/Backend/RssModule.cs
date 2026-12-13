@@ -8,43 +8,72 @@ namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
 internal static class RssModule
 {
-    private const string OutputNode = "output";
-    private const string SubscribeNodeType = "rss.subscribe";
+    private const string Module = "rss";
+    private const string ObservationPort = "observation";
+    private const string ParseNode = "parse";
 
     public static void Register(NodeRegistration registry, RssStore store, RssDetails details)
     {
-        StreamNodes.RegisterOutput<FeedRecord>(registry, "rss.output-feeds", "rss");
-        StreamNodes.Transform<TimerTick, FetchRequest>(registry, "rss.feed-requests", "rss", (_, context, _) =>
+        StreamNodes.Transform<TimerTick, FetchRequest>(registry, "rss.feed-requests", Module, (_, context, _) =>
             store
                 .ReadFeeds(context.Run.Input as FeedSelection ?? new())
                 .Select(feed => new DataPacket<FetchRequest>(new(new(feed.Url), feed.Reference), feed.Reference))
                 .ToAsyncEnumerable()
         );
-        StreamNodes.Transform<HttpDocument, ArticleDraft>(registry, "rss.parse", "rss", (packet, _, token) =>
-        {
-            details.Capture(packet.Value);
-            return FeedParser
-                .Parse(packet.Value, title => store.CaptureTitle(packet.Value.Source.Key, title), token)
-                .Select(article => new DataPacket<ArticleDraft>(article, packet.Value.Source))
-                .ToAsyncEnumerable();
-        });
-        StreamNodes.Source<FeedRecord>(registry, SubscribeNodeType, "rss", (context, _) =>
-            One(store.Subscribe((SubscribeFeed)context.Run.Input!))
+        registry.RegisterRepeatableMultiPort(
+            new(
+                "rss.parse",
+                Module,
+                [PortDescriptor.Stream<HttpDocument>(StreamNodes.Input)],
+                [
+                    PortDescriptor.Stream<ArticleDraft>(StreamNodes.Output),
+                    PortDescriptor.Stream<RssFetchObservation>(ObservationPort),
+                ]
+            ),
+            (input, _, token) =>
+            {
+                var document = ((DataPacket<HttpDocument>)input.Packet).Value;
+                string? title = null;
+                var outputs = new List<PortPacket>();
+                foreach (var article in FeedParser.Parse(document, observed => title = observed, token))
+                    outputs.Add(new(StreamNodes.Output, new DataPacket<ArticleDraft>(article, document.Source)));
+                outputs.Add(
+                    new(
+                        ObservationPort,
+                        new DataPacket<RssFetchObservation>(
+                            new(
+                                document.Source.Key,
+                                document.Uri,
+                                document.Content.Length,
+                                DateTimeOffset.UtcNow,
+                                title
+                            ),
+                            document.Source
+                        )
+                    )
+                );
+                return Task.FromResult<IReadOnlyList<PortPacket>>(outputs);
+            }
         );
-        StreamNodes.Source<FeedRecord>(registry, "rss.follow", "rss", (context, _) =>
-            One(store.Subscribe((SubscribeFeed)context.Run.Input!, reuseUrl: true))
-        );
-        StreamNodes.Source<FeedRecord>(registry, "rss.read-feeds", "rss", (context, _) =>
-            store
-                .ReadFeeds(context.Run.Input as FeedSelection ?? new())
-                .Select(feed => new DataPacket<FeedRecord>(feed, feed.Reference))
-                .ToAsyncEnumerable()
+        registry.Register(
+            new("rss.record-fetch", Module, [PortDescriptor.Stream<RssFetchObservation>(StreamNodes.Input)], []),
+            async (context, token) =>
+            {
+                await foreach (var item in context.ReadEventsAsync())
+                {
+                    token.ThrowIfCancellationRequested();
+                    var observation = ((DataPacket<RssFetchObservation>)((StreamInput)item).Packet).Value;
+                    details.Capture(observation);
+                    if (!string.IsNullOrWhiteSpace(observation.FeedTitle))
+                        store.CaptureTitle(observation.FeedId, observation.FeedTitle);
+                }
+            }
         );
     }
 
     public static IEnumerable<PipelineDefinition> Pipelines(TimeSpan refreshInterval)
     {
-        yield return StreamWorkflow.Chain(
+        yield return new(
             "rss.ingest",
             [
                 PipelineNode.Create(
@@ -55,25 +84,18 @@ internal static class RssModule
                 ),
                 PipelineNode.Create("feeds", "rss.feed-requests"),
                 PipelineNode.Create("fetch", "builtin.http-fetch", pluginId: PluginProject.Core),
-                PipelineNode.Create("parse", "rss.parse"),
+                PipelineNode.Create(ParseNode, "rss.parse"),
+                PipelineNode.Create("record", "rss.record-fetch"),
                 PipelineNode.Create("store", "articles.store", pluginId: PluginProject.Articles),
-                PipelineNode.Create(OutputNode, "articles.output", pluginId: PluginProject.Articles),
-            ]
+            ],
+            [
+                new("timer", StreamNodes.Output, "feeds", StreamNodes.Input),
+                new("feeds", StreamNodes.Output, "fetch", StreamNodes.Input),
+                new("fetch", StreamNodes.Output, ParseNode, StreamNodes.Input),
+                new(ParseNode, ObservationPort, "record", StreamNodes.Input),
+                new(ParseNode, StreamNodes.Output, "store", StreamNodes.Input),
+            ],
+            Outputs: [new("store", StreamNodes.Output)]
         );
-        foreach (
-            var (name, type) in new[]
-            {
-                (SubscribeNodeType, SubscribeNodeType),
-                ("rss.follow", "rss.follow"),
-                ("rss.feeds", "rss.read-feeds"),
-            }
-        )
-            yield return StreamWorkflow.Chain(
-                name,
-                [PipelineNode.Create("source", type), PipelineNode.Create(OutputNode, "rss.output-feeds")]
-            );
     }
-
-    private static IAsyncEnumerable<DataPacket<FeedRecord>> One(FeedRecord feed) =>
-        new[] { new DataPacket<FeedRecord>(feed, feed.Reference) }.ToAsyncEnumerable();
 }

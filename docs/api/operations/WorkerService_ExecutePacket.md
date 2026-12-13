@@ -5,7 +5,8 @@
 - **Operation ID:** `WorkerService_ExecutePacket`
 - **Tags:** WorkerService
 
-Runs one registered operation and returns one complete output packet.
+Runs one registered packet operation with zero or more port-tagged input
+packets and returns zero or more port-tagged output packets.
 The coordinator supplies its worker bearer credential over a trusted channel.
 Repeatable transforms may move to another candidate after loss of a response.
 For an owner-bound write a lost response leaves the outcome unknown.
@@ -26,9 +27,6 @@ schema: [ExecutePacketRequest](../models/ExecutePacketRequest.md)
 
 Request for ExecutePacket.
 
-- **`input` (required)**: `string`, format: `bytes`
-
-  Required. A UTF-8 JSON packet with a typed value and optional data reference.
 - **`instance` (required)**: `string`
 
   Required. The configured execution instance expected by the coordinator.
@@ -38,6 +36,9 @@ Request for ExecutePacket.
 - **`settings` (required)**: `string`, format: `bytes`
 
   Required. The node settings encoded as a UTF-8 JSON object.
+- **`inputs`**: array of [WirePortPacket](../models/WirePortPacket.md)
+
+  Optional. Input packets keyed by input port name; empty for zero-input source operations.
 - **`repeatable`**: `boolean`
 
   Optional. True for a repeatable transform. The worker checks the execution
@@ -56,6 +57,6 @@ schema: [ExecutePacketResponse](../models/ExecutePacketResponse.md)
 
 Response for ExecutePacket.
 
-- **`output`**: `string`, format: `bytes`, readOnly
+- **`outputs`**: array of [WirePortPacket](../models/WirePortPacket.md), readOnly
 
-  Output only. A UTF-8 JSON packet containing the result value and its data reference.
+  Output only. Output packets emitted across the operation's output ports.

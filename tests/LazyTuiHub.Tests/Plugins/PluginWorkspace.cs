@@ -84,7 +84,7 @@ internal sealed class PluginWorkspace : IDisposable
     }
 
     public async Task<T> JsonAsync<T>(string command, string action, params string[] arguments) =>
-        JsonSerializer.Deserialize<T>(await SuccessAsync(command, action, arguments), PipelineStore.JsonOptions)!;
+        JsonSerializer.Deserialize<T>(await SuccessAsync(command, action, arguments), WorkflowJson.Options)!;
 
     public void Dispose()
     {

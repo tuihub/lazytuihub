@@ -5,10 +5,10 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 
 internal sealed partial class GameLibrary
 {
-    private Dictionary<string, string> ReadOverrides(DbConnection db, DbTransaction tx, string id)
+    private Dictionary<string, string> ReadOverrides(DbConnection connection, DbTransaction tx, string id)
     {
         using var command = Command(
-            db,
+            connection,
             tx,
             $"SELECT field,value FROM {overrides} WHERE account=$account AND game=$id",
             (GameId, id)
@@ -20,14 +20,14 @@ internal sealed partial class GameLibrary
         return result;
     }
 
-    public void SetField(string id, string field, string? value)
-    {
-        using var db = database.Open();
-        using var tx = db.BeginTransaction();
-        _ = Get(db, tx, id, AccessMode.Write);
-        SaveField(db, tx, id, field, value);
-        tx.Commit();
-    }
+    public void SetField(string id, string field, string? value) =>
+        db.TransactionScoped(
+            (connection, tx) =>
+            {
+                _ = Get(connection, tx, id, AccessMode.Write);
+                SaveField(connection, tx, id, field, value);
+            }
+        );
 
     public void UpdateMetadata(
         string id,
@@ -38,37 +38,39 @@ internal sealed partial class GameLibrary
     {
         if (title is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        using var db = database.Open();
-        using var tx = db.BeginTransaction();
-        var current = Get(db, tx, id, AccessMode.Write);
-        if (title is not null || categories is not null)
-        {
-            var updated = current with
+        db.TransactionScoped(
+            (connection, tx) =>
             {
-                Title = title is not null ? title.Trim() : current.Title,
-                Categories = categories is not null
-                    ? categories
-                        .Where(category => !string.IsNullOrWhiteSpace(category))
-                        .Select(category => category.Trim())
-                        .Distinct(StringComparer.Ordinal)
-                        .Order(StringComparer.Ordinal)
-                        .ToArray()
-                    : current.Categories,
-            };
-            SaveEntry(db, tx, updated);
-        }
-        if (fields is not null)
-            foreach (var pair in fields)
-                SaveField(db, tx, id, pair.Key, pair.Value);
-        tx.Commit();
+                var current = Get(connection, tx, id, AccessMode.Write);
+                if (title is not null || categories is not null)
+                {
+                    var updated = current with
+                    {
+                        Title = title is not null ? title.Trim() : current.Title,
+                        Categories = categories is not null
+                            ? categories
+                                .Where(category => !string.IsNullOrWhiteSpace(category))
+                                .Select(category => category.Trim())
+                                .Distinct(StringComparer.Ordinal)
+                                .Order(StringComparer.Ordinal)
+                                .ToArray()
+                            : current.Categories,
+                    };
+                    SaveEntry(connection, tx, updated);
+                }
+                if (fields is not null)
+                    foreach (var pair in fields)
+                        SaveField(connection, tx, id, pair.Key, pair.Value);
+            }
+        );
     }
 
-    private void SaveField(DbConnection db, DbTransaction tx, string id, string field, string? value)
+    private void SaveField(DbConnection connection, DbTransaction tx, string id, string field, string? value)
     {
         if (!GameField.IsEditable(field))
             throw new ArgumentException("Unknown metadata field.", nameof(field));
         using var cmd = Command(
-            db,
+            connection,
             tx,
             string.IsNullOrWhiteSpace(value)
                 ? $"DELETE FROM {overrides} WHERE account=$account AND game=$id AND field=$field"
@@ -83,26 +85,20 @@ internal sealed partial class GameLibrary
         cmd.ExecuteNonQuery();
     }
 
-    public void Unlink(string id, string provider, string external)
-    {
-        storage.Write(database, (db, tx) =>
-        {
-            _ = Get(db, tx, id, AccessMode.Write);
-            using var cmd = Command(
-                db,
-                tx,
-                $"DELETE FROM {sources} WHERE account=$account AND game=$id AND provider=$provider AND external_id=$external",
-                (GameId, id),
-                ("$provider", provider),
-                ("$external", external)
-            );
-            cmd.ExecuteNonQuery();
-            return new BusinessChange<bool>(
-                true,
-                [],
-                [],
-                [new(new(provider + ".game", external, access.Account), Reference(id), "describes")]
-            );
-        });
-    }
+    public void Unlink(string id, string provider, string external) =>
+        db.TransactionScoped(
+            (connection, tx) =>
+            {
+                _ = Get(connection, tx, id, AccessMode.Write);
+                using var cmd = Command(
+                    connection,
+                    tx,
+                    $"DELETE FROM {sources} WHERE account=$account AND game=$id AND provider=$provider AND external_id=$external",
+                    (GameId, id),
+                    ("$provider", provider),
+                    ("$external", external)
+                );
+                cmd.ExecuteNonQuery();
+            }
+        );
 }

@@ -30,31 +30,35 @@ internal sealed class WorkerPeer(Uri address, string credential, IHttpClientFact
             inspecting: true
         );
 
-    public Task<byte[]> InvokeAsync(
+    public Task<IReadOnlyList<WirePacket>> InvokeAsync(
         string instance,
         string operation,
         IReadOnlyList<string> requirements,
         PacketExecutionMode mode,
         JsonElement settings,
-        byte[] input,
+        IReadOnlyList<WirePacket> inputs,
         CancellationToken token
     ) =>
-        RequestAsync(
+        RequestAsync<IReadOnlyList<WirePacket>>(
             async api =>
             {
-                var result = await api.ExecutePacketAsync(
-                    new ExecutePacketRequest
+                var request = new ExecutePacketRequest
+                {
+                    Instance = instance,
+                    RequiredResources = { requirements },
+                    Repeatable = mode == PacketExecutionMode.Repeatable,
+                    NodeType = operation,
+                    Settings = ByteString.CopyFromUtf8(settings.GetRawText()),
+                };
+                request.Inputs.AddRange(
+                    inputs.Select(item => new WirePortPacket
                     {
-                        Instance = instance,
-                        RequiredResources = { requirements },
-                        Repeatable = mode == PacketExecutionMode.Repeatable,
-                        NodeType = operation,
-                        Settings = ByteString.CopyFromUtf8(settings.GetRawText()),
-                        Input = ByteString.CopyFrom(input),
-                    },
-                    token
+                        Port = item.Port,
+                        Packet = ByteString.CopyFrom(item.Packet),
+                    })
                 );
-                return result.Output.ToByteArray();
+                var result = await api.ExecutePacketAsync(request, token);
+                return result.Outputs.Select(item => new WirePacket(item.Port, item.Packet.ToByteArray())).ToArray();
             },
             token,
             ownerWrite: mode == PacketExecutionMode.Owned

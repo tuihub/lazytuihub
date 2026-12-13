@@ -1,11 +1,8 @@
-using LazyTuiHub.Dao;
-
 namespace LazyTuiHub.Plugins;
 
 public sealed record RetentionRecord(
     string Owner,
-    DaoRequirement Requirement,
-    DaoTable Table,
+    string Collection,
     bool Enabled,
     DateTimeOffset? LastCleaned,
     int LastDeleted,

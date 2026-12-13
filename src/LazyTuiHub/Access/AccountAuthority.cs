@@ -29,25 +29,9 @@ internal sealed class AccountAuthority
         if (lifetime <= TimeSpan.Zero)
             throw new ArgumentException("Access:SessionLifetime must be positive.", nameof(configuration));
         using var connection = database.Open();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = connection.BeginTransaction(deferred: false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS access_users (
-                id TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE, name TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS access_devices (
-                id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES access_users(id)
-            );
-            CREATE TABLE IF NOT EXISTS access_sessions (
-                digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES access_users(id), expires INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS access_grants (
-                principal TEXT NOT NULL REFERENCES access_users(id), uri TEXT NOT NULL, mode INTEGER NOT NULL,
-                PRIMARY KEY (principal, uri)
-            );
-            """;
-        command.ExecuteNonQuery();
         command.CommandText = "SELECT EXISTS (SELECT 1 FROM access_users)";
         if ((long)command.ExecuteScalar()! == 0)
         {
@@ -231,11 +215,7 @@ internal sealed class AccountAuthority
         string account
     )
     {
-        var grants = new List<UriGrant>
-        {
-            new(ResourceUri.AccountGrants(user.Account), AccessMode.Write),
-            new(ResourceUri.AccountRelations(user.Account), AccessMode.Read),
-        };
+        var grants = new List<UriGrant> { new(ResourceUri.AccountGrants(user.Account), AccessMode.Write) };
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "SELECT uri, mode FROM access_grants WHERE principal = $user";

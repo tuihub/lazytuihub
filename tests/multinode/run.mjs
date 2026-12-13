@@ -115,9 +115,9 @@ with tempfile.TemporaryDirectory() as snapshot:
         if source.exists():
             shutil.copy(source, snapshot)
     with sqlite3.connect(pathlib.Path(snapshot) / 'main.db') as db:
-        rows = db.execute("SELECT account FROM data_relations WHERE source_type = 'rss.feed' AND source_key = ?", (sys.argv[1],))
+        rows = db.execute("SELECT account_id FROM p_tuihub_articles__articles WHERE source = ?", (sys.argv[1],))
         print(json.dumps([row[0] for row in rows]))`;
-    const accounts = JSON.parse(cmd('exec', '-T', 'shared-feed', 'python', '-c', query, shared.split('/')[1]));
+    const accounts = JSON.parse(cmd('exec', '-T', 'shared-feed', 'python', '-c', query, shared));
     assert.deepEqual(accounts, [session.account]);
     record('account-scoped write on remote storage without its job grant', {fetch: 'D', store: 'A', accountVerified: true});
 }
@@ -222,9 +222,7 @@ try {
     assert.equal(hits('shared-feed').at(-1), addresses('d').control);
     const saved = list().find(item => item.source === remoteSource);
     assert(saved);
-    const relations = call('workflow', 'relations', '--data-type', 'rss.feed', '--data-key', remoteSource.split('/')[1]);
-    assert(relations.some(relation => relation.target.key === saved.name.split('/')[1]));
-    record('remote coordinator writes through the primary owner', {fetch: remotePlan.find(node => node.id === 'fetch').candidates, store: remotePlan.find(node => node.id === 'store').candidates, conflictingOwners: JSON.parse(ambiguous.stdout).problems, article: saved.name, source: remoteSource, relations});
+    record('remote coordinator writes through the primary owner', {fetch: remotePlan.find(node => node.id === 'fetch').candidates, store: remotePlan.find(node => node.id === 'store').candidates, conflictingOwners: JSON.parse(ambiguous.stdout).problems, article: saved.name, source: remoteSource});
     const unconfirmed = fromD('rss', 'add', '--feed-url', 'http://shared-feed:8080/feed.xml?lost').name;
     const result = docker(on('d', 'rss', 'refresh', '--name', unconfirmed, '--Cluster:Peers:0:Url', 'http://lost-reply:8080/'), false);
     assert.notEqual(result.status, 0);

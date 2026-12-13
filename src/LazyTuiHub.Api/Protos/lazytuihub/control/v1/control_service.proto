@@ -42,33 +42,24 @@ service ControlService {
     };
   }
 
-  // Returns registered workflow node descriptors and all saved workflows with
-  // their current execution plans and diagnostics.
+  // Returns registered workflow node descriptors and all declared workflows
+  // with their current execution plans and diagnostics.
   rpc InspectWorkflowCatalog(InspectWorkflowCatalogRequest) returns (InspectWorkflowCatalogResponse) {
     option (google.api.http) = {
       get: "/v1/workflows:inspectWorkflowCatalog"
     };
   }
 
-  // Returns a single saved workflow along with its current execution plan and
-  // diagnostics. Unknown workflow names return NOT_FOUND.
+  // Returns a single declared workflow along with its current execution plan
+  // and diagnostics. Unknown workflow names return NOT_FOUND.
   rpc InspectWorkflow(InspectWorkflowRequest) returns (InspectWorkflowResponse) {
     option (google.api.http) = {
       get: "/v1/{workflow=workflows/*}:inspectWorkflow"
     };
   }
 
-  // Creates or replaces a workflow definition and returns its updated overview,
-  // execution plan, and diagnostics.
-  rpc SaveWorkflow(SaveWorkflowRequest) returns (SaveWorkflowResponse) {
-    option (google.api.http) = {
-      post: "/v1/workflows:saveWorkflow"
-      body: "*"
-    };
-  }
-
-  // Runs a saved workflow once to completion and returns emitted output packets
-  // and node execution progress items.
+  // Runs a declared workflow once to completion and returns emitted output
+  // packets and node execution progress items.
   rpc ExecuteWorkflow(ExecuteWorkflowRequest) returns (ExecuteWorkflowResponse) {
     option (google.api.http) = {
       post: "/v1/{workflow=workflows/*}:executeWorkflow"
@@ -318,7 +309,7 @@ message InspectWorkflowCatalogRequest {}
 message InspectWorkflowCatalogResponse {
   // Output only. Registered workflow node descriptors available on this host.
   repeated WorkflowNodeDescriptor nodes = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Saved workflows with their current plans and diagnostics.
+  // Output only. Declared workflows with their current plans and diagnostics.
   repeated WorkflowOverview workflows = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -360,23 +351,11 @@ message InspectWorkflowResponse {
   WorkflowOverview workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Request for SaveWorkflow.
-message SaveWorkflowRequest {
-  // Required. Complete workflow graph definition to create or replace.
-  WorkflowDefinition definition = 1 [(google.api.field_behavior) = REQUIRED];
-}
-
-// Response for SaveWorkflow.
-message SaveWorkflowResponse {
-  // Output only. Saved workflow overview, plan, and diagnostics.
-  WorkflowOverview workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Overview of a saved workflow, its validation problems, and execution plan.
+// Overview of a declared workflow, its validation problems, and execution plan.
 message WorkflowOverview {
   // Output only. Unique workflow identifier.
   string workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Persisted workflow graph definition.
+  // Output only. Declared workflow graph definition.
   WorkflowDefinition definition = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Whether the workflow currently has an executable plan.
   bool executable = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -386,42 +365,54 @@ message WorkflowOverview {
   WorkflowPlan plan = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Graph definition of a workflow pipeline.
+// Graph definition of a declared workflow pipeline.
 message WorkflowDefinition {
-  // Required. Unique workflow identifier.
-  string workflow = 1 [(google.api.field_behavior) = REQUIRED];
-  // Optional. Nodes included in this workflow graph.
-  repeated WorkflowNode nodes = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Optional. Directed connections between node output and input ports.
-  repeated WorkflowConnection connections = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Optional. Bounded channel buffer capacity between connected nodes.
-  int32 buffer_capacity = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Output only. Unique workflow identifier.
+  string workflow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Nodes included in this workflow graph.
+  repeated WorkflowNode nodes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Directed connections between node output and input ports.
+  repeated WorkflowConnection connections = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Bounded channel buffer capacity between connected nodes.
+  int32 buffer_capacity = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Workflow boundary input ports fed directly by callers.
+  repeated WorkflowBoundaryPort inputs = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Workflow boundary output ports collected by callers.
+  repeated WorkflowBoundaryPort outputs = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A boundary port exposed on a workflow definition or execution plan.
+message WorkflowBoundaryPort {
+  // Output only. Node identifier within the workflow graph.
+  string node = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Port name on the referenced node.
+  string port = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A single configured node instance inside a workflow graph.
 message WorkflowNode {
-  // Required. Node identifier unique within the workflow definition.
-  string id = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Registered node type identifier.
-  string type = 2 [(google.api.field_behavior) = REQUIRED];
-  // Optional. Owning plugin identifier retained for diagnostics when missing.
-  string plugin_id = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Optional. Additional resource names required to schedule this node.
-  repeated string required_resources = 4 [(google.api.field_behavior) = OPTIONAL];
-  // Optional. Node settings encoded as a UTF-8 JSON object string.
-  string settings_json = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Output only. Node identifier unique within the workflow definition.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered node type identifier.
+  string type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier retained for diagnostics when missing.
+  string plugin_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Additional resource names required to schedule this node.
+  repeated string required_resources = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Node settings encoded as a UTF-8 JSON object string.
+  string settings_json = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A directed connection from one node's output port to another's input port.
 message WorkflowConnection {
-  // Required. Identifier of the source node.
-  string source = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Output port name on the source node.
-  string source_port = 2 [(google.api.field_behavior) = REQUIRED];
-  // Required. Identifier of the target node.
-  string target = 3 [(google.api.field_behavior) = REQUIRED];
-  // Required. Input port name on the target node.
-  string target_port = 4 [(google.api.field_behavior) = REQUIRED];
+  // Output only. Identifier of the source node.
+  string source = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Output port name on the source node.
+  string source_port = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Identifier of the target node.
+  string target = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Input port name on the target node.
+  string target_port = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A diagnostic explaining why a workflow or node cannot currently execute.
@@ -446,6 +437,10 @@ message WorkflowPlan {
   repeated WorkflowConnection connections = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Map from unreachable peer endpoint to its diagnostic error.
   map<string, string> unavailable_peers = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Boundary input ports exposed by the planned workflow.
+  repeated WorkflowBoundaryPort inputs = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Boundary output ports exposed by the planned workflow.
+  repeated WorkflowBoundaryPort outputs = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Placement assignment for one node in a workflow execution plan.
@@ -611,12 +606,8 @@ message PluginDeclaration {
   bool has_cleanup = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Whether the plugin provides an `uninstall` lifecycle hook.
   bool has_uninstall = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO capabilities offered by this plugin.
-  repeated DaoCapabilityInfo dao_offers = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO capabilities required by this plugin.
-  repeated DaoRequirementInfo dao_requirements = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Web UI pages declared by this plugin.
-  repeated DeclaredPageSummary pages = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated DeclaredPageSummary pages = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Workflow node summary persisted in a plugin declaration.
@@ -743,95 +734,47 @@ message InspectDaoRequest {}
 message InspectDaoResponse {
   // Output only. Notice describing the scope of shared retention cleanup.
   string cleanup_notice = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO capabilities currently published by active plugins.
-  repeated DaoPublicationInfo providers = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Per-plugin DAO requirements, offers, and activation status.
-  repeated DaoPluginRequirementInfo requirements = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Delegated retention targets managed by the retention runtime.
-  repeated RetentionTargetView retention = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Applied schema migration tracks in the workspace database.
+  repeated SchemaMigrationTrackInfo migrations = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered retention targets managed by the retention runtime.
+  repeated RetentionTargetView retention = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// A DAO capability published by a storage provider plugin.
-message DaoCapabilityInfo {
-  // Output only. Access mode such as `Portable`, `BackendSpecific`, or `Native`.
-  string mode = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Logical DAO contract name.
-  string contract = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Storage instance name such as `workspace`.
-  string instance = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Storage backend identifier such as `sqlite`.
-  string backend = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+// Summary of applied schema migrations for the host or a plugin owner.
+message SchemaMigrationTrackInfo {
+  // Output only. Migration track owner identifier (`host` or plugin ID).
+  string owner_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Total number of applied migrations recorded for this owner.
+  int32 applied_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Highest applied migration identifier on this track.
+  string latest_migration_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of the most recently applied migration, if any.
+  google.protobuf.Timestamp last_apply_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// A DAO requirement declared by a plugin.
-message DaoRequirementInfo {
-  // Output only. Local requirement key within the plugin.
-  string key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Required DAO access mode.
-  string mode = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Required DAO contract name.
-  string contract = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Required storage instance name.
-  string instance = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Required storage backend identifier, if restricted.
-  string backend = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Association between a provider plugin and one offered DAO capability.
-message DaoPublicationInfo {
-  // Output only. Provider plugin identifier.
-  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Published DAO capability details.
-  DaoCapabilityInfo capability = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Summary of one plugin's DAO requirements, offers, and activation state.
-message DaoPluginRequirementInfo {
-  // Output only. Plugin identifier.
-  string plugin = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO capabilities required by the plugin.
-  repeated DaoRequirementInfo dao_requirements = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO capabilities offered by the plugin.
-  repeated DaoCapabilityInfo dao_offers = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Current plugin activation state.
-  string activation = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Diagnostic message explaining blocked or failed state, if any.
-  string reason = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Namespaced table identity used by DAO storage and retention.
-message DaoTableInfo {
-  // Output only. Owning plugin or logical namespace of the table.
-  string table_namespace = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Table name within the namespace.
-  string table = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Persisted state of one explicitly delegated retention target.
+// Persisted state of one explicitly registered retention target.
 message RetentionRecordInfo {
-  // Output only. Plugin identifier owning the delegated table.
+  // Output only. Plugin identifier owning the retention collection.
   string owner = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. DAO requirement backing this retention target.
-  DaoRequirementInfo requirement = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Target table identity.
-  DaoTableInfo table = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Logical KV collection name within the owner scope.
+  string collection = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Whether automatic cleanup is enabled for this target.
-  bool enabled = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool enabled = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Timestamp of the most recent cleanup run, if any.
-  google.protobuf.Timestamp last_clean_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp last_clean_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Number of expired records deleted during the last cleanup.
-  int32 last_deleted_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 last_deleted_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Error recorded during the last cleanup attempt, if any.
-  string last_error = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string last_error = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Combined persisted state and live status of a delegated retention target.
+// Combined persisted state and live status of a registered retention target.
 message RetentionTargetView {
   // Output only. Persisted retention target record.
   RetentionRecordInfo saved = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Live retention state such as `active`, `paused`, or `missing`.
+  // Output only. Live retention state such as `ready`, `paused`, or `failed`.
   string state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Diagnostic explanation when cleanup cannot run, if any.
+  // Output only. Diagnostic explanation when cleanup failed, if any.
   string reason = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -840,35 +783,35 @@ message CleanDaoRetentionRequest {}
 
 // Response for CleanDaoRetention.
 message CleanDaoRetentionResponse {
-  // Output only. Updated state of all delegated retention targets.
+  // Output only. Updated state of all registered retention targets.
   repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for PauseDaoRetention.
 message PauseDaoRetentionRequest {
-  // Required. Plugin identifier owning the delegated retention target.
+  // Required. Plugin identifier owning the registered retention target.
   string owner = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Table name within the owner namespace.
-  string table = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Logical KV collection name within the owner scope.
+  string collection = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 // Response for PauseDaoRetention.
 message PauseDaoRetentionResponse {
-  // Output only. Updated state of all delegated retention targets.
+  // Output only. Updated state of all registered retention targets.
   repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for ResumeDaoRetention.
 message ResumeDaoRetentionRequest {
-  // Required. Plugin identifier owning the delegated retention target.
+  // Required. Plugin identifier owning the registered retention target.
   string owner = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Table name within the owner namespace.
-  string table = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. Logical KV collection name within the owner scope.
+  string collection = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
 // Response for ResumeDaoRetention.
 message ResumeDaoRetentionResponse {
-  // Output only. Updated state of all delegated retention targets.
+  // Output only. Updated state of all registered retention targets.
   repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 

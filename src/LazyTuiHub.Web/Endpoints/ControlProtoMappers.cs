@@ -18,8 +18,6 @@ namespace LazyTuiHub.Web.Endpoints;
 
 internal static class ControlProtoMappers
 {
-    private const int DefaultBufferCapacity = 16;
-
     public static JsonSerializerOptions JsonOptions { get; } =
         new(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
 
@@ -32,62 +30,6 @@ internal static class ControlProtoMappers
             return document;
         document.Dispose();
         throw RpcErrors.Create(StatusCode.InvalidArgument, reason, message);
-    }
-
-    public static PipelineDefinition ToPipelineDefinition(WorkflowDefinition? definition)
-    {
-        if (definition is null || string.IsNullOrWhiteSpace(definition.Workflow))
-            throw RpcErrors.Create(
-                StatusCode.InvalidArgument,
-                "INVALID_WORKFLOW",
-                "A workflow definition with a non-empty workflow name is required."
-            );
-        if (definition.BufferCapacity < 0)
-            throw RpcErrors.Create(
-                StatusCode.InvalidArgument,
-                "INVALID_BUFFER_CAPACITY",
-                "Buffer capacity must be positive."
-            );
-
-        var nodes = new PipelineNode[definition.Nodes.Count];
-        for (var i = 0; i < definition.Nodes.Count; i++)
-        {
-            var node = definition.Nodes[i];
-            JsonElement settings;
-            if (string.IsNullOrWhiteSpace(node.SettingsJson))
-            {
-                using var empty = JsonDocument.Parse("{}");
-                settings = empty.RootElement.Clone();
-            }
-            else
-            {
-                using var parsed = ParseRequiredJsonObject(
-                    node.SettingsJson,
-                    "INVALID_NODE_SETTINGS",
-                    "Node settings must be a JSON object."
-                );
-                settings = parsed.RootElement.Clone();
-            }
-
-            nodes[i] = new PipelineNode(
-                node.Id,
-                node.Type,
-                settings,
-                string.IsNullOrWhiteSpace(node.PluginId) ? null : node.PluginId,
-                node.RequiredResources.Count > 0 ? node.RequiredResources.ToArray() : null
-            );
-        }
-
-        var edges = definition
-            .Connections.Select(edge => new PipelineEdge(edge.Source, edge.SourcePort, edge.Target, edge.TargetPort))
-            .ToArray();
-
-        return new PipelineDefinition(
-            definition.Workflow,
-            nodes,
-            edges,
-            definition.BufferCapacity == 0 ? DefaultBufferCapacity : definition.BufferCapacity
-        );
     }
 
     public static WorkflowNodeDescriptor ToNodeDescriptor(NodeDescriptor descriptor, string? ownerPlugin)
@@ -125,6 +67,10 @@ internal static class ControlProtoMappers
             definition.Nodes.Add(protoNode);
         }
         definition.Connections.AddRange(description.Definition.Edges.Select(ToWorkflowConnection));
+        if (description.Definition.Inputs is not null)
+            definition.Inputs.AddRange(description.Definition.Inputs.Select(ToWorkflowBoundaryPort));
+        if (description.Definition.Outputs is not null)
+            definition.Outputs.AddRange(description.Definition.Outputs.Select(ToWorkflowBoundaryPort));
 
         var overview = new WorkflowOverview
         {
@@ -208,8 +154,6 @@ internal static class ControlProtoMappers
                 return summary;
             })
         );
-        protoDeclaration.DaoOffers.AddRange(declaration.DaoOffers.Select(ToDaoCapability));
-        protoDeclaration.DaoRequirements.AddRange(declaration.DaoRequirements.Select(ToDaoRequirement));
         protoDeclaration.Pages.AddRange(
             declaration.Pages.Select(page =>
             {
@@ -258,37 +202,14 @@ internal static class ControlProtoMappers
         return result;
     }
 
-    public static DaoCapabilityInfo ToDaoCapability(DaoCapability capability) =>
+    public static SchemaMigrationTrackInfo ToSchemaMigrationTrackInfo(MigrationTrackSummary track) =>
         new()
         {
-            Mode = capability.Mode.ToString(),
-            Contract = capability.Contract,
-            Instance = capability.Instance,
-            Backend = capability.Backend,
+            OwnerId = track.OwnerId,
+            AppliedCount = track.AppliedCount,
+            LatestMigrationId = track.LatestMigrationId,
+            LastApplyTime = track.LastAppliedAt is { } applied ? ProtoTimestamp.FromDateTimeOffset(applied) : null,
         };
-
-    public static DaoRequirementInfo ToDaoRequirement(DaoRequirement requirement) =>
-        new()
-        {
-            Key = requirement.Name,
-            Mode = requirement.Mode.ToString(),
-            Contract = requirement.Contract,
-            Instance = requirement.Instance,
-            Backend = requirement.Backend ?? string.Empty,
-        };
-
-    public static DaoPluginRequirementInfo ToDaoPluginRequirementInfo(PluginView plugin)
-    {
-        var info = new DaoPluginRequirementInfo
-        {
-            Plugin = plugin.Saved.Spec.Id,
-            Activation = plugin.Activation,
-            Reason = plugin.Reason ?? string.Empty,
-        };
-        info.DaoRequirements.AddRange(plugin.Saved.Declaration.DaoRequirements.Select(ToDaoRequirement));
-        info.DaoOffers.AddRange(plugin.Saved.Declaration.DaoOffers.Select(ToDaoCapability));
-        return info;
-    }
 
     public static RetentionTargetView ToRetentionTargetView(RetentionView view) =>
         new()
@@ -296,8 +217,7 @@ internal static class ControlProtoMappers
             Saved = new RetentionRecordInfo
             {
                 Owner = view.Saved.Owner,
-                Requirement = ToDaoRequirement(view.Saved.Requirement),
-                Table = new DaoTableInfo { TableNamespace = view.Saved.Table.Namespace, Table = view.Saved.Table.Name },
+                Collection = view.Saved.Collection,
                 Enabled = view.Saved.Enabled,
                 LastCleanTime = view.Saved.LastCleaned is { } cleaned
                     ? ProtoTimestamp.FromDateTimeOffset(cleaned)
@@ -346,6 +266,9 @@ internal static class ControlProtoMappers
             TargetPort = edge.TargetPort,
         };
 
+    private static WorkflowBoundaryPort ToWorkflowBoundaryPort(PipelinePort port) =>
+        new() { Node = port.Node, Port = port.Port };
+
     private static WorkflowPlan ToWorkflowPlan(PipelinePlan plan)
     {
         var protoPlan = new WorkflowPlan { BufferCapacity = plan.BufferCapacity };
@@ -364,6 +287,8 @@ internal static class ControlProtoMappers
             protoPlan.Nodes.Add(planned);
         }
         protoPlan.Connections.AddRange(plan.Connections.Select(ToWorkflowConnection));
+        protoPlan.Inputs.AddRange(plan.Inputs.Select(ToWorkflowBoundaryPort));
+        protoPlan.Outputs.AddRange(plan.Outputs.Select(ToWorkflowBoundaryPort));
         foreach (var (endpoint, error) in plan.Inventory.Unavailable)
             protoPlan.UnavailablePeers[endpoint] = error;
         return protoPlan;

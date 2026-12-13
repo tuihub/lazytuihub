@@ -4,18 +4,18 @@
 
 A directed connection from one node's output port to another's input port.
 
-- **`source` (required)**: `string`
+- **`source`**: `string`, readOnly
 
-  Required. Identifier of the source node.
-- **`sourcePort` (required)**: `string`
+  Output only. Identifier of the source node.
+- **`sourcePort`**: `string`, readOnly
 
-  Required. Output port name on the source node.
-- **`target` (required)**: `string`
+  Output only. Output port name on the source node.
+- **`target`**: `string`, readOnly
 
-  Required. Identifier of the target node.
-- **`targetPort` (required)**: `string`
+  Output only. Identifier of the target node.
+- **`targetPort`**: `string`, readOnly
 
-  Required. Input port name on the target node.
+  Output only. Input port name on the target node.
 
 **Example:**
 

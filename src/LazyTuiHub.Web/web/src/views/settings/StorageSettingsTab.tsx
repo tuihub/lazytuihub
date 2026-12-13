@@ -98,37 +98,14 @@ function formatTimestamp(iso: string | null, locale: string, neverLabel: string)
 
 function formatRetentionState(state: string, t: HostTranslateFn): string {
   switch (state.toLowerCase()) {
-    case 'enabled':
-      return t('storage.retention.state.enabled');
-    case 'active':
-      return t('storage.retention.state.active');
+    case 'ready':
+      return t('storage.retention.state.ready');
     case 'paused':
       return t('storage.retention.state.paused');
-    case 'blocked':
-      return t('storage.retention.state.blocked');
-    case 'error':
-      return t('storage.retention.state.error');
+    case 'failed':
+      return t('storage.retention.state.failed');
     default:
       return state;
-  }
-}
-
-function formatActivationState(activation: string, t: HostTranslateFn): string {
-  switch (activation.toLowerCase()) {
-    case 'active':
-      return t('plugins.activation.active');
-    case 'disabled':
-      return t('plugins.activation.disabled');
-    case 'blocked':
-      return t('plugins.activation.blocked');
-    case 'maintenance':
-      return t('plugins.activation.maintenance');
-    case 'inactive':
-      return t('plugins.activation.inactive');
-    case 'failed':
-      return t('plugins.activation.failed');
-    default:
-      return activation;
   }
 }
 
@@ -144,17 +121,19 @@ export function StorageSettingsTab() {
 
   const retentionMutation = useMutation({
     mutationFn: async (
-      request: { action: 'clean' } | { action: 'pause' | 'resume'; owner: string; table: string },
+      request:
+        | { action: 'clean' }
+        | { action: 'pause' | 'resume'; owner: string; collection: string },
     ) => {
       if (request.action === 'clean') {
         const retention = await cleanDaoRetention();
         return { action: request.action, retention };
       }
       if (request.action === 'pause') {
-        const retention = await pauseDaoRetention(request.owner, request.table);
+        const retention = await pauseDaoRetention(request.owner, request.collection);
         return { action: request.action, retention };
       }
-      const retention = await resumeDaoRetention(request.owner, request.table);
+      const retention = await resumeDaoRetention(request.owner, request.collection);
       return { action: request.action, retention };
     },
     onSuccess: (res) => {
@@ -241,13 +220,13 @@ export function StorageSettingsTab() {
         ) : (
           <div className={stack}>
             {data.retention.map((item) => {
-              const targetKey = `${item.saved.owner}:${item.saved.table.tableNamespace}:${item.saved.table.table}`;
+              const targetKey = `${item.saved.owner}:${item.saved.collection}`;
               return (
                 <div key={targetKey} className="lth-retention-row">
                   <div className="lth-retention-info">
                     <div className={inlineCluster}>
                       <code className="lth-code-pill">
-                        {item.saved.table.tableNamespace}.{item.saved.table.table}
+                        {item.saved.owner}.{item.saved.collection}
                       </code>
                       <StatusLight
                         size="S"
@@ -261,9 +240,6 @@ export function StorageSettingsTab() {
                       >
                         {formatRetentionState(item.state, t)}
                       </StatusLight>
-                      <Badge variant="neutral" fillStyle="subtle" size="S">
-                        {item.saved.owner}
-                      </Badge>
                     </div>
                     <div className={mutedText}>
                       {t('storage.retention.meta', {
@@ -288,7 +264,7 @@ export function StorageSettingsTab() {
                         retentionMutation.mutate({
                           action: item.saved.enabled ? 'pause' : 'resume',
                           owner: item.saved.owner,
-                          table: item.saved.table.table,
+                          collection: item.saved.collection,
                         })
                       }
                     >
@@ -307,110 +283,47 @@ export function StorageSettingsTab() {
         )}
       </section>
 
-      <section className={sectionCard} aria-label={t('storage.providers.sectionAria')}>
+      <section className={sectionCard} aria-label={t('storage.migrations.sectionAria')}>
         <div className={headerRow}>
           <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-            {t('storage.providers.title')}
+            {t('storage.migrations.title')}
           </Heading>
           <Badge variant="neutral" fillStyle="subtle">
-            {data.providers.length}
+            {t('storage.migrations.count', { count: data.migrations.length })}
           </Badge>
         </div>
 
-        {data.providers.length === 0 ? (
-          <Text styles={mutedText}>{t('storage.providers.empty')}</Text>
+        {data.migrations.length === 0 ? (
+          <Text styles={mutedText}>{t('storage.migrations.empty')}</Text>
         ) : (
           <TableView
-            aria-label={t('storage.providers.sectionAria')}
+            aria-label={t('storage.migrations.tableAria')}
             styles={style({ width: 'full' })}
           >
             <TableHeader>
-              <Column id="provider" isRowHeader>
-                {t('storage.providers.colProvider')}
+              <Column id="owner" isRowHeader>
+                {t('storage.migrations.colOwner')}
               </Column>
-              <Column id="mode">{t('storage.providers.colMode')}</Column>
-              <Column id="contract">{t('storage.providers.colContract')}</Column>
-              <Column id="instance">{t('storage.providers.colInstance')}</Column>
-              <Column id="backend">{t('storage.providers.colBackend')}</Column>
+              <Column id="count">{t('storage.migrations.colAppliedCount')}</Column>
+              <Column id="latest">{t('storage.migrations.colLatest')}</Column>
+              <Column id="appliedAt">{t('storage.migrations.colLastApplied')}</Column>
             </TableHeader>
-            <TableBody
-              items={data.providers.map((pub, idx) => ({
-                ...pub,
-                id: `${pub.provider}:${pub.capability.contract}:${pub.capability.instance}:${idx}`,
-              }))}
-            >
-              {(pub) => (
-                <Row id={pub.id} textValue={pub.provider}>
+            <TableBody items={data.migrations}>
+              {(track) => (
+                <Row id={track.ownerId} textValue={track.ownerId}>
                   <Cell>
-                    <span className={monoText}>{pub.provider}</span>
+                    <span className={monoText}>{track.ownerId}</span>
                   </Cell>
-                  <Cell>{pub.capability.mode}</Cell>
+                  <Cell>{track.appliedCount}</Cell>
                   <Cell>
-                    <span className={monoText}>{pub.capability.contract}</span>
+                    <span className={monoText}>{track.latestMigrationId || t('common.none')}</span>
                   </Cell>
-                  <Cell>{pub.capability.instance}</Cell>
-                  <Cell>{pub.capability.backend}</Cell>
+                  <Cell>{formatTimestamp(track.lastApplyTime, locale, t('common.never'))}</Cell>
                 </Row>
               )}
             </TableBody>
           </TableView>
         )}
-      </section>
-
-      <section className={sectionCard} aria-label={t('storage.requirements.sectionAria')}>
-        <div className={headerRow}>
-          <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-            {t('storage.requirements.title')}
-          </Heading>
-          <Badge variant="neutral" fillStyle="subtle">
-            {t('storage.requirements.count', { count: data.requirements.length })}
-          </Badge>
-        </div>
-
-        <TableView
-          aria-label={t('storage.requirements.tableAria')}
-          styles={style({ width: 'full' })}
-        >
-          <TableHeader>
-            <Column id="plugin" isRowHeader>
-              {t('storage.requirements.colPlugin')}
-            </Column>
-            <Column id="activation">{t('storage.requirements.colActivation')}</Column>
-            <Column id="requires">{t('storage.requirements.colRequirements')}</Column>
-            <Column id="offers">{t('storage.requirements.colOffers')}</Column>
-          </TableHeader>
-          <TableBody items={data.requirements}>
-            {(item) => (
-              <Row id={item.plugin} textValue={item.plugin}>
-                <Cell>
-                  <span className={monoText}>{item.plugin}</span>
-                </Cell>
-                <Cell>
-                  <StatusLight
-                    size="S"
-                    variant={item.activation.toLowerCase() === 'active' ? 'positive' : 'neutral'}
-                  >
-                    {formatActivationState(item.activation, t)}
-                  </StatusLight>
-                </Cell>
-                <Cell>
-                  {item.daoRequirements.length > 0
-                    ? item.daoRequirements
-                        .map((req) => `${req.key} (${req.mode}:${req.contract})`)
-                        .join(', ')
-                    : t('common.none')}
-                </Cell>
-                <Cell>
-                  {item.daoOffers.length > 0
-                    ? item.daoOffers
-                        .map((offer) => `${offer.backend}/${offer.mode}:${offer.contract}`)
-                        .join(', ')
-                    : t('common.none')}
-                </Cell>
-              </Row>
-            )}
-          </TableBody>
-        </TableView>
       </section>
     </div>
   );

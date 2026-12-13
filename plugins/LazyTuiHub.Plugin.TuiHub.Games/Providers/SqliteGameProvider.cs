@@ -21,7 +21,9 @@ public abstract class SqliteGameProvider(string provider) : IApplicationPlugin, 
     public virtual void Configure(PluginRegistration registration)
     {
         database = registration.Configuration[$"Games:{Provider}:Database"]
-            ?? Path.Combine(registration.WorkspaceDirectory, "catalogs", Provider + ".sqlite");
+            ?? Path.GetFullPath(
+                Path.Combine(registration.PluginDataDirectory, "..", "..", "catalogs", Provider + ".sqlite")
+            );
         registration.Services.AddSingleton<SqliteGameProvider>(this);
         registration.AddGameProvider(Provider, _ => this);
     }

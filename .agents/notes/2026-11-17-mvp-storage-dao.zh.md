@@ -2,49 +2,58 @@
 status: proposed
 category: architecture
 ---
-# MVP 存储、DAO 访问与数据保留
+# MVP 存储、DAO 访问与数据迁移
 
 [English](2026-11-17-mvp-storage-dao.en.md) | 中文
 
 ## 有效契约与边界
 
-本 Note 定义多后端 DAO 访问模式、插件命名空间、工作区事务与显式数据保留契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)与[.NET 工具链与发布交付](2026-12-12-dotnet-toolchain-delivery.zh.md)。
+本 Note 定义单库 SQLite 基线、可读命名空间约定、框架内置 DAO 原语、显式数据保留与按归属独立分轨的数据迁移契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)、[多节点协调](2026-11-19-mvp-coordination.zh.md)与[.NET 工具链与发布交付](2026-12-12-dotnet-toolchain-delivery.zh.md)。
 
-- **工作区路径与隔离**：本地构建与本地发布包必须显式提供 `--database` 或 `database` 配置；`keys/` 与插件默认目录跟随工作区，仅 CI 发布包可默认使用用户应用数据目录（[交付约定](2026-12-12-dotnet-toolchain-delivery.zh.md)）。
-- **账户与插件归属**：插件 ID 划分物理表命名空间，表内记录在三种 DAO 模式下均按受信任的账户 ID 隔离（读、写、列表、FTS5 与关系查询均遵守账户边界）。插件拥有各自 Schema，MVP 不承诺历史原型表迁移或兼容。
+- **单库 SQLite 基线（`workspace.db`）**：本地构建与本地发布包必须显式提供 `--database` 或 `database` 配置；`keys/` 与 `plugins/` 目录跟随工作区，仅 CI 发布包可默认使用用户应用数据目录（[交付约定](2026-12-12-dotnet-toolchain-delivery.zh.md)）。框架直接管理指向单一 `workspace.db` 的 `Microsoft.Data.Sqlite` 连接池（`Pooling = true`、`PRAGMA journal_mode = WAL`、`PRAGMA synchronous = NORMAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA foreign_keys = OFF`，并在进程退出及维护钩子时显式调用 `SqliteConnection.ClearPool` 释放句柄）。
+- **退场多后端 DAO 中介层**：SQLite 是宿主唯一一等工作区存储引擎。目标契约移除三模式多后端注册表（`DaoRegistry`、`DaoMode`、`DaoCapability`、`DaoRequirement`）、独立的 `Storage.Sqlite` 包装插件、UTF-8 十六进制表名编码（`DaoNames`）以及无业务消费的全局 `DataCatalog`（`data_objects` / `data_relations` 同事务强绑定）。插件若需连接工作区以外的外部数据源（如只读上游 `.sqlite` 目录库），由插件自行管理驱动。
+- **全信任模型下的所有权约定**：在单进程全信任插件模型（[可信插件](2026-11-17-mvp-plugins.zh.md)）下，插件不触碰框架保留表 `_sys_*` 或其他插件表属于架构所有权约定而非安全沙箱；通过公开 SDK 表面积表达边界（`workspace.db` 归宿主内部持有，`PluginRegistration` 仅暴露插件自身作用域存储原语与 `PluginDataDirectory`），不引入代理 `DbConnection` 包装或 SQL 语法拦截。
 
-### 三种 DAO 访问模式
+### 多用户共享表、可读命名与禁用物理外键
 
-| 模式 | 向消费者提供的契约 | 可移植性与声明边界 |
-| --- | --- | --- |
-| 跨后端一致封装（`Portable`） | 统一行为契约（如带可选 TTL 的 `IRecordDao` 键值 JSON 记录：`CreateTable`、`Put`、`Read`、`Keep`、`DeleteExpired`）。 | 消费者仅依赖公共契约；[LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 不含任何 SQLite 驱动引用。 |
-| 后端专用封装（`BackendSpecific`） | 保留底层类型与查询语义的专用接口（如 SQLite FTS5 分词与排序）。 | 消费者须声明具体专用契约；“全文搜索”这类泛标签不代表不同后端行为一致。 |
-| 原生访问（`Native`） | 直接获取连接／客户端／句柄（`IConnectionSource`）执行原生 SQL、DDL 或索引。 | 消费者声明后端与实例需求并负责释放连接；框架仅管理绑定生命周期。 |
+- **可读确定性前缀**：框架元数据保留 `_sys_*`（`_sys_migrations`、`_sys_kv`、`_sys_retention`、`_sys_receipts`、`_sys_pipelines` 等）。插件领域表、视图与索引使用经白名单校验的可读 ASCII 前缀 `p_<publisher>_<name>__<table>`（逻辑名强制校验 `^[a-z][a-z0-9_]{0,63}$`；所有运行时值与 FTS5 查询均保持参数化）。
+- **多账户共享表**：同一插件的所有账户共享 `workspace.db` 内的同一套物理表，不按账户拆分为独立 `.db` 文件，避免 `O(用户数 * 插件数)` 的小文件膨胀，同时保证跨账户授权共享（`UriGrant`）、公共上游抓取去重与全局后台调度保持单条 SQL 简洁可控。
+- **聚合根归属与禁用物理 `FOREIGN KEY` 约束**：
+  - 显式禁用 SQL 物理外键（`PRAGMA foreign_keys = OFF`）。
+  - 放弃物理外键可杜绝单库中跨插件或插件对宿主表的结构耦合，避开 SQLite 中 `INSERT OR REPLACE`（底层 `DELETE` + `INSERT`）触发级联清空子表的陷阱，与不支持外键的 FTS5 虚表保持一致，并**解锁 SQLite 在 `BEGIN IMMEDIATE ... COMMIT` 事务内执行 100% 原子 DDL（含重建表）的能力**。
+  - 聚合根表使用全局唯一主键（`id`）加 `account_id` 索引；子表通过单列逻辑父 ID（`calendar_id`、`game_id`）关联并在 Store 写事务内显式维护一致性，不再把多列 `(account_id, ...)` 复合键层层透传至每张子表。
 
-插件可混用三种模式。提供方发布 `DaoCapability(Mode, Contract, Instance, Backend)`，消费者在 `Configure` 阶段声明 `DaoRequirement` 并通过 `DaoScope.Get` 获取实例。绑定不依赖清单顺序（SQLite 在临时 FTS5 表探测成功后才广告 FTS5）。具体表目标 `DaoTable(namespace, name)` 在调用时传入，无需预先注册业务表。
+### 框架内置存储原语与显式数据保留
 
-### 命名空间、事务与数据保留
-
-- **标识符安全**：`DaoNames` 将命名空间与表名分别进行 UTF-8 十六进制编码并拼接固定前缀与分隔符，保留 Unicode 与大小写区分，使动态 SQL 标识符仅含安全十六进制字符；值与搜索词保持参数化（[SQLite 命名解析](https://www.sqlite.org/lang_naming.html)）。
-- **工作区原子事务**：[SqliteDatabase](../../src/LazyTuiHub.Framework/Storage/SqliteDatabase.cs) 在 `Storage.Sqlite` 缺失时仍维持最小框架元数据与诊断。[BusinessStorage](../../src/LazyTuiHub.Framework/Storage/BusinessStorage.cs) 在共用 `workspace` `IConnectionSource` 时将业务写入与框架关系注册纳入同一事务（例如 [ArticleStore](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs) 原子提交文章、FTS5 索引与来源关系；[RssStore](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssStore.cs) 与 [RssDetails](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssDetails.cs) 共用同一工作区）。SQLite WAL 配合 `ATTACH` 不保证跨库崩溃原子性（[SQLite WAL](https://www.sqlite.org/wal.html)）。
-- **仅显式授权保留清理**：
-
-| 数据角色 | 归属与保留边界 |
+| 原语 | 契约与职责边界 |
 | --- | --- |
-| 框架元数据 | 由框架独占写入；即使存储提供方或业务插件缺失仍可读。 |
-| 业务数据 | 由插件拥有；跨启停／缺失无损保留，绝不根据表名推断 TTL。 |
-| 委托过期记录 | 仅由显式 `PluginRegistration.Retentions` 授权。共享清理器（`Storage.Sqlite`，启动时及每 `cleanupInterval` 默认 1 分钟运行）只访问已委托目标，按目标记录上次尝试／删除条数／错误，单目标失败不阻断其余目标。 |
-| 运行状态与快照 | 活动队列与同步组驻留内存；持久化执行输入与不可变内容快照与记录 TTL 职责分离。 |
+| 作用域 KV（`UserKv` / `PluginKv`） | 由 `_sys_kv(plugin_id, account_id, collection, key, value_json, updated_at, expires_at)` 承载。`UserKv` 自动从上下文 `ResourceAccess` 绑定 `account_id` 并校验集合 URI 权限（消除手拼 `account + "/"` 前缀与全表反序列化）；`PluginKv` 以 `account_id = ""` 存插件全局状态。支持单键 `Get` / `Put` / `Keep` / `Delete`、前缀分页列举与毫秒级 `expires_at`（`null` 表示永久）。 |
+| 作用域关系与 FTS5（`PluginDb`） | 打开连接池前自动核验集合 `ResourceAccess`（`Read` / `Write`），提供 `CurrentAccount`（及经授权跨账户共享／后台调度用的显式跨账户作用域开关）、轻量参数／行映射辅助方法、可选事务级幂等收据（`_sys_receipts`）与 FTS5 索引／检索辅助。 |
+| 显式数据保留与宿主级卸载清理 | 业务表绝不隐式过期；仅显式注册的保留目标由宿主内置定时清理器清理（归属插件停用或缺失时照常清理，支持持久化 `dao pause` / `dao resume` 与逐目标诊断）。借助确定性 `p_<publisher>_<name>__*` 前缀与无物理外键约束，即使插件 DLL 已被删除，宿主也能在单事务内原子清空其表、`_sys_kv` 与 `_sys_migrations`。 |
 
-- **记录过期语义**：记录保存毫秒精度绝对 `expiresAt`（`null` 表示永久；RSS `detailRetention` 默认不设过期，抓取记录不含正文）。`Put` 写值与过期时间；`Read` 按键排序、不续期且默认隐藏 `expiresAt <= now` 的行（诊断模式可显式读取）；`Keep` 清除未删行的过期时间；`DeleteExpired` 单语句删除（文件收缩 `VACUUM` 独立处理）。`dao pause` / `dao resume`（CLI `--command dao` 或宿主设置 `ControlService`）跨重启保留。归属插件停用或缺失时只要存储提供方激活仍继续清理；提供方缺失则保留数据与策略并报 `unavailable`。
+### 按归属独立分轨的数据迁移
+
+```sql
+CREATE TABLE _sys_migrations (
+    owner_id     TEXT NOT NULL,
+    migration_id TEXT NOT NULL,
+    checksum     TEXT NOT NULL,
+    applied_at   TEXT NOT NULL,
+    duration_ms  INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, migration_id)
+);
+```
+
+- **按 `owner_id` 独立建轨**：`owner_id` 在 `workspace.db` 中为 `"host"` 与每个 `<pluginId>` 维护互不干扰的迁移账本。不限长度的可排序字符串 `migration_id`（如 `"20261213_01_init"`）避免了 4 字节 `PRAGMA user_version` 上限及跨分支撞号问题，每次按 `migration_id` 字典序执行 `已注册 \ 已应用` 差集。
+- **SQL、代码清洗与可重复定义并存**：版本化不可变迁移支持纯 `Sql`（校验 SHA-256 `checksum`）与 `Code`（`Action<SqliteConnection, SqliteTransaction>` 用于历史数据清洗与字段重算）；Flyway 风格的 `Repeatable` 定义（如 `observations` 视图或 FTS 触发器）按 `(owner_id, repeatable_id)` 跟踪，哈希变化时自动重建。
+- **冷启动顺序、升级热备与单插件故障隔离**：冷启动先迁移 `"host"`，再按 `requires` 拓扑序逐个迁移激活插件，全部完成后才启动任务、工作流与端点；长期停用的插件重新启用时自动补齐跳过的迁移。只要本次启动检测到任意轨道有待执行迁移，宿主先用 SQLite `BackupDatabase` 生成一份在线快照（`workspace.pre-migrate.db.bak`）。每步迁移运行于 `BEGIN IMMEDIATE ... COMMIT` 事务内；若发生执行报错、校验和不匹配或出现旧版 DLL 无法识别的新 `migration_id`（降级保护），SQLite 仅回滚**该插件自身事务**，`PluginRuntime` 仅将**该插件**隔离为 `failed` 或 `blocked`，宿主与其他插件正常启动。
 
 ## 关键设计取舍
 
-- **领域表优先于万能 KV**：复杂业务保留独立表、约束和 FTS5 索引，不强行压平为通用 KV 文档模型；仅在键值 JSON + TTL 契合时使用 `IRecordDao`。
-- **数据归属与存储提供方分离**：选用模板或委托清理不转移业务归属，定时保留任务绝不替代显式 `cleanup`/`uninstall` 维护钩子。
-- **单机 SQLite 与多节点边界**：各实例访问本地存储，跨机访问走服务连接而非共享 SQLite WAL（[多节点协调](2026-11-19-mvp-coordination.zh.md)）。备份与恢复须将数据库、`keys/`、内容与配置视作完整工作区。
-- **不预建通用 ORM 或原型迁移框架**：ADO.NET 保持公共契约无驱动耦合，允许后端专用 SQL；MVP 不为临时表结构预先建设通用迁移系统。
+- **纯本地 DAO 与多节点 Workflow 分责**：DAO 严格限定为工作区宿主进程内本地 SQLite 访问，不做跨网 SQL/RPC 代理；多节点设备 IO、远端网络抓取以及 DAO 节点自动就地调度完全归属 Workflow 执行层（[框架](2026-11-17-mvp-framework.zh.md) · [多节点协调](2026-11-19-mvp-coordination.zh.md)）。
+- **单库无物理外键优先于按用户分库或强外键**：保持工作区备份单文件原子性（`BackupDatabase` / `VACUUM INTO`）、杜绝小文件膨胀、保留跨用户单查询能力，并确保单库内插件独立升级时 DDL 可完整回滚。
+- **薄内置原语优先于重型 ORM 或多后端中介**：去除无人消费的抽象层与代码生成迁移快照，同时消化掉重复的 `account_id`、`DataReader` 与过期清理样板代码。
 
 ## 开放项与目标范围
 
-已在 [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Storage.Sqlite](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) 实现，测试覆盖三种模式、十六进制标识符安全、过期可见性、`Keep`、暂停持久化、归属停用时的委托清理、提供方 DLL 缺失／恢复，以及 FTS／业务／目录联合回滚。按优先级排列的开放项：（1）按节点／多实例／远程 DAO 绑定；（2）查询／分页／索引辅助工具及第二后端可移植性验证；（3）执行输入挂起、崩溃释放、永久撤回委托及分批清理预算；（4）跨存储权威提交协议；（5）不可变内容快照与位置标识；（6）工作区一致备份恢复与持久化运行状态。
+单库 SQLite 基线、`_sys_migrations`、`_sys_kv`、`_sys_receipts`、`_sys_retention` 与作用域化的 `PluginStorage` 已落地于 [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Framework storage](../../src/LazyTuiHub.Framework/Storage/)，`Rss`、`Articles`、`Calendar` 与 `Games` 均已切换至可读表前缀与独立迁移轨。待与 Workflow 方案一同收尾的剩余项：在工作流完全转为代码内内存声明后移除过渡期 `pipelines` 引导表。

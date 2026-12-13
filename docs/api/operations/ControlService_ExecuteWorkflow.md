@@ -5,8 +5,8 @@
 - **Operation ID:** `ControlService_ExecuteWorkflow`
 - **Tags:** ControlService
 
-Runs a saved workflow once to completion and returns emitted output packets
-and node execution progress items.
+Runs a declared workflow once to completion and returns emitted output
+packets and node execution progress items.
 
 ## Effective servers
 

@@ -14,7 +14,7 @@ namespace LazyTuiHub.Tests;
 public sealed class RssTests
 {
     [Fact]
-    public async Task RefreshPersistsIdentityRelationsAndReadStateAcrossRestart()
+    public async Task RefreshPersistsIdentitySearchAndReadStateAcrossRestart()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"lazytuihub-rss-test-{Guid.NewGuid():N}");
         using var handler = new FeedHandler();
@@ -24,82 +24,45 @@ public sealed class RssTests
             var path = Path.Combine(directory, "workspace.db");
             await using var app = PluginTestHost.Create(path, http);
             var workspace = app.Services.GetRequiredService<RssOperations>();
-            var workflows = app.Services.GetRequiredService<WorkflowRuntime>();
+            var rssStore = app.Services.GetRequiredService<RssStore>();
+            var articlesStore = app.Services.GetRequiredService<ArticleStore>();
             var request = new SubscribeFeed(
                 string.Empty,
                 new("https://example.com/feed.xml"),
                 "Example",
                 Guid.NewGuid().ToString("D")
             );
-            var feed = Assert.Single(
-                await workflows.CollectAsync<FeedRecord>(
-                    "rss.subscribe",
-                    request,
-                    cancellationToken: TestContext.Current.CancellationToken
-                )
-            );
+            var feed = rssStore.Subscribe(request);
             Assert.Equal(
                 2,
                 await workspace.RefreshAsync(new(feed.Id), cancellationToken: TestContext.Current.CancellationToken)
             );
-            var articles = await workflows.CollectAsync<ArticleRecord>(
-                "articles.list",
-                cancellationToken: TestContext.Current.CancellationToken
-            );
+            var articles = articlesStore.ReadArticles(new()).ToArray();
             Assert.Null(Assert.Single(app.Services.GetRequiredService<RssDetails>().Read()).ExpiresAt);
-            Assert.Single(app.Services.GetRequiredService<ArticleStore>().Search("streaming"));
+            Assert.Single(articlesStore.Search("streaming"));
             var article = articles[0];
-            await workflows.CollectAsync<ArticleRecord>(
-                "articles.mark-read",
-                article.Id,
-                cancellationToken: TestContext.Current.CancellationToken
-            );
-            workflows.Save(workflows.Get("rss.ingest") with { BufferCapacity = 1 });
+            articlesStore.GetArticle(article.Id, markRead: true);
 
             await using var restartedApp = PluginTestHost.Create(path, http);
             var restarted = restartedApp.Services.GetRequiredService<RssOperations>();
-            var restartedWorkflows = restartedApp.Services.GetRequiredService<WorkflowRuntime>();
-            Assert.Equal(
-                feed with
-                {
-                    FeedTitle = "MVP fixture",
-                },
-                Assert.Single(
-                    await restartedWorkflows.CollectAsync<FeedRecord>(
-                        "rss.subscribe",
-                        request,
-                        cancellationToken: TestContext.Current.CancellationToken
-                    )
-                )
-            );
+            var restartedRssStore = restartedApp.Services.GetRequiredService<RssStore>();
+            var restartedArticlesStore = restartedApp.Services.GetRequiredService<ArticleStore>();
+            Assert.Equal(feed with { FeedTitle = "MVP fixture" }, restartedRssStore.Subscribe(request));
             handler.Xml = RssFixture.FeedXml.Replace("Hello streaming", "Updated title", StringComparison.Ordinal);
             Assert.Equal(
                 2,
                 await restarted.RefreshAsync(new(feed.Id), cancellationToken: TestContext.Current.CancellationToken)
             );
-            var refreshed = await restartedWorkflows.CollectAsync<ArticleRecord>(
-                "articles.list",
-                cancellationToken: TestContext.Current.CancellationToken
-            );
-            Assert.Equal(2, refreshed.Count);
-            Assert.Empty(restartedApp.Services.GetRequiredService<ArticleStore>().Search("streaming"));
-            Assert.Single(restartedApp.Services.GetRequiredService<ArticleStore>().Search("Updated"));
+            var refreshed = restartedArticlesStore.ReadArticles(new()).ToArray();
+            Assert.Equal(2, refreshed.Length);
+            Assert.Empty(restartedArticlesStore.Search("streaming"));
+            Assert.Single(restartedArticlesStore.Search("Updated"));
             Assert.Equal(2, restartedApp.Services.GetRequiredService<RssDetails>().Read().Count);
             Assert.True(refreshed.Single(value => value.Id == article.Id).IsRead);
             Assert.Contains(refreshed, value => value.Article.Title == "Updated title");
-            Assert.Equal(2, restartedWorkflows.Catalog.ReadRelations(feed.Reference).Count);
-            Assert.Equal(1, restartedWorkflows.Get("rss.ingest").BufferCapacity);
-            var conflict = await Assert.ThrowsAsync<PipelineExecutionException>(() =>
-                restartedWorkflows.CollectAsync<FeedRecord>(
-                    "rss.subscribe",
-                    request with
-                    {
-                        Url = new("https://example.org/other"),
-                    },
-                    cancellationToken: TestContext.Current.CancellationToken
-                )
+            Assert.Throws<RssConflictException>(() =>
+                restartedRssStore.Subscribe(request with { Url = new("https://example.org/other") })
             );
-            Assert.IsType<RssConflictException>(conflict.InnerException);
         }
         finally
         {

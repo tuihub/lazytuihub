@@ -17,7 +17,7 @@ category: architecture
 | 象限 | 路径模式 | 职责与鉴权边界 |
 | --- | --- | --- |
 | 宿主前端 | `/`、`/assets/*`、`/nodes`、`/workflows`、`/operations`、`/settings` | 内嵌宿主 SPA（`LazyTuiHub.WebShell/*`），提供 `GET`/`HEAD` SPA 回退与强 SHA-256 `ETag`/`304`。`Access:Enabled=true` 时允许未认证访问（仅含代码，不含工作区数据）。 |
-| 宿主后端 API | `/api/v1/*`、`/api/v1/events` | Proto + Google AIP 的 `SessionService`、`WorkerService` 与含 19 个 RPC 的 `ControlService`（状态、启动引导、集群、工作流、插件、DAO、能力、目录浏览），以及 `/api/v1/events` SSE 事件流。启用 `Access:Enabled=true` 时，[AccessHosting](../../src/LazyTuiHub/Access/AccessHosting.cs) 强制要求 HTTPS（明文返回 `403`）、Bearer 令牌、可选 `X-LazyTuiHub-Account` 与 `Cache-Control: no-store`，仅放行 `POST /api/v1/sessions:authenticateUser`（含 gRPC 路径）与 `GET`/`HEAD /api/v1/workspace:inspectWorkspaceStatus`。 |
+| 宿主后端 API | `/api/v1/*`、`/api/v1/events` | Proto + Google AIP 的 `SessionService`、`WorkerService` 与含 18 个 RPC 的 `ControlService`（状态、启动引导、集群、工作流、插件、DAO、能力、目录浏览），以及 `/api/v1/events` SSE 事件流。启用 `Access:Enabled=true` 时，[AccessHosting](../../src/LazyTuiHub/Access/AccessHosting.cs) 强制要求 HTTPS（明文返回 `403`）、Bearer 令牌、可选 `X-LazyTuiHub-Account` 与 `Cache-Control: no-store`，仅放行 `POST /api/v1/sessions:authenticateUser`（含 gRPC 路径）与 `GET`/`HEAD /api/v1/workspace:inspectWorkspaceStatus`。 |
 | 插件前端 | `/plugins/{pluginId}/{pageId}/*`、`/plugins/{pluginId}/assets/*` | SPA 插件页面路由（`"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝）与仅激活插件可访问的内嵌静态产物（`LazyTuiHub.WebUi/*` 经 `WebAssetStore` 提供，停用或缺失返回 `404`，绝不回退 SPA）。 |
 | 插件后端 API | `/api/plugins/{pluginId}/*` | 经 `PluginEndpoints`（`PluginRegistration.MapEndpoints`）挂载。官方插件（`Core`、`Rss`、`Articles`、`Calendar`、`Games`）统一在 `/api/plugins/{pluginId}/v1/*` 使用 Proto + Google AIP；第三方插件不限 API 格式，并自动继承 HTTPS／Bearer 鉴权与激活态 `404`。 |
 
@@ -51,7 +51,7 @@ category: architecture
 
 - **宿主与插件独立演进节奏**：宿主与插件产物完全自包含，使宿主外壳与原生挂载契约保持保守稳定，同时官方插件可独立高频迭代而无需联动重编宿主。
 - **已交付模块**：
-  - **宿主外壳（`src/LazyTuiHub.Web/web`）**：登录门禁、带动态 `DeclaredPage` 与 `setPageBadge` 的可折叠侧栏、节点监控（`/nodes`）、按需加载 `@xyflow/react` 工作流画布（`/workflows`）、全局 `Cmd/Ctrl+K` 操作面板与 `/operations`、`DirectoryBrowserDialog`，以及统一设置（`/settings`：外观、账户与授权、无损插件管理、存储与 DAO）。
+  - **宿主外壳（`src/LazyTuiHub.Web/web`）**：登录门禁、带动态 `DeclaredPage` 与 `setPageBadge` 的可折叠侧栏、节点监控（`/nodes`）、按需加载 `@xyflow/react` 只读工作流诊断画布（`/workflows`，侧栏入口由设置中默认关闭的**开发者模式**开关控制）、全局 `Cmd/Ctrl+K` 操作面板与 `/operations`、`DirectoryBrowserDialog`，以及统一设置（`/settings`：外观与开发者模式、账户与授权、无损插件管理、存储与 DAO 迁移轨道及保留清理）。
   - **Reader（`plugins/LazyTuiHub.Plugin.TuiHub.Articles/web`）**：调用 Articles（`/api/plugins/lazytuihub.plugin.tuihub.articles/v1/*`）及激活时的 RSS（`/api/plugins/lazytuihub.plugin.tuihub.rss/v1/*`）；容器响应三栏阅读台与连续 `48px` 顶栏基准，支持无重排动画折叠来源栏（`overflow: clip` + 固定内宽）、双有界拖拽分隔条（`来源 | 列表` 与 `列表 | 正文`，含 `context.storage` 偏好宽度持久化与画布预算等比让渡／无损回弹）、对称抽屉与保留滚动位置的移动端平滑主从推入、未读视图标读后保持当前文章继续可读的显式非自动已读语义，以及基于原生 `DOMParser` 白名单的 HTML 净化（零 `dangerouslySetInnerHTML`、脚本、内联样式、iframe、表单或不安全协议）。
   - **Games（`plugins/LazyTuiHub.Plugin.TuiHub.Games/web`）**：调用 `GamesService`（`/api/plugins/lazytuihub.plugin.tuihub.games/v1/*`）；容器响应 `wide`／`medium`／`mobile` 三栏工作区与贴合单线分隔主舞台，提供无重排动画折叠与可调宽的左侧范围／来源导航（含 `needsMatch` 角标）及右侧防过期异步检查器（`480 px` 主架下限、等比让渡／无损回弹）、书架与 Sources & Folders 统一顶栏、滑块式三模式视图切换（固定 `184 px` 海报、固定 `120 px` 精简小图与 Spectrum `TableView`）、对称抽屉与移动端底部详情面板及紧凑筛选工具栏，以及全部六个弹窗（[Games Note](2026-11-23-mvp-games.zh.md)）。
   - **Calendar（`plugins/LazyTuiHub.Plugin.TuiHub.Calendar/web`）**：调用 `CalendarService`（`/api/plugins/lazytuihub.plugin.tuihub.calendar/v1/*`）；纯标准 RFC 5545 事件模型、交互式迷你月历与四组图层（本地、CalDAV、订阅、插件日历）、共享年度缓存、日期定位、日周时间轴和月年网格、桌面／平板／移动端响应式抽屉与详情底部面板（含移动端月视图点状网格与当日日程列表）及全部 Spectrum 2 弹窗（[Calendar Note](2026-12-12-mvp-calendar.zh.md)）。
@@ -63,9 +63,9 @@ category: architecture
 涉及 UI 改动时，启动 `mise run run`（以及／或 `Access:Enabled=true` HTTPS），打开浏览器 DevTools 逐项核对：
 - **认证、语言、主题与外壳**：本地直连与 HTTPS 登录（`/api/v1/workspace:inspectWorkspaceStatus` -> `POST /api/v1/sessions:authenticateUser`）、账户头切换、会话过期恢复、注销（`POST /api/v1/sessions:revokeSession`）、SSE 实时状态（`/api/v1/events`）、侧栏折叠、明暗与减弱动效切换、实时 `en-US` / `zh-CN` 切换（不刷新同步 `<html lang>`、本地化 `DeclaredPage` 标题、宿主页面与已挂载插件 `context.locale`，以及刷新持久化）、**0 条 `@formatjs/intl` / `react-intl` 控制台警告**，以及对 `use.typekit.net` 请求为 **0**。
 - **节点（`/nodes`）**：主节点资源／操作、从节点在线／离线状态灯、广告资源、导出操作、不可达诊断与手动刷新。
-- **工作流（`/workflows`）**：`@xyflow/react` 按需加载、添加已注册节点、拖拽、连接／删除类型化端口、编辑 JSON 参数（`nodrag nowheel`）不触发拖动、缺失插件／节点诊断、保存及运行输出。
+- **工作流（`/workflows`）**：在设置开启**开发者模式**前隐藏于侧栏；按需加载 `@xyflow/react` 只读 DAG 拓扑与调度诊断视图，展示代码声明节点、类型化端口、集群落位／候选节点、缺失插件／不可达节点诊断及试运行输出，不提供图编辑与保存。
 - **操作面板（`Cmd/Ctrl+K`、`/operations`）**：在插件之上打开不触发 `inert` 死锁、抑制插件快捷键、渲染类型化参数（`text`、`number`、`boolean`、`enum`、`secret`）与 `dataLossNotice`、遮盖密钥并展示执行结果／输出／通知。
-- **设置（`/settings`）**：外观与语言持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及 DAO 保留暂停／恢复／清理。
+- **设置（`/settings`）**：外观、语言与开发者模式持久化、账户与 URI 授权表、无损插件启停与重启提示、JSON 设置编辑、Cleanup／Uninstall 确认弹窗及存储与 DAO 迁移轨道／保留暂停／恢复／清理。
 - **Reader**：宽／中／窄三栏响应、无重排动画折叠来源栏、双分隔条调宽（偏好持久化、窄屏预算让渡、无损回弹、双击重置）、对称抽屉与保留滚动位置的移动端主从推入、侧栏未读角标、订阅新增／重命名／刷新／退订（首抓失败可重试；退订保留文章）、停用 RSS 优雅降级、显式非自动已读、安全 HTML 渲染及在输入／IME 下避让的快捷键（`M`、`j`/`k`、`Mod+B`、`Mod+F`、`Escape`）。
 - **Games**：宽／中／移动端三栏响应、无重排动画折叠与可调宽的左右侧栏（`480 px` 书架下限、等比让渡／无损回弹、双击重置）、对称抽屉与 `390px` 移动端底部详情面板及紧凑筛选工具栏（零横向溢出）、范围／来源导航与 `needsMatch` 角标、Sources & Folders 统一顶栏、滑块式三模式切换（固定 `184 px` 海报、固定 `120 px` 精简小图、`TableView`）且桌面／平板缩放与侧栏动画零宽度抖动、长标题／缺图 2:3 海报对齐、`TableView` 右对齐 `tabular-nums`、防过期异步检查器与逐字段来源／一键恢复、快捷键（`Mod+1`/`Mod+2`/`Mod+3`/`Mod+B`/`Mod+I`/`Mod+F`/`Escape`），以及全部六个弹窗（含 `DirectoryBrowserDialog` 在 `ScanDirectoryDialog` 之上正常交互）。
 - **Calendar**：侧栏 `<Calendar />` 图标与双语标题、纯标准 RFC 5545 本地与重复事件在日／周／月／年四视图下的增删改与日期和日程定位（含快速连续切换、减少动态效果和跨日实例）、CalDAV 发现与双向 `PUT` 同步、`.ics` 订阅刷新与导入导出、插件日历实时 SSE 联动、`390px` 移动端适配（零横向溢出、侧边抽屉、月视图当日日程列表、详情底部面板、弹窗适配）、触摸横滑及快捷键（`T`、`D`/`W`/`M`/`Y`、`ArrowLeft`/`ArrowRight`、`N`）。

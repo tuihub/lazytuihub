@@ -2,49 +2,58 @@
 status: proposed
 category: architecture
 ---
-# MVP storage, DAO access, and data retention
+# MVP storage, DAO access, and data migrations
 
 English | [中文](2026-11-17-mvp-storage-dao.zh.md)
 
 ## Effective contract and boundaries
 
-This Note defines multi-backend DAO access modes, plugin namespaces, workspace transactions, and explicit retention across [framework](2026-11-17-mvp-framework.en.md), [plugins](2026-11-17-mvp-plugins.en.md), [account identity](2026-11-19-mvp-account-identity.en.md), and [.NET toolchain and release delivery](2026-12-12-dotnet-toolchain-delivery.en.md).
+This Note defines the single-database SQLite baseline, readable namespace conventions, built-in DAO primitives, explicit retention, and independent per-owner migrations across [framework](2026-11-17-mvp-framework.en.md), [trusted plugins](2026-11-17-mvp-plugins.en.md), [account identity](2026-11-19-mvp-account-identity.en.md), [coordination](2026-11-19-mvp-coordination.en.md), and [.NET toolchain and release delivery](2026-12-12-dotnet-toolchain-delivery.en.md).
 
-- **Workspace path & isolation**: Local builds and local Release packages require an explicit `--database` path or `database` setting; `keys/` and default plugin paths follow the workspace directory, while only CI releases may default to per-user app-data ([delivery policy](2026-12-12-dotnet-toolchain-delivery.en.md)).
-- **Account & plugin ownership**: Plugin IDs namespace physical tables, while records inside tables are scoped by trusted account ID across all three DAO modes (reads, writes, listings, FTS5, and relations preserve account isolation). Plugins own their schemas with no MVP migration or legacy compatibility promise.
+- **Single-database SQLite baseline (`workspace.db`)**: Local builds and local Release packages require an explicit `--database` path or `database` setting; `keys/` and `plugins/` sit beside the workspace directory, while only CI releases may default to per-user app-data ([delivery policy](2026-12-12-dotnet-toolchain-delivery.en.md)). The framework directly owns pooled `Microsoft.Data.Sqlite` access to `workspace.db` (`Pooling = true`, `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA busy_timeout = 5000`, `PRAGMA foreign_keys = OFF`, with explicit `SqliteConnection.ClearPool` on shutdown and maintenance hooks).
+- **Retiring multi-backend DAO ceremony**: SQLite is the sole first-party workspace storage engine. The target contract retires the three-mode multi-backend broker (`DaoRegistry`, `DaoMode`, `DaoCapability`, `DaoRequirement`), the separate `Storage.Sqlite` wrapper plugin, UTF-8 hex identifier encoding (`DaoNames`), and the unconsumed global `DataCatalog` (`data_objects` / `data_relations` co-transaction binding). Plugins accessing external data sources (such as read-only upstream `.sqlite` catalogs) manage those drivers directly.
+- **Full-trust ownership convention**: Under the single-process full-trust model ([trusted plugins](2026-11-17-mvp-plugins.en.md)), refraining from touching framework `_sys_*` tables or another plugin's tables is an architectural ownership convention expressed by the public SDK surface—`workspace.db` stays host-internal while `PluginRegistration` exposes only scoped plugin storage primitives and `PluginDataDirectory`—without proxy `DbConnection` wrappers or SQL AST policing.
 
-### Three DAO access modes
+### Shared multi-user tables, naming, and zero physical foreign keys
 
-| Mode | Consumer contract | Portability & requirement boundary |
-| --- | --- | --- |
-| Portable (`Portable`) | Uniform cross-backend contracts (e.g., `IRecordDao` key/JSON records with optional TTL: `CreateTable`, `Put`, `Read`, `Keep`, `DeleteExpired`). | Consumers depend only on the shared contract; public contracts in [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) carry zero SQLite driver references. |
-| Backend-specific (`BackendSpecific`) | Specialized wrapper preserving backend semantics (e.g., SQLite FTS5 tokenization/ranking). | Consumers declare the exact specialized contract; a generic label like "full-text search" never implies equivalent behavior across engines. |
-| Native (`Native`) | Direct connection/client/handle (`IConnectionSource`) for custom SQL, DDL, or indexes. | Consumers declare backend/instance requirements and dispose native connections; framework manages binding lifecycle only. |
+- **Readable deterministic prefixes**: Framework metadata reserves `_sys_*` (`_sys_migrations`, `_sys_kv`, `_sys_retention`, `_sys_receipts`, `_sys_pipelines`, etc.). Plugin domain tables, views, and indexes use validated readable ASCII prefixes `p_<publisher>_<name>__<table>` (enforcing `^[a-z][a-z0-9_]{0,63}$` on logical names; all runtime values and FTS5 queries stay parameterized).
+- **Shared tables across accounts**: All accounts share the same physical tables inside `workspace.db` rather than splitting into per-account `.db` files. This avoids `O(Users * Plugins)` small-file proliferation and keeps cross-account sharing (`UriGrant`), deduplicated upstream fetching, and global background scheduling single-query simple.
+- **Aggregate-root ownership & zero physical `FOREIGN KEY` constraints**:
+  - Physical SQL `FOREIGN KEY` constraints are intentionally disabled (`PRAGMA foreign_keys = OFF`).
+  - Omitting physical foreign keys avoids cross-plugin or host-plugin schema coupling inside `workspace.db`, eliminates SQLite's `INSERT OR REPLACE` (`DELETE` + `INSERT`) cascading data-loss trap, aligns with FTS5 virtual tables (which cannot participate in SQL foreign keys), and unlocks **100% transactional SQLite DDL (including table rebuilds) inside `BEGIN IMMEDIATE ... COMMIT`**.
+  - Root aggregate tables carry a globally unique primary key (`id`) plus an indexed `account_id`; child tables reference single-column logical parent IDs (`calendar_id`, `game_id`) and enforce integrity atomically inside Store write transactions instead of threading multi-column `(account_id, ...)` composite keys across every child table.
 
-Plugins may mix modes freely. Providers advertise `DaoCapability(Mode, Contract, Instance, Backend)` and consumers declare `DaoRequirement` during `Configure`, retrieving bound tools via `DaoScope.Get`. Binding is independent of manifest order (SQLite advertises FTS5 only after a temporary FTS5 table probe succeeds). Concrete `DaoTable(namespace, name)` targets are passed per call—never requiring upfront table registration.
+### Built-in storage primitives and explicit retention
 
-### Namespaces, transactions, and retention
-
-- **Identifier safety**: `DaoNames` UTF-8 hex-encodes namespace and table name with fixed prefixes/separators, preserving Unicode and case distinctions while limiting dynamic SQL identifiers to safe hex strings; values and search queries stay parameterized ([SQLite naming](https://www.sqlite.org/lang_naming.html)).
-- **Atomic workspace transactions**: [SqliteDatabase](../../src/LazyTuiHub.Framework/Storage/SqliteDatabase.cs) keeps minimal framework metadata available even when `Storage.Sqlite` is missing. [BusinessStorage](../../src/LazyTuiHub.Framework/Storage/BusinessStorage.cs) commits business changes and framework relationship registration in one transaction when using the shared `workspace` `IConnectionSource` (e.g., [ArticleStore](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs) commits article rows, FTS5 updates, and origin relations atomically; [RssStore](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssStore.cs) and [RssDetails](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssDetails.cs) share the same workspace). SQLite WAL with `ATTACH` does not guarantee cross-database crash atomicity ([SQLite WAL](https://www.sqlite.org/wal.html)).
-- **Explicit-only retention**:
-
-| Data role | Ownership and retention boundary |
+| Primitive | Contract & responsibility |
 | --- | --- |
-| Framework metadata | Owned exclusively by framework; readable even when providers or business plugins are absent. |
-| Business data | Owned by plugins; preserved across disablement/absence with no generic TTL inference. |
-| Delegated expiring records | Authorized solely by explicit `PluginRegistration.Retentions`. Shared cleaner (`Storage.Sqlite`, running at startup and every `cleanupInterval`, default 1 min) visits only delegated targets, records last attempt/deletions/error per target, and isolates per-target failures. |
-| Runtime state & snapshots | Active queues/groups are in-memory; durable execution inputs and immutable content snapshots are distinct from record TTL. |
+| Scoped KV (`UserKv` / `PluginKv`) | Backed by `_sys_kv(plugin_id, account_id, collection, key, value_json, updated_at, expires_at)`. `UserKv` binds `account_id` and checks collection URI ACL automatically from ambient `ResourceAccess` (no manual `account + "/"` prefixes or full-table deserialization); `PluginKv` uses `account_id = ""` for account-independent state. Supports single-key `Get` / `Put` / `Keep` / `Delete`, indexed prefix listing/pagination, and millisecond `expires_at` (`null` = permanent). |
+| Scoped relational & FTS5 (`PluginDb`) | Verifies collection `ResourceAccess` (`Read` / `Write`) before opening a pooled connection, exposes `CurrentAccount` (plus explicit cross-account scope opt-in for authorized sharing and schedulers), lightweight parameter/row mapping helpers, optional transactional idempotency receipts (`_sys_receipts`), and FTS5 indexing/search helpers. |
+| Explicit retention & uninstall purge | Business tables never expire implicitly; only explicitly registered retention targets are cleaned by the host's built-in periodic cleaner (continuing while the owner plugin is disabled/missing, with persistent `dao pause` / `dao resume` and per-target diagnostics). Deterministic `p_<publisher>_<name>__*` prefixes plus zero physical foreign keys let the host purge an uninstalled plugin's tables, `_sys_kv`, and `_sys_migrations` atomically even when its DLL is absent. |
 
-- **Record expiry rules**: Records store millisecond absolute `expiresAt` (`null` = permanent; RSS `detailRetention` defaults to unset/permanent and observations omit response bodies). `Put` writes value and expiry; `Read` orders by key, does not renew expiry, and hides expired rows (`expiresAt <= now`) unless diagnostics ask for them; `Keep` clears expiry on undeleted rows; `DeleteExpired` deletes in one statement (`VACUUM` reclamation is separate). `dao pause` / `dao resume` (CLI `--command dao` or Host Settings `ControlService`) persist across restarts. Delegated cleanup continues while the data owner is disabled/missing if the storage provider is active, and pauses cleanly with `unavailable` diagnostics if the provider is missing.
+### Independent per-owner migrations
+
+```sql
+CREATE TABLE _sys_migrations (
+    owner_id     TEXT NOT NULL,
+    migration_id TEXT NOT NULL,
+    checksum     TEXT NOT NULL,
+    applied_at   TEXT NOT NULL,
+    duration_ms  INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, migration_id)
+);
+```
+
+- **Per-owner migration tracks**: `owner_id` tracks `"host"` and each `<pluginId>` independently inside `workspace.db`. Unbounded sortable string `migration_id`s (e.g., `"20261213_01_init"`) avoid 4-byte `PRAGMA user_version` limits and parallel-branch integer collisions, running `Registered \ Applied` in lexical `migration_id` order.
+- **SQL, code, and repeatable steps**: Immutable versioned steps support pure `Sql` (SHA-256 `checksum` verified) and `Code` (`Action<SqliteConnection, SqliteTransaction>` for historical data transformations). Flyway-style `Repeatable` definitions (such as SQL views like `observations` or FTS triggers) are keyed by `(owner_id, repeatable_id)` and re-applied automatically whenever their checksum changes.
+- **Cold-start order, backup, and single-plugin fault isolation**: Cold start migrates `"host"` first, then active plugins in topological `requires` order before tasks, workflows, or endpoints start; long-disabled plugins catch up across skipped versions upon re-enablement. Whenever any track has pending migrations, the host first takes one online `BackupDatabase` snapshot (`workspace.pre-migrate.db.bak`). Each migration step runs atomically inside `BEGIN IMMEDIATE ... COMMIT`; on execution failure, checksum mismatch, or unknown future `migration_id` (downgraded DLL), SQLite rolls back **only that plugin's transaction** and `PluginRuntime` isolates **only that plugin** as `failed` or `blocked` while the host and remaining plugins start normally.
 
 ## Key design trade-offs
 
-- **Domain tables over universal KV**: Keep domain schemas, constraints, and FTS5 indexes in plugins rather than flattening complex entities into a single KV store; use `IRecordDao` where key/JSON + TTL actually fits.
-- **Data owner vs storage provider separation**: Using a shared template or delegating retention never transfers business ownership to the storage plugin, and automatic retention never substitutes for explicit `cleanup`/`uninstall` hooks.
-- **Single-host SQLite vs multi-node**: Each instance accesses local storage; remote work routes through services rather than sharing SQLite WAL across hosts ([coordination](2026-11-19-mvp-coordination.en.md)). Backup/restore must treat database, `keys/`, content, and config as one workspace.
-- **No blanket ORM or premature schema migration**: ADO.NET keeps core contracts driver-free while allowing backend-specific SQL; no shared query DSL or prototype migration infrastructure is introduced during MVP.
+- **Local-only DAO vs multi-node Workflow**: DAO stays strictly in-process local SQLite on the workspace host—never a remote SQL/RPC proxy. Multi-node device IO, remote network fetching, and automatic placement of DAO-affiliated nodes belong exclusively to the Workflow execution layer ([framework](2026-11-17-mvp-framework.en.md) · [coordination](2026-11-19-mvp-coordination.en.md)).
+- **Single `workspace.db` without physical FKs over per-user DBs or rigid FKs**: Keeps workspace backup atomic (`BackupDatabase` / `VACUUM INTO`), avoids small-file explosion, preserves single-query multi-user features, and guarantees transactional DDL rollback for independent plugin upgrades.
+- **Thin built-in primitives over heavy ORMs or multi-backend brokers**: Removes unused abstraction indirection and code-generated migration snapshots while eliminating repetitive `account_id`, `DataReader`, and retention boilerplate.
 
 ## Open and target scope
 
-Implemented in [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) and [Storage.Sqlite](../../plugins/LazyTuiHub.Plugin.TuiHub.Storage.Sqlite/) and verified by tests covering all three modes, hex identifier safety, expiry visibility, `Keep`, pause persistence, disabled-owner delegated cleanup, missing/restored provider DLLs, and shared FTS/business/catalog rollback. Open items by priority: (1) per-node / multi-instance / remote DAO binding; (2) query/pagination/index toolkit helpers and a second backend verifying portability; (3) execution-input holds, crash-safe hold release, permanent delegation revocation, and batched cleanup budgets; (4) cross-store authoritative commit protocols; (5) immutable content snapshot & location identity; (6) workspace backup/restore and durable runtime state.
+The single-database SQLite baseline, `_sys_migrations`, `_sys_kv`, `_sys_receipts`, `_sys_retention`, and scoped `PluginStorage` live in [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) and [Framework storage](../../src/LazyTuiHub.Framework/Storage/), with `Rss`, `Articles`, `Calendar`, and `Games` migrated to readable prefixes and independent tracks. Remaining MVP follow-up alongside the Workflow refinement: retire the temporary `pipelines` bootstrap table once workflows move exclusively in-memory.
