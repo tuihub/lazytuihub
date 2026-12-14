@@ -138,6 +138,481 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SummarizeArticlesResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/attachments/{attachment}:inspectAudioScript:
+    get:
+      tags:
+        - AudioService
+      description: |-
+        Parses and returns timed cue lines or plain text for a companion script
+         attachment (`.lrc`, `.vtt`, `.srt`, `.txt`).
+      operationId: AudioService_InspectAudioScript
+      parameters:
+        - name: attachment
+          in: path
+          description: The attachment id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectAudioScriptResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/audio:inspect:
+    get:
+      tags:
+        - AudioService
+      description: |-
+        Returns permissions, registered scanners, connections, active account
+         providers and catalogs, playlists, mechanism scope counts, and facets.
+      operationId: AudioService_InspectAudio
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectAudioResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/audioCatalog:search:
+    get:
+      tags:
+        - AudioService
+      description: >-
+        Searches an active audio metadata catalog provider (for example Bangumi
+        or
+         MusicBrainz).
+      operationId: AudioService_SearchAudioCatalog
+      parameters:
+        - name: providerId
+          in: query
+          description: Required. Active catalog provider identifier (for example
+            `bangumi`, `musicbrainz`).
+          schema:
+            type: string
+        - name: query
+          in: query
+          description: Required. Search query string.
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: Optional. Maximum number of candidates to return.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Page token from a previous search response.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchAudioCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/connections/{connection}:disconnectAudioConnection:
+    post:
+      tags:
+        - AudioService
+      description: Disconnects an online audio account connection and clears its credential.
+      operationId: AudioService_DisconnectAudioConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisconnectAudioConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisconnectAudioConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/connections/{connection}:syncAudioConnection:
+    post:
+      tags:
+        - AudioService
+      description: Synchronizes a connected audio folder or online account.
+      operationId: AudioService_SyncAudioConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncAudioConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncAudioConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/connections:connectAudioAccount:
+    post:
+      tags:
+        - AudioService
+      description: Connects an online audio account provider and synchronizes its
+        collection.
+      operationId: AudioService_ConnectAudioAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectAudioAccountRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectAudioAccountResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/origins/{origin}:removeAudioOrigin:
+    post:
+      tags:
+        - AudioService
+      description: >-
+        Removes a local folder origin or connection while preserving curated
+        work
+         metadata.
+      operationId: AudioService_RemoveAudioOrigin
+      parameters:
+        - name: origin
+          in: path
+          description: The origin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveAudioOriginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoveAudioOriginResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/origins:scanAudioOrigin:
+    post:
+      tags:
+        - AudioService
+      description: >-
+        Scans or rescans a local directory for audio works, discs, nested
+        variants,
+         CUE sheets, covers, and companion scripts or booklets.
+      operationId: AudioService_ScanAudioOrigin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanAudioOriginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanAudioOriginResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/playlists/{playlist}:removeAudioPlaylist:
+    post:
+      tags:
+        - AudioService
+      description: Removes a user audio playlist.
+      operationId: AudioService_RemoveAudioPlaylist
+      parameters:
+        - name: playlist
+          in: path
+          description: The playlist id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveAudioPlaylistRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoveAudioPlaylistResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/playlists:saveAudioPlaylist:
+    post:
+      tags:
+        - AudioService
+      description: Creates or updates a user audio playlist.
+      operationId: AudioService_SaveAudioPlaylist
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveAudioPlaylistRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveAudioPlaylistResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:editAudioWork:
+    post:
+      tags:
+        - AudioService
+      description: Updates personal curation overrides for one audio work.
+      operationId: AudioService_EditAudioWork
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditAudioWorkRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditAudioWorkResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:fillAudioWork:
+    post:
+      tags:
+        - AudioService
+      description: |-
+        Automatically links unambiguous catalog matches from observation anchors
+         and release catalog numbers.
+      operationId: AudioService_FillAudioWork
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FillAudioWorkRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FillAudioWorkResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:inspectAudioWork:
+    get:
+      tags:
+        - AudioService
+      description: >-
+        Returns complete details for one audio work including variants, tracks,
+         companion attachments, catalog links, observations, overrides, and progress.
+      operationId: AudioService_InspectAudioWork
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectAudioWorkResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:linkAudioCatalog:
+    post:
+      tags:
+        - AudioService
+      description: >-
+        Imports a catalog entry via the provider workflow and links it to an
+        audio
+         work.
+      operationId: AudioService_LinkAudioCatalog
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkAudioCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkAudioCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:recordAudioProgress:
+    post:
+      tags:
+        - AudioService
+      description: Records playback resume progress for one audio work and track.
+      operationId: AudioService_RecordAudioProgress
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordAudioProgressRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordAudioProgressResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works/{work}:unlinkAudioCatalog:
+    post:
+      tags:
+        - AudioService
+      description: Removes a linked catalog source from an audio work.
+      operationId: AudioService_UnlinkAudioCatalog
+      parameters:
+        - name: work
+          in: path
+          description: The work id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnlinkAudioCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnlinkAudioCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.audio/v1/works:query:
+    get:
+      tags:
+        - AudioService
+      description: >-
+        Queries audio works by text, mechanism scope, open category, circle,
+        voice
+         actor, tag, connection, game, playlist, and sort order.
+      operationId: AudioService_QueryAudioWorks
+      parameters:
+        - name: query
+          in: query
+          description: >-
+            Optional. Free-text query matching title, release code, circle,
+            cast, or
+             track titles.
+          schema:
+            type: string
+        - name: scope
+          in: query
+          description: |-
+            Optional. Mechanism scope (`all`, `continue`, `local`, `online`,
+             `needs-match`, `favorites`).
+          schema:
+            type: string
+        - name: circle
+          in: query
+          description: Optional. Filter by circle or label name.
+          schema:
+            type: string
+        - name: voiceActor
+          in: query
+          description: Optional. Filter by voice actor name.
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: Optional. Filter by user or catalog tag.
+          schema:
+            type: string
+        - name: originId
+          in: query
+          description: Optional. Filter by folder origin or account connection identifier.
+          schema:
+            type: string
+        - name: playlistId
+          in: query
+          description: Optional. Filter to works referenced by a playlist identifier.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: Optional. Sort order (`recent`, `played`, `title`, `rating`,
+            `duration`).
+          schema:
+            type: string
+        - name: category
+          in: query
+          description: Optional. Filter by open category label (for example `Soundtrack`,
+            `Audio`).
+          schema:
+            type: string
+        - name: gameId
+          in: query
+          description: Optional. Filter by linked game identifier.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryAudioWorksResponse"
   /api/plugins/lazytuihub.plugin.tuihub.calendar/v1/calDavConnections:
     get:
       tags:
@@ -756,6 +1231,433 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RemovePluginEventsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/connections/{connection}:disconnectGalleryConnection:
+    post:
+      tags:
+        - GalleryService
+      description: Disconnects an online gallery account connection and clears its
+        credential.
+      operationId: GalleryService_DisconnectGalleryConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisconnectGalleryConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisconnectGalleryConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/connections/{connection}:syncGalleryConnection:
+    post:
+      tags:
+        - GalleryService
+      description: Synchronizes a connected gallery folder or online account.
+      operationId: GalleryService_SyncGalleryConnection
+      parameters:
+        - name: connection
+          in: path
+          description: The connection id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncGalleryConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncGalleryConnectionResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/connections:connectGalleryAccount:
+    post:
+      tags:
+        - GalleryService
+      description: Connects an online gallery account provider and synchronizes its items.
+      operationId: GalleryService_ConnectGalleryAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectGalleryAccountRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectGalleryAccountResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/gallery:inspect:
+    get:
+      tags:
+        - GalleryService
+      description: >-
+        Returns permissions, registered scanners, connections, active account
+         providers and catalogs, scope counts, and filter facets for the gallery.
+      operationId: GalleryService_InspectGallery
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectGalleryResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/galleryCatalog:search:
+    get:
+      tags:
+        - GalleryService
+      description: Searches an active gallery catalog provider by tag, title, or
+        `md5:<hash>`.
+      operationId: GalleryService_SearchGalleryCatalog
+      parameters:
+        - name: provider
+          in: query
+          description: Required. Active gallery catalog provider identifier.
+          schema:
+            type: string
+        - name: query
+          in: query
+          description: Required. Search query string or `md5:<hash>`.
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          description: Optional. Maximum number of catalog hits to return.
+          schema:
+            type: integer
+            format: int32
+        - name: pageToken
+          in: query
+          description: Optional. Page token returned by a previous search call.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchGalleryCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:editGalleryItem:
+    post:
+      tags:
+        - GalleryService
+      description: >-
+        Updates personal metadata overrides, linked game reference, tags,
+        favorite
+         flag, and rating for one gallery item.
+      operationId: GalleryService_EditGalleryItem
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditGalleryItemRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditGalleryItemResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:fillGalleryItem:
+    post:
+      tags:
+        - GalleryService
+      description: |-
+        Automatically links unambiguous catalog matches using probe observations
+         and page MD5 digests.
+      operationId: GalleryService_FillGalleryItem
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FillGalleryItemRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FillGalleryItemResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:inspectGalleryItem:
+    get:
+      tags:
+        - GalleryService
+      description: |-
+        Returns complete details for one gallery item, including ordered page
+         assets, catalog links, file/account observations, and field overrides.
+      operationId: GalleryService_InspectGalleryItem
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InspectGalleryItemResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:linkGalleryCatalog:
+    post:
+      tags:
+        - GalleryService
+      description: |-
+        Imports a catalog entry via the provider workflow and links it to an
+         existing gallery item.
+      operationId: GalleryService_LinkGalleryCatalog
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkGalleryCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkGalleryCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:splitGalleryItem:
+    post:
+      tags:
+        - GalleryService
+      description: Splits a multi-page artwork set back into individual single-image items.
+      operationId: GalleryService_SplitGalleryItem
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitGalleryItemRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitGalleryItemResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items/{item}:unlinkGalleryCatalog:
+    post:
+      tags:
+        - GalleryService
+      description: Removes a linked catalog snapshot from one gallery item.
+      operationId: GalleryService_UnlinkGalleryCatalog
+      parameters:
+        - name: item
+          in: path
+          description: The item id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnlinkGalleryCatalogRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnlinkGalleryCatalogResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items:group:
+    post:
+      tags:
+        - GalleryService
+      description: Merges multiple gallery items into a single multi-page artwork set.
+      operationId: GalleryService_GroupGalleryItems
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupGalleryItemsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupGalleryItemsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/items:query:
+    get:
+      tags:
+        - GalleryService
+      description: >-
+        Queries gallery items by text, scope, category, creator, tag, aspect
+        ratio
+         bucket, linked game, connection, 5x5 spatial color sketch, and sort order.
+      operationId: GalleryService_QueryGalleryItems
+      parameters:
+        - name: query
+          in: query
+          description: Optional. Free-text query matching title, category, creator, tags,
+            notes, or game.
+          schema:
+            type: string
+        - name: scope
+          in: query
+          description: |-
+            Optional. Mechanism scope filter (`all`, `local`, `online`, `sets`,
+             `needs-match`, `favorites`).
+          schema:
+            type: string
+        - name: creator
+          in: query
+          description: Optional. Filter by creator name.
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: Optional. Filter by user or catalog tag.
+          schema:
+            type: string
+        - name: aspectBucket
+          in: query
+          description: |-
+            Optional. Filter by aspect ratio bucket (`landscape`, `ultrawide`,
+             `portrait`, `square`).
+          schema:
+            type: string
+        - name: gameId
+          in: query
+          description: Optional. Filter by linked game identifier.
+          schema:
+            type: string
+        - name: originId
+          in: query
+          description: Optional. Filter by folder origin or account connection identifier.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: Optional. Sort order (`recent`, `captured`, `title`, `rating`,
+            `size`).
+          schema:
+            type: string
+        - name: colorGrid
+          in: query
+          description: >-
+            Optional. Compact 25-character 5x5 spatial color query string
+            (row-major;
+             `.` for wildcard empty cells, `0`-`9` and `a`-`h` for fixed semantic
+             palette slots 0..17). When at least one cell is painted, surviving items
+             are filtered by maximum distance cutoff and ordered by composition match.
+          schema:
+            type: string
+        - name: category
+          in: query
+          description: Optional. Filter by open category label (for example `Artwork`,
+            `Screenshot`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryGalleryItemsResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/origins/{origin}:removeGalleryOrigin:
+    post:
+      tags:
+        - GalleryService
+      description: |-
+        Removes a local folder origin or connection while preserving curated
+         gallery metadata.
+      operationId: GalleryService_RemoveGalleryOrigin
+      parameters:
+        - name: origin
+          in: path
+          description: The origin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveGalleryOriginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoveGalleryOriginResponse"
+  /api/plugins/lazytuihub.plugin.tuihub.gallery/v1/origins:scanGalleryOrigin:
+    post:
+      tags:
+        - GalleryService
+      description: Scans or rescans a local directory using the selected gallery scanner.
+      operationId: GalleryService_ScanGalleryOrigin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanGalleryOriginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanGalleryOriginResponse"
   /api/plugins/lazytuihub.plugin.tuihub.games/v1/catalog:importCatalogEntry:
     post:
       tags:
@@ -2201,6 +3103,685 @@ components:
           type: boolean
           description: Output only. Whether the observation was reassigned.
       description: Response for AssignObservation.
+    AudioAccountProviderInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Provider identifier (for example `bangumi`,
+            `musicbrainz`).
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable provider display name.
+        loginUri:
+          readOnly: true
+          type: string
+          description: Output only. Official account or token management page URI.
+        usesToken:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether connecting requires a token or credential
+            string.
+        credentialLabel:
+          readOnly: true
+          type: string
+          description: Output only. Prompt label describing the credential format.
+      description: Descriptor for an online audio account provider.
+    AudioAttachmentView:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique attachment identifier.
+        kind:
+          readOnly: true
+          type: string
+          description: Output only. Attachment role (`script`, `booklet`, `cover`, `image`).
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Display name of the file.
+        format:
+          readOnly: true
+          type: string
+          description: Output only. File extension without dot (`lrc`, `vtt`, `srt`,
+            `txt`, `pdf`).
+        trackId:
+          readOnly: true
+          type: string
+          description: Output only. Optional matched track identifier for per-track scripts.
+        sizeBytes:
+          readOnly: true
+          type: string
+          description: Output only. File size in bytes.
+        fileUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI to fetch or view this attachment.
+      description: Companion file attached to an audio work (script, booklet, cover, image).
+    AudioCatalogCandidate:
+      type: object
+      properties:
+        providerId:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. External identifier within the provider.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Primary title.
+        altTitle:
+          readOnly: true
+          type: string
+          description: Output only. Alternative or localized title.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical web URI of the entry.
+        summary:
+          readOnly: true
+          type: string
+          description: Output only. Summary or description text.
+        released:
+          readOnly: true
+          type: string
+          description: Output only. Release date text.
+        category:
+          readOnly: true
+          type: string
+          description: Output only. Suggested category label.
+        releaseCode:
+          readOnly: true
+          type: string
+          description: Output only. Release or catalog code, if known.
+        circle:
+          readOnly: true
+          type: string
+          description: Output only. Circle or label name, if known.
+        composer:
+          readOnly: true
+          type: string
+          description: Output only. Composer or primary artist credit, if known.
+      description: Candidate entry returned by an audio metadata catalog provider.
+    AudioCatalogInfo:
+      type: object
+      properties:
+        providerId:
+          readOnly: true
+          type: string
+          description: Output only. Unique provider identifier (for example `bangumi`,
+            `musicbrainz`).
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable provider display name.
+        available:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the catalog is currently ready for queries.
+        detail:
+          readOnly: true
+          type: string
+          description: Output only. Diagnostic note or database status summary.
+        supportsCodeLookup:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this catalog supports `catno:<code>`
+            auto-lookup.
+      description: Descriptor and availability status of an installed audio metadata
+        catalog.
+    AudioCatalogLinkView:
+      type: object
+      properties:
+        providerId:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. External catalog entry identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Catalog entry title.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical web URI of the catalog entry.
+        released:
+          readOnly: true
+          type: string
+          description: Output only. Release date text from the catalog entry.
+      description: Linked catalog reference attached to an audio work.
+    AudioOriginInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique connection identifier.
+        scanner:
+          readOnly: true
+          type: string
+          description: Output only. Scanner or online provider identifier.
+        rootPath:
+          readOnly: true
+          type: string
+          description: Output only. Normalized root directory path for local folders.
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable label.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Last completed sync timestamp.
+          format: date-time
+        workCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of present audio works observed under this
+            connection.
+          format: int32
+        local:
+          readOnly: true
+          type: boolean
+          description: Output only. True for local folder scans; false for online account
+            connections.
+        connected:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the connection currently has active
+            credentials/provider.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped external account or folder key.
+      description: Summary of one configured local audio folder origin or online connection.
+    AudioPermissions:
+      type: object
+      properties:
+        canEdit:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may edit works, progress, and
+            playlists.
+        canManageOrigins:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may scan folders or manage
+            connections.
+      description: Effective caller permissions within the audio plugin.
+    AudioPlaylistInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique playlist identifier.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Display name of the playlist.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Optional description.
+        trackIds:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Ordered track identifiers belonging to this playlist.
+        updateTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of last update.
+          format: date-time
+      description: User-defined ordered playlist of audio track identifiers.
+    AudioProgressView:
+      type: object
+      properties:
+        trackId:
+          readOnly: true
+          type: string
+          description: Output only. Track identifier last played.
+        variantKey:
+          readOnly: true
+          type: string
+          description: Output only. Variant key last played.
+        position:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Saved playback position within the track.
+        completed:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the work was marked completed.
+        lastPlayTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp when playback progress was last updated.
+          format: date-time
+      description: Playback resume state for an audio work.
+    AudioScannerInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique scanner identifier.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable scanner name.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Brief description of the scanning behavior.
+      description: Descriptor for one audio scanner strategy.
+    AudioScopeCounts:
+      type: object
+      properties:
+        all:
+          readOnly: true
+          type: integer
+          description: Output only. Total audio works visible to the caller.
+          format: int32
+        continueListening:
+          readOnly: true
+          type: integer
+          description: Output only. Works with unfinished playback progress for resuming.
+          format: int32
+        local:
+          readOnly: true
+          type: integer
+          description: Output only. Works with at least one present local folder
+            observation.
+          format: int32
+        online:
+          readOnly: true
+          type: integer
+          description: Output only. Works observed on at least one online account
+            connection.
+          format: int32
+        needsMatch:
+          readOnly: true
+          type: integer
+          description: Output only. Works with no linked external catalog snapshot yet.
+          format: int32
+        favorites:
+          readOnly: true
+          type: integer
+          description: Output only. Works marked as favorites.
+          format: int32
+      description: Audio work counts grouped by core mechanism scope.
+    AudioScriptCueView:
+      type: object
+      properties:
+        cueStart:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Cue start position relative to the track start.
+        cueEnd:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Optional cue end position relative to the track start.
+        text:
+          readOnly: true
+          type: string
+          description: Output only. Spoken dialogue or lyric text.
+      description: Single timed cue or paragraph line from a script or lyrics file.
+    AudioTrackView:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique track identifier.
+        variantKey:
+          readOnly: true
+          type: string
+          description: Output only. Owning variant key.
+        discNumber:
+          readOnly: true
+          type: integer
+          description: Output only. Disc number (1-based).
+          format: int32
+        trackNumber:
+          readOnly: true
+          type: integer
+          description: Output only. Track number within the disc (1-based).
+          format: int32
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Track title.
+        artist:
+          readOnly: true
+          type: string
+          description: Output only. Track performer or artist credit.
+        format:
+          readOnly: true
+          type: string
+          description: Output only. Audio codec or format (`wav`, `flac`, `mp3`, `opus`,
+            etc.).
+        bitrateKbps:
+          readOnly: true
+          type: integer
+          description: Output only. Audio bitrate in kilobits per second.
+          format: int32
+        sampleRateHz:
+          readOnly: true
+          type: integer
+          description: Output only. Audio sample rate in Hz.
+          format: int32
+        lossless:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the track is lossless.
+        duration:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Track duration.
+        isCueVirtual:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this track is a virtual slice from a `.cue`
+            sheet.
+        clipStart:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Start position within the backing stream for CUE
+            virtual tracks.
+        clipEnd:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. End position within the backing stream for CUE virtual
+            tracks.
+        filePath:
+          readOnly: true
+          type: string
+          description: Output only. Backing file path on disk.
+        scriptAttachmentId:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Companion script attachment identifier matched to this
+            track,
+             if any.
+        streamUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for HTTP 206 Range audio streaming.
+      description: Individual physical or virtual CUE track belonging to an audio work.
+    AudioVariantView:
+      type: object
+      properties:
+        key:
+          readOnly: true
+          type: string
+          description: Output only. Normalized variant key (`default`, `wav`, `mp3`,
+            `wav-no-se`).
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable variant label.
+        trackCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of tracks in this variant.
+          format: int32
+        totalDuration:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Total duration of tracks in this variant.
+        lossless:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this variant contains lossless audio tracks.
+      description: Descriptor for one format or edition variant inside a work.
+    AudioWorkDetail:
+      type: object
+      properties:
+        summary:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkSummary"
+          description: Output only. Summary fields of the work.
+        notes:
+          readOnly: true
+          type: string
+          description: Output only. Synopsis or personal notes.
+        rootPath:
+          readOnly: true
+          type: string
+          description: Output only. Primary local root folder path on disk, if present
+            locally.
+        canEdit:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may edit this work.
+        variants:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioVariantView"
+          description: Output only. Switchable format or edition variants of this work.
+        tracks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioTrackView"
+          description: Output only. All tracks across all variants and discs.
+        attachments:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioAttachmentView"
+          description: Output only. Companion scripts, booklets, and image attachments.
+        catalogLinks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioCatalogLinkView"
+          description: Output only. Linked external catalog sources.
+        observations:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioWorkObservationView"
+          description: Output only. Local folder and online account observations for this
+            work.
+        overriddenFields:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Field keys locked by explicit user overrides.
+      description: Complete view of one audio work.
+    AudioWorkObservationView:
+      type: object
+      properties:
+        connectionId:
+          readOnly: true
+          type: string
+          description: Output only. Owning connection identifier.
+        local:
+          readOnly: true
+          type: boolean
+          description: Output only. True for local folder sightings; false for online
+            accounts.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Probe or account provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. External identifier observed for this work.
+        rootPath:
+          readOnly: true
+          type: string
+          description: Output only. Local root path or remote canonical source URL.
+        status:
+          readOnly: true
+          type: string
+          description: Output only. Observation status (for example `local`, `Collected`,
+            `Listening`).
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Display label of the owning connection.
+        present:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the work was present during the most recent
+            scan or sync.
+      description: One local folder or online account observation for an audio work.
+    AudioWorkSummary:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Stable audio work identifier.
+        category:
+          readOnly: true
+          type: string
+          description: Output only. Open category label (for example `Soundtrack`, `Audio`).
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Resolved display title.
+        altTitle:
+          readOnly: true
+          type: string
+          description: Output only. Resolved alternative or localized title.
+        releaseCode:
+          readOnly: true
+          type: string
+          description: Output only. Release or catalog code (for example `KSLA-0001`).
+        circle:
+          readOnly: true
+          type: string
+          description: Output only. Circle, label, or studio name.
+        composer:
+          readOnly: true
+          type: string
+          description: Output only. Composer or primary artist credit.
+        voiceActors:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Voice actors or cast credits.
+        released:
+          readOnly: true
+          type: string
+          description: Output only. Release date text (YYYY-MM-DD or YYYY).
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Resolved tags assigned to this work.
+        favorite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this work is favorited.
+        rating:
+          readOnly: true
+          type: integer
+          description: Output only. User rating from 0 to 5.
+          format: int32
+        preferredVariant:
+          readOnly: true
+          type: string
+          description: Output only. Preferred active edition or format variant key.
+        variants:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct variant keys available in this work.
+        trackCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of tracks in the preferred variant.
+          format: int32
+        totalDuration:
+          readOnly: true
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Output only. Total duration of the preferred variant.
+        hasLossless:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the preferred variant contains lossless tracks.
+        hasScript:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether any companion script attachment exists for
+            this work.
+        coverUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for the work cover image, if
+            available.
+        progress:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioProgressView"
+          description: Output only. Latest playback progress for resuming, if any.
+        present:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one local or online observation is
+            present.
+        createTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp when this work was first indexed.
+          format: date-time
+        gameId:
+          readOnly: true
+          type: string
+          description: Output only. Linked game identifier, if assigned.
+        gameTitle:
+          readOnly: true
+          type: string
+          description: Output only. Linked game display title, if assigned.
+        hasLocal:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one present local folder observation
+            exists.
+        hasOnline:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one present online account
+            observation exists.
+        needsMatch:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether no external catalog snapshot is linked yet.
+      description: Shelf-level summary of one audio work.
     AuthenticateUserRequest:
       required:
         - username
@@ -2876,6 +4457,32 @@ components:
             Output only. Interactive browser authorization URI when `status` is
              `pending`.
       description: Response for ConnectAccount.
+    ConnectAudioAccountRequest:
+      required:
+        - providerId
+      type: object
+      properties:
+        providerId:
+          type: string
+          description: Required. Online audio account provider identifier.
+        secret:
+          type: string
+          description: Optional. Credential or API token when required by the provider.
+      description: Request for ConnectAudioAccount.
+    ConnectAudioAccountResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioOriginInfo"
+          description: Output only. Connected audio account summary.
+        syncedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of audio works synchronized during connect.
+          format: int32
+      description: Response for ConnectAudioAccount.
     ConnectCalDavAccountRequest:
       required:
         - serverUri
@@ -2920,6 +4527,33 @@ components:
           description: Discovered and initially synced CalDAV calendars belonging to this
             connection.
       description: Response for ConnectCalDavAccount.
+    ConnectGalleryAccountRequest:
+      required:
+        - provider
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Required. Account provider identifier (for example `danbooru`).
+        secret:
+          type: string
+          description: Optional. Credential or API token string when required by the
+            provider.
+      description: Request for ConnectGalleryAccount.
+    ConnectGalleryAccountResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryOriginInfo"
+          description: Output only. Connected account summary.
+        syncedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of items synchronized during initial connect.
+          format: int32
+      description: Response for ConnectGalleryAccount.
     DeclaredNodeSummary:
       type: object
       properties:
@@ -3046,6 +4680,24 @@ components:
           description: Output only. Whether a host restart is required for activation
             changes.
       description: Response for DisablePlugin.
+    DisconnectAudioConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource name (`connections/{connection_id}`).
+      description: Request for DisconnectAudioConnection.
+    DisconnectAudioConnectionResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioOriginInfo"
+          description: Output only. Updated connection summary after clearing credentials.
+      description: Response for DisconnectAudioConnection.
     DisconnectCalDavConnectionRequest:
       required:
         - name
@@ -3095,6 +4747,171 @@ components:
           type: boolean
           description: Output only. Whether the connection was disconnected.
       description: Response for DisconnectConnection.
+    DisconnectGalleryConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource name (`connections/{connection_id}`).
+      description: Request for DisconnectGalleryConnection.
+    DisconnectGalleryConnectionResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryOriginInfo"
+          description: Output only. Updated connection summary after clearing credentials.
+      description: Response for DisconnectGalleryConnection.
+    EditAudioWorkRequest:
+      required:
+        - work
+      type: object
+      properties:
+        work:
+          type: string
+          description: Required. Work resource name (`works/{work_id}`).
+        title:
+          type: string
+          description: Optional. Updated display title override.
+        altTitle:
+          type: string
+          description: Optional. Updated alternative title override.
+        category:
+          type: string
+          description: Optional. Updated open category override.
+        releaseCode:
+          type: string
+          description: Optional. Updated release code override.
+        circle:
+          type: string
+          description: Optional. Updated circle or label name override.
+        composer:
+          type: string
+          description: Optional. Updated composer or artist credit override.
+        released:
+          type: string
+          description: Optional. Updated release date text override.
+        voiceActors:
+          type: array
+          items:
+            type: string
+          description: Optional. Replacement voice actors list when `update_voice_actors`
+            is true.
+        updateVoiceActors:
+          type: boolean
+          description: Optional. Whether to replace the voice actors list.
+        tags:
+          type: array
+          items:
+            type: string
+          description: Optional. Replacement tag list when `update_tags` is true.
+        updateTags:
+          type: boolean
+          description: Optional. Whether to replace the tags list.
+        favorite:
+          type: boolean
+          description: Optional. Updated favorite flag.
+        rating:
+          type: integer
+          description: Optional. Updated user rating from 0 to 5.
+          format: int32
+        preferredVariant:
+          type: string
+          description: Optional. Updated preferred variant key.
+        notes:
+          type: string
+          description: Optional. Updated synopsis or personal notes override.
+        updateGameLink:
+          type: boolean
+          description: Optional. Whether to replace the linked game fields.
+        gameId:
+          type: string
+          description: Optional. Linked game identifier.
+        gameTitle:
+          type: string
+          description: Optional. Linked game display title.
+      description: Request for EditAudioWork.
+    EditAudioWorkResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkDetail"
+          description: Output only. Updated audio work details.
+      description: Response for EditAudioWork.
+    EditGalleryItemRequest:
+      required:
+        - item
+      type: object
+      properties:
+        item:
+          type: string
+          description: Required. Item resource name (`items/{item_id}`).
+        title:
+          type: string
+          description: Optional. Updated display title override.
+        category:
+          type: string
+          description: Optional. Updated open category override (for example `Artwork`,
+            `Screenshot`).
+        creator:
+          type: string
+          description: Optional. Updated creator or artist name override.
+        sourceUri:
+          type: string
+          description: Optional. Updated source URI override.
+        gameId:
+          type: string
+          description: |-
+            Optional. Linked game identifier (empty clears link when
+             `update_game_link` is true).
+        gameTitle:
+          type: string
+          description: Optional. Linked game display title.
+        updateGameLink:
+          type: boolean
+          description: Optional. Whether to replace the linked game fields.
+        tags:
+          type: array
+          items:
+            type: string
+          description: Optional. Replacement tag list when `update_tags` is true.
+        updateTags:
+          type: boolean
+          description: Optional. Whether to replace the item's tag list.
+        updateFavorite:
+          type: boolean
+          description: Optional. Whether to update the favorite flag.
+        favorite:
+          type: boolean
+          description: Optional. Updated favorite flag.
+        updateRating:
+          type: boolean
+          description: Optional. Whether to update the rating.
+        rating:
+          type: integer
+          description: Optional. Updated rating from 0 to 5.
+          format: int32
+        updateNotes:
+          type: boolean
+          description: Optional. Whether to update notes.
+        notes:
+          type: string
+          description: Optional. Updated personal notes.
+      description: Request for EditGalleryItem.
+    EditGalleryItemResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Updated gallery item details.
+      description: Response for EditGalleryItem.
     EditGameMetadataRequest:
       required:
         - game
@@ -3301,6 +5118,52 @@ components:
           type: string
           description: Output only. Full filesystem path of the directory.
       description: A single directory entry returned when browsing the host filesystem.
+    FillAudioWorkRequest:
+      required:
+        - work
+      type: object
+      properties:
+        work:
+          type: string
+          description: Required. Work resource name (`works/{work_id}`).
+      description: Request for FillAudioWork.
+    FillAudioWorkResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkDetail"
+          description: Output only. Updated audio work details after auto-matching.
+        linkedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of newly linked catalog providers.
+          format: int32
+      description: Response for FillAudioWork.
+    FillGalleryItemRequest:
+      required:
+        - item
+      type: object
+      properties:
+        item:
+          type: string
+          description: Required. Item resource name (`items/{item_id}`).
+      description: Request for FillGalleryItem.
+    FillGalleryItemResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Updated gallery item details after auto-matching.
+        linkedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of newly linked catalog providers.
+          format: int32
+      description: Response for FillGalleryItem.
     FillGameMetadataRequest:
       required:
         - game
@@ -3381,6 +5244,583 @@ components:
             type: string
           description: Output only. Subscribed feed resource names or URIs.
       description: Response for FollowGameNews.
+    GalleryAccountObservationView:
+      type: object
+      properties:
+        connectionId:
+          readOnly: true
+          type: string
+          description: Output only. Account connection identifier.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Account provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. External post or item identifier on the platform.
+        status:
+          readOnly: true
+          type: string
+          description: Output only. Platform status (for example `favorite`).
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Display label of the connected account.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical platform URL for the observed item.
+        present:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the item was present during the most recent
+            sync.
+      description: Online account observation for a gallery item.
+    GalleryAccountProviderInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Provider identifier (for example `danbooru`).
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display name.
+        loginUri:
+          readOnly: true
+          type: string
+          description: Output only. Official account or API-key management page URI.
+        usesToken:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether connecting requires an API key or credential
+            string.
+        credentialLabel:
+          readOnly: true
+          type: string
+          description: Output only. Prompt label describing the credential format.
+      description: Descriptor for an online gallery account provider.
+    GalleryAssetView:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique asset identifier.
+        pageIndex:
+          readOnly: true
+          type: integer
+          description: Output only. Zero-based page index within the owning item.
+          format: int32
+        sha256:
+          readOnly: true
+          type: string
+          description: Output only. SHA-256 content digest in lowercase hex.
+        width:
+          readOnly: true
+          type: integer
+          description: Output only. Image width in pixels.
+          format: int32
+        height:
+          readOnly: true
+          type: integer
+          description: Output only. Image height in pixels.
+          format: int32
+        aspectBucket:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Aspect ratio bucket (`landscape`, `ultrawide`,
+            `portrait`,
+             `square`).
+        format:
+          readOnly: true
+          type: string
+          description: Output only. Image format identifier.
+        sizeBytes:
+          readOnly: true
+          type: string
+          description: Output only. Image file size in bytes.
+        dominantColor:
+          readOnly: true
+          type: string
+          description: Output only. Dominant hex color (`#RRGGBB`).
+        caption:
+          readOnly: true
+          type: string
+          description: Output only. Optional caption (for example from Steam
+            `screenshots.vdf`).
+        thumbnailUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for the cached thumbnail.
+        originalUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for the full-resolution original.
+        captureTime:
+          readOnly: true
+          type: string
+          description: Output only. Reliable capture timestamp, if available.
+          format: date-time
+        observations:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryObservationView"
+          description: Output only. Physical file observations pointing to this content
+            asset.
+        md5:
+          readOnly: true
+          type: string
+          description: Output only. MD5 content digest in lowercase hex for hash-based
+            catalog matching.
+      description: Individual local image page inside a gallery item.
+    GalleryCatalogHit:
+      type: object
+      properties:
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped external identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Display title.
+        creator:
+          readOnly: true
+          type: string
+          description: Output only. Creator or artist name.
+        category:
+          readOnly: true
+          type: string
+          description: Output only. Suggested category label.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical source URL.
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Tags provided by the catalog.
+        summary:
+          readOnly: true
+          type: string
+          description: Output only. Optional summary text.
+        captureTime:
+          readOnly: true
+          type: string
+          description: Output only. Creation or publication timestamp, if available.
+          format: date-time
+        contentMd5:
+          readOnly: true
+          type: string
+          description: Output only. Lowercase MD5 hash reported by the catalog, if
+            available.
+      description: Candidate hit returned when searching an active gallery catalog provider.
+    GalleryCatalogInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Provider identifier (for example `danbooru`).
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display name.
+        available:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the catalog is currently ready for queries.
+        supportsHashLookup:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this catalog supports `md5:<hash>` lookups.
+        statusText:
+          readOnly: true
+          type: string
+          description: Output only. Short availability status text.
+      description: Descriptor for an active gallery metadata catalog provider.
+    GalleryCatalogLinkView:
+      type: object
+      properties:
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Catalog provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. External record identifier within the provider.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Catalog title snapshot.
+        creator:
+          readOnly: true
+          type: string
+          description: Output only. Catalog creator snapshot.
+        category:
+          readOnly: true
+          type: string
+          description: Output only. Catalog category snapshot.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Canonical external link URL.
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Catalog tags snapshot.
+        summary:
+          readOnly: true
+          type: string
+          description: Output only. Catalog summary or description snapshot.
+        importTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp when the catalog snapshot was imported.
+          format: date-time
+      description: Linked external catalog metadata snapshot for a gallery item.
+    GalleryItemDetail:
+      type: object
+      properties:
+        summary:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemSummary"
+          description: Output only. Summary fields of the gallery item.
+        notes:
+          readOnly: true
+          type: string
+          description: Output only. Resolved personal notes recorded for this item.
+        canEdit:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may edit this item.
+        pages:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryAssetView"
+          description: Output only. Ordered local image pages belonging to this item.
+        catalogLinks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryCatalogLinkView"
+          description: Output only. Linked external catalog metadata snapshots.
+        accountObservations:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryAccountObservationView"
+          description: Output only. Online account observations associated with this item.
+        overriddenFields:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Field keys locked by explicit user overrides.
+      description: Complete details of a gallery item including pages, catalog links,
+        and observations.
+    GalleryItemSummary:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Stable gallery item identifier.
+        category:
+          readOnly: true
+          type: string
+          description: Output only. Open category label (for example `Artwork`,
+            `Screenshot`).
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Resolved display title.
+        creator:
+          readOnly: true
+          type: string
+          description: Output only. Resolved creator or artist name, if known.
+        sourceUri:
+          readOnly: true
+          type: string
+          description: Output only. Resolved source URI or reference link.
+        gameId:
+          readOnly: true
+          type: string
+          description: Output only. Linked game identifier, if assigned.
+        gameTitle:
+          readOnly: true
+          type: string
+          description: Output only. Linked game title, if assigned.
+        externalHint:
+          readOnly: true
+          type: string
+          description: Output only. Unverified external hint (for example `steam:324160`).
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Resolved tags assigned to this item.
+        favorite:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this item is favorited.
+        rating:
+          readOnly: true
+          type: integer
+          description: Output only. User rating from 0 (unrated) to 5.
+          format: int32
+        pageCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of local image pages contained in this item.
+          format: int32
+        width:
+          readOnly: true
+          type: integer
+          description: Output only. Cover page width in pixels.
+          format: int32
+        height:
+          readOnly: true
+          type: integer
+          description: Output only. Cover page height in pixels.
+          format: int32
+        aspectBucket:
+          readOnly: true
+          type: string
+          description: Output only. Aspect ratio bucket of the cover page.
+        format:
+          readOnly: true
+          type: string
+          description: Output only. Image format of the cover page (`png`, `jpeg`, `webp`,
+            etc.).
+        sizeBytes:
+          readOnly: true
+          type: string
+          description: Output only. File size in bytes of the cover page.
+        dominantColor:
+          readOnly: true
+          type: string
+          description: Output only. Dominant hex color (`#RRGGBB`) of the cover page.
+        thumbnailUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for the cached thumbnail image.
+        originalUri:
+          readOnly: true
+          type: string
+          description: Output only. Signed relative URI for the full-resolution original
+            image.
+        captureTime:
+          readOnly: true
+          type: string
+          description: Output only. Reliable capture timestamp when extracted from metadata.
+          format: date-time
+        createTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp when the item was first indexed.
+          format: date-time
+        present:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one local or online observation is
+            present.
+        matchedPageIndex:
+          readOnly: true
+          type: integer
+          description: >-
+            Output only. Zero-based page index that produced the best spatial
+            color
+             match when `color_grid` is active (`0` otherwise).
+          format: int32
+        hasLocal:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one present local file exists.
+        hasOnline:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether at least one present online account
+            observation exists.
+        needsMatch:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether no external catalog snapshot is linked yet.
+      description: Card-level summary of a single gallery item or multi-page set.
+    GalleryLinkedGameFacet:
+      type: object
+      properties:
+        gameId:
+          readOnly: true
+          type: string
+          description: Output only. Game library identifier.
+        gameTitle:
+          readOnly: true
+          type: string
+          description: Output only. Cached display title of the linked game.
+        itemCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of gallery items linked to this game.
+          format: int32
+      description: Facet summarizing items linked to a specific game.
+    GalleryObservationView:
+      type: object
+      properties:
+        originId:
+          readOnly: true
+          type: string
+          description: Output only. Connection identifier that observed this file.
+        device:
+          readOnly: true
+          type: string
+          description: Output only. Device name where the file was scanned.
+        path:
+          readOnly: true
+          type: string
+          description: Output only. Absolute file path on disk.
+        present:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the file was present during the most recent
+            scan.
+        provider:
+          readOnly: true
+          type: string
+          description: Output only. Optional extension probe provider identifier.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Optional provider-scoped external identifier from probe.
+      description: Physical file sighting for one gallery image asset.
+    GalleryOriginInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique connection identifier.
+        scanner:
+          readOnly: true
+          type: string
+          description: Output only. Scanner or online provider identifier.
+        rootPath:
+          readOnly: true
+          type: string
+          description: Output only. Normalized root directory path for local folder
+            connections.
+        label:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable folder or account label.
+        lastSyncTime:
+          readOnly: true
+          type: string
+          description: Output only. Timestamp of the last completed scan or sync.
+          format: date-time
+        assetCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of currently present observations under this
+            connection.
+          format: int32
+        local:
+          readOnly: true
+          type: boolean
+          description: Output only. True for local folder scans; false for online account
+            connections.
+        connected:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the connection currently has active
+            credentials/provider.
+        externalId:
+          readOnly: true
+          type: string
+          description: Output only. Provider-scoped external account or folder key.
+      description: Summary of a configured local folder origin or online account connection.
+    GalleryPermissions:
+      type: object
+      properties:
+        canEdit:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may edit gallery metadata and groups.
+        canManageOrigins:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may scan folders or manage
+            connections.
+      description: Effective caller permissions within the gallery plugin.
+    GalleryScannerInfo:
+      type: object
+      properties:
+        id:
+          readOnly: true
+          type: string
+          description: Output only. Unique scanner identifier.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable scanner display name.
+        description:
+          readOnly: true
+          type: string
+          description: Output only. Brief explanation of how the scanner discovers local
+            images.
+      description: Descriptor for one gallery scanner strategy.
+    GalleryScopeCounts:
+      type: object
+      properties:
+        all:
+          readOnly: true
+          type: integer
+          description: Output only. Total items visible to the caller.
+          format: int32
+        local:
+          readOnly: true
+          type: integer
+          description: Output only. Items with at least one present local file observation.
+          format: int32
+        online:
+          readOnly: true
+          type: integer
+          description: Output only. Items observed on at least one online account
+            connection.
+          format: int32
+        sets:
+          readOnly: true
+          type: integer
+          description: Output only. Multi-page artwork sets containing two or more pages.
+          format: int32
+        needsMatch:
+          readOnly: true
+          type: integer
+          description: Output only. Items with no linked external catalog snapshot yet.
+          format: int32
+        favorites:
+          readOnly: true
+          type: integer
+          description: Output only. Items marked as favorites.
+          format: int32
+      description: Gallery item counts grouped by core mechanism scope.
     GameActivity:
       type: object
       properties:
@@ -3837,6 +6277,29 @@ components:
             Output only. Whether the caller may bind, sync, scan, or disconnect
              sources.
       description: Effective caller permissions within the game library.
+    GroupGalleryItemsRequest:
+      required:
+        - itemIds
+      type: object
+      properties:
+        itemIds:
+          type: array
+          items:
+            type: string
+          description: Required. Ordered list of item identifiers to merge (at least two).
+        title:
+          type: string
+          description: Optional. Title for the merged multi-page artwork set.
+      description: Request for GroupGalleryItems.
+    GroupGalleryItemsResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Resulting multi-page gallery item details.
+      description: Response for GroupGalleryItems.
     ImportCalendarIcsRequest:
       required:
         - name
@@ -3958,6 +6421,113 @@ components:
             the
              caller.
       description: Response for InspectAccess.
+    InspectAudioResponse:
+      type: object
+      properties:
+        permissions:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioPermissions"
+          description: Output only. Effective caller permissions within the audio library.
+        scanners:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioScannerInfo"
+          description: Output only. Registered local folder scan strategies.
+        origins:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioOriginInfo"
+          description: Output only. Configured local folder origins and online account
+            connections.
+        catalogs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioCatalogInfo"
+          description: Output only. Active metadata catalog providers and availability
+            status.
+        playlists:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioPlaylistInfo"
+          description: Output only. User playlists in this account.
+        scopeCounts:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioScopeCounts"
+          description: Output only. Work counts grouped by core mechanism scope.
+        circles:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct circles or labels across works.
+        voiceActors:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct voice actors across works.
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct tags across works.
+        categories:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct open categories across works.
+        accountProviders:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioAccountProviderInfo"
+          description: Output only. Active online audio account providers.
+      description: Response for InspectAudio.
+    InspectAudioScriptResponse:
+      type: object
+      properties:
+        attachmentId:
+          readOnly: true
+          type: string
+          description: Output only. Attachment identifier.
+        title:
+          readOnly: true
+          type: string
+          description: Output only. Script display title.
+        format:
+          readOnly: true
+          type: string
+          description: Output only. Script file format (`lrc`, `vtt`, `srt`, `txt`).
+        timed:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether cues contain timestamps for synchronized
+            highlighting.
+        cues:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioScriptCueView"
+          description: Output only. Ordered script lines or timed cues.
+      description: Response for InspectAudioScript.
+    InspectAudioWorkResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkDetail"
+          description: Output only. Complete work details including variants, tracks,
+            scripts, and observations.
+      description: Response for InspectAudioWork.
     InspectCapabilitiesResponse:
       type: object
       properties:
@@ -4008,6 +6578,82 @@ components:
           description: Output only. Registered retention targets managed by the retention
             runtime.
       description: Response for InspectDao.
+    InspectGalleryItemResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Complete gallery item view including pages, catalog
+            links, and overrides.
+      description: Response for InspectGalleryItem.
+    InspectGalleryResponse:
+      type: object
+      properties:
+        permissions:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryPermissions"
+          description: Output only. Effective caller permissions within the gallery.
+        scanners:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryScannerInfo"
+          description: Output only. Registered local folder scanners (core + active
+            extensions).
+        origins:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryOriginInfo"
+          description: Output only. Configured local folder origins and online account
+            connections.
+        scopeCounts:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryScopeCounts"
+          description: Output only. Item counts broken down by mechanism scope.
+        creators:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct creator names present across items.
+        tags:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct user and catalog tags present across items.
+        linkedGames:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryLinkedGameFacet"
+          description: Output only. Distinct linked games present across items.
+        categories:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Distinct open categories present across items.
+        accountProviders:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryAccountProviderInfo"
+          description: Output only. Active online account providers contributed by
+            extension plugins.
+        catalogs:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryCatalogInfo"
+          description: Output only. Active catalog metadata providers contributed by
+            extension plugins.
+      description: Response for InspectGallery.
     InspectGameResponse:
       type: object
       properties:
@@ -4373,6 +7019,33 @@ components:
             yet.
           format: int32
       description: Library game counts partitioned by shelf scope.
+    LinkAudioCatalogRequest:
+      required:
+        - work
+        - providerId
+        - externalId
+      type: object
+      properties:
+        work:
+          type: string
+          description: Required. Work resource name (`works/{work_id}`).
+        providerId:
+          type: string
+          description: Required. Catalog provider identifier.
+        externalId:
+          type: string
+          description: Required. External entry identifier within the provider.
+      description: Request for LinkAudioCatalog.
+    LinkAudioCatalogResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkDetail"
+          description: Output only. Updated audio work details after linking catalog
+            metadata.
+      description: Response for LinkAudioCatalog.
     LinkCatalogRequest:
       required:
         - game
@@ -4399,6 +7072,32 @@ components:
             - $ref: "#/components/schemas/GameDetail"
           description: Output only. Updated game details after linking the catalog record.
       description: Response for LinkCatalog.
+    LinkGalleryCatalogRequest:
+      required:
+        - item
+        - provider
+        - externalId
+      type: object
+      properties:
+        item:
+          type: string
+          description: Required. Item resource name (`items/{item_id}`).
+        provider:
+          type: string
+          description: Required. Catalog provider identifier.
+        externalId:
+          type: string
+          description: Required. External record identifier in the provider.
+      description: Request for LinkGalleryCatalog.
+    LinkGalleryCatalogResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Updated gallery item details after linking.
+      description: Response for LinkGalleryCatalog.
     ListArticlesResponse:
       type: object
       properties:
@@ -4839,6 +7538,26 @@ components:
             type: string
           description: Output only. Operations exported for remote invocation.
       description: Inventory reported by the primary coordinator node.
+    QueryAudioWorksResponse:
+      type: object
+      properties:
+        works:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioWorkSummary"
+          description: Output only. Matching audio work summaries.
+      description: Response for QueryAudioWorks.
+    QueryGalleryItemsResponse:
+      type: object
+      properties:
+        items:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryItemSummary"
+          description: Output only. Matching gallery item cards.
+      description: Response for QueryGalleryItems.
     QueryOccurrencesRequest:
       required:
         - rangeStartTime
@@ -4911,6 +7630,38 @@ components:
             the
              caller.
       description: Response for QueryWorkspace.
+    RecordAudioProgressRequest:
+      required:
+        - work
+        - trackId
+      type: object
+      properties:
+        work:
+          type: string
+          description: Required. Work resource name (`works/{work_id}`).
+        trackId:
+          type: string
+          description: Required. Track identifier currently playing.
+        variantKey:
+          type: string
+          description: Optional. Variant key currently playing.
+        position:
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: Optional. Current playback position within the track.
+        completed:
+          type: boolean
+          description: Optional. Whether playback of the work has finished.
+      description: Request for RecordAudioProgress.
+    RecordAudioProgressResponse:
+      type: object
+      properties:
+        progress:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioProgressView"
+          description: Output only. Persisted playback resume progress.
+      description: Response for RecordAudioProgress.
     RefreshCalendarRequest:
       required:
         - name
@@ -4956,6 +7707,57 @@ components:
             updated.
           format: int32
       description: Response for RefreshFeed.
+    RemoveAudioOriginRequest:
+      required:
+        - origin
+      type: object
+      properties:
+        origin:
+          type: string
+          description: Required. Origin resource name (`origins/{origin_id}`).
+      description: Request for RemoveAudioOrigin.
+    RemoveAudioOriginResponse:
+      type: object
+      properties:
+        originId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the removed origin.
+      description: Response for RemoveAudioOrigin.
+    RemoveAudioPlaylistRequest:
+      required:
+        - playlist
+      type: object
+      properties:
+        playlist:
+          type: string
+          description: Required. Playlist resource name (`playlists/{playlist_id}`).
+      description: Request for RemoveAudioPlaylist.
+    RemoveAudioPlaylistResponse:
+      type: object
+      properties:
+        playlistId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the removed playlist.
+      description: Response for RemoveAudioPlaylist.
+    RemoveGalleryOriginRequest:
+      required:
+        - origin
+      type: object
+      properties:
+        origin:
+          type: string
+          description: Required. Origin resource name (`origins/{origin_id}`).
+      description: Request for RemoveGalleryOrigin.
+    RemoveGalleryOriginResponse:
+      type: object
+      properties:
+        originId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the removed origin.
+      description: Response for RemoveGalleryOrigin.
     RemovePluginEventsRequest:
       required:
         - ownerPluginId
@@ -5064,6 +7866,38 @@ components:
       type: object
       properties: {}
       description: Response for RevokeSession.
+    SaveAudioPlaylistRequest:
+      required:
+        - displayName
+      type: object
+      properties:
+        playlistId:
+          type: string
+          description: >-
+            Optional. Existing playlist identifier to update; omit to create a
+            new
+             playlist.
+        displayName:
+          type: string
+          description: Required. Playlist display name.
+        description:
+          type: string
+          description: Optional. Playlist description.
+        trackIds:
+          type: array
+          items:
+            type: string
+          description: Optional. Ordered list of track identifiers in this playlist.
+      description: Request for SaveAudioPlaylist.
+    SaveAudioPlaylistResponse:
+      type: object
+      properties:
+        playlist:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioPlaylistInfo"
+          description: Output only. Created or updated playlist metadata.
+      description: Response for SaveAudioPlaylist.
     SavedPluginRecord:
       type: object
       properties:
@@ -5088,6 +7922,92 @@ components:
           description: Output only. Last recorded capabilities and contributions of this
             plugin.
       description: Persisted catalog record for one plugin.
+    ScanAudioOriginRequest:
+      required:
+        - rootPath
+      type: object
+      properties:
+        scanner:
+          type: string
+          description: |-
+            Optional. Scanner identifier (`discover`, `folders`, or an extension
+             scanner). Defaults to `discover`.
+        rootPath:
+          type: string
+          description: Required. Local root directory path to scan.
+        label:
+          type: string
+          description: Optional. Human-readable label for the folder origin.
+      description: Request for ScanAudioOrigin.
+    ScanAudioOriginResponse:
+      type: object
+      properties:
+        origin:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioOriginInfo"
+          description: Output only. Updated folder origin summary.
+        worksAffected:
+          readOnly: true
+          type: integer
+          description: Output only. Number of audio works created or updated.
+          format: int32
+        tracksIndexed:
+          readOnly: true
+          type: integer
+          description: Output only. Number of audio tracks indexed (including virtual CUE
+            tracks).
+          format: int32
+        unreadablePaths:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Subdirectories that could not be read during scanning.
+      description: Response for ScanAudioOrigin.
+    ScanGalleryOriginRequest:
+      required:
+        - rootPath
+      type: object
+      properties:
+        scanner:
+          type: string
+          description: >-
+            Optional. Scanner identifier (for example `discover`, `artbooks`,
+            `folder`,
+             or an extension scanner such as `steam-screenshots`). Defaults to `discover`.
+        rootPath:
+          type: string
+          description: Required. Local root directory path to scan.
+        label:
+          type: string
+          description: Optional. Custom display label for the folder origin.
+      description: Request for ScanGalleryOrigin.
+    ScanGalleryOriginResponse:
+      type: object
+      properties:
+        origin:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryOriginInfo"
+          description: Output only. Updated folder origin summary.
+        scannedFiles:
+          readOnly: true
+          type: integer
+          description: Output only. Number of image files scanned.
+          format: int32
+        itemsAffected:
+          readOnly: true
+          type: integer
+          description: Output only. Number of gallery items created or updated.
+          format: int32
+        unreadablePaths:
+          readOnly: true
+          type: array
+          items:
+            type: string
+          description: Output only. Subdirectories that could not be read during scanning.
+      description: Response for ScanGalleryOrigin.
     ScanInstallationsRequest:
       required:
         - scanner
@@ -5142,6 +8062,20 @@ components:
             any.
           format: date-time
       description: Summary of applied schema migrations for the host or a plugin owner.
+    SearchAudioCatalogResponse:
+      type: object
+      properties:
+        candidates:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioCatalogCandidate"
+          description: Output only. Matching catalog metadata candidates.
+        nextPageToken:
+          readOnly: true
+          type: string
+          description: Output only. Token to retrieve the next page of results, if any.
+      description: Response for SearchAudioCatalog.
     SearchCatalogResponse:
       type: object
       properties:
@@ -5157,6 +8091,20 @@ components:
           description: Output only. Continuation token for the next page, or empty when
             complete.
       description: Response for SearchCatalog.
+    SearchGalleryCatalogResponse:
+      type: object
+      properties:
+        hits:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryCatalogHit"
+          description: Output only. Matching catalog entries.
+        nextPageToken:
+          readOnly: true
+          type: string
+          description: Output only. Token to retrieve the next page of hits, if any.
+      description: Response for SearchGalleryCatalog.
     SessionGrant:
       type: object
       properties:
@@ -5173,6 +8121,25 @@ components:
           type: boolean
           description: Output only. Whether the grant allows writing the resource.
       description: An explicit resource permission of the authenticated user.
+    SplitGalleryItemRequest:
+      required:
+        - item
+      type: object
+      properties:
+        item:
+          type: string
+          description: Required. Multi-page item resource name (`items/{item_id}`).
+      description: Request for SplitGalleryItem.
+    SplitGalleryItemResponse:
+      type: object
+      properties:
+        items:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryItemSummary"
+          description: Output only. Resulting individual single-image item summaries.
+      description: Response for SplitGalleryItem.
     SplitObservationRequest:
       required:
         - connection
@@ -5256,6 +8223,29 @@ components:
           description: Counts grouped by source. Sources with no visible articles are
             omitted.
       description: Response for SummarizeArticles.
+    SyncAudioConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource name (`connections/{connection_id}`).
+      description: Request for SyncAudioConnection.
+    SyncAudioConnectionResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioOriginInfo"
+          description: Output only. Updated connection summary.
+        syncedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of audio works synchronized.
+          format: int32
+      description: Response for SyncAudioConnection.
     SyncCalDavConnectionRequest:
       required:
         - name
@@ -5309,6 +8299,29 @@ components:
           description: Output only. Number of games synchronized from the provider.
           format: int32
       description: Response for SyncConnection.
+    SyncGalleryConnectionRequest:
+      required:
+        - connection
+      type: object
+      properties:
+        connection:
+          type: string
+          description: Required. Connection resource name (`connections/{connection_id}`).
+      description: Request for SyncGalleryConnection.
+    SyncGalleryConnectionResponse:
+      type: object
+      properties:
+        connection:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryOriginInfo"
+          description: Output only. Updated connection summary.
+        syncedCount:
+          readOnly: true
+          type: integer
+          description: Output only. Number of items synchronized.
+          format: int32
+      description: Response for SyncGalleryConnection.
     SyncPluginCalendarRequest:
       required:
         - ownerPluginId
@@ -5369,6 +8382,32 @@ components:
           description: Number of events pruned when `prune_missing_events` is true.
           format: int32
       description: Response for SyncPluginCalendar.
+    UnlinkAudioCatalogRequest:
+      required:
+        - work
+        - providerId
+      type: object
+      properties:
+        work:
+          type: string
+          description: Required. Work resource name (`works/{work_id}`).
+        providerId:
+          type: string
+          description: Required. Catalog provider identifier.
+        externalId:
+          type: string
+          description: Optional. Specific external entry identifier within the provider.
+      description: Request for UnlinkAudioCatalog.
+    UnlinkAudioCatalogResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/AudioWorkDetail"
+          description: Output only. Updated audio work details after unlinking catalog
+            metadata.
+      description: Response for UnlinkAudioCatalog.
     UnlinkCatalogRequest:
       required:
         - game
@@ -5395,6 +8434,28 @@ components:
             - $ref: "#/components/schemas/GameDetail"
           description: Output only. Updated game details after unlinking the catalog record.
       description: Response for UnlinkCatalog.
+    UnlinkGalleryCatalogRequest:
+      required:
+        - item
+        - provider
+      type: object
+      properties:
+        item:
+          type: string
+          description: Required. Item resource name (`items/{item_id}`).
+        provider:
+          type: string
+          description: Required. Catalog provider identifier to unlink.
+      description: Request for UnlinkGalleryCatalog.
+    UnlinkGalleryCatalogResponse:
+      type: object
+      properties:
+        detail:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/GalleryItemDetail"
+          description: Output only. Updated gallery item details after unlinking.
+      description: Response for UnlinkGalleryCatalog.
     WebPageSummary:
       type: object
       properties:
@@ -5894,6 +8955,11 @@ components:
 tags:
   - name: ArticleService
     description: Manages articles collected from any source in this workspace.
+  - name: AudioService
+    description: >-
+      Manages the personal audio work library (OSTs, voice works, drama CDs, and
+       independent albums), local folder and online account connections, virtual CUE
+       tracks, synchronized scripts, playback progress, playlists, and catalog links.
   - name: CalendarService
     description: |-
       Manages local calendars, RFC 5545 `.ics` subscriptions, CalDAV accounts,
@@ -5905,6 +8971,11 @@ tags:
        workspace search, access management, cluster topology, workflow inspection,
        plugin lifecycle, DAO retention, interactive capabilities, and local
        filesystem browsing.
+  - name: GalleryService
+    description: >-
+      Manages the personal artwork and game screenshot gallery, local folder and
+       online account connections, multi-page sets, catalog matching, and spatial
+       color-block composition search.
   - name: GamesService
     description: >-
       Manages the personal game library, linked external catalog entries,

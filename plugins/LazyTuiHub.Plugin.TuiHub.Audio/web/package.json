@@ -1,0 +1,13 @@
+{
+  "name": "@lazytuihub/plugin-audio-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@react-spectrum/s2": "1.9.0",
+    "@tanstack/react-query": "5.108.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-intl": "12.2.3",
+    "zustand": "5.1.0"
+  }
+}

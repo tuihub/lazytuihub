@@ -106,6 +106,34 @@ internal sealed class AccountAuthority
         );
     }
 
+    public AccessPrincipal AuthenticateMediaTicket(string userId, string account, string requiredReadUri)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        if (!ResourceUri.IsAccountId(account))
+            throw new AccessDeniedException();
+        var canonicalUri = ResourceUri.Canonical(requiredReadUri);
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        string ownerAccount;
+        using (var lookup = connection.CreateCommand())
+        {
+            lookup.Transaction = transaction;
+            lookup.CommandText = "SELECT account FROM _sys_access_users WHERE id = $id";
+            lookup.AddValue("$id", userId);
+            ownerAccount = lookup.ExecuteScalar() as string ?? throw new AccessRequiredException();
+        }
+        var grants = ReadGrants(connection, transaction, new(userId, ownerAccount), account);
+        var live = new AccessPrincipal(
+            userId,
+            account,
+            () => grants,
+            string.Equals(account, ownerAccount, StringComparison.Ordinal)
+        );
+        if (!live.Allows(canonicalUri, AccessMode.Read))
+            throw new AccessDeniedException();
+        return new(userId, account, () => [new(canonicalUri, AccessMode.Read)], OwnsAccount: false);
+    }
+
     public WorkspaceIdentity Inspect(string token, string? targetAccount = null)
     {
         var principal = Authenticate(token, targetAccount);

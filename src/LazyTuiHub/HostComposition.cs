@@ -109,6 +109,13 @@ internal static class HostComposition
                 hostMigrationState
             );
             plugins.Configure(services);
+            services.AddSingleton(provider => new MediaTicketService(
+                provider.GetRequiredService<IDataProtectionProvider>(),
+                provider.GetRequiredService<ResourceAccess>(),
+                TimeProvider.System,
+                authority
+            ));
+            services.AddSingleton<IMediaTicketService>(provider => provider.GetRequiredService<MediaTicketService>());
             services.AddSingleton(_ => plugins);
             services.AddTransient(Operations.WorkspaceCapabilities.Create);
             services.AddTransient<PluginOperations>();

@@ -18,6 +18,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
     Justification = "PluginDb emits validated ASCII table names and commands bind all runtime values."
 )]
 internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEventBroadcaster? broadcaster = null)
+    : IGameReferenceLookup
 {
     private const string Collection = GamesPlugin.Group;
     private const string GameId = "$id";
@@ -100,6 +101,38 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEv
     public bool CanAddGames => db.Allows(Collection, AccessMode.Read | AccessMode.Write);
 
     public bool CanEditGame(string id) => db.Allows(Collection, AccessMode.Read | AccessMode.Write, id);
+
+    public (string Id, string Title)? FindBySource(string provider, string externalId)
+    {
+        if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(externalId))
+            return null;
+        if (!db.Allows(Collection, AccessMode.Read))
+            return null;
+        using var connection = db.OpenScoped();
+        var sql = $"""
+            SELECT l.id, l.title, l.categories
+            FROM {games} l
+            WHERE l.account = $account
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM {sources} s
+                      WHERE s.account = l.account AND s.game = l.id AND s.provider = $provider AND s.external_id = $ext
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM {observations} o
+                      WHERE o.account = l.account AND o.game = l.id AND o.provider = $provider AND o.external = $ext
+                  )
+              )
+            ORDER BY l.id
+            LIMIT 1
+            """;
+        using var command = Command(connection, null, sql, ("$provider", provider.Trim()), ("$ext", externalId.Trim()));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return null;
+        var entry = ReadEntry(reader);
+        return db.Allows(Collection, AccessMode.Read, entry.Id) ? (entry.Id, entry.Title) : null;
+    }
 
     public GameEntry Add(string title)
     {

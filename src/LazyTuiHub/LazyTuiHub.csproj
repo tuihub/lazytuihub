@@ -27,6 +27,10 @@
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Bangumi/LazyTuiHub.Plugin.TuiHub.Bangumi.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/LazyTuiHub.Plugin.TuiHub.Calendar.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Gallery/LazyTuiHub.Plugin.TuiHub.Gallery.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Danbooru/LazyTuiHub.Plugin.TuiHub.Danbooru.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Audio/LazyTuiHub.Plugin.TuiHub.Audio.csproj" />
+    <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.MusicBrainz/LazyTuiHub.Plugin.TuiHub.MusicBrainz.csproj" />
   </ItemGroup>
   <Import Project="BundlePlugins.targets" />
 </Project>

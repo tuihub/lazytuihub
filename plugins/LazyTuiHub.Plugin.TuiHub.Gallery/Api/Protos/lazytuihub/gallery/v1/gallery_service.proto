@@ -1,0 +1,711 @@
+syntax = "proto3";
+
+package lazytuihub.gallery.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "LazyTuiHub.Api.Gallery.V1";
+option go_package = "github.com/tuihub/lazytuihub/api/gallery/apiv1;gallerypb";
+option java_multiple_files = true;
+option java_outer_classname = "GalleryServiceProto";
+option java_package = "io.github.tuihub.lazytuihub.gallery.v1";
+
+// Manages the personal artwork and game screenshot gallery, local folder and
+// online account connections, multi-page sets, catalog matching, and spatial
+// color-block composition search.
+service GalleryService {
+  // Returns permissions, registered scanners, connections, active account
+  // providers and catalogs, scope counts, and filter facets for the gallery.
+  rpc InspectGallery(InspectGalleryRequest) returns (InspectGalleryResponse) {
+    option (google.api.http) = {
+      get: "/v1/gallery:inspect"
+    };
+  }
+
+  // Queries gallery items by text, scope, category, creator, tag, aspect ratio
+  // bucket, linked game, connection, 5x5 spatial color sketch, and sort order.
+  rpc QueryGalleryItems(QueryGalleryItemsRequest) returns (QueryGalleryItemsResponse) {
+    option (google.api.http) = {
+      get: "/v1/items:query"
+    };
+  }
+
+  // Returns complete details for one gallery item, including ordered page
+  // assets, catalog links, file/account observations, and field overrides.
+  rpc InspectGalleryItem(InspectGalleryItemRequest) returns (InspectGalleryItemResponse) {
+    option (google.api.http) = {
+      get: "/v1/{item=items/*}:inspectGalleryItem"
+    };
+  }
+
+  // Scans or rescans a local directory using the selected gallery scanner.
+  rpc ScanGalleryOrigin(ScanGalleryOriginRequest) returns (ScanGalleryOriginResponse) {
+    option (google.api.http) = {
+      post: "/v1/origins:scanGalleryOrigin"
+      body: "*"
+    };
+  }
+
+  // Removes a local folder origin or connection while preserving curated
+  // gallery metadata.
+  rpc RemoveGalleryOrigin(RemoveGalleryOriginRequest) returns (RemoveGalleryOriginResponse) {
+    option (google.api.http) = {
+      post: "/v1/{origin=origins/*}:removeGalleryOrigin"
+      body: "*"
+    };
+  }
+
+  // Updates personal metadata overrides, linked game reference, tags, favorite
+  // flag, and rating for one gallery item.
+  rpc EditGalleryItem(EditGalleryItemRequest) returns (EditGalleryItemResponse) {
+    option (google.api.http) = {
+      post: "/v1/{item=items/*}:editGalleryItem"
+      body: "*"
+    };
+  }
+
+  // Merges multiple gallery items into a single multi-page artwork set.
+  rpc GroupGalleryItems(GroupGalleryItemsRequest) returns (GroupGalleryItemsResponse) {
+    option (google.api.http) = {
+      post: "/v1/items:group"
+      body: "*"
+    };
+  }
+
+  // Splits a multi-page artwork set back into individual single-image items.
+  rpc SplitGalleryItem(SplitGalleryItemRequest) returns (SplitGalleryItemResponse) {
+    option (google.api.http) = {
+      post: "/v1/{item=items/*}:splitGalleryItem"
+      body: "*"
+    };
+  }
+
+  // Searches an active gallery catalog provider by tag, title, or `md5:<hash>`.
+  rpc SearchGalleryCatalog(SearchGalleryCatalogRequest) returns (SearchGalleryCatalogResponse) {
+    option (google.api.http) = {
+      get: "/v1/galleryCatalog:search"
+    };
+  }
+
+  // Imports a catalog entry via the provider workflow and links it to an
+  // existing gallery item.
+  rpc LinkGalleryCatalog(LinkGalleryCatalogRequest) returns (LinkGalleryCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{item=items/*}:linkGalleryCatalog"
+      body: "*"
+    };
+  }
+
+  // Removes a linked catalog snapshot from one gallery item.
+  rpc UnlinkGalleryCatalog(UnlinkGalleryCatalogRequest) returns (UnlinkGalleryCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{item=items/*}:unlinkGalleryCatalog"
+      body: "*"
+    };
+  }
+
+  // Automatically links unambiguous catalog matches using probe observations
+  // and page MD5 digests.
+  rpc FillGalleryItem(FillGalleryItemRequest) returns (FillGalleryItemResponse) {
+    option (google.api.http) = {
+      post: "/v1/{item=items/*}:fillGalleryItem"
+      body: "*"
+    };
+  }
+
+  // Connects an online gallery account provider and synchronizes its items.
+  rpc ConnectGalleryAccount(ConnectGalleryAccountRequest) returns (ConnectGalleryAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/connections:connectGalleryAccount"
+      body: "*"
+    };
+  }
+
+  // Synchronizes a connected gallery folder or online account.
+  rpc SyncGalleryConnection(SyncGalleryConnectionRequest) returns (SyncGalleryConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:syncGalleryConnection"
+      body: "*"
+    };
+  }
+
+  // Disconnects an online gallery account connection and clears its credential.
+  rpc DisconnectGalleryConnection(DisconnectGalleryConnectionRequest) returns (DisconnectGalleryConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:disconnectGalleryConnection"
+      body: "*"
+    };
+  }
+}
+
+// Request for InspectGallery.
+message InspectGalleryRequest {}
+
+// Response for InspectGallery.
+message InspectGalleryResponse {
+  // Output only. Effective caller permissions within the gallery.
+  GalleryPermissions permissions = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered local folder scanners (core + active extensions).
+  repeated GalleryScannerInfo scanners = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Configured local folder origins and online account connections.
+  repeated GalleryOriginInfo origins = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Item counts broken down by mechanism scope.
+  GalleryScopeCounts scope_counts = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct creator names present across items.
+  repeated string creators = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct user and catalog tags present across items.
+  repeated string tags = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct linked games present across items.
+  repeated GalleryLinkedGameFacet linked_games = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct open categories present across items.
+  repeated string categories = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Active online account providers contributed by extension plugins.
+  repeated GalleryAccountProviderInfo account_providers = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Active catalog metadata providers contributed by extension plugins.
+  repeated GalleryCatalogInfo catalogs = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Effective caller permissions within the gallery plugin.
+message GalleryPermissions {
+  // Output only. Whether the caller may edit gallery metadata and groups.
+  bool can_edit = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may scan folders or manage connections.
+  bool can_manage_origins = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for one gallery scanner strategy.
+message GalleryScannerInfo {
+  // Output only. Unique scanner identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable scanner display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Brief explanation of how the scanner discovers local images.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for an online gallery account provider.
+message GalleryAccountProviderInfo {
+  // Output only. Provider identifier (for example `danbooru`).
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Official account or API-key management page URI.
+  string login_uri = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether connecting requires an API key or credential string.
+  bool uses_token = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Prompt label describing the credential format.
+  string credential_label = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for an active gallery metadata catalog provider.
+message GalleryCatalogInfo {
+  // Output only. Provider identifier (for example `danbooru`).
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the catalog is currently ready for queries.
+  bool available = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this catalog supports `md5:<hash>` lookups.
+  bool supports_hash_lookup = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Short availability status text.
+  string status_text = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of a configured local folder origin or online account connection.
+message GalleryOriginInfo {
+  // Output only. Unique connection identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Scanner or online provider identifier.
+  string scanner = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Normalized root directory path for local folder connections.
+  string root_path = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable folder or account label.
+  string label = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of the last completed scan or sync.
+  google.protobuf.Timestamp last_sync_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of currently present observations under this connection.
+  int32 asset_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. True for local folder scans; false for online account connections.
+  bool local = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the connection currently has active credentials/provider.
+  bool connected = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped external account or folder key.
+  string external_id = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Gallery item counts grouped by core mechanism scope.
+message GalleryScopeCounts {
+  // Output only. Total items visible to the caller.
+  int32 all = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Items with at least one present local file observation.
+  int32 local = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Items observed on at least one online account connection.
+  int32 online = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Multi-page artwork sets containing two or more pages.
+  int32 sets = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Items with no linked external catalog snapshot yet.
+  int32 needs_match = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Items marked as favorites.
+  int32 favorites = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Facet summarizing items linked to a specific game.
+message GalleryLinkedGameFacet {
+  // Output only. Game library identifier.
+  string game_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cached display title of the linked game.
+  string game_title = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of gallery items linked to this game.
+  int32 item_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for QueryGalleryItems.
+message QueryGalleryItemsRequest {
+  // Optional. Free-text query matching title, category, creator, tags, notes, or game.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Mechanism scope filter (`all`, `local`, `online`, `sets`,
+  // `needs-match`, `favorites`).
+  string scope = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by creator name.
+  string creator = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by user or catalog tag.
+  string tag = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by aspect ratio bucket (`landscape`, `ultrawide`,
+  // `portrait`, `square`).
+  string aspect_bucket = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by linked game identifier.
+  string game_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by folder origin or account connection identifier.
+  string origin_id = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Sort order (`recent`, `captured`, `title`, `rating`, `size`).
+  string sort = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Compact 25-character 5x5 spatial color query string (row-major;
+  // `.` for wildcard empty cells, `0`-`9` and `a`-`h` for fixed semantic
+  // palette slots 0..17). When at least one cell is painted, surviving items
+  // are filtered by maximum distance cutoff and ordered by composition match.
+  string color_grid = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by open category label (for example `Artwork`, `Screenshot`).
+  string category = 10 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryGalleryItems.
+message QueryGalleryItemsResponse {
+  // Output only. Matching gallery item cards.
+  repeated GalleryItemSummary items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Card-level summary of a single gallery item or multi-page set.
+message GalleryItemSummary {
+  // Output only. Stable gallery item identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Open category label (for example `Artwork`, `Screenshot`).
+  string category = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved display title.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved creator or artist name, if known.
+  string creator = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved source URI or reference link.
+  string source_uri = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked game identifier, if assigned.
+  string game_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked game title, if assigned.
+  string game_title = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Unverified external hint (for example `steam:324160`).
+  string external_hint = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved tags assigned to this item.
+  repeated string tags = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this item is favorited.
+  bool favorite = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. User rating from 0 (unrated) to 5.
+  int32 rating = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of local image pages contained in this item.
+  int32 page_count = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cover page width in pixels.
+  int32 width = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Cover page height in pixels.
+  int32 height = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Aspect ratio bucket of the cover page.
+  string aspect_bucket = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Image format of the cover page (`png`, `jpeg`, `webp`, etc.).
+  string format = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. File size in bytes of the cover page.
+  int64 size_bytes = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Dominant hex color (`#RRGGBB`) of the cover page.
+  string dominant_color = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for the cached thumbnail image.
+  string thumbnail_uri = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for the full-resolution original image.
+  string original_uri = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Reliable capture timestamp when extracted from metadata.
+  google.protobuf.Timestamp capture_time = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp when the item was first indexed.
+  google.protobuf.Timestamp create_time = 22 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one local or online observation is present.
+  bool present = 23 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Zero-based page index that produced the best spatial color
+  // match when `color_grid` is active (`0` otherwise).
+  int32 matched_page_index = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one present local file exists.
+  bool has_local = 25 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one present online account observation exists.
+  bool has_online = 26 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether no external catalog snapshot is linked yet.
+  bool needs_match = 27 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectGalleryItem.
+message InspectGalleryItemRequest {
+  // Required. Item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectGalleryItem.
+message InspectGalleryItemResponse {
+  // Output only. Complete gallery item view including pages, catalog links, and overrides.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Complete details of a gallery item including pages, catalog links, and observations.
+message GalleryItemDetail {
+  // Output only. Summary fields of the gallery item.
+  GalleryItemSummary summary = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved personal notes recorded for this item.
+  string notes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may edit this item.
+  bool can_edit = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Ordered local image pages belonging to this item.
+  repeated GalleryAssetView pages = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked external catalog metadata snapshots.
+  repeated GalleryCatalogLinkView catalog_links = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Online account observations associated with this item.
+  repeated GalleryAccountObservationView account_observations = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Field keys locked by explicit user overrides.
+  repeated string overridden_fields = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Individual local image page inside a gallery item.
+message GalleryAssetView {
+  // Output only. Unique asset identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Zero-based page index within the owning item.
+  int32 page_index = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. SHA-256 content digest in lowercase hex.
+  string sha256 = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Image width in pixels.
+  int32 width = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Image height in pixels.
+  int32 height = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Aspect ratio bucket (`landscape`, `ultrawide`, `portrait`,
+  // `square`).
+  string aspect_bucket = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Image format identifier.
+  string format = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Image file size in bytes.
+  int64 size_bytes = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Dominant hex color (`#RRGGBB`).
+  string dominant_color = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional caption (for example from Steam `screenshots.vdf`).
+  string caption = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for the cached thumbnail.
+  string thumbnail_uri = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for the full-resolution original.
+  string original_uri = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Reliable capture timestamp, if available.
+  google.protobuf.Timestamp capture_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Physical file observations pointing to this content asset.
+  repeated GalleryObservationView observations = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. MD5 content digest in lowercase hex for hash-based catalog matching.
+  string md5 = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Physical file sighting for one gallery image asset.
+message GalleryObservationView {
+  // Output only. Connection identifier that observed this file.
+  string origin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Device name where the file was scanned.
+  string device = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Absolute file path on disk.
+  string path = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the file was present during the most recent scan.
+  bool present = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional extension probe provider identifier.
+  string provider = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional provider-scoped external identifier from probe.
+  string external_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Linked external catalog metadata snapshot for a gallery item.
+message GalleryCatalogLinkView {
+  // Output only. Catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External record identifier within the provider.
+  string external_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog title snapshot.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog creator snapshot.
+  string creator = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog category snapshot.
+  string category = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical external link URL.
+  string source_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog tags snapshot.
+  repeated string tags = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog summary or description snapshot.
+  string summary = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp when the catalog snapshot was imported.
+  google.protobuf.Timestamp import_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Online account observation for a gallery item.
+message GalleryAccountObservationView {
+  // Output only. Account connection identifier.
+  string connection_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Account provider identifier.
+  string provider = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External post or item identifier on the platform.
+  string external_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Platform status (for example `favorite`).
+  string status = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display label of the connected account.
+  string label = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical platform URL for the observed item.
+  string source_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the item was present during the most recent sync.
+  bool present = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Candidate hit returned when searching an active gallery catalog provider.
+message GalleryCatalogHit {
+  // Output only. Catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped external identifier.
+  string external_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display title.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Creator or artist name.
+  string creator = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Suggested category label.
+  string category = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical source URL.
+  string source_uri = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Tags provided by the catalog.
+  repeated string tags = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional summary text.
+  string summary = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Creation or publication timestamp, if available.
+  google.protobuf.Timestamp capture_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Lowercase MD5 hash reported by the catalog, if available.
+  string content_md5 = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ScanGalleryOrigin.
+message ScanGalleryOriginRequest {
+  // Optional. Scanner identifier (for example `discover`, `artbooks`, `folder`,
+  // or an extension scanner such as `steam-screenshots`). Defaults to `discover`.
+  string scanner = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Required. Local root directory path to scan.
+  string root_path = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Custom display label for the folder origin.
+  string label = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ScanGalleryOrigin.
+message ScanGalleryOriginResponse {
+  // Output only. Updated folder origin summary.
+  GalleryOriginInfo origin = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of image files scanned.
+  int32 scanned_files = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of gallery items created or updated.
+  int32 items_affected = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Subdirectories that could not be read during scanning.
+  repeated string unreadable_paths = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for RemoveGalleryOrigin.
+message RemoveGalleryOriginRequest {
+  // Required. Origin resource name (`origins/{origin_id}`).
+  string origin = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for RemoveGalleryOrigin.
+message RemoveGalleryOriginResponse {
+  // Output only. Identifier of the removed origin.
+  string origin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for EditGalleryItem.
+message EditGalleryItemRequest {
+  // Required. Item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Updated display title override.
+  string title = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated open category override (for example `Artwork`, `Screenshot`).
+  string category = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated creator or artist name override.
+  optional string creator = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated source URI override.
+  optional string source_uri = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Linked game identifier (empty clears link when
+  // `update_game_link` is true).
+  string game_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Linked game display title.
+  string game_title = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to replace the linked game fields.
+  bool update_game_link = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Replacement tag list when `update_tags` is true.
+  repeated string tags = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to replace the item's tag list.
+  bool update_tags = 10 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to update the favorite flag.
+  bool update_favorite = 11 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated favorite flag.
+  bool favorite = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to update the rating.
+  bool update_rating = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated rating from 0 to 5.
+  int32 rating = 14 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to update notes.
+  bool update_notes = 15 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated personal notes.
+  string notes = 16 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for EditGalleryItem.
+message EditGalleryItemResponse {
+  // Output only. Updated gallery item details.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for GroupGalleryItems.
+message GroupGalleryItemsRequest {
+  // Required. Ordered list of item identifiers to merge (at least two).
+  repeated string item_ids = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Title for the merged multi-page artwork set.
+  string title = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for GroupGalleryItems.
+message GroupGalleryItemsResponse {
+  // Output only. Resulting multi-page gallery item details.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SplitGalleryItem.
+message SplitGalleryItemRequest {
+  // Required. Multi-page item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SplitGalleryItem.
+message SplitGalleryItemResponse {
+  // Output only. Resulting individual single-image item summaries.
+  repeated GalleryItemSummary items = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SearchGalleryCatalog.
+message SearchGalleryCatalogRequest {
+  // Required. Active gallery catalog provider identifier.
+  string provider = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Search query string or `md5:<hash>`.
+  string query = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Maximum number of catalog hits to return.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Page token returned by a previous search call.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SearchGalleryCatalog.
+message SearchGalleryCatalogResponse {
+  // Output only. Matching catalog entries.
+  repeated GalleryCatalogHit hits = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Token to retrieve the next page of hits, if any.
+  string next_page_token = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for LinkGalleryCatalog.
+message LinkGalleryCatalogRequest {
+  // Required. Item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier.
+  string provider = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. External record identifier in the provider.
+  string external_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for LinkGalleryCatalog.
+message LinkGalleryCatalogResponse {
+  // Output only. Updated gallery item details after linking.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for UnlinkGalleryCatalog.
+message UnlinkGalleryCatalogRequest {
+  // Required. Item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier to unlink.
+  string provider = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for UnlinkGalleryCatalog.
+message UnlinkGalleryCatalogResponse {
+  // Output only. Updated gallery item details after unlinking.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for FillGalleryItem.
+message FillGalleryItemRequest {
+  // Required. Item resource name (`items/{item_id}`).
+  string item = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for FillGalleryItem.
+message FillGalleryItemResponse {
+  // Output only. Updated gallery item details after auto-matching.
+  GalleryItemDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of newly linked catalog providers.
+  int32 linked_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ConnectGalleryAccount.
+message ConnectGalleryAccountRequest {
+  // Required. Account provider identifier (for example `danbooru`).
+  string provider = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Credential or API token string when required by the provider.
+  string secret = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ConnectGalleryAccount.
+message ConnectGalleryAccountResponse {
+  // Output only. Connected account summary.
+  GalleryOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of items synchronized during initial connect.
+  int32 synced_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SyncGalleryConnection.
+message SyncGalleryConnectionRequest {
+  // Required. Connection resource name (`connections/{connection_id}`).
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SyncGalleryConnection.
+message SyncGalleryConnectionResponse {
+  // Output only. Updated connection summary.
+  GalleryOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of items synchronized.
+  int32 synced_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for DisconnectGalleryConnection.
+message DisconnectGalleryConnectionRequest {
+  // Required. Connection resource name (`connections/{connection_id}`).
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for DisconnectGalleryConnection.
+message DisconnectGalleryConnectionResponse {
+  // Output only. Updated connection summary after clearing credentials.
+  GalleryOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

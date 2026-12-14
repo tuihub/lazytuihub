@@ -11,6 +11,7 @@ import {
   Text,
 } from '@react-spectrum/s2';
 import Apps from '@react-spectrum/s2/icons/Apps';
+import AudioWave from '@react-spectrum/s2/icons/AudioWave';
 import Bookmark from '@react-spectrum/s2/icons/Bookmark';
 import BrightnessContrast from '@react-spectrum/s2/icons/BrightnessContrast';
 import Calendar from '@react-spectrum/s2/icons/Calendar';
@@ -18,6 +19,7 @@ import ChevronDoubleLeft from '@react-spectrum/s2/icons/ChevronDoubleLeft';
 import ChevronDoubleRight from '@react-spectrum/s2/icons/ChevronDoubleRight';
 import Close from '@react-spectrum/s2/icons/Close';
 import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
+import Images from '@react-spectrum/s2/icons/Images';
 import Layers from '@react-spectrum/s2/icons/Layers';
 import MenuHamburger from '@react-spectrum/s2/icons/MenuHamburger';
 import Plugin from '@react-spectrum/s2/icons/Plugin';
@@ -34,11 +36,13 @@ import {
   resolvePageTitle,
 } from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
+import { hostMediaPlayer } from '../services/mediaPlayer';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
 import { formatShortcutLabel, shortcutDispatcher } from '../services/shortcuts';
 import { pageBadgeKey, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse, WebPageSummary } from '../types/api';
 import { DirectoryBrowserDialog } from './DirectoryBrowserDialog';
+import { GlobalMediaBar } from './GlobalMediaBar';
 import { GlobalSearchDialog } from './GlobalSearchDialog';
 import { PluginHostView } from './PluginHostView';
 import { SignInView } from './SignInView';
@@ -95,6 +99,13 @@ function renderModuleIcon(icon: string | null) {
       return <Apps />;
     case 'calendar':
       return <Calendar />;
+    case 'gallery':
+    case 'image':
+    case 'images':
+      return <Images />;
+    case 'audio':
+    case 'music':
+      return <AudioWave />;
     default:
       return <Plugin />;
   }
@@ -216,6 +227,23 @@ export function AppShell() {
       webEventStream.stop();
     };
   }, [bootstrap, requiresSignIn, authToken, selectedAccount, queryClient]);
+
+  // Clear active media when signed out, account changes, or owning plugin becomes inactive.
+  useEffect(() => {
+    const owner = hostMediaPlayer.getSnapshot().ownerPluginId;
+    if (!owner) {
+      return;
+    }
+    if (requiresSignIn || (bootstrap && !bootstrap.activePluginIds.includes(owner))) {
+      hostMediaPlayer.clear();
+    }
+  }, [bootstrap, requiresSignIn]);
+
+  useEffect(() => {
+    void authToken;
+    void selectedAccount;
+    hostMediaPlayer.clear();
+  }, [authToken, selectedAccount]);
 
   // Redirect home route to first available plugin page or system view.
   useEffect(() => {
@@ -755,6 +783,7 @@ export function AppShell() {
             </Suspense>
           ) : null}
         </main>
+        <GlobalMediaBar />
       </div>
 
       <GlobalSearchDialog bootstrap={bootstrap} />

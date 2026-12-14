@@ -34,12 +34,12 @@ category: architecture
 - **`Client`**：注册跨界面共享的交互能力（`AddCapabilities<T>` / `[Capability]`），并为 CLI 绑定本地服务或远程 HTTP 客户端。
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。
-  - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
+  - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`、`Gallery`、`Audio`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
   - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；插件资源 URI 锚定在 `lazytuihub://<pluginId>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
 
 ### 插件关系与版本
 
-在 `ProjectReference`、`PackageReference`、`PluginProjectReference`、`PluginReference` 或 `PluginAlias` 上声明 `PluginRelation`（`requires` / `compatibleWith`）与可选 NuGet SemVer `PluginVersionRange`（`NuGet.Versioning`，如 `[1.0.0,2.0.0)`）。优先以类型化工作流节点协作；直接引用公开类型（如 Steam／GOG／Bangumi／VNDB 引用 [Games 提供方契约](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)）由双方共担兼容性。
+在 `ProjectReference`、`PackageReference`、`PluginProjectReference`、`PluginReference` 或 `PluginAlias` 上声明 `PluginRelation`（`requires` / `compatibleWith`）与可选 NuGet SemVer `PluginVersionRange`（`NuGet.Versioning`，如 `[1.0.0,2.0.0)`）。多域 `compatibleWith` 扩展插件（如跨 Games／Gallery／Audio 的 `Steam`、`GOG` 与跨 Games／Audio 的 `Bangumi`）通过 `PluginRegistration.HasPeer(pluginId)` 配合 `[MethodImpl(MethodImplOptions.NoInlining)]` 隔离辅助方法按需装配各域绑定，确保任意宿主域插件停用时不会触发该域类型加载。优先以类型化工作流节点协作；直接引用公开类型（如引用 [Games 提供方契约](../../plugins/LazyTuiHub.Plugin.TuiHub.Games/Providers/)）由双方共担兼容性。
 
 | A 对 B 的声明 | B 缺失或停用 | B 版本匹配 | B 超出范围或缺少版本 |
 | --- | --- | --- | --- |

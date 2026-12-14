@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 
 namespace LazyTuiHub.Plugins;
@@ -19,7 +20,11 @@ public sealed class PluginAssemblies : IDisposable
 
     private readonly Dictionary<string, AssemblyDependencyResolver> resolvers = new(StringComparer.Ordinal);
 
-    public PluginAssemblies() => AssemblyLoadContext.Default.Resolving += Resolve;
+    public PluginAssemblies()
+    {
+        AssemblyLoadContext.Default.Resolving += Resolve;
+        AssemblyLoadContext.Default.ResolvingUnmanagedDll += ResolveUnmanaged;
+    }
 
     public T Load<T>(string path, string entryType)
     {
@@ -52,5 +57,28 @@ public sealed class PluginAssemblies : IDisposable
         return null;
     }
 
-    public void Dispose() => AssemblyLoadContext.Default.Resolving -= Resolve;
+    private IntPtr ResolveUnmanaged(Assembly requestingAssembly, string unmanagedDllName)
+    {
+        if (
+            !string.IsNullOrEmpty(requestingAssembly.Location)
+            && resolvers.TryGetValue(requestingAssembly.Location, out var direct)
+            && direct.ResolveUnmanagedDllToPath(unmanagedDllName) is { } directPath
+            && File.Exists(directPath)
+        )
+            return NativeLibrary.Load(directPath);
+
+        foreach (var resolver in resolvers.Values)
+        {
+            var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+            if (path is not null && File.Exists(path))
+                return NativeLibrary.Load(path);
+        }
+        return IntPtr.Zero;
+    }
+
+    public void Dispose()
+    {
+        AssemblyLoadContext.Default.Resolving -= Resolve;
+        AssemblyLoadContext.Default.ResolvingUnmanagedDll -= ResolveUnmanaged;
+    }
 }

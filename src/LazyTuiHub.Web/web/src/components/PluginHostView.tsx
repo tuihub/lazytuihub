@@ -16,6 +16,7 @@ import { useHostI18n } from '../i18n';
 import { combineSignals, formatHostError, hostFetch, hostFetchJson } from '../services/apiClient';
 import { resolvePageTitle } from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
+import { hostMediaPlayer } from '../services/mediaPlayer';
 import { appRouter, parseRoute, resolvePluginSubPath } from '../services/router';
 import { shortcutDispatcher } from '../services/shortcuts';
 import { notifyHost, useShellStore } from '../state/shellStore';
@@ -430,6 +431,7 @@ export function PluginHostView({
         fetch: pluginFetch,
         fetchJson: pluginFetchJson,
       },
+      media: hostMediaPlayer.createPluginController(page.pluginId),
       notify: (notification) => {
         if (!signal.aborted) {
           notifyHost(notification);

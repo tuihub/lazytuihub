@@ -11,6 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
     <ProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"
-                      PluginRelation="Requires" PluginVersionRange="[1.0.0,2.0.0)" />
+                      PluginRelation="CompatibleWith" PluginVersionRange="[1.0.0,2.0.0)" />
+    <ProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Audio/LazyTuiHub.Plugin.TuiHub.Audio.csproj"
+                      PluginRelation="CompatibleWith" PluginVersionRange="[1.0.0,2.0.0)" />
   </ItemGroup>
 </Project>

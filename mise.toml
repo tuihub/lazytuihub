@@ -45,9 +45,10 @@ run = "dotnet build LazyTuiHub.slnx -p:RequireWebAssets=true"
 
 [tasks.run]
 description = "Run the application server and Web UI"
+depends = ["build:web"]
 env.database = "{{env.database | default(value=vars.workspace_database)}}"
 env.ASPNETCORE_URLS = "{{env.ASPNETCORE_URLS | default(value='http://127.0.0.1:5170')}}"
-run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj --"
+run = "dotnet run --project src/LazyTuiHub/LazyTuiHub.csproj -p:RequireWebAssets=true --"
 
 [tasks."run:cli"]
 description = "Run the user CLI with local services or an HTTPS endpoint"

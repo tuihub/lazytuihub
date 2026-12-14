@@ -103,7 +103,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
 
         PluginLoadPlan.Configure(
             candidates,
-            spec => ConfigurePlugin(spec, services),
+            (spec, peers) => ConfigurePlugin(spec, services, peers),
             (spec, reason) => Observe(spec.Id, Present, Blocked, reason)
         );
         if (maintenance is not null)
@@ -114,7 +114,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             if (problems.Length > 0)
                 Observe(maintenance.Id, Present, Blocked, string.Join(Environment.NewLine, problems));
             else
-                ConfigurePlugin(maintenance, services);
+                ConfigurePlugin(maintenance, services, configured.Keys.ToHashSet(StringComparer.Ordinal));
         }
     }
 
@@ -160,13 +160,20 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         }
     }
 
-    private bool ConfigurePlugin(PluginSpec spec, IServiceCollection services)
+    private bool ConfigurePlugin(PluginSpec spec, IServiceCollection services, IReadOnlySet<string>? peers = null)
     {
         var record = observations[spec.Id].Saved;
         var path = Path.Combine(directory, spec.Assembly);
         try
         {
-            var registration = new PluginRegistration(spec.Id, record.Settings, configuration, workspace, access);
+            var registration = new PluginRegistration(
+                spec.Id,
+                record.Settings,
+                configuration,
+                workspace,
+                access,
+                peerId => peers?.Contains(peerId) == true
+            );
             var assembly = assemblies.LoadAssembly(path);
             if (spec.EntryPoints.Server is { } server)
                 assemblies.Load<IApplicationPlugin>(path, server).Configure(registration);

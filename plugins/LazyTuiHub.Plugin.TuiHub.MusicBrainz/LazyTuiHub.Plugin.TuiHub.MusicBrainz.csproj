@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PluginId>lazytuihub.plugin.tuihub.musicbrainz</PluginId>
+    <Title>MusicBrainz</Title>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <PluginEntryPoint Include="Server" Type="$(RootNamespace).MusicBrainzPlugin" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Framework.RobotsTxt" Version="2.0.5" />
+    <ProjectReference Include="../../src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Plugin.TuiHub.Audio/LazyTuiHub.Plugin.TuiHub.Audio.csproj"
+                      PluginRelation="CompatibleWith" PluginVersionRange="[1.0.0,2.0.0)" />
+  </ItemGroup>
+</Project>

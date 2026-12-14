@@ -8,12 +8,15 @@ namespace LazyTuiHub.Sdk;
 
 public sealed class PluginRegistration : PluginServices
 {
+    private readonly Func<string, bool>? hasPeer;
+
     internal PluginRegistration(
         string id,
         JsonElement settings,
         IConfiguration configuration,
         SqliteDatabase database,
-        ResourceAccess access
+        ResourceAccess access,
+        Func<string, bool>? hasPeer = null
     )
         : base(id)
     {
@@ -21,12 +24,16 @@ public sealed class PluginRegistration : PluginServices
         Configuration = configuration;
         Storage = new(database, id, access);
         PluginDataDirectory = Path.Combine(database.DirectoryPath, "plugins", id);
+        this.hasPeer = hasPeer;
     }
 
     public JsonElement Settings { get; }
     public IConfiguration Configuration { get; }
     public PluginStorage Storage { get; }
     public string PluginDataDirectory { get; }
+
+    public bool HasPeer(string pluginId) => hasPeer?.Invoke(pluginId) == true;
+
     public IList<MigrationStep> Migrations { get; } = [];
     public IList<RepeatableMigration> RepeatableMigrations { get; } = [];
     public ISet<string> Retentions { get; } = new HashSet<string>(StringComparer.Ordinal);

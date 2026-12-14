@@ -20,6 +20,9 @@ internal sealed class GamesPlugin : IApplicationPlugin
             services.GetRequiredService<GameIdIndex>(),
             services.GetService<IWebEventBroadcaster>()
         ));
+        registration.Services.AddSingleton<IGameReferenceLookup>(services =>
+            services.GetRequiredService<GameLibrary>()
+        );
         registration.Services.AddSingleton(GameIdIndex.Bundled);
         registration.Services.AddSingleton<GameConnections>();
         registration.Services.AddSingleton<GameCuration>();

@@ -12,6 +12,7 @@ internal static class AccessHosting
     {
         var authority = app.Services.GetRequiredService<AccountAuthority>();
         var access = app.Services.GetRequiredService<ResourceAccess>();
+        var mediaTickets = app.Services.GetRequiredService<MediaTicketService>();
         app.Use(
             async (context, next) =>
             {
@@ -48,14 +49,10 @@ internal static class AccessHosting
                 }
 
                 context.Response.Headers.CacheControl = "no-store";
-                var token = Token(context.Request);
                 AccessPrincipal principal;
                 try
                 {
-                    principal = authority.Authenticate(
-                        token ?? throw new AccessRequiredException(),
-                        context.Request.Headers[AccountHeader].FirstOrDefault()
-                    );
+                    principal = AuthenticateRequest(context.Request, authority, mediaTickets);
                 }
                 catch (AccessRequiredException)
                 {
@@ -72,6 +69,19 @@ internal static class AccessHosting
             }
         );
         api.MapGrpcService<SessionEndpoint>();
+    }
+
+    private static AccessPrincipal AuthenticateRequest(
+        HttpRequest request,
+        AccountAuthority authority,
+        MediaTicketService mediaTickets
+    )
+    {
+        if (Token(request) is { } token)
+            return authority.Authenticate(token, request.Headers[AccountHeader].FirstOrDefault());
+        if (mediaTickets.TryAuthenticate(request, out var ticketPrincipal))
+            return ticketPrincipal;
+        throw new AccessRequiredException();
     }
 
     internal static string? Token(HttpRequest request) =>

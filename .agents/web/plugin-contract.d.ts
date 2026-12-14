@@ -111,6 +111,50 @@ export interface PluginApiClient {
   fetchJson<T>(input: string, init?: RequestInit): Promise<T>;
 }
 
+export type PluginMediaSleepTimer = 'off' | '15m' | '30m' | 'track';
+
+export interface PluginMediaTrack {
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly coverUrl?: string | null;
+  readonly streamUrl: string;
+  readonly startSec?: number;
+  readonly endSec?: number | null;
+  readonly initialPositionSec?: number;
+  readonly targetHref?: string;
+  readonly onReportProgress?: (positionSec: number, completed: boolean) => void;
+}
+
+export interface PluginMediaSnapshot {
+  readonly ownerPluginId: string | null;
+  readonly queue: readonly PluginMediaTrack[];
+  readonly currentIndex: number;
+  readonly currentTrack: PluginMediaTrack | null;
+  readonly playing: boolean;
+  readonly currentTimeSec: number;
+  readonly durationSec: number;
+  readonly volume: number;
+  readonly muted: boolean;
+  readonly playbackRate: number;
+  readonly sleepTimer: PluginMediaSleepTimer;
+}
+
+export interface PluginMediaController {
+  readonly state: SubscribableValue<PluginMediaSnapshot>;
+  playQueue(tracks: readonly PluginMediaTrack[], startIndex?: number): void;
+  togglePlay(): void;
+  pause(): void;
+  seek(positionSec: number): void;
+  next(): void;
+  previous(): void;
+  setVolume(volume: number): void;
+  setMuted(muted: boolean): void;
+  setPlaybackRate(rate: number): void;
+  setSleepTimer(mode: PluginMediaSleepTimer): void;
+  clear(): void;
+}
+
 /**
  * Runtime host context passed to a plugin's `mount(container, context)` entry
  * point and subsequent `update(context)` callbacks.
@@ -137,6 +181,7 @@ export interface PluginMountContext {
   readonly shortcuts: PluginShortcutRegistry;
   readonly events: PluginEventStream;
   readonly api: PluginApiClient;
+  readonly media: PluginMediaController;
   notify(notification: HostNotification): void;
   browseDirectory(initialPath?: string): Promise<string | null>;
   setPageBadge(count: number | null): void;

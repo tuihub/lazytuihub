@@ -6,6 +6,12 @@ internal static class PluginLoadPlan
         IEnumerable<PluginSpec> candidates,
         Func<PluginSpec, bool> configure,
         Action<PluginSpec, string> block
+    ) => Configure(candidates, (spec, _) => configure(spec), block);
+
+    internal static void Configure(
+        IEnumerable<PluginSpec> candidates,
+        Func<PluginSpec, IReadOnlySet<string>, bool> configure,
+        Action<PluginSpec, string> block
     )
     {
         var selected = candidates.ToDictionary(spec => spec.Id, StringComparer.Ordinal);
@@ -19,6 +25,7 @@ internal static class PluginLoadPlan
             pending.Remove(spec.Id);
         }
 
+        var surviving = pending.Keys.ToHashSet(StringComparer.Ordinal);
         var configured = new HashSet<string>(StringComparer.Ordinal);
         while (pending.Count > 0)
         {
@@ -30,15 +37,25 @@ internal static class PluginLoadPlan
                 {
                     block(spec, $"Plugin dependency cycle involving '{spec.Id}'.");
                     pending.Remove(spec.Id);
+                    surviving.Remove(spec.Id);
                 }
                 continue;
             }
             pending.Remove(ready.Id);
             var missing = ready.RequiredIds.Where(id => !configured.Contains(id)).ToArray();
             if (missing.Length > 0)
+            {
                 block(ready, $"Required plugins unavailable: {string.Join(", ", missing)}.");
-            else if (configure(ready))
+                surviving.Remove(ready.Id);
+            }
+            else if (configure(ready, surviving))
+            {
                 configured.Add(ready.Id);
+            }
+            else
+            {
+                surviving.Remove(ready.Id);
+            }
         }
     }
 

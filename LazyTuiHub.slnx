@@ -19,11 +19,15 @@
   </Folder>
   <Folder Name="/Plugins/">
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
+    <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Audio/LazyTuiHub.Plugin.TuiHub.Audio.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Bangumi/LazyTuiHub.Plugin.TuiHub.Bangumi.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Calendar/LazyTuiHub.Plugin.TuiHub.Calendar.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Core/LazyTuiHub.Plugin.TuiHub.Core.csproj" />
+    <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Danbooru/LazyTuiHub.Plugin.TuiHub.Danbooru.csproj" />
+    <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Gallery/LazyTuiHub.Plugin.TuiHub.Gallery.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Gog/LazyTuiHub.Plugin.TuiHub.Gog.csproj" />
+    <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.MusicBrainz/LazyTuiHub.Plugin.TuiHub.MusicBrainz.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Steam/LazyTuiHub.Plugin.TuiHub.Steam.csproj" />
     <Project Path="plugins/LazyTuiHub.Plugin.TuiHub.Vndb/LazyTuiHub.Plugin.TuiHub.Vndb.csproj" />

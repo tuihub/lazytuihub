@@ -21,7 +21,6 @@ run = "node .agents/scripts/api.mjs generate"
 
 [tasks."demo:api"]
 description = "Verify matching in-process and generated HTTP client responses"
-env.database = "{{config_root}}/.local/demo-api/workspace.db"
 depends = ["check:api"]
 wait_for = ["check:analyzers", "test"]
 run = "dotnet run --project tests/RssDemo -- api"

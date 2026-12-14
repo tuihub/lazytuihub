@@ -1,0 +1,829 @@
+syntax = "proto3";
+
+package lazytuihub.audio.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "LazyTuiHub.Api.Audio.V1";
+option go_package = "github.com/tuihub/lazytuihub/api/audio/apiv1;audiopb";
+option java_multiple_files = true;
+option java_outer_classname = "AudioServiceProto";
+option java_package = "io.github.tuihub.lazytuihub.audio.v1";
+
+// Manages the personal audio work library (OSTs, voice works, drama CDs, and
+// independent albums), local folder and online account connections, virtual CUE
+// tracks, synchronized scripts, playback progress, playlists, and catalog links.
+service AudioService {
+  // Returns permissions, registered scanners, connections, active account
+  // providers and catalogs, playlists, mechanism scope counts, and facets.
+  rpc InspectAudio(InspectAudioRequest) returns (InspectAudioResponse) {
+    option (google.api.http) = {
+      get: "/v1/audio:inspect"
+    };
+  }
+
+  // Queries audio works by text, mechanism scope, open category, circle, voice
+  // actor, tag, connection, game, playlist, and sort order.
+  rpc QueryAudioWorks(QueryAudioWorksRequest) returns (QueryAudioWorksResponse) {
+    option (google.api.http) = {
+      get: "/v1/works:query"
+    };
+  }
+
+  // Returns complete details for one audio work including variants, tracks,
+  // companion attachments, catalog links, observations, overrides, and progress.
+  rpc InspectAudioWork(InspectAudioWorkRequest) returns (InspectAudioWorkResponse) {
+    option (google.api.http) = {
+      get: "/v1/{work=works/*}:inspectAudioWork"
+    };
+  }
+
+  // Scans or rescans a local directory for audio works, discs, nested variants,
+  // CUE sheets, covers, and companion scripts or booklets.
+  rpc ScanAudioOrigin(ScanAudioOriginRequest) returns (ScanAudioOriginResponse) {
+    option (google.api.http) = {
+      post: "/v1/origins:scanAudioOrigin"
+      body: "*"
+    };
+  }
+
+  // Removes a local folder origin or connection while preserving curated work
+  // metadata.
+  rpc RemoveAudioOrigin(RemoveAudioOriginRequest) returns (RemoveAudioOriginResponse) {
+    option (google.api.http) = {
+      post: "/v1/{origin=origins/*}:removeAudioOrigin"
+      body: "*"
+    };
+  }
+
+  // Updates personal curation overrides for one audio work.
+  rpc EditAudioWork(EditAudioWorkRequest) returns (EditAudioWorkResponse) {
+    option (google.api.http) = {
+      post: "/v1/{work=works/*}:editAudioWork"
+      body: "*"
+    };
+  }
+
+  // Records playback resume progress for one audio work and track.
+  rpc RecordAudioProgress(RecordAudioProgressRequest) returns (RecordAudioProgressResponse) {
+    option (google.api.http) = {
+      post: "/v1/{work=works/*}:recordAudioProgress"
+      body: "*"
+    };
+  }
+
+  // Searches an active audio metadata catalog provider (for example Bangumi or
+  // MusicBrainz).
+  rpc SearchAudioCatalog(SearchAudioCatalogRequest) returns (SearchAudioCatalogResponse) {
+    option (google.api.http) = {
+      get: "/v1/audioCatalog:search"
+    };
+  }
+
+  // Imports a catalog entry via the provider workflow and links it to an audio
+  // work.
+  rpc LinkAudioCatalog(LinkAudioCatalogRequest) returns (LinkAudioCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{work=works/*}:linkAudioCatalog"
+      body: "*"
+    };
+  }
+
+  // Removes a linked catalog source from an audio work.
+  rpc UnlinkAudioCatalog(UnlinkAudioCatalogRequest) returns (UnlinkAudioCatalogResponse) {
+    option (google.api.http) = {
+      post: "/v1/{work=works/*}:unlinkAudioCatalog"
+      body: "*"
+    };
+  }
+
+  // Automatically links unambiguous catalog matches from observation anchors
+  // and release catalog numbers.
+  rpc FillAudioWork(FillAudioWorkRequest) returns (FillAudioWorkResponse) {
+    option (google.api.http) = {
+      post: "/v1/{work=works/*}:fillAudioWork"
+      body: "*"
+    };
+  }
+
+  // Connects an online audio account provider and synchronizes its collection.
+  rpc ConnectAudioAccount(ConnectAudioAccountRequest) returns (ConnectAudioAccountResponse) {
+    option (google.api.http) = {
+      post: "/v1/connections:connectAudioAccount"
+      body: "*"
+    };
+  }
+
+  // Synchronizes a connected audio folder or online account.
+  rpc SyncAudioConnection(SyncAudioConnectionRequest) returns (SyncAudioConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:syncAudioConnection"
+      body: "*"
+    };
+  }
+
+  // Disconnects an online audio account connection and clears its credential.
+  rpc DisconnectAudioConnection(DisconnectAudioConnectionRequest) returns (DisconnectAudioConnectionResponse) {
+    option (google.api.http) = {
+      post: "/v1/{connection=connections/*}:disconnectAudioConnection"
+      body: "*"
+    };
+  }
+
+  // Parses and returns timed cue lines or plain text for a companion script
+  // attachment (`.lrc`, `.vtt`, `.srt`, `.txt`).
+  rpc InspectAudioScript(InspectAudioScriptRequest) returns (InspectAudioScriptResponse) {
+    option (google.api.http) = {
+      get: "/v1/{attachment=attachments/*}:inspectAudioScript"
+    };
+  }
+
+  // Creates or updates a user audio playlist.
+  rpc SaveAudioPlaylist(SaveAudioPlaylistRequest) returns (SaveAudioPlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/playlists:saveAudioPlaylist"
+      body: "*"
+    };
+  }
+
+  // Removes a user audio playlist.
+  rpc RemoveAudioPlaylist(RemoveAudioPlaylistRequest) returns (RemoveAudioPlaylistResponse) {
+    option (google.api.http) = {
+      post: "/v1/{playlist=playlists/*}:removeAudioPlaylist"
+      body: "*"
+    };
+  }
+}
+
+// Request for InspectAudio.
+message InspectAudioRequest {}
+
+// Response for InspectAudio.
+message InspectAudioResponse {
+  // Output only. Effective caller permissions within the audio library.
+  AudioPermissions permissions = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Registered local folder scan strategies.
+  repeated AudioScannerInfo scanners = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Configured local folder origins and online account connections.
+  repeated AudioOriginInfo origins = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Active metadata catalog providers and availability status.
+  repeated AudioCatalogInfo catalogs = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. User playlists in this account.
+  repeated AudioPlaylistInfo playlists = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Work counts grouped by core mechanism scope.
+  AudioScopeCounts scope_counts = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct circles or labels across works.
+  repeated string circles = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct voice actors across works.
+  repeated string voice_actors = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct tags across works.
+  repeated string tags = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct open categories across works.
+  repeated string categories = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Active online audio account providers.
+  repeated AudioAccountProviderInfo account_providers = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Effective caller permissions within the audio plugin.
+message AudioPermissions {
+  // Output only. Whether the caller may edit works, progress, and playlists.
+  bool can_edit = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may scan folders or manage connections.
+  bool can_manage_origins = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for one audio scanner strategy.
+message AudioScannerInfo {
+  // Output only. Unique scanner identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable scanner name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Brief description of the scanning behavior.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for an online audio account provider.
+message AudioAccountProviderInfo {
+  // Output only. Provider identifier (for example `bangumi`, `musicbrainz`).
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable provider display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Official account or token management page URI.
+  string login_uri = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether connecting requires a token or credential string.
+  bool uses_token = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Prompt label describing the credential format.
+  string credential_label = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of one configured local audio folder origin or online connection.
+message AudioOriginInfo {
+  // Output only. Unique connection identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Scanner or online provider identifier.
+  string scanner = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Normalized root directory path for local folders.
+  string root_path = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable label.
+  string label = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Last completed sync timestamp.
+  google.protobuf.Timestamp last_sync_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of present audio works observed under this connection.
+  int32 work_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. True for local folder scans; false for online account connections.
+  bool local = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the connection currently has active credentials/provider.
+  bool connected = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Provider-scoped external account or folder key.
+  string external_id = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor and availability status of an installed audio metadata catalog.
+message AudioCatalogInfo {
+  // Output only. Unique provider identifier (for example `bangumi`, `musicbrainz`).
+  string provider_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable provider display name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the catalog is currently ready for queries.
+  bool available = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Diagnostic note or database status summary.
+  string detail = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this catalog supports `catno:<code>` auto-lookup.
+  bool supports_code_lookup = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Audio work counts grouped by core mechanism scope.
+message AudioScopeCounts {
+  // Output only. Total audio works visible to the caller.
+  int32 all = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Works with unfinished playback progress for resuming.
+  int32 continue_listening = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Works with at least one present local folder observation.
+  int32 local = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Works observed on at least one online account connection.
+  int32 online = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Works with no linked external catalog snapshot yet.
+  int32 needs_match = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Works marked as favorites.
+  int32 favorites = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// User-defined ordered playlist of audio track identifiers.
+message AudioPlaylistInfo {
+  // Output only. Unique playlist identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display name of the playlist.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional description.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Ordered track identifiers belonging to this playlist.
+  repeated string track_ids = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp of last update.
+  google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for QueryAudioWorks.
+message QueryAudioWorksRequest {
+  // Optional. Free-text query matching title, release code, circle, cast, or
+  // track titles.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Mechanism scope (`all`, `continue`, `local`, `online`,
+  // `needs-match`, `favorites`).
+  string scope = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by circle or label name.
+  string circle = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by voice actor name.
+  string voice_actor = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by user or catalog tag.
+  string tag = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by folder origin or account connection identifier.
+  string origin_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter to works referenced by a playlist identifier.
+  string playlist_id = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Sort order (`recent`, `played`, `title`, `rating`, `duration`).
+  string sort = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by open category label (for example `Soundtrack`, `Audio`).
+  string category = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter by linked game identifier.
+  string game_id = 10 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryAudioWorks.
+message QueryAudioWorksResponse {
+  // Output only. Matching audio work summaries.
+  repeated AudioWorkSummary works = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Shelf-level summary of one audio work.
+message AudioWorkSummary {
+  // Output only. Stable audio work identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Open category label (for example `Soundtrack`, `Audio`).
+  string category = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved display title.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved alternative or localized title.
+  string alt_title = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release or catalog code (for example `KSLA-0001`).
+  string release_code = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Circle, label, or studio name.
+  string circle = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Composer or primary artist credit.
+  string composer = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Voice actors or cast credits.
+  repeated string voice_actors = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release date text (YYYY-MM-DD or YYYY).
+  string released = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved tags assigned to this work.
+  repeated string tags = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this work is favorited.
+  bool favorite = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. User rating from 0 to 5.
+  int32 rating = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Preferred active edition or format variant key.
+  string preferred_variant = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Distinct variant keys available in this work.
+  repeated string variants = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of tracks in the preferred variant.
+  int32 track_count = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Total duration of the preferred variant.
+  google.protobuf.Duration total_duration = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the preferred variant contains lossless tracks.
+  bool has_lossless = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether any companion script attachment exists for this work.
+  bool has_script = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for the work cover image, if available.
+  string cover_uri = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Latest playback progress for resuming, if any.
+  AudioProgressView progress = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one local or online observation is present.
+  bool present = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp when this work was first indexed.
+  google.protobuf.Timestamp create_time = 22 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked game identifier, if assigned.
+  string game_id = 23 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked game display title, if assigned.
+  string game_title = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one present local folder observation exists.
+  bool has_local = 25 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether at least one present online account observation exists.
+  bool has_online = 26 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether no external catalog snapshot is linked yet.
+  bool needs_match = 27 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Playback resume state for an audio work.
+message AudioProgressView {
+  // Output only. Track identifier last played.
+  string track_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Variant key last played.
+  string variant_key = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Saved playback position within the track.
+  google.protobuf.Duration position = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the work was marked completed.
+  bool completed = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Timestamp when playback progress was last updated.
+  google.protobuf.Timestamp last_play_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectAudioWork.
+message InspectAudioWorkRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectAudioWork.
+message InspectAudioWorkResponse {
+  // Output only. Complete work details including variants, tracks, scripts, and observations.
+  AudioWorkDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Complete view of one audio work.
+message AudioWorkDetail {
+  // Output only. Summary fields of the work.
+  AudioWorkSummary summary = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Synopsis or personal notes.
+  string notes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Primary local root folder path on disk, if present locally.
+  string root_path = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the caller may edit this work.
+  bool can_edit = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Switchable format or edition variants of this work.
+  repeated AudioVariantView variants = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. All tracks across all variants and discs.
+  repeated AudioTrackView tracks = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Companion scripts, booklets, and image attachments.
+  repeated AudioAttachmentView attachments = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Linked external catalog sources.
+  repeated AudioCatalogLinkView catalog_links = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Local folder and online account observations for this work.
+  repeated AudioWorkObservationView observations = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Field keys locked by explicit user overrides.
+  repeated string overridden_fields = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// One local folder or online account observation for an audio work.
+message AudioWorkObservationView {
+  // Output only. Owning connection identifier.
+  string connection_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. True for local folder sightings; false for online accounts.
+  bool local = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Probe or account provider identifier.
+  string provider = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External identifier observed for this work.
+  string external_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Local root path or remote canonical source URL.
+  string root_path = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Observation status (for example `local`, `Collected`, `Listening`).
+  string status = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display label of the owning connection.
+  string label = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the work was present during the most recent scan or sync.
+  bool present = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Descriptor for one format or edition variant inside a work.
+message AudioVariantView {
+  // Output only. Normalized variant key (`default`, `wav`, `mp3`, `wav-no-se`).
+  string key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Human-readable variant label.
+  string label = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of tracks in this variant.
+  int32 track_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Total duration of tracks in this variant.
+  google.protobuf.Duration total_duration = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this variant contains lossless audio tracks.
+  bool lossless = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Individual physical or virtual CUE track belonging to an audio work.
+message AudioTrackView {
+  // Output only. Unique track identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning variant key.
+  string variant_key = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Disc number (1-based).
+  int32 disc_number = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Track number within the disc (1-based).
+  int32 track_number = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Track title.
+  string title = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Track performer or artist credit.
+  string artist = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Audio codec or format (`wav`, `flac`, `mp3`, `opus`, etc.).
+  string format = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Audio bitrate in kilobits per second.
+  int32 bitrate_kbps = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Audio sample rate in Hz.
+  int32 sample_rate_hz = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the track is lossless.
+  bool lossless = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Track duration.
+  google.protobuf.Duration duration = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this track is a virtual slice from a `.cue` sheet.
+  bool is_cue_virtual = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Start position within the backing stream for CUE virtual tracks.
+  google.protobuf.Duration clip_start = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. End position within the backing stream for CUE virtual tracks.
+  google.protobuf.Duration clip_end = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Backing file path on disk.
+  string file_path = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Companion script attachment identifier matched to this track,
+  // if any.
+  string script_attachment_id = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI for HTTP 206 Range audio streaming.
+  string stream_uri = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Companion file attached to an audio work (script, booklet, cover, image).
+message AudioAttachmentView {
+  // Output only. Unique attachment identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Attachment role (`script`, `booklet`, `cover`, `image`).
+  string kind = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display name of the file.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. File extension without dot (`lrc`, `vtt`, `srt`, `txt`, `pdf`).
+  string format = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional matched track identifier for per-track scripts.
+  string track_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. File size in bytes.
+  int64 size_bytes = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Signed relative URI to fetch or view this attachment.
+  string file_uri = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Linked catalog reference attached to an audio work.
+message AudioCatalogLinkView {
+  // Output only. Catalog provider identifier.
+  string provider_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External catalog entry identifier.
+  string external_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Catalog entry title.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical web URI of the catalog entry.
+  string source_uri = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release date text from the catalog entry.
+  string released = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ScanAudioOrigin.
+message ScanAudioOriginRequest {
+  // Optional. Scanner identifier (`discover`, `folders`, or an extension
+  // scanner). Defaults to `discover`.
+  string scanner = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Required. Local root directory path to scan.
+  string root_path = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Human-readable label for the folder origin.
+  string label = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ScanAudioOrigin.
+message ScanAudioOriginResponse {
+  // Output only. Updated folder origin summary.
+  AudioOriginInfo origin = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of audio works created or updated.
+  int32 works_affected = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of audio tracks indexed (including virtual CUE tracks).
+  int32 tracks_indexed = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Subdirectories that could not be read during scanning.
+  repeated string unreadable_paths = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for RemoveAudioOrigin.
+message RemoveAudioOriginRequest {
+  // Required. Origin resource name (`origins/{origin_id}`).
+  string origin = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for RemoveAudioOrigin.
+message RemoveAudioOriginResponse {
+  // Output only. Identifier of the removed origin.
+  string origin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for EditAudioWork.
+message EditAudioWorkRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Updated display title override.
+  optional string title = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated alternative title override.
+  optional string alt_title = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated open category override.
+  optional string category = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated release code override.
+  optional string release_code = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated circle or label name override.
+  optional string circle = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated composer or artist credit override.
+  optional string composer = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated release date text override.
+  optional string released = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Replacement voice actors list when `update_voice_actors` is true.
+  repeated string voice_actors = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to replace the voice actors list.
+  bool update_voice_actors = 10 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Replacement tag list when `update_tags` is true.
+  repeated string tags = 11 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to replace the tags list.
+  bool update_tags = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated favorite flag.
+  optional bool favorite = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated user rating from 0 to 5.
+  optional int32 rating = 14 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated preferred variant key.
+  optional string preferred_variant = 15 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Updated synopsis or personal notes override.
+  optional string notes = 16 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether to replace the linked game fields.
+  bool update_game_link = 17 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Linked game identifier.
+  string game_id = 18 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Linked game display title.
+  string game_title = 19 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for EditAudioWork.
+message EditAudioWorkResponse {
+  // Output only. Updated audio work details.
+  AudioWorkDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for RecordAudioProgress.
+message RecordAudioProgressRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Track identifier currently playing.
+  string track_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Variant key currently playing.
+  string variant_key = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Current playback position within the track.
+  google.protobuf.Duration position = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Whether playback of the work has finished.
+  bool completed = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for RecordAudioProgress.
+message RecordAudioProgressResponse {
+  // Output only. Persisted playback resume progress.
+  AudioProgressView progress = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SearchAudioCatalog.
+message SearchAudioCatalogRequest {
+  // Required. Active catalog provider identifier (for example `bangumi`, `musicbrainz`).
+  string provider_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Search query string.
+  string query = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Maximum number of candidates to return.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Page token from a previous search response.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SearchAudioCatalog.
+message SearchAudioCatalogResponse {
+  // Output only. Matching catalog metadata candidates.
+  repeated AudioCatalogCandidate candidates = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Token to retrieve the next page of results, if any.
+  string next_page_token = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Candidate entry returned by an audio metadata catalog provider.
+message AudioCatalogCandidate {
+  // Output only. Catalog provider identifier.
+  string provider_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. External identifier within the provider.
+  string external_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Primary title.
+  string title = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Alternative or localized title.
+  string alt_title = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical web URI of the entry.
+  string source_uri = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Summary or description text.
+  string summary = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release date text.
+  string released = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Suggested category label.
+  string category = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Release or catalog code, if known.
+  string release_code = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Circle or label name, if known.
+  string circle = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Composer or primary artist credit, if known.
+  string composer = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for LinkAudioCatalog.
+message LinkAudioCatalogRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier.
+  string provider_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Required. External entry identifier within the provider.
+  string external_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for LinkAudioCatalog.
+message LinkAudioCatalogResponse {
+  // Output only. Updated audio work details after linking catalog metadata.
+  AudioWorkDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for UnlinkAudioCatalog.
+message UnlinkAudioCatalogRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Catalog provider identifier.
+  string provider_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Specific external entry identifier within the provider.
+  string external_id = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for UnlinkAudioCatalog.
+message UnlinkAudioCatalogResponse {
+  // Output only. Updated audio work details after unlinking catalog metadata.
+  AudioWorkDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for FillAudioWork.
+message FillAudioWorkRequest {
+  // Required. Work resource name (`works/{work_id}`).
+  string work = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for FillAudioWork.
+message FillAudioWorkResponse {
+  // Output only. Updated audio work details after auto-matching.
+  AudioWorkDetail detail = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of newly linked catalog providers.
+  int32 linked_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ConnectAudioAccount.
+message ConnectAudioAccountRequest {
+  // Required. Online audio account provider identifier.
+  string provider_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Credential or API token when required by the provider.
+  string secret = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ConnectAudioAccount.
+message ConnectAudioAccountResponse {
+  // Output only. Connected audio account summary.
+  AudioOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of audio works synchronized during connect.
+  int32 synced_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SyncAudioConnection.
+message SyncAudioConnectionRequest {
+  // Required. Connection resource name (`connections/{connection_id}`).
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SyncAudioConnection.
+message SyncAudioConnectionResponse {
+  // Output only. Updated connection summary.
+  AudioOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Number of audio works synchronized.
+  int32 synced_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for DisconnectAudioConnection.
+message DisconnectAudioConnectionRequest {
+  // Required. Connection resource name (`connections/{connection_id}`).
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for DisconnectAudioConnection.
+message DisconnectAudioConnectionResponse {
+  // Output only. Updated connection summary after clearing credentials.
+  AudioOriginInfo connection = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectAudioScript.
+message InspectAudioScriptRequest {
+  // Required. Attachment resource name (`attachments/{attachment_id}`).
+  string attachment = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectAudioScript.
+message InspectAudioScriptResponse {
+  // Output only. Attachment identifier.
+  string attachment_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Script display title.
+  string title = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Script file format (`lrc`, `vtt`, `srt`, `txt`).
+  string format = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether cues contain timestamps for synchronized highlighting.
+  bool timed = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Ordered script lines or timed cues.
+  repeated AudioScriptCueView cues = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Single timed cue or paragraph line from a script or lyrics file.
+message AudioScriptCueView {
+  // Output only. Cue start position relative to the track start.
+  google.protobuf.Duration cue_start = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional cue end position relative to the track start.
+  google.protobuf.Duration cue_end = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Spoken dialogue or lyric text.
+  string text = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SaveAudioPlaylist.
+message SaveAudioPlaylistRequest {
+  // Optional. Existing playlist identifier to update; omit to create a new
+  // playlist.
+  string playlist_id = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Required. Playlist display name.
+  string display_name = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Playlist description.
+  string description = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Ordered list of track identifiers in this playlist.
+  repeated string track_ids = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for SaveAudioPlaylist.
+message SaveAudioPlaylistResponse {
+  // Output only. Created or updated playlist metadata.
+  AudioPlaylistInfo playlist = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for RemoveAudioPlaylist.
+message RemoveAudioPlaylistRequest {
+  // Required. Playlist resource name (`playlists/{playlist_id}`).
+  string playlist = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for RemoveAudioPlaylist.
+message RemoveAudioPlaylistResponse {
+  // Output only. Identifier of the removed playlist.
+  string playlist_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
