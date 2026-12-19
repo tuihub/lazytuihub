@@ -17,6 +17,8 @@ mise run check                          # code, api, markdown, notes, commit, te
 mise run format:code                    # CSharpier + Biome
 mise run run                            # Host HTTP API + embedded Web UI (:5170)
 mise run run:cli                        # Local or remote (--endpoint) CLI
+mise run docs:dev                       # Run Docusaurus docs site locally
+mise run docs:build                     # Build Docusaurus docs site (zh-Hans + en)
 mise -E development run generate:api    # OpenAPI, NSwag clients, bindings, docs/api/
 mise -E development run check:ci        # Linux CI snapshot checks
 mise -E development run test:multinode  # Docker network/resource failover suite
@@ -43,14 +45,14 @@ mise -E production run release [rid]    # Self-contained JIT .local/release/<rid
 
 ## Repository boundaries and agent routing
 
-- **Layout & docs boundary**: `src/`, `plugins/`, `examples/`, `tests/`, `.agents/`, and `docs/`. `examples/` holds runnable reference plugins compiled and verified against public SDK contracts without shipping in production `<BundledPlugin>` releases. `.agents/notes/` is the lightweight evolutionary ledger so agents grasp project history from active Notes without digging through Git history—never read `docs/` as architectural or historical authority. `docs/` (`docs/README.md`, Starlight-ready mirrored `docs/{zh,en}/` with semantic kebab-case slugs, `title`/`description` frontmatter, and `##` top headings, plus generated English `docs/api/` from Proto) serves users and external plugin developers: keep it faithful to same-version code when public contracts change, hide internal host mechanisms, and maintain zero links between `docs/` and `.agents/` ([docs boundaries & layout](.agents/notes/2026-12-19-documentation-boundaries-and-starlight-layout.en.md)).
+- **Layout & docs boundary**: `src/`, `plugins/`, `examples/`, `tests/`, `.agents/`, and `docs/`. `examples/` holds runnable reference plugins compiled and verified against public SDK contracts without shipping in production `<BundledPlugin>` releases. `.agents/notes/` is the lightweight evolutionary ledger so agents grasp project history from active Notes without digging through Git history—never read `docs/` as architectural or historical authority. `docs/` is a Docusaurus 3 workspace (`docs/README.md`, native i18n `docs/docs/` (`zh-Hans`) + `docs/i18n/en/docusaurus-plugin-content-docs/current/` (`en`) with `_category_.json` `generated-index` folders, `sidebar_position`, semantic kebab-case slugs, `title`/`description` frontmatter, and `##` top headings, plus generated English `docs/api/` mounted at `/api`) serving users and external plugin developers: keep it faithful to same-version code when public contracts change, hide internal host mechanisms, and maintain zero links between `docs/` and `.agents/` ([docs boundaries & Docusaurus](.agents/notes/2026-12-19-documentation-docusaurus-site.en.md)).
 - **Notes lifecycle**: Keep flat bilingual `.en.md`/`.zh.md` pairs in `.agents/notes/` per [schema](.agents/schemas/note-metadata.yaml) and [maintain-notes](.agents/skills/maintain-notes/SKILL.md). Keep MVP Notes `proposed` until merge; never edit frozen bodies. Query via `mise run notes --where status=implemented --json`.
 
 | Task | Skill / authoritative Note |
 | --- | --- |
 | Proto APIs, AIP, OpenAPI, routing | [api-design](.agents/skills/api-design/SKILL.md) · [API transport & routing](.agents/notes/2026-12-16-api-transport-and-routing.en.md) |
 | Defensive review & usability | [defensive-review](.agents/skills/defensive-review/SKILL.md) · [defensive posture](.agents/notes/2026-11-16-defensive-posture.en.md) · [usability](.agents/notes/2026-12-07-framework-usability.en.md) |
-| Decision Notes & `docs/` layout | [maintain-notes](.agents/skills/maintain-notes/SKILL.md) · [schema](.agents/schemas/note-metadata.yaml) · [docs boundaries & layout](.agents/notes/2026-12-19-documentation-boundaries-and-starlight-layout.en.md) |
+| Decision Notes & `docs/` layout | [maintain-notes](.agents/skills/maintain-notes/SKILL.md) · [schema](.agents/schemas/note-metadata.yaml) · [docs boundaries & Docusaurus](.agents/notes/2026-12-19-documentation-docusaurus-site.en.md) |
 | Workflows & node execution | [framework](.agents/notes/2026-11-17-mvp-framework.en.md) · [node execution](.agents/notes/2026-11-17-mvp-node-execution.en.md) |
 | Plugins, SDK & lifecycle | [trusted plugins](.agents/notes/2026-11-17-mvp-plugins.en.md) |
 | SQLite, DAO & retention | [storage & DAO](.agents/notes/2026-11-17-mvp-storage-dao.en.md) |

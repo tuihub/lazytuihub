@@ -1,0 +1,10 @@
+{
+  "label": "架构与模型",
+  "position": 2,
+  "link": {
+    "type": "generated-index",
+    "title": "架构与模型",
+    "description": "运行模型、四象限路由、冷启动生命周期与隔离边界。",
+    "slug": "/plugins/architecture"
+  }
+}

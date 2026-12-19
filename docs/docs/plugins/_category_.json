@@ -1,0 +1,10 @@
+{
+  "label": "插件开发",
+  "position": 2,
+  "link": {
+    "type": "generated-index",
+    "title": "插件开发",
+    "description": "LazyTuiHub 插件的架构心智、开发流程、宿主服务与领域扩展指南。",
+    "slug": "/plugins"
+  }
+}

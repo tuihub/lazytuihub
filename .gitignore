@@ -69,6 +69,10 @@ node_modules/
 **/web/dist/
 **/.vite/
 
+# Docusaurus build outputs
+docs/.docusaurus/
+docs/build/
+
 # Personal mise overrides
 /mise.local.toml
 /mise.*.local.toml

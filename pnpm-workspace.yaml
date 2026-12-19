@@ -1,6 +1,8 @@
 packages:
+  - "docs"
   - "src/LazyTuiHub.Web/web"
   - "plugins/*/web"
 
 allowBuilds:
   "@swc/core": false
+  "core-js": false

@@ -1,0 +1,66 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docsSidebar.category.插件开发": {
+    "message": "Plugin Development",
+    "description": "The label for category 插件开发 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.插件开发.link.generated-index.title": {
+    "message": "Plugin Development",
+    "description": "The generated-index page title for category 插件开发 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.插件开发.link.generated-index.description": {
+    "message": "Architecture model, development workflow, host core services, and extension guides for LazyTuiHub plugins.",
+    "description": "The generated-index page description for category 插件开发 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.架构与模型": {
+    "message": "Architecture & Model",
+    "description": "The label for category 架构与模型 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.架构与模型.link.generated-index.title": {
+    "message": "Architecture & Model",
+    "description": "The generated-index page title for category 架构与模型 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.架构与模型.link.generated-index.description": {
+    "message": "Runtime model, four-quadrant routing, cold-start lifecycle, and isolation boundaries.",
+    "description": "The generated-index page description for category 架构与模型 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.开发与交付": {
+    "message": "Building & Shipping",
+    "description": "The label for category 开发与交付 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.开发与交付.link.generated-index.title": {
+    "message": "Building & Shipping",
+    "description": "The generated-index page title for category 开发与交付 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.开发与交付.link.generated-index.description": {
+    "message": "Create a plugin, mount a Web UI, collaborate across plugins, and test or package deliverables.",
+    "description": "The generated-index page description for category 开发与交付 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.宿主核心服务": {
+    "message": "Host Core Services",
+    "description": "The label for category 宿主核心服务 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.宿主核心服务.link.generated-index.title": {
+    "message": "Host Core Services",
+    "description": "The generated-index page title for category 宿主核心服务 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.宿主核心服务.link.generated-index.description": {
+    "message": "Storage and spaces, HTTP and events, workflows and tasks, CLI capabilities, and search and deep links.",
+    "description": "The generated-index page description for category 宿主核心服务 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.扩展官方能力": {
+    "message": "Extending Official Features",
+    "description": "The label for category 扩展官方能力 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.扩展官方能力.link.generated-index.title": {
+    "message": "Extending Official Features",
+    "description": "The generated-index page title for category 扩展官方能力 in sidebar docsSidebar"
+  },
+  "sidebar.docsSidebar.category.扩展官方能力.link.generated-index.description": {
+    "message": "Add data providers to official domain libraries or plug custom authentication and permission policies into the host.",
+    "description": "The generated-index page description for category 扩展官方能力 in sidebar docsSidebar"
+  }
+}

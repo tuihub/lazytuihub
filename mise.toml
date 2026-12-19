@@ -38,6 +38,14 @@ run = "node .agents/scripts/commits.mjs setup"
 description = "Build the Web UI host shell and plugin bundles"
 run = "node .agents/web/build-web.mjs"
 
+[tasks."docs:dev"]
+description = "Run the Docusaurus documentation site locally"
+run = "pnpm --dir docs start"
+
+[tasks."docs:build"]
+description = "Build the Docusaurus documentation site"
+run = "pnpm --dir docs build"
+
 [tasks.build]
 description = "Build the web assets and .NET application"
 depends = ["build:web"]

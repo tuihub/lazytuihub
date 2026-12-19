@@ -1,0 +1,10 @@
+{
+  "label": "开发与交付",
+  "position": 3,
+  "link": {
+    "type": "generated-index",
+    "title": "开发与交付",
+    "description": "创建项目、挂载前端页面、跨插件协作以及测试与打包。",
+    "slug": "/plugins/building-plugins"
+  }
+}

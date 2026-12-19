@@ -13,7 +13,7 @@
       {
         "unpairedFiles": ["AGENTS.md", "SKILL.md"],
         "unpairedPaths": ["/docs/api/", "/docs/README.md"],
-        "pairedTrees": [["docs/zh", "docs/en"]]
+        "pairedTrees": [["docs/docs", "docs/i18n/en/docusaurus-plugin-content-docs/current"]]
       }
     ],
     [

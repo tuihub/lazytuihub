@@ -4,3 +4,5 @@ bin/
 obj/
 .agents/references/
 .local/
+docs/.docusaurus/
+docs/build/
