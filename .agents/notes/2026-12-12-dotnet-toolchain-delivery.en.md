@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: repository
+superseded_by:
+  - 2026-12-19-configuration-and-portable-delivery.en.md
 ---
 # .NET toolchain and release delivery
 

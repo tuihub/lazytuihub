@@ -32,7 +32,7 @@ public sealed class CalendarPluginTests
     public async Task LocalCrudPriorityRecurrenceAllDayTimezonesAndDeletion()
     {
         using var workspace = new PluginWorkspace();
-        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
+        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--config={workspace.Config}"]);
         await app.StartAsync(Token);
         try
         {
@@ -364,7 +364,7 @@ public sealed class CalendarPluginTests
         var failUpstream = false;
 
         using var workspace = new PluginWorkspace();
-        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
+        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--config={workspace.Config}"]);
         app.MapGet("/cal.ics", () =>
             failUpstream ? Results.StatusCode(500) : Results.Text(icsPayload, "text/calendar")
         );
@@ -471,7 +471,7 @@ public sealed class CalendarPluginTests
     public async Task IcsExportAndReimportPreservesPureStandardRfc5545Fields()
     {
         using var workspace = new PluginWorkspace();
-        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
+        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--config={workspace.Config}"]);
         await app.StartAsync(Token);
         try
         {
@@ -651,9 +651,7 @@ public sealed class CalendarPluginTests
         using var workspace = new PluginWorkspace();
         string pluginCalendarName;
 
-        await using (
-            var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"])
-        )
+        await using (var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--config={workspace.Config}"]))
         {
             await app.StartAsync(Token);
             try
@@ -797,7 +795,7 @@ public sealed class CalendarPluginTests
         // Verify lossless persistence across host restart
         await using var restarted = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
         ]);
         var localApi = restarted.Services.GetRequiredService<ICalendarApi>();
         var persistedCal = await localApi.GetCalendarAsync(new() { Name = pluginCalendarName }, Token);
@@ -818,7 +816,7 @@ public sealed class CalendarPluginTests
             "--Access:Enabled=true",
             "--Access:AdminUser=admin",
             $"--Access:AdminPassword={password}",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             "--Kestrel:Endpoints:Main:Url=https://127.0.0.1:0",
             $"--Kestrel:Endpoints:Main:Certificate:Path={certFile}",
             $"--Kestrel:Endpoints:Main:Certificate:Password={password}",

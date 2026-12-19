@@ -2,21 +2,17 @@ x-application: &application
   image: mcr.microsoft.com/dotnet/runtime-deps:${DOTNET_RUNTIME_TAG}
   platform: ${TEST_APP_PLATFORM}
   working_dir: /app
-  volumes: ["${TEST_PUBLISH_DIR}:/app:ro"]
+  volumes:
+    - ${TEST_PUBLISH_DIR}:/app:ro
+    - ${TEST_PUBLISH_DIR}/configs:/configs:ro
 x-worker: &worker
   <<: *application
-  command: ["./LazyTuiHub", "--worker", "true", "--database", "/workspace/worker.db", "--urls", "http://+:8080"]
   tmpfs: ["/workspace"]
   networks: [control, private]
   volumes:
     - ${TEST_PUBLISH_DIR}:/app:ro
-    - ${TEST_PUBLISH_DIR}/worker-plugins.json:/app/plugins/plugins.json:ro
-x-worker-environment: &worker-environment
-  Cluster__AllowInsecureHttp: "true"
-  Cluster__Export__0: builtin.http-fetch
-  Cluster__Export__1: builtin.text-digest
-  Cluster__FetchOrigins__0: http://private-feed:8080
-  Cluster__FetchOrigins__1: http://shared-feed:8080
+    - ${TEST_PUBLISH_DIR}/configs:/configs:ro
+    - ${TEST_PUBLISH_DIR}/worker-manifest.toml:/app/plugins/manifest.toml:ro
 x-fixture: &fixture
   image: python:3-alpine
   command: ["python", "-u", "/fixture.py"]
@@ -29,49 +25,24 @@ x-fixture: &fixture
 services:
   a:
     <<: *application
-    command: ["./LazyTuiHub", "--worker", "true", "--database", "/workspace/main.db", "--urls", "http://+:8080"]
+    command: ["./LazyTuiHub", "--config", "/configs/a.toml", "--workspace", "/workspace"]
     networks: [control]
     volumes:
       - ${TEST_PUBLISH_DIR}:/app:ro
+      - ${TEST_PUBLISH_DIR}/configs:/configs:ro
       - primary:/workspace
       - ./digest.json:/scenario/digest.json:ro
-    environment:
-      Logging__LogLevel__Default: Warning
-      Access__Enabled: ${A_ACCESS_ENABLED:-false}
-      Cluster__Token: ${WORKER_A_TOKEN}
-      Cluster__Export__0: articles.store
-      Cluster__Id: A
-      Cluster__AllowInsecureHttp: "true"
-      Cluster__Resources__0: workspace.primary
-      Cluster__Peers__0__Url: http://b:8080/
-      Cluster__Peers__0__Token: ${WORKER_B_TOKEN}
-      Cluster__Peers__1__Url: http://c:8080/
-      Cluster__Peers__1__Token: ${WORKER_C_TOKEN}
   b:
     <<: *worker
-    environment:
-      <<: *worker-environment
-      Cluster__Resources__0: ${B_RESOURCE}
-      Cluster__Id: B
-      Cluster__Token: ${WORKER_B_TOKEN}
+    command: ["./LazyTuiHub", "--config", "/configs/b.toml", "--workspace", "/workspace"]
   c:
     <<: *worker
-    environment:
-      <<: *worker-environment
-      Cluster__Resources__0: compute.batch
-      Cluster__Id: C
-      Cluster__Token: ${WORKER_C_TOKEN}
+    command: ["./LazyTuiHub", "--config", "/configs/c.toml", "--workspace", "/workspace"]
   d:
     <<: *application
     command: ["sleep", "infinity"]
     networks: [control]
     tmpfs: ["/workspace"]
-    environment:
-      Logging__LogLevel__Default: Warning
-      Cluster__Id: D
-      Cluster__AllowInsecureHttp: "true"
-      Cluster__Peers__0__Url: http://a:8080/
-      Cluster__Peers__0__Token: ${WORKER_A_TOKEN}
   lost-reply:
     image: python:3-alpine
     command: ["python", "-u", "/lost_reply.py"]

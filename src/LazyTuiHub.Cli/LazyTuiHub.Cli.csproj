@@ -5,15 +5,18 @@
     <PublishSelfContained>true</PublishSelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup Condition="'$(Distribution)' == 'portable'">
+    <BuildDefaultSetting Include="config" Value="{AppDir}/config.toml" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
+    <ProjectReference Include="../LazyTuiHub.Configuration/LazyTuiHub.Configuration.csproj" />
   </ItemGroup>
   <ItemGroup>
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/LazyTuiHub.Plugin.TuiHub.Articles.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Calendar/LazyTuiHub.Plugin.TuiHub.Calendar.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
   </ItemGroup>
+  <Import Project="../LazyTuiHub.Configuration/BuildDefaults.targets" />
   <Import Project="../LazyTuiHub/BundlePlugins.targets" />
 </Project>

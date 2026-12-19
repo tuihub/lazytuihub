@@ -4,7 +4,7 @@ import path from 'node:path';
 const directory = path.resolve(process.argv[2]);
 const plugins = new Map();
 const files = new Map();
-const index = path.join(directory, 'plugins.json');
+const index = path.join(directory, 'manifest.toml');
 
 async function lines(name) {
   const text = await readFile(path.join(directory, name), 'utf8');
@@ -47,14 +47,23 @@ for (const { id, assembly } of plugins.values()) {
   if (members.every((file) => file === entry || file === deps)) files.delete(deps);
 }
 
-const json = `${JSON.stringify(
-  Array.from(plugins.values(), ({ id, assembly, required }) => ({ id, assembly, required })),
-  null,
-  2,
-)}\n`;
+function escapeTomlString(value) {
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('"', '\\"')
+    .replaceAll('\r', '\\r')
+    .replaceAll('\n', '\\n')
+    .replaceAll('\t', '\\t');
+}
+
+const toml = `${Array.from(plugins.values(), ({ id, assembly, required }) => {
+  const entryLines = [`["${escapeTomlString(id)}"]`, `assembly = "${escapeTomlString(assembly)}"`];
+  if (required) entryLines.push('required = true');
+  return entryLines.join('\n');
+}).join('\n\n')}\n`;
 const previous = await readFile(index, 'utf8').catch((error) => {
   if (error.code !== 'ENOENT') throw error;
 });
-if (json !== previous) await writeFile(index, json);
-files.set('plugins.json', index);
+if (toml !== previous) await writeFile(index, toml);
+files.set('manifest.toml', index);
 for (const [target, source] of files) console.log(`${source}|plugins/${target}`);

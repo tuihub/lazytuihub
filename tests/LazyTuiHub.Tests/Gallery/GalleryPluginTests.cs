@@ -66,7 +66,7 @@ public sealed class GalleryPluginTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await app.StartAsync(Token);
@@ -233,7 +233,7 @@ public sealed class GalleryPluginTests
             "--Access:Enabled=true",
             $"--Access:AdminUser={AdminUser}",
             $"--Access:AdminPassword={password}",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             "--Kestrel:Endpoints:Main:Url=https://127.0.0.1:0",
             $"--Kestrel:Endpoints:Main:Certificate:Path={certFile}",
@@ -414,7 +414,7 @@ public sealed class GalleryPluginTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await app.StartAsync(Token);
@@ -614,7 +614,7 @@ public sealed class GalleryPluginTests
         await using var danbooruStub = await StartDanbooruStubAsync(localMd5);
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--Gallery:danbooru:Endpoint={danbooruStub.Urls.Single()}",
         ]);

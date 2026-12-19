@@ -18,13 +18,12 @@ public static class RssDemo
     public static async Task RunAsync()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"lazytuihub-rss-demo-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var config = Path.Combine(directory, "config.toml");
+        await File.WriteAllTextAsync(config, "workspace = \"{ConfigDir}\"\n");
         try
         {
-            await using var app = ApplicationHost.Create([
-                "--urls=http://127.0.0.1:0",
-                "--database",
-                Path.Combine(directory, "workspace.db"),
-            ]);
+            await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--config", config]);
             app.MapGet("/fixture.xml", () => Results.Text(RssFixture.FeedXml, "application/rss+xml"));
             var workspace = app.Services.GetRequiredService<WorkflowRuntime>();
             var headlines = 0;

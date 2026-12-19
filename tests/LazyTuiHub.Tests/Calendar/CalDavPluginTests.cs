@@ -66,7 +66,7 @@ public sealed class CalDavPluginTests
         mockDav.Calendars["tasks"] = tasksOnly;
 
         using var workspace = new PluginWorkspace();
-        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--database={workspace.Database}"]);
+        await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", $"--config={workspace.Config}"]);
         await app.StartAsync(Token);
         try
         {

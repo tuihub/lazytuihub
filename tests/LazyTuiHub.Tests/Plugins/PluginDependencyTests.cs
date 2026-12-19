@@ -1,6 +1,4 @@
-using System.Text.Json;
 using LazyTuiHub.Client;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,8 +31,8 @@ public sealed class PluginDependencyTests
         File.Copy(file, Path.Combine(probeFolder, Path.GetFileName(file)));
         selected.Insert(0, new(Probe, Path.GetFileName(file)));
         await File.WriteAllTextAsync(
-            Path.Combine(workspace.Plugins, "plugins.json"),
-            JsonSerializer.Serialize(selected, WorkflowJson.Options),
+            Path.Combine(workspace.Plugins, PluginManifest.FileName),
+            PluginManifest.Format(selected),
             TestContext.Current.CancellationToken
         );
 
@@ -61,8 +59,8 @@ public sealed class PluginDependencyTests
         Directory.CreateDirectory(remoteProbe);
         File.Copy(file, Path.Combine(remoteProbe, Path.GetFileName(file)));
         File.Copy(
-            Path.Combine(workspace.Plugins, "plugins.json"),
-            Path.Combine(missingPeer.Plugins, "plugins.json"),
+            Path.Combine(workspace.Plugins, PluginManifest.FileName),
+            Path.Combine(missingPeer.Plugins, PluginManifest.FileName),
             overwrite: true
         );
         File.Delete(

@@ -16,8 +16,8 @@ const app = execFileSync('dotnet', [
 const source = fileURLToPath(new URL('.', import.meta.url));
 const work = await mkdtemp(join(tmpdir(), 'lth-win7-primary-'));
 const secret = randomBytes(24).toString('hex');
-const environment = { ...process.env, Access__Enabled: 'true', Access__AdminUser: 'lab', Access__AdminPassword: secret };
-const database = join(work, 'workspace.db');
+const configPath = join(work, 'config.toml');
+const workspace = join(work, 'workspace');
 const web = createServer(async (request, response) => {
     if (request.url.split('?')[0] === '/feed') {
         response.writeHead(200,{'Content-Type':'application/rss+xml'});
@@ -38,10 +38,13 @@ function openssl(...args) {
     execFileSync('openssl',args,{cwd:work,stdio:['ignore','ignore','inherit']});
 }
 async function command(group, action, args = [], session) {
-    const proc = spawn('dotnet', [
-        app, '--database', database, '--Logging:LogLevel:Default', 'None', '--command', group, '--action', action, ...args
-    ], {
-        env: {...environment, Access__Password: secret, Access__Session: session ?? ''},
+    const cliArgs = [
+        app, '--config', configPath, '--Logging:LogLevel:Default', 'None',
+        '--Access:Password', secret,
+        ...(session ? ['--Access:Session', session] : []),
+        '--command', group, '--action', action, ...args
+    ];
+    const proc = spawn('dotnet', cliArgs, {
         stdio: ['ignore', 'pipe', 'inherit']
     });
     const chunks = [];
@@ -87,17 +90,24 @@ crlDistributionPoints=URI:http://10.0.2.2:${port}/lab.crl
     openssl('crl','-in','crl.pem','-outform','DER','-out','lab.crl');
     openssl('pkcs12','-export','-out','tls.pfx','-inkey','tls.key','-in','tls.pem','-certfile','root.pem','-passout','pass:'+secret);
     openssl('x509','-in','root.pem','-outform','DER','-out',join(payload,'lab-ca.cer'));
+    await writeFile(configPath, `workspace = "${workspace.replaceAll('\\', '\\\\')}"
+urls = "https://127.0.0.1:0"
+
+[Access]
+Enabled = true
+AdminUser = "lab"
+AdminPassword = "${secret}"
+
+[Kestrel.Certificates.Default]
+Path = "${join(work, 'tls.pfx').replaceAll('\\', '\\\\')}"
+Password = "${secret}"
+`);
     const {token} = await command('access','login',['--username','lab']);
     await command('access','set-device-owner',['--device','local','--username','lab'],token);
     const feed = await command('rss','add',['--feed-url',`http://127.0.0.1:${port}/feed`],token);
     await command('rss','refresh',['--name',feed.name],token);
     await command('access','logout',[],token);
-    primary = spawn('dotnet', [app, '--database', database, '--urls', 'https://127.0.0.1:0'], {
-        env: {
-            ...environment,
-            Kestrel__Certificates__Default__Path: join(work, 'tls.pfx'),
-            Kestrel__Certificates__Default__Password: secret
-        },
+    primary = spawn('dotnet', [app, '--config', configPath], {
         stdio: ['ignore', 'pipe', 'inherit']
     });
     const lines = createInterface({input: primary.stdout});

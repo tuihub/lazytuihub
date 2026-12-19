@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using LazyTuiHub.Access;
+using LazyTuiHub.Configuration;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Framework;
@@ -14,26 +15,35 @@ namespace LazyTuiHub;
 
 internal static class HostComposition
 {
-    internal static string PluginDirectory(IConfiguration config) =>
-        config["plugin-directory"] ?? Path.Combine(AppContext.BaseDirectory, "plugins");
-
-    internal static string WorkspacePath(IConfiguration configuration)
+    internal static IReadOnlyList<PluginSource> PluginSources(IConfiguration config, SqliteDatabase database)
     {
-        var path = configuration["database"];
-#if CI_DISTRIBUTION
-        path ??= Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LazyTuiHub",
-            "workspace.db"
+        if (!string.IsNullOrWhiteSpace(config["plugin-directory"]))
+            return [new(Path.GetFullPath(config["plugin-directory"]!), Optional: false)];
+        var bundled = Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "plugins"))
         );
-#endif
-        if (string.IsNullOrWhiteSpace(path))
+        var workspace = Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(Path.Combine(database.DirectoryPath, "plugins"))
+        );
+        var comparison =
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+        return string.Equals(bundled, workspace, comparison)
+            ? [new(bundled, Optional: false)]
+            : [new(bundled, Optional: false), new(workspace, Optional: true)];
+    }
+
+    internal static string WorkspaceDatabasePath(IConfiguration configuration)
+    {
+        var workspace = configuration[AppConfiguration.WorkspaceKey];
+        if (string.IsNullOrWhiteSpace(workspace))
             throw new OptionsValidationException(
-                "database",
+                AppConfiguration.WorkspaceKey,
                 typeof(SqliteDatabase),
-                ["Pass --database <file> to open a local workspace."]
+                ["Configure 'workspace' in config.toml or pass --workspace <directory>."]
             );
-        return path;
+        return Path.Combine(Path.GetFullPath(workspace), "workspace.db");
     }
 
     [SuppressMessage(
@@ -47,7 +57,7 @@ internal static class HostComposition
         bool attachCliSession = false
     )
     {
-        var database = new SqliteDatabase(WorkspacePath(configuration));
+        var database = new SqliteDatabase(WorkspaceDatabasePath(configuration));
         PluginRuntime? plugins = null;
         try
         {
@@ -89,7 +99,7 @@ internal static class HostComposition
             plugins = new PluginRuntime(
                 database,
                 configuration,
-                PluginDirectory(configuration),
+                PluginSources(configuration, database),
                 new ResourceAccess(singleSpace: !enabled, sessionPrincipal: sessionHolder.GetPrincipal),
                 Operations.WorkspaceCapabilities.Groups,
                 hostMigrationState

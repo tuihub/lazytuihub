@@ -157,7 +157,7 @@ public sealed class PluginProcessTests
                 "core",
                 (await workspace.RunAsync("workflow", "plan", "--pipeline-name", "rss.ingest")).Output
             );
-            File.Delete(Path.Combine(workspace.Plugins, "plugins.json"));
+            File.Delete(Path.Combine(workspace.Plugins, PluginManifest.FileName));
             Assert.Equal(
                 "missing",
                 (
@@ -185,8 +185,8 @@ public sealed class PluginProcessTests
         string[] args =
         [
             "--urls=http://127.0.0.1:0",
-            "--database",
-            workspace.Database,
+            "--config",
+            workspace.Config,
             "--plugin-directory",
             workspace.Plugins,
         ];

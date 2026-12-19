@@ -20,14 +20,16 @@ public sealed class RssApiTests
     public async Task PaginationErrorsAndRequestIdsSurviveHttpAndRestart()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"lazytuihub-api-test-{Guid.NewGuid():N}");
-        var database = Path.Combine(directory, "workspace.db");
+        Directory.CreateDirectory(directory);
+        var config = Path.Combine(directory, "config.toml");
+        await File.WriteAllTextAsync(config, "workspace = \"{ConfigDir}\"\n", TestContext.Current.CancellationToken);
         var request = new CreateFeedRequest { RequestId = Guid.NewGuid().ToString("D") };
         var token = TestContext.Current.CancellationToken;
         Feed saved;
         string pageToken;
         try
         {
-            await using (var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--database", database]))
+            await using (var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--config", config]))
             {
                 app.MapGet("/fixture", () => Results.Text(RssFixture.FeedXml, "application/rss+xml"));
                 await app.StartAsync(cancellationToken: token);
@@ -107,7 +109,7 @@ public sealed class RssApiTests
                     await app.StopAsync(cancellationToken: CancellationToken.None);
                 }
             }
-            await using var restarted = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--database", database]);
+            await using var restarted = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--config", config]);
             var local = restarted.Services.GetRequiredService<IRssApi>();
             Assert.Equal(saved, await local.CreateFeedAsync(request, cancellationToken: token));
             Assert.Single(

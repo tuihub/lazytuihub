@@ -9,7 +9,7 @@
 
 ## Toolchain, commands, and hard gates
 
-`mise` manages tools from single version sources: `global.json` (.NET 10 LTS), `package.json` (Node.js/pnpm), and `mise.toml` (Go, `protoc`, `api-linter`, `protoc-gen-openapi`, `actionlint`). Use `mise doctor project` for read-only checks ([.NET delivery](.agents/notes/2026-12-12-dotnet-toolchain-delivery.en.md) · [Web toolchain & lint](.agents/notes/2026-12-12-web-toolchain-and-lint.en.md)).
+`mise` manages tools from single version sources: `global.json` (.NET 10 LTS), `package.json` (Node.js/pnpm), and `mise.toml` (Go, `protoc`, `api-linter`, `protoc-gen-openapi`, `actionlint`). Use `mise doctor project` for read-only checks ([configuration & portable delivery](.agents/notes/2026-12-19-configuration-and-portable-delivery.en.md) · [Web toolchain & lint](.agents/notes/2026-12-12-web-toolchain-and-lint.en.md)).
 
 ```sh
 mise install && mise run setup && mise doctor project
@@ -25,13 +25,13 @@ mise -E development run test:multinode  # Docker network/resource failover suite
 mise -E production run release [rid]    # Self-contained JIT .local/release/<rid>/{host,cli}
 ```
 
-- **Workspace path**: Local builds and local releases require explicit `--database` or `database` env var (`run`/`run:cli` pass `.local/workspace/workspace.db`); keep developer paths out of binaries and place app files beside the workspace. Only CI releases default to per-user app-data.
+- **Configuration & workspace**: [LazyTuiHub.Configuration](src/LazyTuiHub.Configuration/) merges configuration strictly in three layers (`CLI --<key> > required valid config.toml > compile-time AssemblyMetadata defaults`, zero environment variables, identical keys across TOML and CLI). `workspace` points to the workspace directory (`workspace.db`, `keys/`, `plugins/`, `plugin-data/`, `catalogs/`). Local dev builds inject zero paths (`run`/`run:cli` pass `--config .local/workspace/config.toml`); MVP ships portable releases (`-p:Distribution=portable`) injecting `{AppDir}/config.toml` and `{AppDir}/workspace` beside a bundled default `config.toml`.
 - **Hard gates**: `check:files` enforces `<= 1 MiB` per file and `<= 16` directly contained handwritten `.cs` files per directory ([C# layout](.agents/notes/2026-11-25-csharp-directory-layout.en.md)). `check:code` runs C# analyzers (`-warnaserror -p:RequireWebAssets=true`), CSharpier, `jscpd`, `build:web`, Biome, and `tsc --noEmit`. Plain `dotnet build` succeeds without `web/dist/`; `build`, `check:analyzers`, `test`, and `release` build Web assets first.
 - **Commits & CI**: Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) (`check:commit`, `setup:hooks`). CI checks `main` snapshots via [.github/workflows/ci.yml](.github/workflows/ci.yml) and [.github/workflows/codeql.yml](.github/workflows/codeql.yml).
 
 ## Architecture and 4-quadrant routing
 
-- **Modules**: `src/` owns host/auth (`LazyTuiHub`), Proto/HTTP/clients (`Api`, `Api.Hosting`, `Client`), execution & DAO core (`Framework`, `Nodes`, `Dao`), cold-start plugin runtime (`Plugins`, `Sdk`), and Web shell (`Web`); `plugins/` owns `Core`, `Rss`, `Articles`, `Calendar`, `Gallery` (+ Danbooru), `Audio` (+ MusicBrainz), `Games` (+ VNDB), and multi-domain official extensions (`Steam` -> Games/Gallery/Audio, `Gog` -> Games/Gallery/Audio, `Bangumi` -> Games/Audio).
+- **Modules**: `src/` owns host/auth (`LazyTuiHub`), three-layer configuration (`Configuration`), Proto/HTTP/clients (`Api`, `Api.Hosting`, `Client`), execution & DAO core (`Framework`, `Nodes`, `Dao`), cold-start plugin runtime (`Plugins`, `Sdk`), and Web shell (`Web`); `plugins/` owns `Core`, `Rss`, `Articles`, `Calendar`, `Gallery` (+ Danbooru), `Audio` (+ MusicBrainz), `Games` (+ VNDB), and multi-domain official extensions (`Steam` -> Games/Gallery/Audio, `Gog` -> Games/Gallery/Audio, `Bangumi` -> Games/Audio).
 
 | Quadrant | URL namespace | Contract & auth boundary |
 | --- | --- | --- |
@@ -63,4 +63,4 @@ mise -E production run release [rid]    # Self-contained JIT .local/release/<rid
 | Gallery (artworks & screenshots) | [MVP Gallery](.agents/notes/2026-12-14-mvp-gallery.en.md) |
 | Audio library (OST, voice, drama) | [MVP Audio](.agents/notes/2026-12-14-mvp-audio.en.md) |
 | CLI, `[Capability]` & Win7 | [CLI & Win7](.agents/notes/2026-11-23-mvp-win7-cli.en.md) |
-| .NET delivery, C# lint & CI | [.NET delivery](.agents/notes/2026-12-12-dotnet-toolchain-delivery.en.md) · [C# lint](.agents/notes/2026-11-15-csharp-lint.en.md) · [GitHub CI](.agents/notes/2026-11-16-github-ci.en.md) |
+| Config, delivery, C# lint & CI | [configuration & portable delivery](.agents/notes/2026-12-19-configuration-and-portable-delivery.en.md) · [C# lint](.agents/notes/2026-11-15-csharp-lint.en.md) · [GitHub CI](.agents/notes/2026-11-16-github-ci.en.md) |

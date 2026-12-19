@@ -17,11 +17,12 @@ category: architecture
 | 执行与信任 | 宿主与插件同进程运行，直接通过 C# 调用并共用默认 `AssemblyLoadContext`（私托管依赖经 `AssemblyDependencyResolver` 解析）。插件完全受信任，不提供进程内沙箱、运行期卸载或热重载。 |
 | 生命周期 | 仅在冷启动时加载。启停状态、设置与程序集替换均在下次重启生效。 |
 | 核心必需插件 | 宿主仅将 `Core`（定时器、通用 HTTP 节点）标记为必需；工作区 SQLite DAO、独立迁移与保留清理由宿主与框架内置提供。其余内置插件均可停用；即使必需插件缺失，最小框架仍可启动并保留诊断与已存元数据。 |
+| 发现与清单 | 内置目录（`{AppContext.BaseDirectory}/plugins`）与可选工作区目录（`<workspace>/plugins`）统一采用 `manifest.toml`（由 `Tomlyn` 解析，支持带引号 `["<id>"]` 与不带引号 `[<id>]` 表头、可选 `assembly` 与可选 `required`）。省略 `assembly` 时，宿主不扫描目录，按确定性大小写规则直接定位 `<root>/<id>/LazyTuiHub.Plugin.<PascalCase>.dll`（`lazytuihub.plugin.` -> `LazyTuiHub.Plugin.`，其余点分段按 `-` 切分并首字母大写；自定义大小写或文件名可通过 `assembly` 显式指定）。默认启动合并内置目录与可选工作区目录（同 ID 时工作区覆盖内置并输出启动警告同时保留 `Required`；`<workspace>/plugins` 或其清单不存在时静默跳过；工作区 `manifest.toml` 损坏时记录 `DiscoveryError` 而不阻断内置插件）。显式传入 `--plugin-directory <dir>` 时将其作为唯一插件目录。 |
 | 源码与标识 | 每个插件 ID（`lazytuihub.plugin.<publisher>.<name>`，小写 ASCII／数字／连字符）在 [plugins](../../plugins/) 下拥有一个根项目及 `plugins/<id>/` 中的入口 DLL。默认项目、程序集和根命名空间采用完整点分 PascalCase ID，`PackageId` 可独立变化。每个宿主进程对同一 ID 最多装配一个实例。 |
 
 ### 入口点、SDK 与四象限集成
 
-每个插件根项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)，声明 `PluginId`、`Title`、可选 `PluginVersion` 及 `PluginEntryPoint`（`Server`、`Client`；入口类型可为带公开无参构造的 `internal` 类）。SDK 生成并嵌入 `LazyTuiHub.plugin.json`（含 `web/` 时写入 `webEntry`）、将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*`，并写入分发索引 `plugins/plugins.json`。
+每个插件根项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)，声明 `PluginId`、`Title`、可选 `PluginVersion` 及 `PluginEntryPoint`（`Server`、`Client`；入口类型可为带公开无参构造的 `internal` 类）。SDK 生成并嵌入 `LazyTuiHub.plugin.json`（含 `web/` 时写入 `webEntry`）、将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*`，并写入分发索引 `plugins/manifest.toml`。
 
 | 进程模式 | 加载的入口点 |
 | --- | --- |
@@ -35,7 +36,7 @@ category: architecture
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。
   - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`、`Gallery`、`Audio`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
-  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；`PluginRuntime.ValidateContributions` 强制约束 `Pages.RequiredReadResource`、`FilesystemBrowsePermissions` 与 `NodeDescriptor.DataAccess` 仅指向声明插件自身前缀；插件资源 URI 锚定在 `lazytuihub://<space>/<pluginKey>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
+  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugin-data/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；`PluginRuntime.ValidateContributions` 强制约束 `Pages.RequiredReadResource`、`FilesystemBrowsePermissions` 与 `NodeDescriptor.DataAccess` 仅指向声明插件自身前缀；插件资源 URI 锚定在 `lazytuihub://<space>/<pluginKey>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
 
 ### 插件关系与版本
 

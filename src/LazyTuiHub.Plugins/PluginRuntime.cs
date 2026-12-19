@@ -8,10 +8,11 @@ using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugins;
 
-public sealed class PluginRuntime : IDisposable, IPluginAvailability
+public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
 {
     private const string Present = "present";
     private const string Blocked = "blocked";
@@ -34,9 +35,13 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     public SchemaMigrator Migrator { get; }
     public RetentionRuntime Retention { get; }
     public PluginTaskRunner Tasks { get; }
-    private readonly string directory;
+    private readonly PluginSource[] sources;
+    private readonly string primaryDirectory;
+    private readonly Dictionary<string, string> pluginPaths = new(StringComparer.Ordinal);
+    private readonly List<string> warnings = [];
     public WorkflowRuntime Workflows { get; }
     public string? DiscoveryError { get; private set; }
+    public IReadOnlyList<string> Warnings => warnings;
 
     public PluginRuntime(
         SqliteDatabase database,
@@ -46,10 +51,32 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         IReadOnlyCollection<string>? hostGroups = null,
         HostMigrationState? hostMigrationState = null
     )
+        : this(
+            database,
+            configuration,
+            [new PluginSource(directory, Optional: false)],
+            resourceAccess,
+            hostGroups,
+            hostMigrationState
+        ) { }
+
+    public PluginRuntime(
+        SqliteDatabase database,
+        IConfiguration configuration,
+        IReadOnlyList<PluginSource> sources,
+        ResourceAccess? resourceAccess = null,
+        IReadOnlyCollection<string>? hostGroups = null,
+        HostMigrationState? hostMigrationState = null
+    )
     {
+        if (sources.Count == 0)
+            throw new ArgumentException("At least one plugin source is required.", nameof(sources));
         this.hostGroups = hostGroups ?? [];
         this.configuration = configuration;
-        this.directory = Path.GetFullPath(directory);
+        this.sources = sources
+            .Select(source => source with { Directory = Path.GetFullPath(source.Directory) })
+            .ToArray();
+        primaryDirectory = this.sources[0].Directory;
         workspace = database;
         Migrator = new(database);
         var migrationState = hostMigrationState ?? HostMigrations.Apply(database, Migrator);
@@ -65,14 +92,20 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
 
     public void Configure(IServiceCollection services) => Configure(services, ReadManifest());
 
-    internal void Configure(IServiceCollection services, IReadOnlyList<PluginSpec> specs)
+    internal void Configure(IServiceCollection services, IReadOnlyList<PluginSpec> specs) =>
+        Configure(services, specs.Select(spec => new DiscoveredPlugin(spec, primaryDirectory)).ToArray());
+
+    private void Configure(IServiceCollection services, IReadOnlyList<DiscoveredPlugin> discovered)
     {
         services.AddSingleton(access);
         services.AddSingleton<IPluginAvailability>(this);
         services.AddSingleton<IRetentionCleanup>(Retention);
-        foreach (var spec in specs)
-            catalog.Observe(spec, File.Exists(Path.Combine(directory, spec.Assembly)));
-        assemblies.Discover(directory, specs);
+        foreach (var item in discovered)
+        {
+            pluginPaths[item.Spec.Id] = item.AssemblyPath;
+            catalog.Observe(item.Spec, File.Exists(item.AssemblyPath));
+        }
+        assemblies.Discover(discovered);
         var records = catalog.Read();
         foreach (var record in records)
             observations.Add(record.Spec.Id, new(record, "missing", "inactive", "No current entry declaration."));
@@ -80,9 +113,10 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         var candidates = new List<PluginSpec>();
         var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
         PluginSpec? maintenance = null;
-        foreach (var spec in specs)
+        foreach (var item in discovered)
         {
-            var path = Path.Combine(directory, spec.Assembly);
+            var spec = item.Spec;
+            var path = item.AssemblyPath;
             if (!File.Exists(path))
             {
                 Observe(spec.Id, "missing", "inactive", $"Missing assembly: {path}");
@@ -143,27 +177,19 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         }
     }
 
-    private IReadOnlyList<PluginSpec> ReadManifest()
+    private IReadOnlyList<DiscoveredPlugin> ReadManifest()
     {
-        try
-        {
-            var problems = new List<string>();
-            var specs = PluginManifest.Read(directory, problems.Add);
-            if (problems.Count != 0)
-                DiscoveryError = string.Join(Environment.NewLine, problems);
-            return specs;
-        }
-        catch (Exception error) when (error is IOException or JsonException)
-        {
-            DiscoveryError = error.Message;
-            return [];
-        }
+        var problems = new List<string>();
+        var discovered = PluginManifest.ReadAll(sources, problems.Add, warnings.Add);
+        if (problems.Count != 0)
+            DiscoveryError = string.Join(Environment.NewLine, problems);
+        return discovered;
     }
 
     private bool ConfigurePlugin(PluginSpec spec, IServiceCollection services, IReadOnlySet<string>? peers = null)
     {
         var record = observations[spec.Id].Saved;
-        var path = Path.Combine(directory, spec.Assembly);
+        var path = pluginPaths[spec.Id];
         try
         {
             var registration = new PluginRegistration(
@@ -195,6 +221,11 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
 
     public void Activate(IServiceProvider services, IEndpointRouteBuilder? routes = null)
     {
+        if (warnings.Count > 0 && services.GetService<ILogger<PluginRuntime>>() is { } logger)
+        {
+            foreach (var warning in warnings)
+                LogOverrideWarning(logger, warning);
+        }
         if (services.GetService<ExecutionTopology>() is { } topology)
             Workflows.PlaceOn(topology);
         var pending = configured.Keys.ToHashSet(StringComparer.Ordinal);
@@ -656,4 +687,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         assemblies.Dispose();
         workspace.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Warning}")]
+    private static partial void LogOverrideWarning(ILogger logger, string warning);
 }

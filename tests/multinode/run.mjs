@@ -15,7 +15,67 @@ const platform = process.env.TEST_APP_PLATFORM || process.env.DOCKER_DEFAULT_PLA
     || execFileSync('docker', ['version', '--format', '{{.Server.Os}}/{{.Server.Arch}}'], {encoding: 'utf8'}).trim();
 const [os, arch] = platform.split('/');
 const rid = os + '-' + (arch === 'amd64' ? 'x64' : arch);
-publishHost(rid, publish.path);
+await publishHost(rid, publish.path);
+const configsDir = path.join(publish.path, 'configs');
+await mkdir(configsDir, { recursive: true });
+const workerTokens = { a: randomUUID(), b: randomUUID(), c: randomUUID() };
+async function writeConfigs({ bResource = 'compute.batch', aAccessEnabled = false } = {}) {
+  await writeFile(
+    path.join(configsDir, 'a.toml'),
+    `worker = true
+urls = "http://+:8080"
+
+[Logging.LogLevel]
+Default = "Warning"
+
+[Access]
+Enabled = ${aAccessEnabled}
+
+[Cluster]
+Id = "A"
+Token = "${workerTokens.a}"
+AllowInsecureHttp = true
+Export = ["articles.store"]
+Resources = ["workspace.primary"]
+
+[[Cluster.Peers]]
+Url = "http://b:8080/"
+Token = "${workerTokens.b}"
+
+[[Cluster.Peers]]
+Url = "http://c:8080/"
+Token = "${workerTokens.c}"
+`,
+  );
+  const workerConfig = (id, token, resource) => `worker = true
+urls = "http://+:8080"
+
+[Cluster]
+Id = "${id}"
+Token = "${token}"
+AllowInsecureHttp = true
+Export = ["builtin.http-fetch", "builtin.text-digest"]
+FetchOrigins = ["http://private-feed:8080", "http://shared-feed:8080"]
+Resources = ["${resource}"]
+`;
+  await writeFile(path.join(configsDir, 'b.toml'), workerConfig('B', workerTokens.b, bResource));
+  await writeFile(path.join(configsDir, 'c.toml'), workerConfig('C', workerTokens.c, 'compute.batch'));
+  await writeFile(
+    path.join(configsDir, 'd.toml'),
+    `[Logging.LogLevel]
+Default = "Warning"
+
+[Cluster]
+Id = "D"
+AllowInsecureHttp = true
+
+[[Cluster.Peers]]
+Url = "http://a:8080/"
+Token = "${workerTokens.a}"
+`,
+  );
+}
+await writeConfigs();
 const testComputeId = 'lazytuihub.plugin.tuihub.test-compute';
 const testComputeAssembly = 'LazyTuiHub.Plugin.TuiHub.TestCompute.dll';
 const testComputeProject = path.join(root, 'tests/multinode/TestComputePlugin/LazyTuiHub.Plugin.TuiHub.TestCompute.csproj');
@@ -25,30 +85,53 @@ const testComputeTarget = path.join(publish.path, 'plugins', testComputeId);
 await mkdir(testComputeTarget, {recursive: true});
 await copyFile(path.join(testComputeBuild, testComputeAssembly), path.join(testComputeTarget, testComputeAssembly));
 await rm(testComputeBuild, {recursive: true, force: true});
-const testComputeEntry = {id: testComputeId, assembly: testComputeAssembly, required: false};
-const distribution = JSON.parse(await readFile(path.join(publish.path, 'plugins/plugins.json'), 'utf8'));
-distribution.push(testComputeEntry);
-await writeFile(path.join(publish.path, 'plugins/plugins.json'), JSON.stringify(distribution, null, 2) + '\n');
-const workerCore = distribution.find(plugin => plugin.id === 'lazytuihub.plugin.tuihub.core');
-assert.ok(workerCore, 'The worker fixture requires the distributed core plugin.');
-await writeFile(path.join(publish.path, 'worker-plugins.json'), JSON.stringify([workerCore, testComputeEntry]));
+const manifestPath = path.join(publish.path, 'plugins/manifest.toml');
+const distribution = await readFile(manifestPath, 'utf8');
+const coreBlock = distribution
+  .trim()
+  .split(/\n{2,}/)
+  .find((block) => block.startsWith('["lazytuihub.plugin.tuihub.core"]'));
+assert.ok(coreBlock, 'The worker fixture requires the distributed core plugin.');
+const testComputeBlock = `["${testComputeId}"]\nassembly = "${testComputeAssembly}"`;
+await writeFile(manifestPath, `${distribution.trimEnd()}\n\n${testComputeBlock}\n`);
+await writeFile(path.join(publish.path, 'worker-manifest.toml'), `${coreBlock}\n\n${testComputeBlock}\n`);
 const {runtimeOptions} = JSON.parse(await readFile(path.join(publish.path, 'LazyTuiHub.runtimeconfig.json'), 'utf8'));
 const runtime = runtimeOptions.includedFrameworks.find(framework => framework.name === 'Microsoft.NETCore.App');
-const env = {...process.env, TEST_APP_PLATFORM: platform, DOTNET_RUNTIME_TAG: runtime.version.split('.').slice(0, 2).join('.'), TEST_PUBLISH_DIR: publish.path,
-    B_RESOURCE: 'compute.batch', WORKER_A_TOKEN: randomUUID(), WORKER_B_TOKEN: randomUUID(), WORKER_C_TOKEN: randomUUID()};
+const env = {
+  ...process.env,
+  TEST_APP_PLATFORM: platform,
+  DOTNET_RUNTIME_TAG: runtime.version.split('.').slice(0, 2).join('.'),
+  TEST_PUBLISH_DIR: publish.path,
+};
 const compose = ['compose', '-p', project, '-f', 'tests/multinode/compose.yaml'];
-const evidence = {project, cases: []};
+const evidence = { project, cases: [] };
 const resultFile = path.join(artifacts, 'result.json');
 function docker(args, mustSucceed = true) {
-    const result = spawnSync('docker', args, {cwd: root, env, encoding: 'utf8'});
-    if (result.error) throw result.error;
-    if (mustSucceed && result.status !== 0) throw new Error(result.stdout + result.stderr);
-    return result;
+  const result = spawnSync('docker', args, { cwd: root, env, encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (mustSucceed && result.status !== 0) throw new Error(result.stdout + result.stderr);
+  return result;
 }
-function cmd(...args) { return docker([...compose, ...args]).stdout.trim(); }
+function cmd(...args) {
+  return docker([...compose, ...args]).stdout.trim();
+}
 function on(instance, domain, action, ...args) {
-    return [...compose, 'exec', '-T', instance, './LazyTuiHub', '--database', '/workspace/main.db',
-        '--command', domain, '--action', action, ...args];
+  return [
+    ...compose,
+    'exec',
+    '-T',
+    instance,
+    './LazyTuiHub',
+    '--config',
+    `/configs/${instance}.toml`,
+    '--workspace',
+    '/workspace',
+    '--command',
+    domain,
+    '--action',
+    action,
+    ...args,
+  ];
 }
 function app(...args) { return on('a', ...args); }
 function call(...args) { return JSON.parse(docker(app(...args)).stdout); }
@@ -92,9 +175,9 @@ function digest(instance) {
     assert(events.some(event => event.nodeId === 'digest' && event.state === 'delivered' && event.instance === instance));
     record('text digest on ' + instance, {attempts: events.filter(event => event.state === 'attempt').map(event => event.instance), digest: digestExpected});
 }
-function verifyAccountScopedWrite() {
-    env.A_ACCESS_ENABLED = 'true';
-    cmd('up', '-d', 'a'); ready('a');
+async function verifyAccountScopedWrite() {
+    await writeConfigs({ bResource: 'scratch', aAccessEnabled: true });
+    cmd('restart', 'a'); ready('a');
     const adminPassword = randomUUID();
     const options = ['--Access:Enabled', 'true', '--Access:AdminUser', 'operator', '--Access:AdminPassword', adminPassword];
     const invoke = (domain, action, ...args) =>
@@ -110,11 +193,11 @@ function verifyAccountScopedWrite() {
 
     const query = `import json,pathlib,shutil,sqlite3,sys,tempfile
 with tempfile.TemporaryDirectory() as snapshot:
-    for name in ('main.db', 'main.db-wal'):
+    for name in ('workspace.db', 'workspace.db-wal'):
         source = pathlib.Path('/primary') / name
         if source.exists():
             shutil.copy(source, snapshot)
-    with sqlite3.connect(pathlib.Path(snapshot) / 'main.db') as db:
+    with sqlite3.connect(pathlib.Path(snapshot) / 'workspace.db') as db:
         rows = db.execute("SELECT account_id FROM p_tuihub_articles__articles WHERE source = ?", (sys.argv[1],))
         print(json.dumps([row[0] for row in rows]))`;
     const accounts = JSON.parse(cmd('exec', '-T', 'shared-feed', 'python', '-c', query, shared));
@@ -175,8 +258,8 @@ try {
     assert.deepEqual(hits('private-feed').slice(beforeRejection), [b.private]);
     record('terminal source rejection stops fallback', {attempts: hits('private-feed').slice(beforeRejection)});
     setPolicy(null);
-    env.B_RESOURCE = 'scratch';
-    cmd('up', '-d', 'b'); ready('b');
+    await writeConfigs({ bResource: 'scratch' });
+    cmd('restart', 'b'); ready('b');
     const afterWithdrawal = graph('--pipeline-file', digestFile).digest;
     assert.deepEqual(afterWithdrawal, ['C']);
     digest('C');
@@ -233,7 +316,7 @@ try {
     const committed = list().find(item => item.source === unconfirmed);
     assert(committed);
     record('lost write acknowledgement', {confirmedByCoordinator: false, committedOnA: committed.name, writeRequests: writes});
-    verifyAccountScopedWrite();
+    await verifyAccountScopedWrite();
     await writeFile(resultFile, JSON.stringify(evidence, null, 2) + '\n');
 } finally {
     cmd('down', '--volumes');

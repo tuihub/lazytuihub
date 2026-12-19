@@ -4,6 +4,7 @@ using Google.Protobuf.Reflection;
 using Google.Rpc;
 using LazyTuiHub.Access;
 using LazyTuiHub.Api;
+using LazyTuiHub.Configuration;
 using LazyTuiHub.Execution;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Web;
@@ -22,7 +23,25 @@ public static class ApplicationHost
     )]
     public static WebApplication Create(string[] args)
     {
-        var builder = WebApplication.CreateBuilder(args);
+        var configuration = AppConfiguration.Load(args, typeof(ApplicationHost).Assembly);
+        var builder = WebApplication.CreateEmptyBuilder(
+            new WebApplicationOptions
+            {
+                ApplicationName = typeof(ApplicationHost).Assembly.GetName().Name,
+                ContentRootPath = AppContext.BaseDirectory,
+            }
+        );
+        builder.Configuration.AddConfiguration(configuration);
+        builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
+        builder.Logging.AddConsole();
+        builder.WebHost.UseKestrel(
+            (context, options) => options.Configure(context.Configuration.GetSection("Kestrel"))
+        );
+        if (configuration["urls"] is { Length: > 0 } urls)
+            builder.WebHost.UseUrls(
+                urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            );
+        builder.Services.AddRouting();
         builder
             .Services.AddGrpc()
             .AddJsonTranscoding(options => options.TypeRegistry = TypeRegistry.FromMessages(ErrorInfo.Descriptor));
@@ -90,7 +109,17 @@ public static class ApplicationHost
     )]
     public static IHost CreateCli(string[] args)
     {
-        var builder = Host.CreateApplicationBuilder(args);
+        var configuration = AppConfiguration.Load(args, typeof(ApplicationHost).Assembly);
+        var builder = Host.CreateEmptyApplicationBuilder(
+            new HostApplicationBuilderSettings
+            {
+                ApplicationName = typeof(ApplicationHost).Assembly.GetName().Name,
+                ContentRootPath = AppContext.BaseDirectory,
+            }
+        );
+        builder.Configuration.AddConfiguration(configuration);
+        builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
+        builder.Logging.AddConsole();
         var plugins = HostComposition.Configure(builder.Services, builder.Configuration, attachCliSession: true);
         IHost? host = null;
         try
@@ -116,6 +145,5 @@ public static class ApplicationHost
 
     private static bool HasExplicitBinding(ConfigurationManager configuration) =>
         !string.IsNullOrWhiteSpace(configuration["urls"])
-        || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"))
         || configuration.GetSection("Kestrel:Endpoints").GetChildren().Any();
 }

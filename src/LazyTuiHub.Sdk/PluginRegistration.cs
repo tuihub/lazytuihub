@@ -23,7 +23,7 @@ public sealed class PluginRegistration : PluginServices
         Settings = settings;
         Configuration = configuration;
         Storage = new(database, id, access);
-        PluginDataDirectory = Path.Combine(database.DirectoryPath, "plugins", id);
+        PluginDataDirectory = Path.Combine(database.DirectoryPath, "plugin-data", id);
         this.hasPeer = hasPeer;
     }
 

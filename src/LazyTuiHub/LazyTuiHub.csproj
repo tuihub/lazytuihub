@@ -4,11 +4,13 @@
     <PublishSelfContained>true</PublishSelfContained>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' and '$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true'">
-    <DefineConstants>$(DefineConstants);CI_DISTRIBUTION</DefineConstants>
-  </PropertyGroup>
+  <ItemGroup Condition="'$(Distribution)' == 'portable'">
+    <BuildDefaultSetting Include="config" Value="{AppDir}/config.toml" />
+    <BuildDefaultSetting Include="workspace" Value="{AppDir}/workspace" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../LazyTuiHub.Cli/LazyTuiHub.Cli.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Configuration/LazyTuiHub.Configuration.csproj" />
     <ProjectReference Include="../LazyTuiHub.Web/LazyTuiHub.Web.csproj" />
     <ProjectReference Include="../LazyTuiHub.Api/LazyTuiHub.Api.csproj" />
     <ProjectReference Include="../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
@@ -32,5 +34,6 @@
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Audio/LazyTuiHub.Plugin.TuiHub.Audio.csproj" />
     <BundledPlugin Include="../../plugins/LazyTuiHub.Plugin.TuiHub.MusicBrainz/LazyTuiHub.Plugin.TuiHub.MusicBrainz.csproj" />
   </ItemGroup>
+  <Import Project="../LazyTuiHub.Configuration/BuildDefaults.targets" />
   <Import Project="BundlePlugins.targets" />
 </Project>

@@ -8,9 +8,9 @@ category: architecture
 
 ## 有效契约与边界
 
-本 Note 定义单库 SQLite 基线、可读命名空间约定、框架内置 DAO 原语、显式数据保留与按归属独立分轨的数据迁移契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)、[多节点协调](2026-11-19-mvp-coordination.zh.md)与[.NET 工具链与发布交付](2026-12-12-dotnet-toolchain-delivery.zh.md)。
+本 Note 定义单库 SQLite 基线、可读命名空间约定、框架内置 DAO 原语、显式数据保留与按归属独立分轨的数据迁移契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)、[多节点协调](2026-11-19-mvp-coordination.zh.md)与[三层配置合并与便携分发](2026-12-19-configuration-and-portable-delivery.zh.md)。
 
-- **单库 SQLite 基线（`workspace.db`）**：本地构建与本地发布包必须显式提供 `--database` 或 `database` 配置；`keys/` 与 `plugins/` 目录跟随工作区，仅 CI 发布包可默认使用用户应用数据目录（[交付约定](2026-12-12-dotnet-toolchain-delivery.zh.md)）。框架直接管理指向单一 `workspace.db` 的 `Microsoft.Data.Sqlite` 连接池（`Pooling = true`、`PRAGMA journal_mode = WAL`、`PRAGMA synchronous = NORMAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA foreign_keys = OFF`，并在进程退出及维护钩子时显式调用 `SqliteConnection.ClearPool` 释放句柄）。
+- **单库 SQLite 基线（`workspace.db`）**：工作区位置通过统一目录配置项 `workspace` 经三层配置合并提供（`命令行 > 必需的 config.toml > 编译期便携注入`，[配置与交付约定](2026-12-19-configuration-and-portable-delivery.zh.md)），并在 `<workspace>/` 下统一存放 `workspace.db`、`keys/`、`plugins/`、`plugin-data/` 与 `catalogs/`。框架直接管理指向单一 `workspace.db` 的 `Microsoft.Data.Sqlite` 连接池（`Pooling = true`、`PRAGMA journal_mode = WAL`、`PRAGMA synchronous = NORMAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA foreign_keys = OFF`，并在进程退出及维护钩子时显式调用 `SqliteConnection.ClearPool` 释放句柄）。
 - **退场多后端 DAO 中介层**：SQLite 是宿主唯一一等工作区存储引擎。目标契约移除三模式多后端注册表（`DaoRegistry`、`DaoMode`、`DaoCapability`、`DaoRequirement`）、独立的 `Storage.Sqlite` 包装插件、UTF-8 十六进制表名编码（`DaoNames`）以及无业务消费的全局 `DataCatalog`（`data_objects` / `data_relations` 同事务强绑定）。插件若需连接工作区以外的外部数据源（如只读上游 `.sqlite` 目录库），由插件自行管理驱动。
 - **全信任模型下的所有权约定**：在单进程全信任插件模型（[可信插件](2026-11-17-mvp-plugins.zh.md)）下，插件不触碰框架保留表 `_sys_*` 或其他插件表属于架构所有权约定而非安全沙箱；通过公开 SDK 表面积表达边界（`workspace.db` 归宿主内部持有，`PluginRegistration` 仅暴露插件自身作用域存储原语与 `PluginDataDirectory`），不引入代理 `DbConnection` 包装或 SQL 语法拦截。
 

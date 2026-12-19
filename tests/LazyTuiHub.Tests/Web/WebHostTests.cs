@@ -44,7 +44,7 @@ public sealed class WebHostTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--LAZYTUIHUB_WEB_DEV_ROOT={devRoot}",
         ]);
@@ -159,7 +159,7 @@ public sealed class WebHostTests
         await using var worker = ApplicationHost.Create([
             "--worker=true",
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             "--Cluster:Id=worker-1",
             $"--Cluster:Token={peerSecret}",
@@ -205,7 +205,7 @@ public sealed class WebHostTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await app.StartAsync(Token);
@@ -354,7 +354,7 @@ public sealed class WebHostTests
             "--Access:Enabled=true",
             $"--Access:AdminUser={Admin}",
             $"--Access:AdminPassword={password}",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--LAZYTUIHUB_WEB_DEV_ROOT={devRoot}",
             "--Kestrel:Endpoints:Main:Url=https://127.0.0.1:0",
@@ -488,8 +488,8 @@ public sealed class WebHostTests
             .Append(new PluginSelection(CustomPluginId, testAssemblyFile))
             .ToArray();
         await File.WriteAllTextAsync(
-            Path.Combine(workspace.Plugins, "plugins.json"),
-            JsonSerializer.Serialize(selected, WorkflowJson.Options),
+            Path.Combine(workspace.Plugins, PluginManifest.FileName),
+            PluginManifest.Format(selected),
             Token
         );
 
@@ -498,7 +498,7 @@ public sealed class WebHostTests
             "--Access:Enabled=true",
             $"--Access:AdminUser={Admin}",
             $"--Access:AdminPassword={password}",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             "--Kestrel:Endpoints:Plain:Url=http://127.0.0.1:0",
             "--Kestrel:Endpoints:Secure:Url=https://127.0.0.1:0",

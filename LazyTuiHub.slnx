@@ -2,6 +2,7 @@
   <Folder Name="/Framework/">
     <Project Path="src/LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj" />
     <Project Path="src/LazyTuiHub.Api/LazyTuiHub.Api.csproj" />
+    <Project Path="src/LazyTuiHub.Configuration/LazyTuiHub.Configuration.csproj" />
     <Project Path="src/LazyTuiHub.Dao/LazyTuiHub.Dao.csproj" />
     <Project Path="src/LazyTuiHub.Framework/LazyTuiHub.Framework.csproj" />
     <Project Path="src/LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />

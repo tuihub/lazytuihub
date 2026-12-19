@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Grpc.Core;
 using LazyTuiHub.Cli;
+using LazyTuiHub.Configuration;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using Microsoft.Extensions.Options;
@@ -41,11 +42,9 @@ public static class Program
                 return;
             }
         }
-        using var options = new ConfigurationManager();
-        options.AddEnvironmentVariables().AddCommandLine(args);
+        var options = AppConfiguration.Load(args, typeof(Program).Assembly);
         if (options["endpoint"] is not null && (cli || options["command"] is not null))
         {
-            options["plugin-directory"] ??= HostComposition.PluginDirectory(options);
             Environment.ExitCode = await CapabilityConsole.UntilCancelledAsync(token =>
                 RemoteConsole.RunAsync(options, token)
             );

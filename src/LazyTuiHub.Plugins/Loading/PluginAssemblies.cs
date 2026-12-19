@@ -8,11 +8,14 @@ public sealed class PluginAssemblies : IDisposable
 {
     private readonly Dictionary<string, string> entries = new(StringComparer.OrdinalIgnoreCase);
 
-    internal void Discover(string directory, IEnumerable<PluginSpec> specs)
+    internal void Discover(string directory, IEnumerable<PluginSpec> specs) =>
+        Discover(specs.Select(spec => new DiscoveredPlugin(spec, directory)));
+
+    internal void Discover(IEnumerable<DiscoveredPlugin> plugins)
     {
-        foreach (var spec in specs)
+        foreach (var plugin in plugins)
         {
-            var path = Path.GetFullPath(Path.Combine(directory, spec.Assembly));
+            var path = Path.GetFullPath(plugin.AssemblyPath);
             if (File.Exists(path))
                 entries.TryAdd(Path.GetFileNameWithoutExtension(path), path);
         }

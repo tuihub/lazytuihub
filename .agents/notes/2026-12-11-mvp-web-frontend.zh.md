@@ -33,7 +33,7 @@ category: architecture
 
 | 层级 | 防冲突机制 |
 | --- | --- |
-| C# 存储、DI 与 HTTP | `DaoNames` 为 SQL 表加插件命名空间；`PluginDataDirectory` 将文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`/`HttpMessageHandler`；`FilesystemBrowsePermissions` 授权 `/api/v1/filesystem:browse` 而不在宿主硬编码插件 ID；后端路由隔离在 `/api/plugins/{pluginId}/*`；静态产物仅在激活时经 `/plugins/{pluginId}/assets/*` 提供；`IWebEventBroadcaster` 为每条 SSE 信封附带 `pluginId`。 |
+| C# 存储、DI 与 HTTP | `DaoNames` 为 SQL 表加插件命名空间；`PluginDataDirectory` 将文件隔离在 `<workspace>/plugin-data/<pluginId>`；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`/`HttpMessageHandler`；`FilesystemBrowsePermissions` 授权 `/api/v1/filesystem:browse` 而不在宿主硬编码插件 ID；后端路由隔离在 `/api/plugins/{pluginId}/*`；静态产物仅在激活时经 `/plugins/{pluginId}/assets/*` 提供；`IWebEventBroadcaster` 为每条 SSE 信封附带 `pluginId`。 |
 | Web 状态与生命周期 | 每个插件运行于独立 ESM 闭包，每次 `mount()` 创建全新 `QueryClient` 与 Zustand store 并在 `unmount()` 释放；`context.signal` 在卸载、切页或登出时自动中止未完成请求。 |
 | Web 存储、路由、快捷键、语言与主题 | `context.storage` 自动加前缀 `lth:{clusterId}:{pluginId}:`（严禁直写 `localStorage`）；`context.navigation` 将子路由限定在 `/plugins/{pluginId}/{pageId}`；`context.shortcuts` 仅在前台激活且无输入焦点、IME 组合或宿主顶层弹窗时触发；`context.events` 按 `pluginId` 预过滤；每个插件在自身容器内挂载实时同步 `context.theme` 与 `context.locale` 的 Spectrum `<Provider elementType="div">` 与独立 `<IntlProvider>`，并将自定义 CSS 变量限定于插件根选择器而非 `:root`。 |
 

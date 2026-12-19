@@ -1,0 +1,11 @@
+<Project>
+  <Target Name="ValidateDistribution" BeforeTargets="PrepareForBuild" Condition="'$(Distribution)' != '' and '$(Distribution)' != 'portable'">
+    <Error Text="Unsupported Distribution '$(Distribution)'. Supported values: portable." />
+  </Target>
+  <Target Name="InjectBuildConfigurationDefaults" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup Condition="'@(BuildDefaultSetting)' != ''">
+      <AssemblyMetadata Include="LazyTuiHub.Default.%(BuildDefaultSetting.Identity)"
+                        Value="%(BuildDefaultSetting.Value)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -170,7 +170,7 @@ public sealed class ResourceUriAndDeepLinkTests
         await using (
             var app = ApplicationHost.Create([
                 "--urls=http://127.0.0.1:0",
-                $"--database={workspace.Database}",
+                $"--config={workspace.Config}",
                 $"--plugin-directory={workspace.Plugins}",
             ])
         )
@@ -255,7 +255,7 @@ public sealed class ResourceUriAndDeepLinkTests
 
         await using var disabledApp = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await disabledApp.StartAsync(Token);
@@ -324,7 +324,7 @@ public sealed class ResourceUriAndDeepLinkTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await app.StartAsync(Token);

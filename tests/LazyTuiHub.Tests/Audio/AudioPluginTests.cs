@@ -70,7 +70,7 @@ public sealed class AudioPluginTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         await app.StartAsync(Token);
@@ -262,7 +262,7 @@ public sealed class AudioPluginTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--Audio:bangumi:Database={catalogPath}",
         ]);
@@ -381,7 +381,7 @@ public sealed class AudioPluginTests
         await using (
             var app = ApplicationHost.Create([
                 "--urls=http://127.0.0.1:0",
-                $"--database={workspace.Database}",
+                $"--config={workspace.Config}",
                 $"--plugin-directory={workspace.Plugins}",
                 $"--Audio:musicbrainz:Endpoint={stubUrl}",
                 $"--Audio:bangumi:ApiEndpoint={stubUrl}/v0",
@@ -484,7 +484,7 @@ public sealed class AudioPluginTests
         // Restart host with Games disabled -> Steam, GOG, Bangumi, Danbooru, MusicBrainz stay active!
         await using var withoutGames = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--Audio:musicbrainz:Endpoint={stubUrl}",
             $"--Audio:bangumi:ApiEndpoint={stubUrl}/v0",

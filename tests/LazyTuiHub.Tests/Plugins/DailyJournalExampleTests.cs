@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -66,7 +65,7 @@ public sealed class DailyJournalExampleTests
 
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             $"--DailyJournal:BaseUrl={fixtureUrl}/v1",
         ]);
@@ -117,7 +116,7 @@ public sealed class DailyJournalExampleTests
             // Verify Markdown export on disk.
             var exportPath = Path.Combine(
                 Path.GetDirectoryName(workspace.Database)!,
-                "plugins",
+                "plugin-data",
                 DailyJournalPluginId,
                 "local",
                 $"{TargetDate}.md"
@@ -229,14 +228,16 @@ public sealed class DailyJournalExampleTests
         Directory.CreateDirectory(pluginDir);
         File.Copy(sourceDll, Path.Combine(pluginDir, DailyJournalAssembly), overwrite: true);
 
-        var manifestPath = Path.Combine(workspace.Plugins, "plugins.json");
-        var existingJson = await File.ReadAllTextAsync(manifestPath, Token);
-        var selections = JsonSerializer.Deserialize<List<PluginSelection>>(existingJson, WorkflowJson.Options) ?? [];
-        selections.Add(new(DailyJournalPluginId, DailyJournalAssembly));
-        await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(selections, WorkflowJson.Options), Token);
+        var manifestPath = Path.Combine(workspace.Plugins, PluginManifest.FileName);
+        var existingToml = await File.ReadAllTextAsync(manifestPath, Token);
+        await File.WriteAllTextAsync(
+            manifestPath,
+            $"{existingToml.TrimEnd()}\n\n[\"{DailyJournalPluginId}\"]\n",
+            Token
+        );
     }
 
-    private static string ResolveDailyJournalAssemblyPath()
+    internal static string ResolveDailyJournalAssemblyPath()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         var configuration = current.Parent?.Name ?? "Debug";

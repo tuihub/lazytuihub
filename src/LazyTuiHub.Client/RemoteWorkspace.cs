@@ -4,6 +4,7 @@ using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
+using Tomlyn;
 
 namespace LazyTuiHub.Client;
 
@@ -45,7 +46,7 @@ public sealed class RemoteWorkspace : IDisposable
         {
             specs = PluginManifest.Read(directory, report);
         }
-        catch (Exception error) when (error is IOException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or System.Text.Json.JsonException or TomlException)
         {
             report(error.Message);
             return;

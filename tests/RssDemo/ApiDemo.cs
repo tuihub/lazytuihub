@@ -10,13 +10,12 @@ internal static class ApiDemo
     public static async Task RunAsync()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"lazytuihub-api-demo-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var config = Path.Combine(directory, "config.toml");
+        await File.WriteAllTextAsync(config, "workspace = \"{ConfigDir}\"\n");
         try
         {
-            await using var app = ApplicationHost.Create([
-                "--urls=http://127.0.0.1:0",
-                "--database",
-                Path.Combine(directory, "workspace.db"),
-            ]);
+            await using var app = ApplicationHost.Create(["--urls=http://127.0.0.1:0", "--config", config]);
             await app.StartAsync(app.Lifetime.ApplicationStopping);
             try
             {

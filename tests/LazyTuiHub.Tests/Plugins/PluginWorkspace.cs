@@ -12,11 +12,13 @@ internal sealed class PluginWorkspace : IDisposable
     public string DirectoryPath { get; } =
         Path.Combine(Path.GetTempPath(), $"lazytuihub-plugin-test-{Guid.NewGuid():N}");
     public string Plugins => plugins.Value;
+    public string Config => Path.Combine(DirectoryPath, "config.toml");
     public string Database => Path.Combine(DirectoryPath, "workspace.db");
 
     public PluginWorkspace()
     {
         Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(Config, "workspace = \"{ConfigDir}\"\n");
         plugins = new(CopyPlugins);
     }
 
@@ -46,8 +48,8 @@ internal sealed class PluginWorkspace : IDisposable
             var value in new[]
             {
                 typeof(ApplicationHost).Assembly.Location,
-                "--database",
-                Database,
+                "--config",
+                Config,
                 "--plugin-directory",
                 Plugins,
                 "--Logging:LogLevel:Default",

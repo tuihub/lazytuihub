@@ -1,12 +1,14 @@
 using LazyTuiHub.Cli;
+using LazyTuiHub.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
-using var options = new ConfigurationManager();
+IConfiguration options;
 try
 {
-    options.AddEnvironmentVariables().AddCommandLine(ConsoleArguments.Parse(args));
+    options = AppConfiguration.Load(ConsoleArguments.Parse(args), typeof(RemoteConsole).Assembly);
 }
-catch (ArgumentException error)
+catch (Exception error) when (error is ArgumentException or OptionsValidationException)
 {
     await Console.Error.WriteLineAsync(error.Message);
     return 1;

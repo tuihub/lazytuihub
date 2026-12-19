@@ -35,33 +35,33 @@ function Run-Check($label, $exe, $arguments) {
     return $out
 }
 function Check-Remote($exe) {
-    $env:Access__Session = $null
-    $login = $json.DeserializeObject((Run-Check 'login' $exe @('--endpoint',$endpoint,'--command','access','--action','login','--username','lab')))
-    $env:Access__Session = $login['token']
-    if (!$env:Access__Session) { throw 'Missing session token' }
-    $feeds = $json.DeserializeObject((Run-Check 'list feeds' $exe @('--endpoint',$endpoint,'--command','rss','--action','feeds')))
+    $login = $json.DeserializeObject((Run-Check 'login' $exe @('--endpoint',$endpoint,'--Access:Password',$password,'--command','access','--action','login','--username','lab')))
+    $session = $login['token']
+    if (!$session) { throw 'Missing session token' }
+    $auth = @('--endpoint',$endpoint,'--Access:Session',$session)
+    $feeds = $json.DeserializeObject((Run-Check 'list feeds' $exe ($auth + @('--command','rss','--action','feeds'))))
     $seed = $feeds['feeds'] | Where-Object { $_['uri'].EndsWith('/feed') } | Select-Object -First 1
     if (!$seed) { throw 'Missing seeded feed' }
     $uri = $seed['uri'] + '?probe=' + [Guid]::NewGuid().ToString('N')
-    $created = $json.DeserializeObject((Run-Check 'add feed' $exe @('--endpoint',$endpoint,'--command','rss','--action','add','--feed-url',$uri)))
+    $created = $json.DeserializeObject((Run-Check 'add feed' $exe ($auth + @('--command','rss','--action','add','--feed-url',$uri))))
     $source = $created['name']
     if (!$source -or $created['uri'] -ne $uri) { throw 'Wrong new feed' }
-    $refresh = $json.DeserializeObject((Run-Check 'refresh feed' $exe @('--endpoint',$endpoint,'--command','rss','--action','refresh','--name',$source)))
+    $refresh = $json.DeserializeObject((Run-Check 'refresh feed' $exe ($auth + @('--command','rss','--action','refresh','--name',$source))))
     if ($refresh['processedArticleCount'] -lt 1) { throw 'Refresh did not process the test article' }
-    $feed = $json.DeserializeObject((Run-Check 'get feed' $exe @('--endpoint',$endpoint,'--command','rss','--action','get','--name',$source)))
+    $feed = $json.DeserializeObject((Run-Check 'get feed' $exe ($auth + @('--command','rss','--action','get','--name',$source))))
     if ($feed['name'] -ne $source) { throw 'Wrong feed' }
-    $list = $json.DeserializeObject((Run-Check 'list articles by source' $exe @('--endpoint',$endpoint,'--command','articles','--action','list','--source',$source)))
+    $list = $json.DeserializeObject((Run-Check 'list articles by source' $exe ($auth + @('--command','articles','--action','list','--source',$source))))
     $name = $list['articles'][0]['name']
     if (!$name) { throw 'Missing seeded article' }
-    $article = $json.DeserializeObject((Run-Check 'get' $exe @('--endpoint',$endpoint,'--command','articles','--action','get','--name',$name)))
+    $article = $json.DeserializeObject((Run-Check 'get' $exe ($auth + @('--command','articles','--action','get','--name',$name))))
     if ($article['name'] -ne $name) { throw 'Wrong article' }
-    $read = $json.DeserializeObject((Run-Check 'mark-read' $exe @('--endpoint',$endpoint,'--command','articles','--action','read','--name',$name)))
+    $read = $json.DeserializeObject((Run-Check 'mark-read' $exe ($auth + @('--command','articles','--action','read','--name',$name))))
     if (!$read['read']) { throw 'Article was not marked read' }
-    [void](Run-Check 'logout' $exe @('--endpoint',$endpoint,'--command','access','--action','logout'))
+    [void](Run-Check 'logout' $exe ($auth + @('--command','access','--action','logout')))
 }
 function Check-Local($exe) {
-    $db = 'C:\win7-games.db'
-    $games = @('--cli','--database',$db,'--Logging:LogLevel:Default','None','--command','games','--action')
+    $ws = 'C:\win7-workspace'
+    $games = @('--cli','--workspace',$ws,'--Logging:LogLevel:Default','None','--command','games','--action')
     $newGame = $json.DeserializeObject((Run-Check 'create game' $exe ($games + @('add','--title','Win7Test'))))
     $entry = $json.DeserializeObject((Run-Check 'read game after restart' $exe ($games + @('show','--game',$newGame['id']))))
     if ($entry['entry']['title'] -ne 'Win7Test') { throw 'Game was not persisted' }
@@ -74,7 +74,7 @@ if (!(Test-Path $hostExe)) { throw 'Missing host publish directory' }
 & certutil.exe -f -addstore Root "$media\lab-ca.cer" | Out-Null
 if ($LASTEXITCODE) { throw 'Cannot install the guest test CA' }
 $endpoint = [IO.File]::ReadAllText("$media\endpoint.txt").Trim()
-$env:Access__Password = [IO.File]::ReadAllText("$media\password.txt").Trim()
+$password = [IO.File]::ReadAllText("$media\password.txt").Trim()
 try {
     Report 'CLIENT cli'
     $help = Run-Check 'process and managed entry point' $client @()

@@ -56,7 +56,7 @@ public sealed class WebWorkspaceFeaturesTests
         await using var feedFixture = await StartFeedFixtureAsync();
         await using var app = ApplicationHost.Create([
             "--urls=http://127.0.0.1:0",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
         ]);
         RegisterEchoWorkflow(app.Services.GetRequiredService<WorkflowRuntime>());
@@ -90,7 +90,7 @@ public sealed class WebWorkspaceFeaturesTests
             "--Access:Enabled=true",
             $"--Access:AdminUser={Admin}",
             $"--Access:AdminPassword={password}",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             "--Kestrel:Endpoints:Main:Url=https://127.0.0.1:0",
             $"--Kestrel:Endpoints:Main:Certificate:Path={certFile}",

@@ -41,7 +41,7 @@ public sealed class PluggableAccessTests
         await using (
             var localApp = ApplicationHost.Create([
                 "--urls=http://127.0.0.1:0",
-                $"--database={workspace.Database}",
+                $"--config={workspace.Config}",
                 $"--plugin-directory={workspace.Plugins}",
             ])
         )
@@ -554,7 +554,7 @@ public sealed class PluggableAccessTests
     private static string[] HttpsAuthArgs(PluginWorkspace workspace, string certPath, string password) =>
         [
             "--Access:Enabled=true",
-            $"--database={workspace.Database}",
+            $"--config={workspace.Config}",
             $"--plugin-directory={workspace.Plugins}",
             "--Kestrel:Endpoints:Main:Url=https://127.0.0.1:0",
             $"--Kestrel:Endpoints:Main:Certificate:Path={certPath}",
@@ -609,8 +609,8 @@ public sealed class PluggableAccessTests
             .Append(new PluginSelection(WebHostTests.CustomPluginId, testAssemblyFile))
             .ToArray();
         await File.WriteAllTextAsync(
-            Path.Combine(workspace.Plugins, "plugins.json"),
-            JsonSerializer.Serialize(selected, WorkflowJson.Options),
+            Path.Combine(workspace.Plugins, PluginManifest.FileName),
+            PluginManifest.Format(selected),
             Token
         );
     }

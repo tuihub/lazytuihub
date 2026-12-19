@@ -28,8 +28,8 @@ public sealed class PluginLifecycleTests
             new("lazytuihub.plugin.Other.tools", file),
         ];
         await File.WriteAllTextAsync(
-            Path.Combine(workspace.Plugins, "plugins.json"),
-            System.Text.Json.JsonSerializer.Serialize(selections, WorkflowJson.Options),
+            Path.Combine(workspace.Plugins, PluginManifest.FileName),
+            PluginManifest.Format(selections),
             TestContext.Current.CancellationToken
         );
         var diagnostics = new List<string>();
@@ -292,7 +292,11 @@ public sealed class PluginLifecycleTests
 
             var recorder = app.Services.GetRequiredService<RecordedDataDirectory>();
             Assert.Equal(
-                Path.Combine(Path.GetDirectoryName(workspace.Database)!, "plugins", "lazytuihub.plugin.tests.data-dir"),
+                Path.Combine(
+                    Path.GetDirectoryName(workspace.Database)!,
+                    "plugin-data",
+                    "lazytuihub.plugin.tests.data-dir"
+                ),
                 recorder.Path
             );
         }
@@ -302,7 +306,7 @@ public sealed class PluginLifecycleTests
         string[] hostArgs =
         [
             "--urls=http://127.0.0.1:0",
-            $"--database={webWorkspace.Database}",
+            $"--config={webWorkspace.Config}",
             $"--plugin-directory={webWorkspace.Plugins}",
         ];
         await using (var host = ApplicationHost.Create(hostArgs))
