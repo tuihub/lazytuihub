@@ -8,6 +8,7 @@ export default function remarkBilingualStructure(options, fileSet) {
   const processor = this;
   const unpairedFiles = new Set(options?.unpairedFiles || []);
   const unpairedPaths = ignore().add(options?.unpairedPaths || []);
+  const pairedTrees = normalizePairedTrees(options?.pairedTrees || []);
   let checkedPairs;
 
   if (fileSet) {
@@ -46,14 +47,32 @@ export default function remarkBilingualStructure(options, fileSet) {
     )
       return;
 
-    const language = /\.(zh|en)\.md$/.exec(filePath);
-    if (!language) {
-      report(file, 'filename', 'Name Markdown documents with a .zh.md or .en.md suffix.', tree);
-      return;
-    }
+    let partnerPath;
+    let partnerLabel;
+    const pairedTree = findPairedTreeMatch(relativePath, pairedTrees);
+    if (pairedTree) {
+      if (/\.(zh|en)\.md$/.test(filePath)) {
+        report(
+          file,
+          'filename',
+          'Use plain .md filenames without .zh.md or .en.md suffixes inside paired locale directories.',
+          tree,
+        );
+        return;
+      }
+      partnerPath = path.resolve(file.cwd, pairedTree.partnerRoot, pairedTree.subPath);
+      partnerLabel = `${pairedTree.partnerRoot}/${pairedTree.subPath}`;
+    } else {
+      const language = /\.(zh|en)\.md$/.exec(filePath);
+      if (!language) {
+        report(file, 'filename', 'Name Markdown documents with a .zh.md or .en.md suffix.', tree);
+        return;
+      }
 
-    const partnerPath =
-      filePath.slice(0, -language[0].length) + (language[1] === 'zh' ? '.en.md' : '.zh.md');
+      partnerPath =
+        filePath.slice(0, -language[0].length) + (language[1] === 'zh' ? '.en.md' : '.zh.md');
+      partnerLabel = path.basename(partnerPath);
+    }
     if (isIgnored(partnerPath)) return;
 
     const pairKey = [filePath, partnerPath].sort().join('\0');
@@ -69,8 +88,8 @@ export default function remarkBilingualStructure(options, fileSet) {
         file,
         missing ? 'missing-partner' : 'read-partner',
         missing
-          ? `Missing bilingual partner: ${path.basename(partnerPath)}.`
-          : `Cannot read bilingual partner ${path.basename(partnerPath)}: ${error.message}`,
+          ? `Missing bilingual partner: ${partnerLabel}.`
+          : `Cannot read bilingual partner ${partnerLabel}: ${error.message}`,
         tree,
       );
       return;
@@ -79,7 +98,6 @@ export default function remarkBilingualStructure(options, fileSet) {
     const partnerTree = processor.parse({ path: partnerPath, value: partnerText });
     const current = structure(tree);
     const partner = structure(partnerTree);
-    const partnerName = path.basename(partnerPath);
     const headingCount = Math.max(current.headings.length, partner.headings.length);
 
     for (let index = 0; index < headingCount; index++) {
@@ -89,7 +107,7 @@ export default function remarkBilingualStructure(options, fileSet) {
         report(
           file,
           'headings',
-          `Heading ${index + 1} differs from ${partnerName}: ` +
+          `Heading ${index + 1} differs from ${partnerLabel}: ` +
             `${here ? `h${here.depth}` : 'absent'} here, ` +
             `${there ? `h${there.depth}` : 'absent'} in the partner.`,
           here || tree,
@@ -102,7 +120,7 @@ export default function remarkBilingualStructure(options, fileSet) {
       report(
         file,
         'code-blocks',
-        `Code-block languages or counts differ from ${partnerName}: ` +
+        `Code-block languages or counts differ from ${partnerLabel}: ` +
           `${describeCounts(current.codeLanguages)} here; ` +
           `${describeCounts(partner.codeLanguages)} in the partner.`,
         current.firstCode || tree,
@@ -158,6 +176,29 @@ function describeCounts(counts) {
       .map((language) => `${language || '(unlabelled)'}: ${counts.get(language)}`)
       .join(', ') || 'none'
   );
+}
+
+function normalizePairedTrees(entries) {
+  return entries.map(([left, right]) => [normalizeTreeRoot(left), normalizeTreeRoot(right)]);
+}
+
+function normalizeTreeRoot(value) {
+  return String(value)
+    .replaceAll('\\', '/')
+    .replace(/^\/+|\/+$/g, '');
+}
+
+function findPairedTreeMatch(relativePath, pairedTrees) {
+  if (relativePath.startsWith('../')) return undefined;
+  for (const [leftRoot, rightRoot] of pairedTrees) {
+    if (relativePath.startsWith(`${leftRoot}/`)) {
+      return { partnerRoot: rightRoot, subPath: relativePath.slice(leftRoot.length + 1) };
+    }
+    if (relativePath.startsWith(`${rightRoot}/`)) {
+      return { partnerRoot: leftRoot, subPath: relativePath.slice(rightRoot.length + 1) };
+    }
+  }
+  return undefined;
 }
 
 function report(file, ruleId, reason, node) {

@@ -2,8 +2,13 @@ namespace LazyTuiHub.Interaction;
 
 public sealed record WorkspaceIdentity(
     string Username,
-    string Account,
-    DateTimeOffset Expires,
+    string Space,
+    DateTimeOffset? Expires,
     IReadOnlyList<WorkspaceGrant> Grants,
-    bool OwnsAccount = true
+    bool ManagesSpace = true,
+    string PrincipalId = "",
+    string DisplayName = "",
+    string AuthProviderId = "",
+    string MaxMode = "all",
+    bool CanCreateSpaces = false
 );

@@ -10,7 +10,7 @@ import {
   Text,
 } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type HostTranslateFn, useHostI18n } from '../i18n';
 import { formatHostError } from '../services/apiClient';
@@ -20,6 +20,7 @@ import {
   queryWorkspace,
   resolvePageTitle,
 } from '../services/controlApi';
+import { openResourceUri, parseLazyTuiHubUri, resolveResourceLink } from '../services/deepLinks';
 import { appRouter, pluginPageHref } from '../services/router';
 import { useShellStore } from '../state/shellStore';
 import type { BootstrapResponse } from '../types/api';
@@ -35,6 +36,7 @@ interface SearchEntry {
   title: string;
   subtitle: string;
   targetPath: string;
+  resourceUri?: string;
 }
 
 const dialogBody = style({
@@ -109,21 +111,23 @@ function GlobalSearchContent({
   onClose: () => void;
 }) {
   const { locale, t } = useHostI18n();
+  const queryClient = useQueryClient();
   const developerMode = useShellStore((state) => state.developerMode);
-  const selectedAccount = useShellStore((state) => state.selectedAccount);
+  const selectedSpace = useShellStore((state) => state.selectedSpace);
 
   const [queryText, setQueryText] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const trimmed = queryText.trim();
   const isCommandMode = developerMode && trimmed.startsWith('>');
+  const isResourceUriMode = !isCommandMode && trimmed.startsWith('lazytuihub://');
   const commandFilter = isCommandMode ? trimmed.slice(1).trim().toLowerCase() : '';
-  const debouncedQuery = useDebouncedValue(isCommandMode ? '' : trimmed, 150);
+  const debouncedQuery = useDebouncedValue(isCommandMode || isResourceUriMode ? '' : trimmed, 150);
 
   const workspaceSearchQuery = useQuery({
-    queryKey: ['host-workspace-search', debouncedQuery, selectedAccount ?? 'default'],
+    queryKey: ['host-workspace-search', debouncedQuery, selectedSpace ?? 'default'],
     queryFn: ({ signal }) => queryWorkspace(debouncedQuery, 8, signal),
-    enabled: !isCommandMode && debouncedQuery.length > 0,
+    enabled: !isCommandMode && !isResourceUriMode && debouncedQuery.length > 0,
     staleTime: 10_000,
     retry: false,
   });
@@ -260,6 +264,39 @@ function GlobalSearchContent({
       return [...capItems, ...wfItems];
     }
 
+    if (isResourceUriMode) {
+      const parsed = parseLazyTuiHubUri(trimmed);
+      const resolved = parsed ? resolveResourceLink(trimmed, bootstrap) : null;
+      let subtitle: string;
+      if (!parsed) {
+        subtitle = t('deepLink.invalidDesc', { uri: trimmed });
+      } else if (
+        parsed.targetNode &&
+        bootstrap.cluster.id &&
+        parsed.targetNode !== bootstrap.cluster.id
+      ) {
+        subtitle = t('deepLink.wrongNodeDesc', {
+          target: parsed.targetNode,
+          current: bootstrap.cluster.id,
+        });
+      } else if (resolved) {
+        subtitle = resolved.space ? `${resolved.space} → ${resolved.viewHref}` : resolved.viewHref;
+      } else {
+        subtitle = t('deepLink.unresolvableDesc', { uri: parsed.canonicalUri });
+      }
+      return [
+        {
+          id: `uri:${trimmed}`,
+          section: 'results',
+          categoryLabel: t('globalSearch.category.resourceLink'),
+          title: trimmed,
+          subtitle,
+          targetPath: resolved?.viewHref ?? '/',
+          resourceUri: trimmed,
+        },
+      ];
+    }
+
     const lower = trimmed.toLowerCase();
     const matchedNav = lower
       ? navigationItems.filter(
@@ -277,16 +314,19 @@ function GlobalSearchContent({
             title: hit.title,
             subtitle: hit.subtitle,
             targetPath: hit.targetPath,
+            resourceUri: hit.resourceUri || undefined,
           }))
         : [];
 
     return [...hitItems, ...matchedNav];
   }, [
+    bootstrap,
     canManageOperations,
     capabilitiesQuery.data,
     commandFilter,
     debouncedQuery,
     isCommandMode,
+    isResourceUriMode,
     navigationItems,
     t,
     trimmed,
@@ -299,9 +339,13 @@ function GlobalSearchContent({
   const activateEntry = useCallback(
     (entry: SearchEntry) => {
       onClose();
+      if (entry.resourceUri) {
+        openResourceUri(entry.resourceUri, bootstrap, { t, queryClient });
+        return;
+      }
       appRouter.navigate(entry.targetPath);
     },
-    [onClose],
+    [bootstrap, onClose, queryClient, t],
   );
 
   useEffect(() => {

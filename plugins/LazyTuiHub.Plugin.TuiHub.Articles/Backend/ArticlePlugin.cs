@@ -9,6 +9,8 @@ namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
 internal sealed class ArticlePlugin : IApplicationPlugin
 {
+    private const string ReaderPageId = "reader";
+
     public void Configure(PluginRegistration registration)
     {
         var db = registration.Storage.Db;
@@ -55,7 +57,7 @@ internal sealed class ArticlePlugin : IApplicationPlugin
         registration.AddCapabilities<LocalArticleOperations>("articles");
         registration.Pages.Add(
             new(
-                "reader",
+                ReaderPageId,
                 "Reader",
                 "book",
                 new(PluginProject.Id, ArticleStore.CollectionName, AccessMode.Read),
@@ -63,6 +65,11 @@ internal sealed class ArticlePlugin : IApplicationPlugin
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "阅读" }
             )
         );
+        var articlesKey = ResourceUri.PluginKey(PluginProject.Id);
+        registration.ResourceLinks.Add(new(articlesKey, "articles/{id}", ReaderPageId, "/all/articles/{id}"));
+        registration.ResourceLinks.Add(new(articlesKey, "articles", ReaderPageId, "/all"));
+        registration.ResourceLinks.Add(new("tuihub.rss", "feeds/{id}", ReaderPageId, "/feeds/{id}"));
+        registration.ResourceLinks.Add(new("tuihub.rss", "feeds", ReaderPageId, ""));
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<ArticleServiceEndpoint>();
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(

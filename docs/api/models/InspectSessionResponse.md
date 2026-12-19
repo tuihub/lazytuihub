@@ -4,20 +4,26 @@
 
 Response for InspectSession.
 
-- **`account`**: `string`, readOnly
-
-  Output only. The selected account ID. The user's personal account is used
-  when the X-LazyTuiHub-Account header is absent.
 - **`expireTime`**: `string`, format: `date-time`, readOnly
 
   Output only. Time at which this session expires.
 - **`grants`**: array of [SessionGrant](../models/SessionGrant.md), readOnly
 
-  Output only. Explicit resource grants for the selected account.
-- **`ownsAccount`**: `boolean`, readOnly
+  Output only. Explicit resource grants for the selected space.
+- **`managesSpace`**: `boolean`, readOnly
 
-  Output only. Whether the user owns the selected account. An account owner
-  also has read-write access to that account's plugin data.
+  Output only. Whether the user holds Manage access on the selected space.
+- **`maxMode`**: `string`, readOnly
+
+  Output only. Effective permission mode ceiling enforced for this
+  credential, such as `all` or `read`.
+- **`principalId`**: `string`, readOnly
+
+  Output only. Stable principal identifier of the authenticated subject.
+- **`space`**: `string`, readOnly
+
+  Output only. The selected space ID. The user's default space is used
+  when the X-LazyTuiHub-Space header is absent.
 - **`username`**: `string`, readOnly
 
   Output only. The authenticated user's sign-in name.
@@ -27,11 +33,13 @@ Response for InspectSession.
 ```json
 {
   "username": "",
-  "account": "",
+  "space": "",
   "expireTime": "2000-01-01T00:00:00.000Z",
   "grants": [
     {}
   ],
-  "ownsAccount": true
+  "managesSpace": true,
+  "principalId": "",
+  "maxMode": ""
 }
 ```

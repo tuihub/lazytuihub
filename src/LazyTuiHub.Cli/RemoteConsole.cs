@@ -21,7 +21,7 @@ public static class RemoteConsole
                 );
                 return 0;
             }
-            using var remote = new RemoteWorkspace(endpoint, config["Access:Session"], config["Access:Account"]);
+            using var remote = new RemoteWorkspace(endpoint, config["Access:Session"], config["Access:Space"]);
             var services = new ServiceCollection();
             remote.Configure(
                 services,

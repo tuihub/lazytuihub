@@ -86,12 +86,12 @@ function matchLocalizedMessage(
 
 export function buildAuthHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
-  const { authToken, selectedAccount } = useShellStore.getState();
+  const { authToken, selectedSpace } = useShellStore.getState();
   if (authToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${authToken}`);
   }
-  if (selectedAccount && !headers.has('X-LazyTuiHub-Account')) {
-    headers.set('X-LazyTuiHub-Account', selectedAccount);
+  if (selectedSpace && !headers.has('X-LazyTuiHub-Space')) {
+    headers.set('X-LazyTuiHub-Space', selectedSpace);
   }
   return headers;
 }
@@ -309,7 +309,7 @@ export async function authenticateUser(
   );
   return {
     token: raw?.token ?? '',
-    account: raw?.account ?? '',
+    space: raw?.space ?? '',
     expireTime: raw?.expireTime || null,
   };
 }

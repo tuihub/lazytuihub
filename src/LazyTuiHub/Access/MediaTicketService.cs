@@ -12,6 +12,7 @@ internal sealed class MediaTicketService(
     IDataProtectionProvider dataProtection,
     ResourceAccess access,
     TimeProvider clock,
+    IHttpContextAccessor httpContextAccessor,
     AccountAuthority? authority = null
 ) : IMediaTicketService
 {
@@ -25,24 +26,42 @@ internal sealed class MediaTicketService(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentException.ThrowIfNullOrWhiteSpace(requiredReadUri);
-        if (access.IsSingleAccount || authority is null)
+        if (authority is null)
+            return path;
+        if (
+            !authority.AccessEnabled && string.Equals(access.Space, ResourceAccess.LocalSpace, StringComparison.Ordinal)
+        )
             return path;
 
         var queryIndex = path.IndexOf('?', StringComparison.Ordinal);
         var requestPath = queryIndex >= 0 ? path[..queryIndex] : path;
         var principal = access.CurrentPrincipal;
+        string[]? groups = null;
+        if (
+            httpContextAccessor.HttpContext?.Items.TryGetValue(AccessHosting.AuthenticatedContextKey, out var obj)
+                == true
+            && obj is AuthenticatedContext auth
+            && auth.Subject.Groups is { Count: > 0 } subjectGroups
+        )
+            groups = subjectGroups.Order(StringComparer.Ordinal).ToArray();
+
         var payload = new TicketPayload(
             principal.User,
-            access.Account,
+            access.Space,
             requestPath,
             ResourceUri.Canonical(requiredReadUri),
-            clock.GetUtcNow().AddHours(TicketLifetimeHours).ToUnixTimeSeconds()
+            clock.GetUtcNow().AddHours(TicketLifetimeHours).ToUnixTimeSeconds(),
+            groups
         );
         var encoded = WebEncoders.Base64UrlEncode(protector.Protect(JsonSerializer.SerializeToUtf8Bytes(payload)));
         return $"{path}{(queryIndex >= 0 ? '&' : '?')}{QueryParameterName}={encoded}";
     }
 
-    public bool TryAuthenticate(HttpRequest request, [NotNullWhen(true)] out AccessPrincipal? principal)
+    public bool TryAuthenticate(
+        HttpRequest request,
+        AccessRequestEnvironment environment,
+        [NotNullWhen(true)] out AccessPrincipal? principal
+    )
     {
         principal = null;
         if (authority is null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
@@ -69,9 +88,19 @@ internal sealed class MediaTicketService(
         if (!string.Equals(payload.Path, request.Path.Value, StringComparison.Ordinal))
             throw new AccessDeniedException();
 
-        principal = authority.AuthenticateMediaTicket(payload.User, payload.Account, payload.Uri);
+        IReadOnlySet<string>? groups = payload.Groups is { Length: > 0 }
+            ? payload.Groups.ToHashSet(StringComparer.Ordinal)
+            : null;
+        principal = authority.AuthenticateMediaTicket(payload.User, payload.Space, payload.Uri, groups, environment);
         return true;
     }
 
-    private sealed record TicketPayload(string User, string Account, string Path, string Uri, long ExpiresUnix);
+    private sealed record TicketPayload(
+        string User,
+        string Space,
+        string Path,
+        string Uri,
+        long ExpiresUnix,
+        string[]? Groups = null
+    );
 }

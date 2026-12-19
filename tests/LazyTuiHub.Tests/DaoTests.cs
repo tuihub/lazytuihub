@@ -36,11 +36,11 @@ public sealed class DaoTests
     {
         using var workspace = new PluginWorkspace();
         using var database = new SqliteDatabase(workspace.Database);
-        var access = new ResourceAccess(singleAccount: false);
+        var access = new ResourceAccess(singleSpace: false);
         var now = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
 
         var storage = new PluginStorage(database, "lazytuihub.plugin.tests.kv", access);
-        using (access.Enter(new("u1", "alice", () => [], OwnsAccount: true)))
+        using (access.Enter(new("u1", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
         {
             storage.UserKv.Put("items", "a/1", "one", expiresAt: now, now: now);
             storage.UserKv.Put("items", "a/2", "two", expiresAt: now.AddMinutes(5), now: now);
@@ -73,7 +73,7 @@ public sealed class DaoTests
             Assert.Null(storage.UserKv.Get<string>("items", "b/1", now: now));
         }
 
-        using (access.Enter(new("u2", "bob", () => [], OwnsAccount: true)))
+        using (access.Enter(new("u2", "bob", () => [new(ResourceUri.SpaceRoot("bob"), AccessMode.All)])))
         {
             Assert.Empty(storage.UserKv.List<string>("items", includeExpired: true, now: now));
             storage.UserKv.Put("items", "a/2", "bob-value", now: now);
@@ -98,7 +98,7 @@ public sealed class DaoTests
         using var database = new SqliteDatabase(workspace.Database);
         var now = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
         var clock = new ManualClock(now);
-        var storage = new PluginStorage(database, "lazytuihub.plugin.tuihub.rss", new(singleAccount: true));
+        var storage = new PluginStorage(database, "lazytuihub.plugin.tuihub.rss", new(singleSpace: true));
         var details = new RssDetails(storage.UserKv, TimeSpan.FromMinutes(1), clock);
         details.Capture(
             new LazyTuiHub.Nodes.HttpDocument(new("https://example.com/feed"), [1, 2, 3], new("rss.feed", "example"))
@@ -131,29 +131,29 @@ public sealed class DaoTests
                 ),
             ]
         );
-        var access = new ResourceAccess(singleAccount: false);
+        var access = new ResourceAccess(singleSpace: false);
         var db = new PluginDb(database, "lazytuihub.plugin.tests.fts", access);
         var fts = db.Fts("search");
 
-        using (access.Enter(new("u1", "alice", () => [], OwnsAccount: true)))
+        using (access.Enter(new("u1", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
         {
             Assert.Throws<InvalidOperationException>(() =>
                 db.Transaction("docs", AccessMode.Write, (connection, transaction) =>
                 {
-                    fts.Index(connection, transaction, db.CurrentAccount, "ghost", "rollback searchable");
+                    fts.Index(connection, transaction, db.CurrentSpace, "ghost", "rollback searchable");
                     db.WriteReceipt(connection, transaction, "docs.create", "req-1", "ghost", "hash-a");
                     throw new InvalidOperationException("Abort transaction.");
                 })
             );
-            Assert.Empty(fts.Search("searchable", db.CurrentAccount));
+            Assert.Empty(fts.Search("searchable", db.CurrentSpace));
 
             db.Transaction("docs", AccessMode.Write, (connection, transaction) =>
             {
                 Assert.Null(db.TryReadReceipt(connection, transaction, "docs.create", "req-1"));
-                fts.Index(connection, transaction, db.CurrentAccount, "present", "committed searchable");
+                fts.Index(connection, transaction, db.CurrentSpace, "present", "committed searchable");
                 db.WriteReceipt(connection, transaction, "docs.create", "req-1", "present", "hash-a");
             });
-            Assert.Equal("present", Assert.Single(fts.Search("searchable", db.CurrentAccount)));
+            Assert.Equal("present", Assert.Single(fts.Search("searchable", db.CurrentSpace)));
 
             var receipt = db.Transaction("docs", AccessMode.Read, (connection, transaction) =>
                 db.TryReadReceipt(connection, transaction, "docs.create", "req-1")
@@ -163,9 +163,9 @@ public sealed class DaoTests
             Assert.Equal("hash-a", receipt.PayloadHash);
         }
 
-        using (access.Enter(new("u2", "bob", () => [], OwnsAccount: true)))
+        using (access.Enter(new("u2", "bob", () => [new(ResourceUri.SpaceRoot("bob"), AccessMode.All)])))
         {
-            Assert.Empty(fts.Search("searchable", db.CurrentAccount));
+            Assert.Empty(fts.Search("searchable", db.CurrentSpace));
         }
     }
 

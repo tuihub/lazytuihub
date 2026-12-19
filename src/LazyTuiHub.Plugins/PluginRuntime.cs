@@ -57,7 +57,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         preMigrateBackupTaken = migrationState.BackupTaken;
         catalog = new(database);
         Retention = new(database);
-        access = resourceAccess ?? new(singleAccount: true);
+        access = resourceAccess ?? new(singleSpace: true);
         Workflows = new(RetainedOwner, access);
         Tasks = new(this);
         assemblies = new();
@@ -306,7 +306,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         var endpoints = routes is null ? null : new PluginEndpoints(routes, id);
         if (endpoints is not null)
             registration.MapEndpoints?.Invoke(endpoints);
-        ValidateContributions(registration, registration.Capabilities.Keys);
+        ValidateContributions(registration, nodes, registration.Capabilities.Keys);
         var groups = registration.Capabilities.Values.Select(create => create(services)).ToArray();
         Workflows.Register(id, nodes);
         Retention.Observe(registration);
@@ -318,12 +318,32 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         Observe(id, Present, "active", null);
     }
 
-    private void ValidateContributions(PluginRegistration registration, IEnumerable<string> commands)
+    private void ValidateContributions(
+        PluginRegistration registration,
+        NodeRegistry nodes,
+        IEnumerable<string> commands
+    )
     {
         _ = registration.Tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
-        _ = registration.Pages.ToDictionary(page => page.Id, StringComparer.Ordinal);
+        var pageIds = registration
+            .Pages.ToDictionary(page => page.Id, StringComparer.Ordinal)
+            .Keys.ToHashSet(StringComparer.Ordinal);
         if (registration.Pages.Any(page => string.Equals(page.Id, "assets", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Plugin page id 'assets' is reserved.");
+        foreach (var page in registration.Pages)
+        {
+            if (page.RequiredReadResource is { } required)
+                ValidateOwnedResourceAccess(registration.Id, required, $"page '{page.Id}'");
+        }
+        foreach (var permission in registration.FilesystemBrowsePermissions)
+            ValidateOwnedResourceAccess(registration.Id, permission, "filesystem browse permission");
+        foreach (var node in nodes.Descriptors)
+        {
+            if (node.DataAccess is { } dataAccess)
+                ValidateOwnedResourceAccess(registration.Id, dataAccess, $"node '{node.Type}'");
+        }
+        foreach (var link in registration.ResourceLinks)
+            ResourceLinkResolver.ValidateDeclaredLink(registration.Id, link, pageIds);
         foreach (var collection in registration.Retentions)
             DaoIdentifiers.ValidateLogicalName(collection, nameof(registration));
         var duplicate = capabilities
@@ -332,6 +352,19 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             .FirstOrDefault();
         if (duplicate is not null)
             throw new InvalidOperationException($"Command already registered: {duplicate}.");
+    }
+
+    private static void ValidateOwnedResourceAccess(
+        string ownerPluginId,
+        SpaceResourceAccess accessSpec,
+        string context
+    )
+    {
+        if (!string.Equals(accessSpec.Plugin, ownerPluginId, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Plugin '{ownerPluginId}' cannot declare {context} resource access for foreign plugin '{accessSpec.Plugin}'."
+            );
+        _ = ResourceUri.Canonical(accessSpec.UriFor(ResourceAccess.LocalSpace));
     }
 
     private static PluginDeclaration Declaration(PluginRegistration registration, NodeRegistry nodes) =>
@@ -353,6 +386,7 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         )
         {
             Pages = registration.Pages.ToArray(),
+            ResourceLinks = registration.ResourceLinks.ToArray(),
         };
 
     private static DeclaredPort DescribePort(PortDescriptor port) =>
@@ -374,6 +408,22 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     public IEnumerable<(string Owner, DeclaredPage Page)> ActivePages =>
         active.Order(StringComparer.Ordinal).SelectMany(id => configured[id].Pages.Select(page => (id, page)));
 
+    public IEnumerable<(string ViewerPluginId, DeclaredResourceLink Link)> ActiveResourceLinks =>
+        active.Order(StringComparer.Ordinal).SelectMany(id => configured[id].ResourceLinks.Select(link => (id, link)));
+
+    public bool TryResolveResourceLink(
+        string uri,
+        [NotNullWhen(true)] out ParsedResourceLink? parsed,
+        [NotNullWhen(true)] out string? viewPath
+    ) =>
+        ResourceLinkResolver.TryResolve(
+            uri,
+            ActiveResourceLinks.ToArray(),
+            ActivePages.ToArray(),
+            out parsed,
+            out viewPath
+        );
+
     public bool IsActive(string id) => active.Contains(id);
 
     public bool TryGetActiveAssembly(string pluginId, [NotNullWhen(true)] out Assembly? assembly)
@@ -385,14 +435,53 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
     }
 
     public bool AllowsFilesystemBrowse(ResourceAccess resourceAccess) =>
-        active.Any(id =>
+        !resourceAccess.IsExplicitlyDenied(ResourceUri.SystemControl("filesystem"), AccessMode.Read)
+        && active.Any(id =>
             configured[id]
                 .FilesystemBrowsePermissions.Any(permission =>
-                    resourceAccess.Allows(permission.UriFor(resourceAccess.Account), permission.Mode)
+                    resourceAccess.Allows(permission.UriFor(resourceAccess.Space), permission.Mode)
                 )
         );
 
-    public async Task<IReadOnlyList<(string PluginId, PluginSearchHit Hit)>> SearchAsync(
+    public IReadOnlyList<IAuthProvider> ResolveActiveAuthProviders(IServiceProvider services)
+    {
+        var providers = new List<IAuthProvider>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in active.Order(StringComparer.Ordinal))
+        {
+            foreach (var factory in configured[id].AuthProviders)
+            {
+                var provider = factory(services);
+                if (string.IsNullOrWhiteSpace(provider.Id) || !seen.Add(provider.Id))
+                    throw new InvalidOperationException(
+                        $"Plugin '{id}' registered an invalid or duplicate auth provider ID '{provider.Id}'."
+                    );
+                providers.Add(provider);
+            }
+        }
+        return providers;
+    }
+
+    public IReadOnlyList<IPermissionProvider> ResolveActivePermissionProviders(IServiceProvider services)
+    {
+        var providers = new List<IPermissionProvider>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in active.Order(StringComparer.Ordinal))
+        {
+            foreach (var factory in configured[id].PermissionProviders)
+            {
+                var provider = factory(services);
+                if (string.IsNullOrWhiteSpace(provider.Id) || !seen.Add(provider.Id))
+                    throw new InvalidOperationException(
+                        $"Plugin '{id}' registered an invalid or duplicate permission provider ID '{provider.Id}'."
+                    );
+                providers.Add(provider);
+            }
+        }
+        return providers;
+    }
+
+    public async Task<IReadOnlyList<(string PluginId, PluginSearchHit Hit, string TargetPath)>> SearchAsync(
         string query,
         int limitPerPlugin,
         IServiceProvider services,
@@ -403,8 +492,11 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
         if (trimmed.Length == 0)
             return [];
         var clampedLimit = limitPerPlugin <= 0 ? DefaultSearchLimit : Math.Min(limitPerPlugin, MaxSearchLimit);
+        var currentSpace = access.Space;
+        var activeLinks = ActiveResourceLinks.ToArray();
+        var activePages = ActivePages.ToArray();
         var searchQuery = new PluginSearchQuery(trimmed, clampedLimit, this);
-        var results = new List<(string PluginId, PluginSearchHit Hit)>();
+        var results = new List<(string PluginId, PluginSearchHit Hit, string TargetPath)>();
         foreach (var id in active.Order(StringComparer.Ordinal))
         {
             if (configured[id].Search is not { } provider)
@@ -419,16 +511,46 @@ public sealed class PluginRuntime : IDisposable, IPluginAvailability
             {
                 continue;
             }
-            foreach (
-                var hit in hits.Where(item =>
-                        !string.IsNullOrWhiteSpace(item.Title)
-                        && item.TargetPath.StartsWith("/plugins/", StringComparison.Ordinal)
-                    )
-                    .Take(clampedLimit)
-            )
-                results.Add((id, hit));
+            CollectResolvedSearchHits(id, hits, currentSpace, clampedLimit, activeLinks, activePages, results);
         }
         return results;
+    }
+
+    private static void CollectResolvedSearchHits(
+        string pluginId,
+        IReadOnlyList<PluginSearchHit> hits,
+        string currentSpace,
+        int limit,
+        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLink Link)> activeLinks,
+        IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
+        List<(string PluginId, PluginSearchHit Hit, string TargetPath)> results
+    )
+    {
+        var added = 0;
+        foreach (var hit in hits)
+        {
+            if (added >= limit)
+                break;
+            if (string.IsNullOrWhiteSpace(hit.Title) || string.IsNullOrWhiteSpace(hit.ResourceUri))
+                continue;
+            if (
+                !ResourceLinkResolver.TryResolve(
+                    hit.ResourceUri,
+                    activeLinks,
+                    activePages,
+                    out var parsed,
+                    out var targetPath
+                )
+            )
+                continue;
+            if (
+                !string.Equals(parsed.Authority, currentSpace, StringComparison.Ordinal)
+                || !targetPath.StartsWith("/plugins/", StringComparison.Ordinal)
+            )
+                continue;
+            results.Add((pluginId, hit, targetPath));
+            added++;
+        }
     }
 
     internal IEnumerable<(string PluginId, PluginTask Task)> ActiveTasks =>

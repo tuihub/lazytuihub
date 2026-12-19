@@ -18,7 +18,7 @@ internal sealed class PendingConnections : IDisposable
     )
     {
         PruneExpired();
-        var entry = new PendingSignIn(access.Account, DateTimeOffset.UtcNow);
+        var entry = new PendingSignIn(access.Space, DateTimeOffset.UtcNow);
         var browser = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         var task = entry.Start(connections, provider, personalToken, browser);
         _ = TrackCompletionAsync(entry, task);

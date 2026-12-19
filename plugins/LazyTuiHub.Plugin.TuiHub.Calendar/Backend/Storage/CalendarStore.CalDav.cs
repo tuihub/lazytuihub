@@ -21,7 +21,7 @@ internal sealed partial class CalendarStore
         string protectedSecret
     )
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         var now = DateTimeOffset.UtcNow;
 
         using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
@@ -53,9 +53,9 @@ internal sealed partial class CalendarStore
 
     public IReadOnlyList<CalDavConnectionRecord> ListCalDavConnections(string afterId = "", long count = long.MaxValue)
     {
-        var account = db.CurrentAccount;
-        var allowed = db.ReadableChildren(ConnectionsResource);
-        if (allowed is { Length: 0 })
+        var account = db.CurrentSpace;
+        var scope = db.ReadScope(ConnectionsResource);
+        if (scope.IsEmpty)
             return [];
 
         using var connection = db.OpenScoped();
@@ -66,12 +66,20 @@ internal sealed partial class CalendarStore
             WHERE conn.account_id = $account
               AND conn.id > $after
               AND ($allowed IS NULL OR conn.id IN (SELECT value FROM json_each($allowed)))
+              AND ($excluded IS NULL OR conn.id NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY conn.id
             LIMIT $count
             """;
         cmd.AddValue(AccountParam, account);
         cmd.AddValue("$after", afterId);
-        cmd.AddValue("$allowed", allowed is null ? DBNull.Value : JsonSerializer.Serialize(allowed));
+        cmd.AddValue(
+            "$allowed",
+            scope.IncludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.IncludedIds)
+        );
+        cmd.AddValue(
+            "$excluded",
+            scope.ExcludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.ExcludedIds)
+        );
         cmd.AddValue("$count", count);
         using var reader = cmd.ExecuteReader();
         var list = new List<CalDavConnectionRecord>();
@@ -82,7 +90,7 @@ internal sealed partial class CalendarStore
 
     public CalDavConnectionRecord GetCalDavConnection(string connectionId)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(ConnectionsResource, AccessMode.Read, connectionId);
         return ReadCalDavConnectionByIdCore(connection, null, account, connectionId)
             ?? throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
@@ -93,7 +101,7 @@ internal sealed partial class CalendarStore
         var normalizedColor = CalendarSemantics.NormalizeColor(discovered.Color);
         return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             var existing = FindCalDavCalendar(connection, transaction, account, connectionId, discovered.RemoteUri);
             var now = DateTimeOffset.UtcNow;
 
@@ -173,7 +181,7 @@ internal sealed partial class CalendarStore
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentAccount;
+                var account = db.CurrentSpace;
                 if (ReadCalendarByIdCore(connection, transaction, account, calendarId) is null)
                     throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
 
@@ -313,7 +321,7 @@ internal sealed partial class CalendarStore
         bool writable
     )
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
         var now = DateTimeOffset.UtcNow;
         using var connection = db.OpenScoped();
@@ -341,7 +349,7 @@ internal sealed partial class CalendarStore
 
     public void RecordCalDavConnectionSync(string connectionId, string errorMessage)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         var now = DateTimeOffset.UtcNow;
         using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
@@ -368,7 +376,7 @@ internal sealed partial class CalendarStore
         bool deleteCalendars
     )
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         return db.Transaction(
             ConnectionsResource,
             AccessMode.Read | AccessMode.Write,

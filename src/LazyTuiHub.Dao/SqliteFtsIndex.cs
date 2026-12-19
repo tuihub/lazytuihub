@@ -50,7 +50,12 @@ public sealed class SqliteFtsIndex(SqliteDatabase database, string pluginId, str
         command.ExecuteNonQuery();
     }
 
-    public IReadOnlyList<string> Search(string query, string account, IReadOnlyList<string>? allowed = null)
+    public IReadOnlyList<string> Search(
+        string query,
+        string account,
+        IReadOnlyList<string>? allowed = null,
+        IReadOnlyList<string>? excluded = null
+    )
     {
         using var connection = database.Open();
         using var command = connection.CreateCommand();
@@ -59,10 +64,12 @@ public sealed class SqliteFtsIndex(SqliteDatabase database, string pluginId, str
             WHERE {TableName} MATCH $query
               AND account = $account
               AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+              AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY rank, id
             """;
         command.AddValue("$account", account);
         command.AddValue("$allowed", allowed is null ? null : JsonSerializer.Serialize(allowed));
+        command.AddValue("$excluded", excluded is null ? null : JsonSerializer.Serialize(excluded));
         command.AddValue("$query", query);
         using var reader = command.ExecuteReader();
         var keys = new List<string>();

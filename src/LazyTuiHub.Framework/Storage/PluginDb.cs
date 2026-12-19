@@ -8,7 +8,7 @@ namespace LazyTuiHub.Framework;
 public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceAccess access)
 {
     public string PluginId => pluginId;
-    public string CurrentAccount => access.Account;
+    public string CurrentSpace => access.Space;
 
     public string Table(string logicalName) => DaoIdentifiers.Table(pluginId, logicalName);
 
@@ -18,8 +18,8 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
 
     public string ResourceUriFor(string collection, string? itemId = null) =>
         itemId is null
-            ? ResourceUri.InAccount(pluginId, access.Account, collection)
-            : ResourceUri.InAccount(pluginId, access.Account, collection, itemId);
+            ? ResourceUri.InSpace(pluginId, access.Space, collection)
+            : ResourceUri.InSpace(pluginId, access.Space, collection, itemId);
 
     public bool Allows(string collection, AccessMode mode, string? itemId = null) =>
         access.Allows(ResourceUriFor(collection, itemId), mode);
@@ -27,10 +27,15 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
     public void Require(string collection, AccessMode mode, string? itemId = null) =>
         access.Require(ResourceUriFor(collection, itemId), mode);
 
+    public CollectionReadScope ReadScope(string collection) => access.ReadScope(ResourceUriFor(collection));
+
     public string[]? ReadableChildren(string collection) => access.ReadableChildren(ResourceUriFor(collection));
 
     public object ReadableChildrenJson(string collection) =>
         ReadableChildren(collection) is { } ids ? JsonSerializer.Serialize(ids) : DBNull.Value;
+
+    public object ExcludedChildrenJson(string collection) =>
+        access.ExcludedChildren(ResourceUriFor(collection)) is { } ids ? JsonSerializer.Serialize(ids) : DBNull.Value;
 
     public SqliteConnection Open(string collection, AccessMode mode, string? itemId = null)
     {
@@ -40,11 +45,11 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
 
     public SqliteConnection OpenScoped()
     {
-        _ = access.Account;
+        _ = access.Space;
         return database.Open();
     }
 
-    public SqliteConnection OpenCrossAccount() => database.Open();
+    public SqliteConnection OpenCrossSpace() => database.Open();
 
     public T Transaction<T>(
         string collection,
@@ -70,13 +75,13 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
 
     public T TransactionScoped<T>(Func<SqliteConnection, SqliteTransaction, T> work)
     {
-        _ = access.Account;
+        _ = access.Space;
         return RunTransaction(work);
     }
 
     public void TransactionScoped(Action<SqliteConnection, SqliteTransaction> work)
     {
-        _ = access.Account;
+        _ = access.Space;
         RunTransaction(work);
     }
 
@@ -85,7 +90,7 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
         SqliteTransaction transaction,
         string scope,
         string requestId,
-        string? accountId = null
+        string? spaceId = null
     )
     {
         if (string.IsNullOrEmpty(requestId))
@@ -98,7 +103,7 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
             WHERE plugin_id = $plugin AND account_id = $account AND scope = $scope AND request_id = $request
             """;
         command.AddValue("$plugin", pluginId);
-        command.AddValue("$account", accountId ?? access.Account);
+        command.AddValue("$account", spaceId ?? access.Space);
         command.AddValue("$scope", scope);
         command.AddValue("$request", requestId);
         using var reader = command.ExecuteReader();
@@ -112,7 +117,7 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
         string requestId,
         string resourceId,
         string payloadHash,
-        string? accountId = null
+        string? spaceId = null
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(scope);
@@ -125,7 +130,7 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
             VALUES ($plugin, $account, $scope, $request, $resource, $hash, $created)
             """;
         command.AddValue("$plugin", pluginId);
-        command.AddValue("$account", accountId ?? access.Account);
+        command.AddValue("$account", spaceId ?? access.Space);
         command.AddValue("$scope", scope);
         command.AddValue("$request", requestId);
         command.AddValue("$resource", resourceId);

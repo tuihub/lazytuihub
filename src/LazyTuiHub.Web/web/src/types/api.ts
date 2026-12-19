@@ -1,21 +1,55 @@
+export type AuthClientMode = 'none' | 'form' | 'redirect';
+
+export interface ClientAuthDescriptorInfo {
+  mode: AuthClientMode;
+  providerId: string;
+  displayName: string;
+  loginUri: string;
+}
+
+export interface SpaceInfo {
+  spaceId: string;
+  displayName: string;
+  defaultSpace: boolean;
+  canManage: boolean;
+  shared: boolean;
+}
+
+export interface WebResourceLinkSummary {
+  viewerPluginId: string;
+  pluginKey: string;
+  resourcePattern: string;
+  pageId: string;
+  subPathTemplate: string;
+}
+
 export interface WebStatusResponse {
   accessEnabled: boolean;
   clusterId: string;
+  authDescriptor: ClientAuthDescriptorInfo;
+  permissionProviderId: string;
 }
 
 export interface WorkspaceGrant {
   uri: string;
   canRead: boolean;
   canWrite: boolean;
+  canManage: boolean;
+  denied: boolean;
 }
 
 export interface SessionSummary {
   username: string;
-  account: string;
+  space: string;
   expireTime: string | null;
-  ownsAccount: boolean;
+  managesSpace: boolean;
   canManageOperations: boolean;
   grants: WorkspaceGrant[];
+  principalId: string;
+  displayName: string;
+  authProviderId: string;
+  maxMode: string;
+  canCreateSpaces: boolean;
 }
 
 export interface WebPageSummary {
@@ -41,11 +75,15 @@ export interface BootstrapResponse {
   activePluginIds: string[];
   pages: WebPageSummary[];
   cluster: ClusterSummary;
+  accessibleSpaces: SpaceInfo[];
+  authDescriptor: ClientAuthDescriptorInfo;
+  permissionProviderId: string;
+  resourceLinks: WebResourceLinkSummary[];
 }
 
 export interface AuthenticateUserResponse {
   token: string;
-  account: string;
+  space: string;
   expireTime: string | null;
 }
 
@@ -165,7 +203,7 @@ export interface WorkflowCatalogResponse {
 export interface WorkflowDataReference {
   type: string;
   key: string;
-  account: string;
+  space: string;
 }
 
 export interface WorkflowOutputItem {
@@ -241,6 +279,7 @@ export interface WorkspaceSearchHit {
   title: string;
   subtitle: string;
   targetPath: string;
+  resourceUri: string;
 }
 
 export interface WorkspaceSearchResponse {
@@ -250,13 +289,13 @@ export interface WorkspaceSearchResponse {
 export interface ManagedUserInfo {
   userId: string;
   username: string;
-  account: string;
+  defaultSpace: string;
 }
 
 export interface ManagedDeviceInfo {
   device: string;
   ownerUsername: string;
-  ownerAccount: string;
+  ownerSpace: string;
 }
 
 export interface IssuedGrantInfo {
@@ -264,19 +303,43 @@ export interface IssuedGrantInfo {
   uri: string;
   canRead: boolean;
   canWrite: boolean;
+  canManage: boolean;
+  denied: boolean;
+  subjectKind: 'principal' | 'group';
 }
 
-export type AccessGrantMode = 'read' | 'write' | 'read-write' | 'none';
+export interface ManagedApiKeyInfo {
+  keyId: string;
+  displayName: string;
+  principal: string;
+  maxMode: string;
+  scopedSpace: string;
+  expireTime: string | null;
+  createTime: string | null;
+}
+
+export interface IssuedApiKeyResponse {
+  token: string;
+  apiKey: ManagedApiKeyInfo;
+}
+
+export type AccessGrantMode = 'read' | 'write' | 'read-write' | 'manage' | 'all' | 'none';
 
 export interface AccessManagementResponse {
   accessEnabled: boolean;
   canManageUsers: boolean;
   canManageDevices: boolean;
-  canManageAccountGrants: boolean;
+  canManageSpaceGrants: boolean;
   ownedDevices: string[];
   users: ManagedUserInfo[];
   devices: ManagedDeviceInfo[];
   issuedGrants: IssuedGrantInfo[];
+  permissionProviderId: string;
+  supportsDirectGrants: boolean;
+  supportsPasswordUsers: boolean;
+  supportsApiKeys: boolean;
+  spaces: SpaceInfo[];
+  apiKeys: ManagedApiKeyInfo[];
 }
 
 export interface PluginSpec {

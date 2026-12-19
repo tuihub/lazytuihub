@@ -4,9 +4,9 @@
 
 Summary of one registered user account.
 
-- **`account`**: `string`, readOnly
+- **`defaultSpace`**: `string`, readOnly
 
-  Output only. Personal account identifier owned by the user.
+  Output only. Default space identifier owned by the user.
 - **`userId`**: `string`, readOnly
 
   Output only. Unique user principal identifier.
@@ -20,6 +20,6 @@ Summary of one registered user account.
 {
   "userId": "",
   "username": "",
-  "account": ""
+  "defaultSpace": ""
 }
 ```

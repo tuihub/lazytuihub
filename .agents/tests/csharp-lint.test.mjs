@@ -242,6 +242,7 @@ test('renamed product clones fail while tests and generated files are excluded',
   const cwd = await directory(t);
   await mkdir(path.join(cwd, 'src'));
   await mkdir(path.join(cwd, 'plugins'));
+  await mkdir(path.join(cwd, 'examples'));
   await mkdir(path.join(cwd, 'tests'));
   await writeFile(path.join(cwd, '.jscpd.json'), await readFile(path.join(root, '.jscpd.json')));
   const code = `namespace Fixture;

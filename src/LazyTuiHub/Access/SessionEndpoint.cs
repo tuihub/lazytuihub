@@ -6,7 +6,8 @@ using LazyTuiHub.Framework;
 
 namespace LazyTuiHub.Access;
 
-internal sealed class SessionEndpoint(AccountAuthority authority) : SessionService.SessionServiceBase
+internal sealed class SessionEndpoint(AccountAuthority authority, TimeProvider clock)
+    : SessionService.SessionServiceBase
 {
     public override Task<InspectSessionResponse> InspectSession(
         InspectSessionRequest request,
@@ -25,17 +26,21 @@ internal sealed class SessionEndpoint(AccountAuthority authority) : SessionServi
 
     private InspectSessionResponse Inspect(ServerCallContext context)
     {
-        var requestContext = context.GetHttpContext().Request;
-        var identity = authority.Inspect(
-            AccessHosting.Token(requestContext)!,
-            requestContext.Headers[AccessHosting.AccountHeader].FirstOrDefault()
-        );
+        var httpContext = context.GetHttpContext();
+        var auth =
+            httpContext.Items.TryGetValue(AccessHosting.AuthenticatedContextKey, out var cached)
+            && cached is AuthenticatedContext existing
+                ? existing
+                : authority.AuthenticateEnvironment(AccessHosting.BuildEnvironment(httpContext, clock));
+        var identity = authority.BuildIdentity(auth);
         var result = new InspectSessionResponse
         {
             Username = identity.Username,
-            Account = identity.Account,
-            ExpireTime = Timestamp.FromDateTimeOffset(identity.Expires),
-            OwnsAccount = identity.OwnsAccount,
+            Space = identity.Space,
+            ExpireTime = identity.Expires is { } expires ? Timestamp.FromDateTimeOffset(expires) : null,
+            ManagesSpace = identity.ManagesSpace,
+            PrincipalId = identity.PrincipalId,
+            MaxMode = identity.MaxMode,
         };
         result.Grants.AddRange(
             identity.Grants.Select(grant => new SessionGrant
@@ -43,6 +48,8 @@ internal sealed class SessionEndpoint(AccountAuthority authority) : SessionServi
                 Uri = grant.Uri,
                 CanRead = grant.CanRead,
                 CanWrite = grant.CanWrite,
+                CanManage = grant.CanManage,
+                Denied = grant.IsDeny,
             })
         );
         return result;
@@ -60,7 +67,7 @@ internal sealed class SessionEndpoint(AccountAuthority authority) : SessionServi
                 new AuthenticateUserResponse
                 {
                     Token = result.Token,
-                    Account = result.Account,
+                    Space = result.Space,
                     ExpireTime = Timestamp.FromDateTimeOffset(result.Expires),
                 }
             );
@@ -73,7 +80,8 @@ internal sealed class SessionEndpoint(AccountAuthority authority) : SessionServi
 
     public override Task<RevokeSessionResponse> RevokeSession(RevokeSessionRequest request, ServerCallContext context)
     {
-        authority.RevokeSession(AccessHosting.Token(context.GetHttpContext().Request)!);
+        if (AccessHosting.Token(context.GetHttpContext().Request) is { } token)
+            authority.RevokeSession(token);
         return Task.FromResult(new RevokeSessionResponse());
     }
 }

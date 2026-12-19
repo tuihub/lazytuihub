@@ -9,7 +9,7 @@ protoc = "36.2"
 "go:github.com/rhysd/actionlint/cmd/actionlint" = "1.7.12"
 
 [vars]
-csharp_roots = "src plugins tests"
+csharp_roots = "src plugins examples tests"
 workspace_database = "{{config_root}}/.local/workspace/workspace.db"
 aip_repository = "https://github.com/aip-dev/google.aip.dev.git"
 aip_revision = "2ccc61a4e09882bdd63aea1a42dceebc37bf3bd5"

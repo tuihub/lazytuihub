@@ -134,7 +134,7 @@ internal sealed partial class GameLibrary
             && item.Developers.Contains(query, StringComparison.OrdinalIgnoreCase)
         );
 
-    private static PluginSearchHit ToGameSearchHit(GameShelfItem item)
+    private PluginSearchHit ToGameSearchHit(GameShelfItem item)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(item.Developers))
@@ -144,11 +144,6 @@ internal sealed partial class GameLibrary
         if (item.Categories.Length > 0)
             parts.Add(string.Join(", ", item.Categories));
         var subtitle = parts.Count > 0 ? string.Join(" · ", parts) : item.Summary;
-        return new(
-            "game",
-            item.Title,
-            $"/plugins/{PluginProject.Id}/games/all?game={Uri.EscapeDataString(item.Id)}",
-            subtitle
-        );
+        return new("game", item.Title, db.ResourceUriFor(Collection, item.Id), subtitle);
     }
 }

@@ -2,23 +2,41 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace LazyTuiHub.Framework;
 
-public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? sessionPrincipal = null)
+public sealed class ResourceAccess(bool singleSpace, Func<AccessPrincipal?>? sessionPrincipal = null)
 {
-    public const string LocalAccount = "local";
+    public const string LocalSpace = "local";
+
+    private static readonly IReadOnlyList<UriGrant> LocalUnrestrictedGrants =
+    [
+        new(ResourceUri.SpaceRoot(LocalSpace), AccessMode.All),
+        new(ResourceUri.CoreRoot, AccessMode.All),
+    ];
+
+    private static readonly AccessPrincipal DefaultLocalPrincipal = new(
+        LocalSpace,
+        LocalSpace,
+        static () => LocalUnrestrictedGrants,
+        AccessMode.All,
+        "local",
+        "local"
+    );
+
     private readonly AsyncLocal<AccessPrincipal?> active = new();
 
-    public string Account => singleAccount ? LocalAccount : Principal.Account;
-    public bool IsSingleAccount => singleAccount;
-    public AccessPrincipal CurrentPrincipal => Principal;
+    public string Space => CurrentPrincipalOrFallback.Space;
+    public bool IsSingleSpace => singleSpace;
+    public AccessPrincipal CurrentPrincipal => CurrentPrincipalOrFallback;
 
     public bool TryGetCurrentPrincipal([NotNullWhen(true)] out AccessPrincipal? principal)
     {
-        principal = active.Value ?? sessionPrincipal?.Invoke();
+        principal = active.Value ?? sessionPrincipal?.Invoke() ?? (singleSpace ? DefaultLocalPrincipal : null);
         return principal is not null;
     }
 
-    private AccessPrincipal Principal =>
-        active.Value ?? sessionPrincipal?.Invoke() ?? throw new AccessRequiredException();
+    private AccessPrincipal CurrentPrincipalOrFallback =>
+        active.Value
+        ?? sessionPrincipal?.Invoke()
+        ?? (singleSpace ? DefaultLocalPrincipal : throw new AccessRequiredException());
 
     public IDisposable Enter(AccessPrincipal principal)
     {
@@ -27,13 +45,31 @@ public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? s
         return new Restore(this, previous);
     }
 
-    public bool Allows(string uri, AccessMode mode) => singleAccount || Principal.Allows(uri, mode);
+    public bool Allows(string uri, AccessMode mode)
+    {
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+            return singleSpace ? true : throw new AccessRequiredException();
+        return principal.Allows(uri, mode);
+    }
+
+    public bool IsExplicitlyDenied(string uri, AccessMode mode)
+    {
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+            return singleSpace ? false : throw new AccessRequiredException();
+        return principal.IsExplicitlyDenied(uri, mode);
+    }
 
     public void Require(string uri, AccessMode mode)
     {
-        if (singleAccount)
-            return;
-        var principal = Principal;
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+        {
+            if (singleSpace)
+                return;
+            throw new AccessRequiredException();
+        }
         var permissions = principal.Permissions(uri, principal.Grants());
         if ((permissions & mode) == mode)
             return;
@@ -44,11 +80,15 @@ public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? s
 
     public IReadOnlyDictionary<string, AccessMode> Check(IEnumerable<string> uris)
     {
-        if (singleAccount)
-            return uris.Distinct(StringComparer.Ordinal)
-                .ToDictionary(uri => uri, _ => AccessMode.Read | AccessMode.Write, StringComparer.Ordinal);
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+        {
+            if (singleSpace)
+                return uris.Distinct(StringComparer.Ordinal)
+                    .ToDictionary(uri => uri, _ => AccessMode.All, StringComparer.Ordinal);
+            throw new AccessRequiredException();
+        }
 
-        var principal = Principal;
         var grants = principal.Grants();
         return uris.Distinct(StringComparer.Ordinal)
             .ToDictionary(uri => uri, uri => principal.Permissions(uri, grants), StringComparer.Ordinal);
@@ -56,41 +96,75 @@ public sealed class ResourceAccess(bool singleAccount, Func<AccessPrincipal?>? s
 
     public IReadOnlyList<UriGrant> Within(string scope)
     {
-        if (singleAccount)
-            return [new(scope, AccessMode.Read | AccessMode.Write)];
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+        {
+            if (singleSpace)
+                return [new(scope, AccessMode.All)];
+            throw new AccessRequiredException();
+        }
 
-        var principal = Principal;
         var grants = principal.Grants();
         var effective = principal.Permissions(scope, grants);
         var children = grants.Where(grant =>
-            ResourceUri.Covers(scope, grant.Uri)
-            && !string.Equals(scope, grant.Uri, StringComparison.Ordinal)
-            && (grant.Mode & ~effective) != AccessMode.None
+            ResourceUri.Covers(scope, grant.Uri) && !string.Equals(scope, grant.Uri, StringComparison.Ordinal)
         );
         return effective == AccessMode.None ? children.ToArray() : [new(scope, effective), .. children];
     }
 
-    // Null represents access to the whole collection. A non-null result contains the
-    // direct child identifiers covered by the effective grants.
-    public string[]? ReadableChildren(string collection)
+    public CollectionReadScope ReadScope(string collection)
     {
-        var grants = Within(collection);
-        if (
-            grants.Any(grant =>
-                grant.Mode.HasFlag(AccessMode.Read) && string.Equals(collection, grant.Uri, StringComparison.Ordinal)
+        var principal = active.Value ?? sessionPrincipal?.Invoke();
+        if (principal is null)
+        {
+            if (singleSpace)
+                return CollectionReadScope.Unrestricted;
+            throw new AccessRequiredException();
+        }
+
+        var grants = principal.Grants();
+        var baseRead = principal.Permissions(collection, grants).HasFlag(AccessMode.Read);
+        var collectionSegments = ResourceUri.Segments(collection);
+        var prefixLength = collectionSegments.Length;
+        var directChildIds = grants
+            .Where(grant =>
+                ResourceUri.Covers(collection, grant.Uri)
+                && !string.Equals(collection, grant.Uri, StringComparison.Ordinal)
             )
-        )
-            return null;
-        var prefixLength = ResourceUri.Segments(collection).Length;
-        return grants
-            .Where(grant => grant.Mode.HasFlag(AccessMode.Read))
             .Select(grant => ResourceUri.Segments(grant.Uri))
             .Where(parts => parts.Length == prefixLength + 1)
             .Select(parts => parts[^1])
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToArray();
+
+        if (baseRead)
+        {
+            var excluded = directChildIds
+                .Where(childId =>
+                    !principal
+                        .Permissions(ResourceUri.Create([.. collectionSegments, childId]), grants)
+                        .HasFlag(AccessMode.Read)
+                )
+                .ToArray();
+            return excluded.Length == 0 ? CollectionReadScope.Unrestricted : new(null, excluded);
+        }
+
+        var included = directChildIds
+            .Where(childId =>
+                principal
+                    .Permissions(ResourceUri.Create([.. collectionSegments, childId]), grants)
+                    .HasFlag(AccessMode.Read)
+            )
+            .ToArray();
+        return included.Length == 0 ? CollectionReadScope.Empty : new(included, null);
     }
+
+    // Null represents base read access to the whole collection (check ReadScope/ExcludedChildren for denies).
+    // A non-null result contains the direct child identifiers covered by effective read grants.
+    public string[]? ReadableChildren(string collection) => ReadScope(collection).IncludedIds;
+
+    public string[]? ExcludedChildren(string collection) => ReadScope(collection).ExcludedIds;
 
     private sealed class Restore(ResourceAccess owner, AccessPrincipal? previous) : IDisposable
     {

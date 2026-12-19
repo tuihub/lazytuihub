@@ -21,7 +21,7 @@ public sealed class AccessTests
 {
     private const string Admin = "admin";
     private const string Reader = "reader";
-    private const string AccountHeader = "X-LazyTuiHub-Account";
+    private const string SpaceHeader = "X-LazyTuiHub-Space";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class AccessTests
             $"--Access:Password={password}"
         );
         var readerSession = await AuthenticateUserAsync(reader, Reader, password);
-        Assert.NotEqual(adminSession.Account, readerSession.Account);
+        Assert.NotEqual(adminSession.Space, readerSession.Space);
 
         var feed = new CreateFeedRequest
         {
@@ -128,10 +128,10 @@ public sealed class AccessTests
         string name
     )
     {
-        reader.DefaultRequestHeaders.Add(AccountHeader, owner.Account);
+        reader.DefaultRequestHeaders.Add(SpaceHeader, owner.Space);
         Assert.Empty((await rss.ListFeedsAsync(null, null, Token)).Feeds);
         await RssStatusAsync(HttpStatusCode.NotFound, () => rss.GetFeedAsync(feed.FeedId, Token));
-        var uri = ResourceUri.InAccount("lazytuihub.plugin.tuihub.rss", owner.Account, "feeds", feed.FeedId);
+        var uri = ResourceUri.InSpace("lazytuihub.plugin.tuihub.rss", owner.Space, "feeds", feed.FeedId);
         await AdminAsync(workspace, owner.Token, "grant", $"--username={Reader}", $"--uri={uri}", "--mode=read");
         Assert.Equal(name, (await rss.GetFeedAsync(feed.FeedId, Token)).Name);
         Assert.Single((await rss.ListFeedsAsync(1, null, Token)).Feeds);
@@ -140,7 +140,7 @@ public sealed class AccessTests
         );
         await AdminAsync(workspace, owner.Token, "revoke", $"--username={Reader}", $"--uri={uri}");
         await RssStatusAsync(HttpStatusCode.NotFound, () => rss.GetFeedAsync(feed.FeedId, Token));
-        reader.DefaultRequestHeaders.Remove(AccountHeader);
+        reader.DefaultRequestHeaders.Remove(SpaceHeader);
     }
 
     private static async Task VerifyDeviceAsync(

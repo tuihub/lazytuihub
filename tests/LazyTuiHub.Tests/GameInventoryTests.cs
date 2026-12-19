@@ -81,13 +81,13 @@ public sealed class GameInventoryTests
         var connections = app.Services.GetRequiredService<GameConnections>();
         var ct = TestContext.Current.CancellationToken;
         string origin;
-        using (access.Enter(new("Alice", "alice", () => [], true)))
+        using (access.Enter(new("Alice", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
         {
             var bound = await connections.BindAsync("bangumi", "bgm-test", _ => throw new NotSupportedException(), ct);
             await connections.SyncAsync(bound.Id, ct);
             origin = bound.Id;
         }
-        using (access.Enter(new("Bob", "bob", () => [], true)))
+        using (access.Enter(new("Bob", "bob", () => [new(ResourceUri.SpaceRoot("bob"), AccessMode.All)])))
         {
             Assert.Empty(games.Origins());
             Assert.Empty(games.Shelf());
@@ -96,7 +96,7 @@ public sealed class GameInventoryTests
             Assert.NotEqual(origin, bound.Id);
             games.Disconnect(bound.Id);
         }
-        using (access.Enter(new("Alice", "alice", () => [], true)))
+        using (access.Enter(new("Alice", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
         {
             Assert.True(Assert.Single(games.Origins()).Connected);
             Assert.Equal(1, Assert.Single(games.Shelf()).Accounts);

@@ -320,9 +320,11 @@ internal sealed partial class GameLibrary
             JOIN {games} g ON g.account=h.account AND g.id=h.game
             WHERE h.account=$account AND h.present=1
               AND ($ids IS NULL OR g.id IN (SELECT value FROM json_each($ids)))
+              AND ($excluded IS NULL OR g.id NOT IN (SELECT value FROM json_each($excluded)))
             GROUP BY h.origin
             """,
-            ("$ids", db.ReadableChildrenJson(Collection))
+            ("$ids", db.ReadableChildrenJson(Collection)),
+            ("$excluded", db.ExcludedChildrenJson(Collection))
         );
         using var rows = cmd.ExecuteReader();
         while (rows.Read())

@@ -25,11 +25,39 @@ internal sealed partial class ControlServiceEndpoint
                 );
                 var response = new QueryWorkspaceResponse();
                 response.Hits.AddRange(
-                    hits.Select(item => ControlProtoMappers.ToWorkspaceSearchHit(item.PluginId, item.Hit))
+                    hits.Select(item =>
+                        ControlProtoMappers.ToWorkspaceSearchHit(item.PluginId, item.Hit, item.TargetPath)
+                    )
                 );
                 return response;
             },
             logger
+        );
+
+    public override Task<AddWorkspaceSpaceResponse> AddWorkspaceSpace(
+        AddWorkspaceSpaceRequest request,
+        ServerCallContext context
+    ) =>
+        Task.FromResult(
+            ApiErrors.Run(
+                () =>
+                {
+                    if (string.IsNullOrWhiteSpace(request.DisplayName))
+                        throw RpcErrors.Create(
+                            StatusCode.InvalidArgument,
+                            "INVALID_SPACE",
+                            "A space display name is required."
+                        );
+                    var created = accessManagement.CreateWorkspaceSpace(
+                        request.DisplayName,
+                        string.IsNullOrWhiteSpace(request.SpaceId) ? null : request.SpaceId,
+                        request.Shared
+                    );
+                    broadcaster.Publish("host", AccessChangedEvent);
+                    return new AddWorkspaceSpaceResponse { Space = ControlProtoMappers.ToSpaceInfo(created) };
+                },
+                logger
+            )
         );
 
     public override Task<InspectAccessResponse> InspectAccess(
@@ -103,7 +131,16 @@ internal sealed partial class ControlServiceEndpoint
                             "Username, URI, and mode are required."
                         );
                     var mode = ParseGrantMode(request.Mode);
-                    var updated = accessManagement.ConfigureGrant(request.Username, request.Uri, mode);
+                    var subjectKind = string.IsNullOrWhiteSpace(request.SubjectKind)
+                        ? "principal"
+                        : request.SubjectKind;
+                    var updated = accessManagement.ConfigureGrant(
+                        request.Username,
+                        request.Uri,
+                        mode,
+                        subjectKind,
+                        request.Denied
+                    );
                     broadcaster.Publish("host", AccessChangedEvent);
                     return new ConfigureAccessGrantResponse
                     {
@@ -111,19 +148,89 @@ internal sealed partial class ControlServiceEndpoint
                         Uri = updated.Uri,
                         CanRead = updated.CanRead,
                         CanWrite = updated.CanWrite,
+                        CanManage = updated.CanManage,
+                        Denied = updated.IsDeny,
+                        SubjectKind = updated.SubjectKind,
                     };
                 },
                 logger
             )
         );
 
+    public override Task<IssueAccessApiKeyResponse> IssueAccessApiKey(
+        IssueAccessApiKeyRequest request,
+        ServerCallContext context
+    ) =>
+        Task.FromResult(
+            ApiErrors.Run(
+                () =>
+                {
+                    if (string.IsNullOrWhiteSpace(request.DisplayName) || string.IsNullOrWhiteSpace(request.MaxMode))
+                        throw RpcErrors.Create(
+                            StatusCode.InvalidArgument,
+                            "INVALID_API_KEY",
+                            "Display name and max mode are required."
+                        );
+                    int? ttlHours = null;
+                    if (request.ExpireTime is not null)
+                    {
+                        var remaining = request.ExpireTime.ToDateTimeOffset() - DateTimeOffset.UtcNow;
+                        if (remaining <= TimeSpan.Zero)
+                            throw RpcErrors.Create(
+                                StatusCode.InvalidArgument,
+                                "INVALID_API_KEY",
+                                "API key expiration must be in the future."
+                            );
+                        ttlHours = Math.Max(1, (int)Math.Ceiling(remaining.TotalHours));
+                    }
+                    var issued = accessManagement.CreateApiKey(
+                        request.DisplayName,
+                        ParseGrantMode(request.MaxMode),
+                        string.IsNullOrWhiteSpace(request.ScopedSpace) ? null : request.ScopedSpace,
+                        ttlHours
+                    );
+                    broadcaster.Publish("host", AccessChangedEvent);
+                    return new IssueAccessApiKeyResponse
+                    {
+                        Token = issued.Token,
+                        ApiKey = ControlProtoMappers.ToManagedApiKeyInfo(issued.ApiKey),
+                    };
+                },
+                logger
+            )
+        );
+
+    public override Task<RevokeAccessApiKeyResponse> RevokeAccessApiKey(
+        RevokeAccessApiKeyRequest request,
+        ServerCallContext context
+    ) =>
+        Task.FromResult(
+            ApiErrors.Run(
+                () =>
+                {
+                    if (string.IsNullOrWhiteSpace(request.KeyId))
+                        throw RpcErrors.Create(
+                            StatusCode.InvalidArgument,
+                            "INVALID_API_KEY",
+                            "API key ID is required."
+                        );
+                    accessManagement.RevokeApiKey(request.KeyId);
+                    broadcaster.Publish("host", AccessChangedEvent);
+                    return new RevokeAccessApiKeyResponse();
+                },
+                logger
+            )
+        );
+
     private static AccessMode ParseGrantMode(string mode) =>
-        mode.Trim().ToLowerInvariant() switch
+        mode.Trim().ToUpperInvariant() switch
         {
-            "read" => AccessMode.Read,
-            "write" => AccessMode.Write,
-            "read-write" => AccessMode.Read | AccessMode.Write,
-            "none" => AccessMode.None,
-            _ => throw new ArgumentException("Choose read, write, read-write, or none.", nameof(mode)),
+            "READ" => AccessMode.Read,
+            "WRITE" => AccessMode.Write,
+            "READ-WRITE" or "READWRITE" => AccessMode.ReadWrite,
+            "MANAGE" => AccessMode.Manage,
+            "ALL" => AccessMode.All,
+            "NONE" => AccessMode.None,
+            _ => throw new ArgumentException("Choose read, write, read-write, manage, all, or none.", nameof(mode)),
         };
 }

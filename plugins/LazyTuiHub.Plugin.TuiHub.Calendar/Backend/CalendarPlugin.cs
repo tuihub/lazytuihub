@@ -12,6 +12,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 
 internal sealed class CalendarPlugin : IApplicationPlugin
 {
+    private const string CalendarPageId = "calendar";
     private static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(30);
 
     public void Configure(PluginRegistration registration)
@@ -79,16 +80,29 @@ internal sealed class CalendarPlugin : IApplicationPlugin
 
         registration.Pages.Add(
             new(
-                "calendar",
+                CalendarPageId,
                 "Calendar",
-                "calendar",
+                CalendarPageId,
                 new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Read),
                 Order: 30,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "日历" }
             )
         );
+        var calendarKey = ResourceUri.PluginKey(PluginProject.Id);
+        registration.ResourceLinks.Add(
+            new(
+                calendarKey,
+                "calendars/{calendar}/events/{event}",
+                CalendarPageId,
+                "?event=calendars/{calendar}/events/{event}&date={?date}"
+            )
+        );
+        registration.ResourceLinks.Add(
+            new(calendarKey, "calendars/{calendar}", CalendarPageId, "?calendar=calendars/{calendar}")
+        );
+        registration.ResourceLinks.Add(new(calendarKey, "calendars", CalendarPageId, ""));
 
-        registration.AddCapabilities<CalendarOperations>("calendar");
+        registration.AddCapabilities<CalendarOperations>(CalendarPageId);
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<CalendarServiceEndpoint>();
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(

@@ -1,5 +1,5 @@
 {
-  "path": ["src", "plugins"],
+  "path": ["src", "plugins", "examples"],
   "format": ["csharp"],
   "minTokens": 150,
   "minLines": 1,

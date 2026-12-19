@@ -98,7 +98,7 @@ internal static class ControlProtoMappers
         {
             Type = reference.Type,
             Key = reference.Key,
-            Account = reference.Account,
+            Space = reference.Space,
         };
 
     public static WorkflowOutput ToWorkflowOutput(DataPacket packet) =>
@@ -120,14 +120,56 @@ internal static class ControlProtoMappers
         return proto;
     }
 
-    public static WorkspaceSearchHit ToWorkspaceSearchHit(string pluginId, PluginSearchHit hit) =>
+    public static WorkspaceSearchHit ToWorkspaceSearchHit(string pluginId, PluginSearchHit hit, string targetPath) =>
         new()
         {
             PluginId = pluginId,
             Category = hit.Category,
             Title = hit.Title,
             Subtitle = hit.Subtitle ?? string.Empty,
-            TargetPath = hit.TargetPath,
+            TargetPath = targetPath,
+            ResourceUri = hit.ResourceUri,
+        };
+
+    public static ClientAuthDescriptorInfo ToAuthDescriptorInfo(ClientAuthDescriptor descriptor) =>
+        new()
+        {
+            Mode = descriptor.Mode,
+            ProviderId = descriptor.ProviderId,
+            DisplayName = descriptor.DisplayName,
+            LoginUri = descriptor.LoginUri,
+        };
+
+    public static SpaceInfo ToSpaceInfo(AccessibleSpace space) =>
+        new()
+        {
+            SpaceId = space.SpaceId,
+            DisplayName = space.DisplayName,
+            DefaultSpace = space.IsDefault,
+            CanManage = space.CanManage,
+            Shared = space.IsShared,
+        };
+
+    public static WebResourceLinkSummary ToWebResourceLinkSummary(string viewerPluginId, DeclaredResourceLink link) =>
+        new()
+        {
+            ViewerPluginId = viewerPluginId,
+            PluginKey = link.PluginKey,
+            ResourcePattern = link.ResourcePattern,
+            PageId = link.PageId,
+            SubPathTemplate = link.SubPathTemplate,
+        };
+
+    public static ManagedApiKeyInfo ToManagedApiKeyInfo(ManagedApiKeyRecord key) =>
+        new()
+        {
+            KeyId = key.KeyId,
+            DisplayName = key.DisplayName,
+            Principal = key.PrincipalName,
+            MaxMode = key.MaxMode,
+            ScopedSpace = key.ScopedSpace,
+            ExpireTime = key.ExpiresAt is { } expires ? ProtoTimestamp.FromDateTimeOffset(expires) : null,
+            CreateTime = ProtoTimestamp.FromDateTimeOffset(key.CreatedAt),
         };
 
     public static InspectAccessResponse ToInspectAccessResponse(AccessManagementSnapshot snapshot)
@@ -137,7 +179,11 @@ internal static class ControlProtoMappers
             AccessEnabled = snapshot.AccessEnabled,
             CanManageUsers = snapshot.CanManageUsers,
             CanManageDevices = snapshot.CanManageDevices,
-            CanManageAccountGrants = snapshot.CanManageAccountGrants,
+            CanManageSpaceGrants = snapshot.CanManageSpaceGrants,
+            PermissionProviderId = snapshot.PermissionProviderId,
+            SupportsDirectGrants = snapshot.SupportsDirectGrants,
+            SupportsPasswordUsers = snapshot.SupportsPasswordUsers,
+            SupportsApiKeys = snapshot.SupportsApiKeys,
         };
         response.OwnedDevices.AddRange(snapshot.OwnedDevices);
         response.Users.AddRange(snapshot.Users.Select(ToManagedUserInfo));
@@ -149,8 +195,15 @@ internal static class ControlProtoMappers
                 Uri = grant.Uri,
                 CanRead = grant.CanRead,
                 CanWrite = grant.CanWrite,
+                CanManage = grant.CanManage,
+                Denied = grant.IsDeny,
+                SubjectKind = grant.SubjectKind,
             })
         );
+        if (snapshot.Spaces is not null)
+            response.Spaces.AddRange(snapshot.Spaces.Select(ToSpaceInfo));
+        if (snapshot.ApiKeys is not null)
+            response.ApiKeys.AddRange(snapshot.ApiKeys.Select(ToManagedApiKeyInfo));
         return response;
     }
 
@@ -159,7 +212,7 @@ internal static class ControlProtoMappers
         {
             UserId = user.UserId,
             Username = user.Username,
-            Account = user.Account,
+            DefaultSpace = user.DefaultSpace,
         };
 
     public static ManagedDeviceInfo ToManagedDeviceInfo(ManagedDeviceRecord device) =>
@@ -167,7 +220,7 @@ internal static class ControlProtoMappers
         {
             Device = device.Device,
             OwnerUsername = device.OwnerUsername,
-            OwnerAccount = device.OwnerAccount,
+            OwnerSpace = device.OwnerSpace,
         };
 
     public static WorkflowNodeProgress ToNodeProgress(NodeProgress item)

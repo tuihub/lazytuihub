@@ -185,7 +185,7 @@ internal sealed class GamesServiceEndpoint(
                     return response;
                 }
 
-                var scope = $"{access.Account}:games:catalog:{request.Provider}:{request.Query}";
+                var scope = $"{access.Space}:games:catalog:{request.Provider}:{request.Query}";
                 var offsetText = tokens.Decode(scope, request.PageToken, "0");
                 if (!int.TryParse(offsetText, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
                     throw RpcErrors.Create(
@@ -264,7 +264,7 @@ internal sealed class GamesServiceEndpoint(
                         "pendingConnections",
                         "INVALID_PENDING_CONNECTION_NAME"
                     );
-                    var status = pending.GetStatus(pendingId, access.Account);
+                    var status = pending.GetStatus(pendingId, access.Space);
                     return new InspectPendingConnectionResponse
                     {
                         Status = status.Status,

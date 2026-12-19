@@ -16,15 +16,16 @@ function discoverTargets() {
     targets.push({ dir: hostWebDir, config: hostConfig });
   }
 
-  const pluginsDir = join(repoRoot, 'plugins');
-  if (existsSync(pluginsDir)) {
-    const pluginNames = readdirSync(pluginsDir, { withFileTypes: true })
+  for (const container of ['plugins', 'examples']) {
+    const containerDir = join(repoRoot, container);
+    if (!existsSync(containerDir)) continue;
+    const projectNames = readdirSync(containerDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort((left, right) => left.localeCompare(right));
 
-    for (const pluginName of pluginNames) {
-      const webDir = join(pluginsDir, pluginName, 'web');
+    for (const projectName of projectNames) {
+      const webDir = join(containerDir, projectName, 'web');
       if (existsSync(join(webDir, 'package.json'))) {
         targets.push({ dir: webDir, config: pluginConfig });
       }

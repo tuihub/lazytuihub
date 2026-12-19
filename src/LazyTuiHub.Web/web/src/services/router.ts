@@ -8,6 +8,7 @@ interface RouterLocation {
 
 type AppRoute =
   | { kind: 'home' }
+  | { kind: 'open' }
   | { kind: 'plugin'; pluginId: string; pageId: string; basePath: string; subPath: string }
   | { kind: 'nodes' }
   | { kind: 'workflows'; workflow?: string }
@@ -81,6 +82,9 @@ export function parseRoute(pathname: string): AppRoute {
     pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
   if (normalized === '/' || normalized === '') {
     return { kind: 'home' };
+  }
+  if (normalized === '/open') {
+    return { kind: 'open' };
   }
   if (normalized === '/nodes') {
     return { kind: 'nodes' };

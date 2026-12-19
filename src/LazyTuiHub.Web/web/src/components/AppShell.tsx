@@ -6,6 +6,8 @@ import {
   Divider,
   Heading,
   InlineAlert,
+  Picker,
+  PickerItem,
   ProgressCircle,
   StatusLight,
   Text,
@@ -35,6 +37,7 @@ import {
   inspectWorkspaceStatus,
   resolvePageTitle,
 } from '../services/controlApi';
+import { openResourceUri } from '../services/deepLinks';
 import { webEventStream } from '../services/eventStream';
 import { hostMediaPlayer } from '../services/mediaPlayer';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
@@ -161,8 +164,8 @@ export function AppShell() {
   const mobileNavOpen = useShellStore((state) => state.mobileNavOpen);
   const setMobileNavOpen = useShellStore((state) => state.setMobileNavOpen);
   const authToken = useShellStore((state) => state.authToken);
-  const selectedAccount = useShellStore((state) => state.selectedAccount);
-  const setSelectedAccount = useShellStore((state) => state.setSelectedAccount);
+  const selectedSpace = useShellStore((state) => state.selectedSpace);
+  const setSelectedSpace = useShellStore((state) => state.setSelectedSpace);
   const clearSession = useShellStore((state) => state.clearSession);
   const sseStatus = useShellStore((state) => state.sseStatus);
   const pageBadges = useShellStore((state) => state.pageBadges);
@@ -182,10 +185,17 @@ export function AppShell() {
 
   const accessEnabled = statusQuery.data?.accessEnabled ?? false;
   const clusterId = statusQuery.data?.clusterId || 'local';
-  const requiresSignIn = statusQuery.isSuccess && accessEnabled && !authToken;
+  const authDescriptor = statusQuery.data?.authDescriptor ?? {
+    mode: accessEnabled ? 'form' : 'none',
+    providerId: accessEnabled ? 'session' : 'local',
+    displayName: '',
+    loginUri: '',
+  };
+  const requiresSignIn =
+    statusQuery.isSuccess && accessEnabled && authDescriptor.mode !== 'none' && !authToken;
 
   const bootstrapQuery = useQuery({
-    queryKey: ['host-bootstrap', authToken ?? 'local', selectedAccount ?? 'default'],
+    queryKey: ['host-bootstrap', authToken ?? 'local', selectedSpace ?? 'default'],
     queryFn: bootstrapWorkspace,
     enabled: statusQuery.isSuccess && !requiresSignIn,
     retry: false,
@@ -200,7 +210,7 @@ export function AppShell() {
       return;
     }
 
-    const key = `${bootstrap.cluster.id}:${authToken ?? 'local'}:${selectedAccount ?? ''}`;
+    const key = `${bootstrap.cluster.id}:${authToken ?? 'local'}:${selectedSpace ?? ''}`;
     webEventStream.start(key);
 
     const unsubscribe = webEventStream.subscribe((event) => {
@@ -226,9 +236,9 @@ export function AppShell() {
       unsubscribe();
       webEventStream.stop();
     };
-  }, [bootstrap, requiresSignIn, authToken, selectedAccount, queryClient]);
+  }, [bootstrap, requiresSignIn, authToken, selectedSpace, queryClient]);
 
-  // Clear active media when signed out, account changes, or owning plugin becomes inactive.
+  // Clear active media when signed out, space changes, or owning plugin becomes inactive.
   useEffect(() => {
     const owner = hostMediaPlayer.getSnapshot().ownerPluginId;
     if (!owner) {
@@ -241,16 +251,30 @@ export function AppShell() {
 
   useEffect(() => {
     void authToken;
-    void selectedAccount;
+    void selectedSpace;
+    lastHrefBySectionRef.current = {};
     hostMediaPlayer.clear();
-  }, [authToken, selectedAccount]);
+  }, [authToken, selectedSpace]);
 
-  // Redirect home route to first available plugin page or system view.
+  // Redirect home route to first available plugin page or system view, and handle /open?uri=... deep-links.
   useEffect(() => {
-    if (bootstrap && route.kind === 'home') {
-      appRouter.navigate(defaultRouteFor(bootstrap, locale), { replace: true });
+    if (!bootstrap) {
+      return;
     }
-  }, [bootstrap, route.kind, locale]);
+    if (route.kind === 'home') {
+      appRouter.navigate(defaultRouteFor(bootstrap, locale), { replace: true });
+      return;
+    }
+    if (route.kind === 'open') {
+      const uri = new URLSearchParams(location.search).get('uri')?.trim() ?? '';
+      const opened = uri
+        ? openResourceUri(uri, bootstrap, { t, queryClient, replace: true })
+        : false;
+      if (!opened) {
+        appRouter.navigate(defaultRouteFor(bootstrap, locale), { replace: true });
+      }
+    }
+  }, [bootstrap, route.kind, location.search, locale, t, queryClient]);
 
   // Close mobile drawer when route changes.
   useEffect(() => {
@@ -297,6 +321,7 @@ export function AppShell() {
     return (
       <SignInView
         clusterId={clusterId}
+        authDescriptor={authDescriptor}
         onAuthenticated={() => {
           void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
         }}
@@ -331,11 +356,11 @@ export function AppShell() {
             <Button variant="accent" onPress={() => void bootstrapQuery.refetch()}>
               {t('common.retry')}
             </Button>
-            {selectedAccount ? (
+            {selectedSpace ? (
               <Button
                 variant="secondary"
                 onPress={() => {
-                  setSelectedAccount(null);
+                  setSelectedSpace(null);
                   void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
                 }}
               >
@@ -470,6 +495,35 @@ export function AppShell() {
               </>
             ) : null}
           </button>
+          {!sidebarCollapsed && bootstrap.accessibleSpaces.length > 1 ? (
+            <div style={{ marginTop: 8 }}>
+              <Picker
+                aria-label={t('shell.spaceSwitcherAria')}
+                size="S"
+                selectedKey={bootstrap.session.space}
+                onSelectionChange={(key) => {
+                  if (typeof key !== 'string' || key === bootstrap.session.space) {
+                    return;
+                  }
+                  const chosen = bootstrap.accessibleSpaces.find((item) => item.spaceId === key);
+                  lastHrefBySectionRef.current = {};
+                  if (route.kind === 'plugin') {
+                    appRouter.navigate(route.basePath, { replace: true });
+                  }
+                  setSelectedSpace(chosen?.defaultSpace ? null : key);
+                  hostMediaPlayer.clear();
+                  void queryClient.invalidateQueries();
+                }}
+                styles={style({ width: 'full' })}
+              >
+                {bootstrap.accessibleSpaces.map((space) => (
+                  <PickerItem key={space.spaceId} id={space.spaceId} textValue={space.displayName}>
+                    {space.displayName}
+                  </PickerItem>
+                ))}
+              </Picker>
+            </div>
+          ) : null}
         </div>
 
         <nav className="lth-sidebar-nav" aria-label={t('shell.nav.primarySectionsAria')}>
@@ -601,9 +655,9 @@ export function AppShell() {
               {bootstrap.accessEnabled ? (
                 <div
                   className="lth-footer-account"
-                  title={t('shell.footer.accountTitle', { account: bootstrap.session.account })}
+                  title={t('shell.footer.accountTitle', { account: bootstrap.session.space })}
                 >
-                  {bootstrap.session.username} · {bootstrap.session.account}
+                  {bootstrap.session.username} · {bootstrap.session.space}
                 </div>
               ) : null}
             </div>
@@ -669,6 +723,7 @@ export function AppShell() {
                 accessEnabled={bootstrap.accessEnabled}
                 session={bootstrap.session}
                 activePluginIds={bootstrap.activePluginIds}
+                onOpenResource={(uri) => openResourceUri(uri, bootstrap, { t, queryClient })}
               />
             ) : (
               <div className={fullCenter}>

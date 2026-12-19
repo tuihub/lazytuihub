@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using LazyTuiHub.Access;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Execution;
@@ -53,6 +54,8 @@ internal static class HostComposition
             var hostMigrationState = HostMigrations.Apply(database, new SchemaMigrator(database));
             var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
             services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
+            services.AddSingleton(TimeProvider.System);
+            services.AddHttpContextAccessor();
             ClusterConfiguration.Register(services, configuration);
             services.AddSingleton(_ =>
             {
@@ -69,42 +72,25 @@ internal static class HostComposition
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
                 return client;
             });
+
+            var worker = configuration.GetValue<bool>("worker");
             var enabled = configuration.GetValue<bool>("Access:Enabled");
-            var authority =
-                enabled && !configuration.GetValue<bool>("worker")
-                    ? new AccountAuthority(database, configuration, TimeProvider.System)
-                    : null;
+            var authority = !worker
+                ? new AccountAuthority(database, configuration, TimeProvider.System, accessEnabled: enabled)
+                : null;
             if (authority is not null)
                 services.AddSingleton(authority);
-            AccessPrincipal? principal = null;
-            if (attachCliSession && authority is not null)
-            {
-                var session = new ClientSession(configuration["Access:Session"]);
-                void SetPrincipal()
-                {
-                    var account = configuration["Access:Account"];
-                    var selectedAccount = string.IsNullOrEmpty(account) ? null : account;
-                    var authenticated = session.Token is { } token
-                        ? authority.Authenticate(token, selectedAccount)
-                        : null;
-                    Volatile.Write(ref principal, authenticated);
-                }
-                try
-                {
-                    SetPrincipal();
-                }
-                catch (AccessRequiredException)
-                {
-                    session.SignOut();
-                }
-                session.Changed += (_, _) => SetPrincipal();
-                services.AddSingleton(session);
-            }
+
+            var sessionHolder = new CliPrincipalHolder(authority, configuration, attachCliSession);
+            if (sessionHolder.Session is not null)
+                services.AddSingleton(sessionHolder.Session);
+            services.AddSingleton(sessionHolder);
+
             plugins = new PluginRuntime(
                 database,
                 configuration,
                 PluginDirectory(configuration),
-                new ResourceAccess(singleAccount: !enabled, sessionPrincipal: () => Volatile.Read(ref principal)),
+                new ResourceAccess(singleSpace: !enabled, sessionPrincipal: sessionHolder.GetPrincipal),
                 Operations.WorkspaceCapabilities.Groups,
                 hostMigrationState
             );
@@ -112,7 +98,8 @@ internal static class HostComposition
             services.AddSingleton(provider => new MediaTicketService(
                 provider.GetRequiredService<IDataProtectionProvider>(),
                 provider.GetRequiredService<ResourceAccess>(),
-                TimeProvider.System,
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<IHttpContextAccessor>(),
                 authority
             ));
             services.AddSingleton<IMediaTicketService>(provider => provider.GetRequiredService<MediaTicketService>());
@@ -132,6 +119,65 @@ internal static class HostComposition
             else
                 database.Dispose();
             throw;
+        }
+    }
+
+    internal sealed class CliPrincipalHolder
+    {
+        private readonly AccountAuthority? authority;
+        private readonly IConfiguration configuration;
+        private readonly bool enabled;
+        private AccessPrincipal? principal;
+
+        public ClientSession? Session { get; }
+
+        public CliPrincipalHolder(AccountAuthority? authority, IConfiguration configuration, bool attachCliSession)
+        {
+            this.authority = authority;
+            this.configuration = configuration;
+            enabled = attachCliSession && authority is not null;
+            if (enabled && authority!.AccessEnabled)
+            {
+                Session = new ClientSession(configuration["Access:Session"]);
+                Session.Changed += (_, _) => Refresh();
+            }
+            Refresh();
+        }
+
+        public AccessPrincipal? GetPrincipal() => Volatile.Read(ref principal);
+
+        public void Refresh()
+        {
+            if (!enabled || authority is null)
+                return;
+            var space = configuration["Access:Space"];
+            var selectedSpace = string.IsNullOrEmpty(space) ? null : space;
+            if (!authority.AccessEnabled)
+            {
+                if (selectedSpace is null)
+                {
+                    Volatile.Write(ref principal, null);
+                    return;
+                }
+                var env = new AccessRequestEnvironment(
+                    IPAddress.Loopback,
+                    DateTimeOffset.UtcNow,
+                    IsHttps: false,
+                    RequestedSpace: selectedSpace
+                );
+                Volatile.Write(ref principal, authority.AuthenticateEnvironment(env).Principal);
+                return;
+            }
+            try
+            {
+                var authenticated = Session?.Token is { } token ? authority.Authenticate(token, selectedSpace) : null;
+                Volatile.Write(ref principal, authenticated);
+            }
+            catch (AccessRequiredException)
+            {
+                Session?.SignOut();
+                Volatile.Write(ref principal, null);
+            }
         }
     }
 }

@@ -12,7 +12,8 @@
       "./.agents/scripts/remark-bilingual-structure.mjs",
       {
         "unpairedFiles": ["AGENTS.md", "SKILL.md"],
-        "unpairedPaths": ["/docs/api/"]
+        "unpairedPaths": ["/docs/api/", "/docs/README.md"],
+        "pairedTrees": [["docs/zh", "docs/en"]]
       }
     ],
     [

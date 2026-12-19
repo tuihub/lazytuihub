@@ -214,3 +214,71 @@ test('the English API exception is scoped to its root directory and retains Mark
   assert.match(result.output, /heading-increment/);
   assert.doesNotMatch(result.output, /filename\s+bilingual|missing-partner\s+bilingual/);
 });
+
+function lintWithConfig(directory, files = ['.']) {
+  const result = spawnSync(
+    process.execPath,
+    [cli, '--ext', 'md', '--frail', '--no-stdout', '--no-color', ...files],
+    { cwd: directory, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+test('paired locale trees match mirrored .md files and reject language suffixes inside them', async (t) => {
+  const config = JSON.stringify({
+    plugins: [
+      gfm,
+      frontmatter,
+      [
+        plugin,
+        {
+          unpairedFiles: ['AGENTS.md'],
+          unpairedPaths: ['/docs/api/', '/docs/README.md'],
+          pairedTrees: [['docs/zh', 'docs/en']],
+        },
+      ],
+    ],
+  });
+
+  const directory = await fixture(t, {
+    '.remarkrc.json': config,
+    'docs/README.md': '# Docs\n',
+    'docs/zh/plugins/quickstart.md':
+      '---\ntitle: 快速开始\ndescription: 第一个插件。\n---\n\n## 安装\n\n```csharp\nConsole.WriteLine("你好");\n```\n',
+    'docs/en/plugins/quickstart.md':
+      '---\ntitle: Quickstart\ndescription: First plugin.\n---\n\n## Install\n\n```csharp\nConsole.WriteLine("Hello");\n```\n',
+  });
+  let result = lintWithConfig(directory);
+  assert.equal(result.status, 0, result.output);
+
+  await writeFile(
+    path.join(directory, 'docs/en/plugins/quickstart.md'),
+    '---\ntitle: Quickstart\n---\n\n### Install\n\n```csharp\nConsole.WriteLine("Hello");\n```\n',
+  );
+  result = lintWithConfig(directory);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /headings\s+bilingual/);
+  assert.match(result.output, /docs\/(?:en|zh)\/plugins\/quickstart\.md/);
+
+  await writeFile(
+    path.join(directory, 'docs/en/plugins/quickstart.md'),
+    '---\ntitle: Quickstart\n---\n\n## Install\n\n```csharp\nConsole.WriteLine("Hello");\n```\n',
+  );
+  await writeFile(
+    path.join(directory, 'docs/zh/plugins/orphan.md'),
+    '---\ntitle: 孤立页\n---\n\n## 说明\n',
+  );
+  result = lintWithConfig(directory, ['docs/zh/plugins/orphan.md']);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /missing-partner\s+bilingual/);
+  assert.match(result.output, /docs\/en\/plugins\/orphan\.md/);
+
+  await writeFile(
+    path.join(directory, 'docs/zh/plugins/bad.zh.md'),
+    '---\ntitle: 错误命名\n---\n\n## 说明\n',
+  );
+  result = lintWithConfig(directory, ['docs/zh/plugins/bad.zh.md']);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /filename\s+bilingual/);
+});

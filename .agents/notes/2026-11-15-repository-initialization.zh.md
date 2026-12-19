@@ -3,6 +3,7 @@ status: superseded
 category: repository
 superseded_by:
     - 2026-11-24-dotnet-lts.zh.md
+    - 2026-12-19-documentation-boundaries-and-starlight-layout.zh.md
 ---
 # 仓库初始化约定
 

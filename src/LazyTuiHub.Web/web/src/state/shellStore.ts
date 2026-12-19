@@ -9,7 +9,7 @@ const STORAGE_KEYS = {
   localePreference: 'lth:host:localePreference',
   sidebarCollapsed: 'lth:host:sidebarCollapsed',
   authToken: 'lth:host:authToken',
-  selectedAccount: 'lth:host:selectedAccount',
+  selectedSpace: 'lth:host:selectedSpace',
 } as const;
 
 export type SupportedLocale = 'en-US' | 'zh-CN';
@@ -61,6 +61,27 @@ function writeStorage(key: string, value: string | null): void {
   }
 }
 
+function readTabStorage(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key) ?? window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeTabStorage(key: string, value: string | null): void {
+  try {
+    if (value === null) {
+      window.sessionStorage.removeItem(key);
+      window.localStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
 function initialColorScheme(): ColorScheme {
   const saved = readStorage(STORAGE_KEYS.colorScheme);
   if (saved === 'light' || saved === 'dark') {
@@ -106,7 +127,7 @@ interface ShellState {
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   authToken: string | null;
-  selectedAccount: string | null;
+  selectedSpace: string | null;
   authNotice: AuthNoticeCode;
   sseStatus: SseConnectionState;
   pageBadges: Record<string, number | null>;
@@ -122,8 +143,8 @@ interface ShellState {
   refreshSystemLocale(): void;
   toggleSidebar(): void;
   setMobileNavOpen(open: boolean): void;
-  setCredentials(token: string, selectedAccount?: string | null): void;
-  setSelectedAccount(account: string | null): void;
+  setCredentials(token: string, selectedSpace?: string | null): void;
+  setSelectedSpace(space: string | null): void;
   clearSession(notice?: AuthNoticeCode): void;
   setSseStatus(status: SseConnectionState): void;
   setPageBadge(pluginId: string, pageId: string, count: number | null): void;
@@ -147,7 +168,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   sidebarCollapsed: readStorage(STORAGE_KEYS.sidebarCollapsed) === 'true',
   mobileNavOpen: false,
   authToken: readStorage(STORAGE_KEYS.authToken),
-  selectedAccount: readStorage(STORAGE_KEYS.selectedAccount),
+  selectedSpace: readTabStorage(STORAGE_KEYS.selectedSpace),
   authNotice: null,
   sseStatus: 'disconnected',
   pageBadges: {},
@@ -202,33 +223,33 @@ export const useShellStore = create<ShellState>((set, get) => ({
 
   setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
 
-  setCredentials: (token, selectedAccount) => {
+  setCredentials: (token, selectedSpace) => {
     writeStorage(STORAGE_KEYS.authToken, token);
-    const trimmedAccount = selectedAccount?.trim() ? selectedAccount.trim() : null;
-    writeStorage(STORAGE_KEYS.selectedAccount, trimmedAccount);
+    const trimmedSpace = selectedSpace?.trim() ? selectedSpace.trim() : null;
+    writeTabStorage(STORAGE_KEYS.selectedSpace, trimmedSpace);
     set({
       authToken: token,
-      selectedAccount: trimmedAccount,
+      selectedSpace: trimmedSpace,
       authNotice: null,
     });
   },
 
-  setSelectedAccount: (account) => {
-    const trimmed = account?.trim() ? account.trim() : null;
-    writeStorage(STORAGE_KEYS.selectedAccount, trimmed);
-    set({ selectedAccount: trimmed });
+  setSelectedSpace: (space) => {
+    const trimmed = space?.trim() ? space.trim() : null;
+    writeTabStorage(STORAGE_KEYS.selectedSpace, trimmed);
+    set({ selectedSpace: trimmed });
   },
 
   clearSession: (notice = null) => {
     writeStorage(STORAGE_KEYS.authToken, null);
-    writeStorage(STORAGE_KEYS.selectedAccount, null);
+    writeTabStorage(STORAGE_KEYS.selectedSpace, null);
     const pending = get().directoryPrompt;
     if (pending) {
       pending.resolve(null);
     }
     set({
       authToken: null,
-      selectedAccount: null,
+      selectedSpace: null,
       authNotice: notice,
       sseStatus: 'disconnected',
       pageBadges: {},

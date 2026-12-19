@@ -10,7 +10,7 @@ category: architecture
 
 MVP 合入 `main` 前所有技术与架构选择均保持临时性：以最终交付为目标自由替换原型代码、图定义与 SQLite Schema，不做历史原型兼容，同时遵守已冻结的仓库／API Note 生命周期（[项目约定](../../AGENTS.md)）。关联 MVP 契约见[节点执行](2026-11-17-mvp-node-execution.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)和[多节点协调](2026-11-19-mvp-coordination.zh.md)。
 
-LazyTuiHub 是遵循[API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
+LazyTuiHub 是遵循[API 传输与路由](2026-12-16-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
 
 | 层级／模块 | 职责 |
 | --- | --- |

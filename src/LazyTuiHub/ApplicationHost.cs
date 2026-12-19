@@ -36,8 +36,11 @@ public static class ApplicationHost
                 plugins.Tasks.MarkDisabled("Account access mode requires explicit refresh.");
             ConfigureServerHost(builder, worker, accessEnabled);
             app = builder.Build();
-            app.Services.GetRequiredService<PluginRuntime>().Activate(app.Services, worker ? null : app);
-            MapServerEndpoints(app, worker, accessEnabled);
+            var runtime = app.Services.GetRequiredService<PluginRuntime>();
+            runtime.Activate(app.Services, worker ? null : app);
+            if (!worker)
+                app.Services.GetRequiredService<AccountAuthority>().BindPluginProviders(runtime, app.Services);
+            MapServerEndpoints(app, worker);
             return app;
         }
         catch
@@ -56,11 +59,8 @@ public static class ApplicationHost
             builder.Services.AddSingleton<IWorkerApi, WorkerApplication>();
         else
         {
-            if (accessEnabled)
-            {
-                builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
-                builder.Services.AddSingleton<LazyTuiHub.Web.Access.IAccountManagement, AccountManagementService>();
-            }
+            builder.Services.AddSingleton<IWebSessionInspector, WebSessionInspector>();
+            builder.Services.AddSingleton<LazyTuiHub.Web.Access.IAccountManagement, AccountManagementService>();
             builder.Services.AddLazyTuiHubWeb();
             builder.Services.AddHostedService<RetentionCleanupService>();
         }
@@ -71,7 +71,7 @@ public static class ApplicationHost
             builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, DefaultHttpPort));
     }
 
-    private static void MapServerEndpoints(WebApplication app, bool worker, bool accessEnabled)
+    private static void MapServerEndpoints(WebApplication app, bool worker)
     {
         var api = app.MapGroup("/api");
         if (worker)
@@ -79,8 +79,7 @@ public static class ApplicationHost
             WorkerEndpoint.Map(app, api);
             return;
         }
-        if (accessEnabled)
-            AccessHosting.Map(app, api);
+        AccessHosting.Map(app, api);
         app.MapLazyTuiHubWeb(api);
     }
 
@@ -98,6 +97,11 @@ public static class ApplicationHost
         {
             host = builder.Build();
             plugins.Activate(host.Services);
+            if (host.Services.GetService<AccountAuthority>() is { } authority)
+            {
+                authority.BindPluginProviders(plugins, host.Services);
+                host.Services.GetRequiredService<HostComposition.CliPrincipalHolder>().Refresh();
+            }
             return host;
         }
         catch

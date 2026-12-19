@@ -17,31 +17,37 @@ internal sealed class AccessOperations(AccountAuthority authority, ClientSession
         Identity.SignOut();
     }
 
-    [Capability("Create a user and their account.")]
+    [Capability("Create a user and their personal workspace space.")]
     public object CreateUser(string username, SecretInput password)
     {
-        var (user, account) = Authority.CreateUser(Actor, username, password.Read());
-        return new { user, account };
+        var (user, space) = Authority.CreateUser(Actor, username, password.Read());
+        return new { user, space };
     }
+
+    [Capability("Create a new workspace data space.")]
+    public object CreateSpace(string displayName, string? spaceId = null, bool shared = false) =>
+        Authority.CreateWorkspaceSpace(Actor, displayName, spaceId, shared);
 
     [Capability("Assign the owner of a device.")]
     public void SetDeviceOwner(string device, string username) => Authority.SetDeviceOwner(Actor, device, username);
 
-    [Capability("Grant read, write or read-write access to a resource URI.")]
-    public void Grant(string username, string uri, string mode) =>
-        Authority.SetGrant(
-            Actor,
-            username,
-            uri,
-            mode switch
-            {
-                "read" => AccessMode.Read,
-                "write" => AccessMode.Write,
-                "read-write" => AccessMode.Read | AccessMode.Write,
-                _ => throw new ArgumentException("Choose read, write or read-write.", nameof(mode)),
-            }
-        );
+    [Capability("Grant or deny access to a resource URI for a user or group.")]
+    public object Grant(
+        string username,
+        string uri,
+        string mode,
+        string subjectKind = IdentityStore.PrincipalSubjectKind,
+        bool deny = false
+    ) => Authority.SetGrant(Actor, username, uri, IdentityStore.ParseMode(mode), subjectKind, deny);
 
-    [Capability("Remove an explicit resource grant.")]
-    public void Revoke(string username, string uri) => Authority.SetGrant(Actor, username, uri, AccessMode.None);
+    [Capability("Remove an explicit resource rule.")]
+    public void Revoke(string username, string uri, string subjectKind = IdentityStore.PrincipalSubjectKind) =>
+        Authority.SetGrant(Actor, username, uri, AccessMode.None, subjectKind);
+
+    [Capability("Create a scoped API key for the current principal.")]
+    public object CreateApiKey(string displayName, string maxMode, string? scopedSpace = null, int? ttlHours = null) =>
+        Authority.CreateApiKey(Actor, displayName, IdentityStore.ParseMode(maxMode), scopedSpace, ttlHours);
+
+    [Capability("Revoke an existing API key by ID.")]
+    public void RevokeApiKey(string keyId) => Authority.RevokeApiKey(Actor, keyId);
 }

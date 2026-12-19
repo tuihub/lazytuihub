@@ -2,22 +2,15 @@ import {
   ActionButton,
   Badge,
   Button,
-  ButtonGroup,
   Cell,
   Column,
   Content,
-  Dialog,
   DialogContainer,
   Divider,
-  Form,
   Heading,
   InlineAlert,
-  Picker,
-  PickerItem,
   ProgressCircle,
   Row,
-  SegmentedControl,
-  SegmentedControlItem,
   StatusLight,
   TableBody,
   TableHeader,
@@ -31,14 +24,21 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { useHostI18n } from '../../i18n';
 import { formatHostError, revokeSession } from '../../services/apiClient';
 import {
-  addAccessUser,
-  assignDeviceOwner,
   configureAccessGrant,
   inspectAccess,
   inspectCluster,
+  revokeAccessApiKey,
 } from '../../services/controlApi';
+import { hostMediaPlayer } from '../../services/mediaPlayer';
 import { notifyHost, useShellStore } from '../../state/shellStore';
-import type { AccessGrantMode, BootstrapResponse, ManagedUserInfo } from '../../types/api';
+import type { BootstrapResponse, IssuedApiKeyResponse } from '../../types/api';
+import {
+  AssignDeviceDialog,
+  CreateSpaceDialog,
+  CreateUserDialog,
+  GrantAccessDialog,
+  IssueApiKeyDialog,
+} from './AccountSettingsDialogs';
 
 interface AccountSettingsTabProps {
   bootstrap: BootstrapResponse;
@@ -78,13 +78,6 @@ const accountForm = style({
   flexWrap: 'wrap',
 });
 
-const dialogFormStack = style({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-  width: 'full',
-});
-
 const mutedText = style({
   font: 'body-sm',
   color: 'neutral-subdued',
@@ -95,7 +88,7 @@ const monoText = style({
   color: 'body',
 });
 
-const previewBox = style({
+const tokenPreview = style({
   padding: 12,
   borderRadius: 'default',
   backgroundColor: 'layer-1',
@@ -104,6 +97,7 @@ const previewBox = style({
   borderColor: 'gray-200',
   font: 'code-xs',
   wordBreak: 'break-all',
+  marginTop: 8,
 });
 
 const centerRow = style({
@@ -113,31 +107,7 @@ const centerRow = style({
   paddingY: 8,
 });
 
-type GrantPresetKey =
-  | 'articles'
-  | 'rss'
-  | 'games'
-  | 'games-connections'
-  | 'calendar'
-  | 'calendar-connections'
-  | 'custom';
-
-const GRANT_PRESETS: Record<
-  Exclude<GrantPresetKey, 'custom'>,
-  { pluginId: string; collection: string }
-> = {
-  articles: { pluginId: 'lazytuihub.plugin.tuihub.articles', collection: 'articles' },
-  rss: { pluginId: 'lazytuihub.plugin.tuihub.rss', collection: 'feeds' },
-  games: { pluginId: 'lazytuihub.plugin.tuihub.games', collection: 'games' },
-  'games-connections': { pluginId: 'lazytuihub.plugin.tuihub.games', collection: 'connections' },
-  calendar: { pluginId: 'lazytuihub.plugin.tuihub.calendar', collection: 'calendars' },
-  'calendar-connections': {
-    pluginId: 'lazytuihub.plugin.tuihub.calendar',
-    collection: 'connections',
-  },
-};
-
-function formatSessionExpiry(iso: string, locale: string): string {
+function formatTimestamp(iso: string, locale: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
     return iso;
@@ -148,537 +118,27 @@ function formatSessionExpiry(iso: string, locale: string): string {
   }).format(parsed);
 }
 
-function extractSharedAccounts(bootstrap: BootstrapResponse): string[] {
-  const seen = new Set<string>();
-  const prefix = 'lazytuihub://';
-  for (const grant of bootstrap.session.grants) {
-    if (!grant.uri.startsWith(prefix)) {
-      continue;
-    }
-    const segments = grant.uri.slice(prefix.length).split('/');
-    if (segments.length >= 3 && segments[0] !== 'core' && segments[1] === 'accounts') {
-      const candidate = decodeURIComponent(segments[2]);
-      if (candidate && candidate !== bootstrap.session.account) {
-        seen.add(candidate);
-      }
-    }
-  }
-  return Array.from(seen).sort();
-}
-
-function CreateUserDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const { locale, t } = useHostI18n();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [errorText, setErrorText] = useState<string | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: () => addAccessUser(username.trim(), password),
-    onSuccess: (created) => {
-      notifyHost({
-        tone: 'positive',
-        title: t('settings.access.createUserSuccess', { username: created.username }),
-      });
-      onSuccess();
-      onClose();
-    },
-    onError: (error) => {
-      setErrorText(formatHostError(error, t, t('common.requestFailed'), locale));
-    },
-  });
-
-  const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    if (!username.trim() || !password) {
-      setErrorText(t('settings.access.missingFields'));
-      return;
-    }
-    setErrorText(null);
-    mutation.mutate();
-  };
-
-  return (
-    <Dialog size="M">
-      <Heading slot="title">{t('settings.access.createUserDialogTitle')}</Heading>
-      <Content>
-        <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
-          <div className={dialogFormStack}>
-            {errorText ? (
-              <InlineAlert variant="negative">
-                <Content>{errorText}</Content>
-              </InlineAlert>
-            ) : null}
-            <TextField
-              label={t('auth.usernameLabel')}
-              isRequired
-              autoFocus
-              value={username}
-              onChange={setUsername}
-              styles={style({ width: 'full' })}
-            />
-            <TextField
-              label={t('auth.passwordLabel')}
-              type="password"
-              isRequired
-              value={password}
-              onChange={setPassword}
-              styles={style({ width: 'full' })}
-            />
-          </div>
-        </Form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={onClose} isDisabled={mutation.isPending}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant="accent"
-          isPending={mutation.isPending}
-          isDisabled={mutation.isPending}
-          onPress={() => handleSubmit()}
-        >
-          {t('common.create')}
-        </Button>
-      </ButtonGroup>
-    </Dialog>
-  );
-}
-
-function AssignDeviceDialog({
-  users,
-  suggestedDevices,
-  onClose,
-  onSuccess,
-}: {
-  users: readonly ManagedUserInfo[];
-  suggestedDevices: readonly string[];
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { locale, t } = useHostI18n();
-  const [device, setDevice] = useState(suggestedDevices[0] ?? '');
-  const [username, setUsername] = useState(users[0]?.username ?? '');
-  const [errorText, setErrorText] = useState<string | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: () => assignDeviceOwner(device.trim(), username.trim()),
-    onSuccess: (updated) => {
-      notifyHost({
-        tone: 'positive',
-        title: t('settings.access.assignDeviceSuccess', {
-          device: updated.device,
-          username: updated.ownerUsername,
-        }),
-      });
-      onSuccess();
-      onClose();
-    },
-    onError: (error) => {
-      setErrorText(formatHostError(error, t, t('common.requestFailed'), locale));
-    },
-  });
-
-  const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    if (!device.trim() || !username.trim()) {
-      setErrorText(t('settings.access.missingFields'));
-      return;
-    }
-    setErrorText(null);
-    mutation.mutate();
-  };
-
-  return (
-    <Dialog size="M">
-      <Heading slot="title">{t('settings.access.assignDeviceDialogTitle')}</Heading>
-      <Content>
-        <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
-          <div className={dialogFormStack}>
-            {errorText ? (
-              <InlineAlert variant="negative">
-                <Content>{errorText}</Content>
-              </InlineAlert>
-            ) : null}
-            <TextField
-              label={t('settings.access.deviceIdLabel')}
-              placeholder={t('settings.access.deviceIdPlaceholder')}
-              isRequired
-              autoFocus
-              value={device}
-              onChange={setDevice}
-              styles={style({ width: 'full' })}
-            />
-            {suggestedDevices.length > 0 ? (
-              <div className={inlineCluster}>
-                <Text styles={mutedText}>{t('settings.access.deviceSuggestions')}:</Text>
-                {suggestedDevices.map((candidate) => (
-                  <ActionButton
-                    key={candidate}
-                    size="S"
-                    isQuiet={device !== candidate}
-                    onPress={() => setDevice(candidate)}
-                  >
-                    {candidate}
-                  </ActionButton>
-                ))}
-              </div>
-            ) : null}
-            {users.length > 0 ? (
-              <Picker
-                label={t('settings.access.ownerUsernameLabel')}
-                isRequired
-                selectedKey={username || null}
-                onSelectionChange={(key) => {
-                  if (typeof key === 'string') {
-                    setUsername(key);
-                  }
-                }}
-                styles={style({ width: 'full' })}
-              >
-                {users.map((user) => (
-                  <PickerItem key={user.username} id={user.username} textValue={user.username}>
-                    {user.username}
-                  </PickerItem>
-                ))}
-              </Picker>
-            ) : (
-              <TextField
-                label={t('settings.access.ownerUsernameLabel')}
-                isRequired
-                value={username}
-                onChange={setUsername}
-                styles={style({ width: 'full' })}
-              />
-            )}
-          </div>
-        </Form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={onClose} isDisabled={mutation.isPending}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant="accent"
-          isPending={mutation.isPending}
-          isDisabled={mutation.isPending}
-          onPress={() => handleSubmit()}
-        >
-          {t('common.save')}
-        </Button>
-      </ButtonGroup>
-    </Dialog>
-  );
-}
-
-function GrantAccessDialog({
-  accountId,
-  canManageAccountGrants,
-  ownedDevices,
-  users,
-  onClose,
-  onSuccess,
-}: {
-  accountId: string;
-  canManageAccountGrants: boolean;
-  ownedDevices: readonly string[];
-  users: readonly ManagedUserInfo[];
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { locale, t } = useHostI18n();
-  const initialScope: 'plugin' | 'device' | 'custom' = canManageAccountGrants
-    ? 'plugin'
-    : ownedDevices.length > 0
-      ? 'device'
-      : 'custom';
-  const [scope, setScope] = useState<'plugin' | 'device' | 'custom'>(initialScope);
-  const [username, setUsername] = useState(users[0]?.username ?? '');
-  const [preset, setPreset] = useState<GrantPresetKey>('articles');
-  const [pluginId, setPluginId] = useState(GRANT_PRESETS.articles.pluginId);
-  const [collection, setCollection] = useState(GRANT_PRESETS.articles.collection);
-  const [itemId, setItemId] = useState('');
-  const [deviceId, setDeviceId] = useState(ownedDevices[0] ?? '');
-  const [customUri, setCustomUri] = useState('');
-  const [mode, setMode] = useState<Exclude<AccessGrantMode, 'none'>>('read');
-  const [errorText, setErrorText] = useState<string | null>(null);
-
-  const builtUri = useMemo(() => {
-    if (scope === 'custom') {
-      return customUri.trim();
-    }
-    if (scope === 'device') {
-      const dev = deviceId.trim();
-      return dev ? `lazytuihub://core/devices/${encodeURIComponent(dev)}/jobs` : '';
-    }
-    const plug = pluginId.trim();
-    const col = collection.trim();
-    if (!plug || !col) {
-      return '';
-    }
-    const base = `lazytuihub://${encodeURIComponent(plug)}/accounts/${encodeURIComponent(accountId)}/${encodeURIComponent(col)}`;
-    const item = itemId.trim();
-    return item ? `${base}/${encodeURIComponent(item)}` : base;
-  }, [accountId, collection, customUri, deviceId, itemId, pluginId, scope]);
-
-  const mutation = useMutation({
-    mutationFn: () => configureAccessGrant(username.trim(), builtUri, mode),
-    onSuccess: (updated) => {
-      notifyHost({
-        tone: 'positive',
-        title: t('settings.access.grantSuccess', { username: updated.username }),
-        description: updated.uri,
-      });
-      onSuccess();
-      onClose();
-    },
-    onError: (error) => {
-      setErrorText(formatHostError(error, t, t('common.requestFailed'), locale));
-    },
-  });
-
-  const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    if (!username.trim() || !builtUri) {
-      setErrorText(t('settings.access.missingFields'));
-      return;
-    }
-    setErrorText(null);
-    mutation.mutate();
-  };
-
-  return (
-    <Dialog size="M">
-      <Heading slot="title">{t('settings.access.grantDialogTitle')}</Heading>
-      <Content>
-        <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
-          <div className={dialogFormStack}>
-            {errorText ? (
-              <InlineAlert variant="negative">
-                <Content>{errorText}</Content>
-              </InlineAlert>
-            ) : null}
-
-            {users.length > 0 ? (
-              <Picker
-                label={t('settings.access.targetUsernameLabel')}
-                isRequired
-                selectedKey={username || null}
-                onSelectionChange={(key) => {
-                  if (typeof key === 'string') {
-                    setUsername(key);
-                  }
-                }}
-                styles={style({ width: 'full' })}
-              >
-                {users.map((user) => (
-                  <PickerItem key={user.username} id={user.username} textValue={user.username}>
-                    {user.username}
-                  </PickerItem>
-                ))}
-              </Picker>
-            ) : (
-              <TextField
-                label={t('settings.access.targetUsernameLabel')}
-                placeholder={t('settings.access.targetUsernamePlaceholder')}
-                isRequired
-                autoFocus
-                value={username}
-                onChange={setUsername}
-                styles={style({ width: 'full' })}
-              />
-            )}
-
-            <SegmentedControl
-              aria-label={t('settings.access.grantScopeLabel')}
-              selectedKey={scope}
-              onSelectionChange={(key) => {
-                if (key === 'plugin' || key === 'device' || key === 'custom') {
-                  setScope(key);
-                }
-              }}
-            >
-              <SegmentedControlItem id="plugin" isDisabled={!canManageAccountGrants}>
-                {t('settings.access.grantScopePlugin')}
-              </SegmentedControlItem>
-              <SegmentedControlItem id="device" isDisabled={ownedDevices.length === 0}>
-                {t('settings.access.grantScopeDevice')}
-              </SegmentedControlItem>
-              <SegmentedControlItem id="custom">
-                {t('settings.access.grantScopeCustom')}
-              </SegmentedControlItem>
-            </SegmentedControl>
-
-            {scope === 'plugin' ? (
-              <>
-                <Picker
-                  label={t('settings.access.grantPluginLabel')}
-                  selectedKey={preset}
-                  onSelectionChange={(key) => {
-                    if (typeof key !== 'string') {
-                      return;
-                    }
-                    const next = key as GrantPresetKey;
-                    setPreset(next);
-                    if (next !== 'custom') {
-                      setPluginId(GRANT_PRESETS[next].pluginId);
-                      setCollection(GRANT_PRESETS[next].collection);
-                    }
-                  }}
-                  styles={style({ width: 'full' })}
-                >
-                  <PickerItem id="articles" textValue={t('settings.access.presetArticles')}>
-                    {t('settings.access.presetArticles')}
-                  </PickerItem>
-                  <PickerItem id="rss" textValue={t('settings.access.presetRss')}>
-                    {t('settings.access.presetRss')}
-                  </PickerItem>
-                  <PickerItem id="games" textValue={t('settings.access.presetGames')}>
-                    {t('settings.access.presetGames')}
-                  </PickerItem>
-                  <PickerItem
-                    id="games-connections"
-                    textValue={t('settings.access.presetGamesConn')}
-                  >
-                    {t('settings.access.presetGamesConn')}
-                  </PickerItem>
-                  <PickerItem id="calendar" textValue={t('settings.access.presetCalendar')}>
-                    {t('settings.access.presetCalendar')}
-                  </PickerItem>
-                  <PickerItem
-                    id="calendar-connections"
-                    textValue={t('settings.access.presetCalendarConn')}
-                  >
-                    {t('settings.access.presetCalendarConn')}
-                  </PickerItem>
-                  <PickerItem id="custom" textValue={t('settings.access.presetCustom')}>
-                    {t('settings.access.presetCustom')}
-                  </PickerItem>
-                </Picker>
-                {preset === 'custom' ? (
-                  <>
-                    <TextField
-                      label={t('settings.access.grantPluginIdLabel')}
-                      isRequired
-                      value={pluginId}
-                      onChange={setPluginId}
-                      styles={style({ width: 'full' })}
-                    />
-                    <TextField
-                      label={t('settings.access.grantCollectionLabel')}
-                      isRequired
-                      value={collection}
-                      onChange={setCollection}
-                      styles={style({ width: 'full' })}
-                    />
-                  </>
-                ) : null}
-                <TextField
-                  label={t('settings.access.grantItemOptionalLabel')}
-                  placeholder={t('settings.access.grantItemOptionalPlaceholder')}
-                  value={itemId}
-                  onChange={setItemId}
-                  styles={style({ width: 'full' })}
-                />
-              </>
-            ) : null}
-
-            {scope === 'device' ? (
-              <Picker
-                label={t('settings.access.grantDeviceLabel')}
-                isRequired
-                selectedKey={deviceId || null}
-                onSelectionChange={(key) => {
-                  if (typeof key === 'string') {
-                    setDeviceId(key);
-                  }
-                }}
-                styles={style({ width: 'full' })}
-              >
-                {ownedDevices.map((dev) => (
-                  <PickerItem key={dev} id={dev} textValue={dev}>
-                    {dev}
-                  </PickerItem>
-                ))}
-              </Picker>
-            ) : null}
-
-            {scope === 'custom' ? (
-              <TextField
-                label={t('settings.access.grantCustomUriLabel')}
-                placeholder={t('settings.access.grantCustomUriPlaceholder')}
-                isRequired
-                value={customUri}
-                onChange={setCustomUri}
-                styles={style({ width: 'full' })}
-              />
-            ) : null}
-
-            <SegmentedControl
-              aria-label={t('settings.access.grantModeLabel')}
-              selectedKey={mode}
-              onSelectionChange={(key) => {
-                if (key === 'read' || key === 'write' || key === 'read-write') {
-                  setMode(key);
-                }
-              }}
-            >
-              <SegmentedControlItem id="read">
-                {t('settings.access.grantModeRead')}
-              </SegmentedControlItem>
-              <SegmentedControlItem id="write">
-                {t('settings.access.grantModeWrite')}
-              </SegmentedControlItem>
-              <SegmentedControlItem id="read-write">
-                {t('settings.access.grantModeReadWrite')}
-              </SegmentedControlItem>
-            </SegmentedControl>
-
-            {builtUri ? (
-              <div>
-                <Text styles={mutedText}>{t('settings.access.grantPreviewLabel')}</Text>
-                <div className={previewBox}>{builtUri}</div>
-              </div>
-            ) : null}
-          </div>
-        </Form>
-      </Content>
-      <ButtonGroup>
-        <Button variant="secondary" onPress={onClose} isDisabled={mutation.isPending}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant="accent"
-          isPending={mutation.isPending}
-          isDisabled={mutation.isPending}
-          onPress={() => handleSubmit()}
-        >
-          {t('common.save')}
-        </Button>
-      </ButtonGroup>
-    </Dialog>
-  );
-}
-
 export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
   const { locale, t } = useHostI18n();
   const queryClient = useQueryClient();
   const authToken = useShellStore((state) => state.authToken);
-  const selectedAccount = useShellStore((state) => state.selectedAccount);
-  const setSelectedAccount = useShellStore((state) => state.setSelectedAccount);
+  const selectedSpace = useShellStore((state) => state.selectedSpace);
+  const setSelectedSpace = useShellStore((state) => state.setSelectedSpace);
   const clearSession = useShellStore((state) => state.clearSession);
 
-  const [accountDraft, setAccountDraft] = useState<string>(selectedAccount ?? '');
+  const [spaceDraft, setSpaceDraft] = useState<string>(selectedSpace ?? '');
   const [signingOut, setSigningOut] = useState(false);
+  const [newlyIssuedKey, setNewlyIssuedKey] = useState<IssuedApiKeyResponse | null>(null);
   const [activeDialog, setActiveDialog] = useState<
-    'create-user' | 'assign-device' | 'grant' | null
+    'create-space' | 'create-user' | 'assign-device' | 'grant' | 'issue-key' | null
   >(null);
 
   useEffect(() => {
-    setAccountDraft(selectedAccount ?? '');
-  }, [selectedAccount]);
+    setSpaceDraft(selectedSpace ?? '');
+  }, [selectedSpace]);
 
   const accessQuery = useQuery({
-    queryKey: ['host-access', authToken ?? 'local', selectedAccount ?? 'default'],
+    queryKey: ['host-access', authToken ?? 'local', selectedSpace ?? 'default'],
     queryFn: inspectAccess,
     enabled: bootstrap.accessEnabled,
     retry: false,
@@ -699,9 +159,23 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
     void queryClient.invalidateQueries({ queryKey: ['host-bootstrap'] });
   };
 
+  const switchToSpace = (spaceId: string | null) => {
+    setSpaceDraft(spaceId ?? '');
+    setSelectedSpace(spaceId);
+    hostMediaPlayer.clear();
+    void queryClient.invalidateQueries();
+    notifyHost({
+      tone: 'info',
+      title: t('settings.account.accountUpdatedTitle'),
+      description: spaceId
+        ? t('settings.account.accountUpdatedOverride', { account: spaceId })
+        : t('settings.account.accountUpdatedPersonal'),
+    });
+  };
+
   const revokeMutation = useMutation({
-    mutationFn: (grant: { username: string; uri: string }) =>
-      configureAccessGrant(grant.username, grant.uri, 'none'),
+    mutationFn: (grant: { username: string; uri: string; subjectKind: 'principal' | 'group' }) =>
+      configureAccessGrant(grant.username, grant.uri, 'none', { subjectKind: grant.subjectKind }),
     onSuccess: (updated) => {
       notifyHost({
         tone: 'info',
@@ -719,18 +193,27 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
     },
   });
 
-  const handleSwitchAccount = (event: FormEvent<HTMLFormElement>) => {
+  const revokeApiKeyMutation = useMutation({
+    mutationFn: (keyId: string) => revokeAccessApiKey(keyId),
+    onSuccess: () => {
+      notifyHost({
+        tone: 'info',
+        title: t('settings.apiKeys.revokedSuccess'),
+      });
+      refreshAccessQueries();
+    },
+    onError: (error) => {
+      notifyHost({
+        tone: 'negative',
+        title: t('common.requestFailed'),
+        description: formatHostError(error, t, t('common.requestFailed'), locale),
+      });
+    },
+  });
+
+  const handleSwitchSpace = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const target = accountDraft.trim() || null;
-    setSelectedAccount(target);
-    void queryClient.invalidateQueries();
-    notifyHost({
-      tone: 'info',
-      title: t('settings.account.accountUpdatedTitle'),
-      description: target
-        ? t('settings.account.accountUpdatedOverride', { account: target })
-        : t('settings.account.accountUpdatedPersonal'),
-    });
+    switchToSpace(spaceDraft.trim() || null);
   };
 
   const handleSignOut = async () => {
@@ -763,9 +246,9 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
     return Array.from(names).sort();
   }, [bootstrap.cluster.id, clusterQuery.data?.peers]);
 
-  const sharedAccounts = useMemo(() => extractSharedAccounts(bootstrap), [bootstrap]);
   const session = bootstrap.session;
   const access = accessQuery.data;
+  const accessibleSpaces = bootstrap.accessibleSpaces;
 
   return (
     <>
@@ -774,12 +257,27 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
           <div>
             <div className={inlineCluster}>
               <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
-                {session.username}
+                {session.displayName || session.username}
               </Heading>
               <Badge variant="informative" fillStyle="subtle">
-                {t('settings.account.accountBadge', { account: session.account })}
+                {t('settings.account.accountBadge', { account: session.space })}
               </Badge>
-              {session.ownsAccount ? (
+              <Badge variant="neutral" fillStyle="subtle">
+                {t('settings.account.authProviderBadge', {
+                  provider: session.authProviderId || bootstrap.authDescriptor.providerId,
+                })}
+              </Badge>
+              <Badge variant="neutral" fillStyle="subtle">
+                {t('settings.account.permissionProviderBadge', {
+                  provider: bootstrap.permissionProviderId,
+                })}
+              </Badge>
+              {session.maxMode && session.maxMode !== 'all' ? (
+                <Badge variant="notice" fillStyle="subtle">
+                  {t('settings.account.maxModeBadge', { mode: session.maxMode })}
+                </Badge>
+              ) : null}
+              {session.managesSpace ? (
                 <Badge variant="positive" fillStyle="subtle">
                   {t('settings.account.ownerBadge')}
                 </Badge>
@@ -794,14 +292,14 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
               {bootstrap.accessEnabled
                 ? session.expireTime
                   ? t('settings.account.sessionExpires', {
-                      time: formatSessionExpiry(session.expireTime, locale),
+                      time: formatTimestamp(session.expireTime, locale),
                     })
                   : t('settings.account.authenticatedSession')
                 : t('settings.account.localMode')}
             </Text>
           </div>
 
-          {bootstrap.accessEnabled ? (
+          {bootstrap.accessEnabled && authToken ? (
             <Button
               variant="negative"
               isPending={signingOut}
@@ -816,51 +314,98 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
         {bootstrap.accessEnabled ? (
           <>
             <Divider />
-            <form onSubmit={handleSwitchAccount} className={accountForm}>
+            <form onSubmit={handleSwitchSpace} className={accountForm}>
               <TextField
                 label={t('settings.account.overrideLabel')}
-                value={accountDraft}
-                onChange={setAccountDraft}
+                value={spaceDraft}
+                onChange={setSpaceDraft}
                 placeholder={t('settings.account.overridePlaceholder')}
                 styles={style({ minWidth: '[280px]', flexGrow: 1 })}
               />
               <Button type="submit" variant="secondary">
                 {t('settings.account.switchAccount')}
               </Button>
-              {selectedAccount ? (
-                <Button
-                  variant="secondary"
-                  fillStyle="outline"
-                  onPress={() => {
-                    setAccountDraft('');
-                    setSelectedAccount(null);
-                    void queryClient.invalidateQueries();
-                  }}
-                >
+              {selectedSpace ? (
+                <Button variant="secondary" fillStyle="outline" onPress={() => switchToSpace(null)}>
                   {t('shell.usePersonalAccount')}
                 </Button>
               ) : null}
             </form>
-
-            {sharedAccounts.length > 0 ? (
-              <div className={inlineCluster}>
-                <Text styles={mutedText}>{t('settings.access.quickSwitchLabel')}:</Text>
-                {sharedAccounts.map((acc) => (
-                  <ActionButton
-                    key={acc}
-                    size="S"
-                    onPress={() => {
-                      setAccountDraft(acc);
-                      setSelectedAccount(acc);
-                      void queryClient.invalidateQueries();
-                    }}
-                  >
-                    {acc}
-                  </ActionButton>
-                ))}
-              </div>
-            ) : null}
           </>
+        ) : null}
+      </section>
+
+      <section className={sectionCard}>
+        <div className={rowBetween}>
+          <div className={inlineCluster}>
+            <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
+              {t('settings.spaces.title')}
+            </Heading>
+            <Badge variant="neutral" fillStyle="subtle">
+              {t('settings.spaces.count', { count: accessibleSpaces.length })}
+            </Badge>
+          </div>
+          {session.canCreateSpaces ? (
+            <Button variant="accent" onPress={() => setActiveDialog('create-space')}>
+              {t('settings.spaces.createButton')}
+            </Button>
+          ) : null}
+        </div>
+        <Text styles={mutedText}>{t('settings.spaces.subtitle')}</Text>
+
+        {accessibleSpaces.length > 0 ? (
+          <TableView aria-label={t('settings.spaces.tableAria')} styles={style({ width: 'full' })}>
+            <TableHeader>
+              <Column id="name" isRowHeader>
+                {t('settings.spaces.colName')}
+              </Column>
+              <Column id="id">{t('settings.spaces.colId')}</Column>
+              <Column id="role">{t('settings.spaces.colRole')}</Column>
+              <Column id="action">{t('settings.access.colAction')}</Column>
+            </TableHeader>
+            <TableBody items={accessibleSpaces}>
+              {(space) => {
+                const isCurrent = space.spaceId === session.space;
+                return (
+                  <Row id={space.spaceId} textValue={`${space.displayName} ${space.spaceId}`}>
+                    <Cell>
+                      <div className={inlineCluster}>
+                        <span>{space.displayName}</span>
+                        {isCurrent ? (
+                          <Badge size="S" variant="positive" fillStyle="subtle">
+                            {t('settings.spaces.activeBadge')}
+                          </Badge>
+                        ) : null}
+                        {space.shared ? (
+                          <Badge size="S" variant="informative" fillStyle="subtle">
+                            {t('settings.spaces.sharedBadge')}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </Cell>
+                    <Cell>
+                      <span className={monoText}>{space.spaceId}</span>
+                    </Cell>
+                    <Cell>
+                      {space.canManage
+                        ? t('settings.spaces.roleManager')
+                        : t('settings.spaces.roleMember')}
+                    </Cell>
+                    <Cell>
+                      <ActionButton
+                        size="S"
+                        isQuiet
+                        isDisabled={isCurrent}
+                        onPress={() => switchToSpace(space.defaultSpace ? null : space.spaceId)}
+                      >
+                        {isCurrent ? t('settings.spaces.activeBadge') : t('settings.spaces.switch')}
+                      </ActionButton>
+                    </Cell>
+                  </Row>
+                );
+              }}
+            </TableBody>
+          </TableView>
         ) : null}
       </section>
 
@@ -886,7 +431,83 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
         </InlineAlert>
       ) : null}
 
-      {access && (access.canManageAccountGrants || access.ownedDevices.length > 0) ? (
+      {access?.supportsApiKeys ? (
+        <section className={sectionCard}>
+          <div className={rowBetween}>
+            <div className={inlineCluster}>
+              <Heading level={3} styles={style({ margin: 0, font: 'heading-sm' })}>
+                {t('settings.apiKeys.title')}
+              </Heading>
+              <Badge variant="neutral" fillStyle="subtle">
+                {t('settings.apiKeys.count', { count: access.apiKeys.length })}
+              </Badge>
+            </div>
+            <Button variant="secondary" onPress={() => setActiveDialog('issue-key')}>
+              {t('settings.apiKeys.issueButton')}
+            </Button>
+          </div>
+
+          {newlyIssuedKey ? (
+            <InlineAlert variant="informative">
+              <Heading>{t('settings.apiKeys.copyHeading')}</Heading>
+              <Content>
+                <div>{t('settings.apiKeys.copyBody')}</div>
+                <div className={tokenPreview}>{newlyIssuedKey.token}</div>
+              </Content>
+            </InlineAlert>
+          ) : null}
+
+          {access.apiKeys.length === 0 ? (
+            <Text styles={mutedText}>{t('settings.apiKeys.empty')}</Text>
+          ) : (
+            <TableView
+              aria-label={t('settings.apiKeys.tableAria')}
+              styles={style({ width: 'full' })}
+            >
+              <TableHeader>
+                <Column id="name" isRowHeader>
+                  {t('settings.apiKeys.colName')}
+                </Column>
+                <Column id="principal">{t('settings.access.colUsername')}</Column>
+                <Column id="maxMode">{t('settings.apiKeys.colMaxMode')}</Column>
+                <Column id="scope">{t('settings.apiKeys.colScope')}</Column>
+                <Column id="action">{t('settings.access.colAction')}</Column>
+              </TableHeader>
+              <TableBody items={access.apiKeys}>
+                {(apiKey) => (
+                  <Row id={apiKey.keyId} textValue={`${apiKey.displayName} ${apiKey.principal}`}>
+                    <Cell>{apiKey.displayName}</Cell>
+                    <Cell>{apiKey.principal}</Cell>
+                    <Cell>
+                      <Badge size="S" variant="neutral" fillStyle="subtle">
+                        {apiKey.maxMode}
+                      </Badge>
+                    </Cell>
+                    <Cell>
+                      <span className={monoText}>
+                        {apiKey.scopedSpace || t('settings.apiKeys.allSpaces')}
+                      </span>
+                    </Cell>
+                    <Cell>
+                      <ActionButton
+                        size="S"
+                        isQuiet
+                        isDisabled={revokeApiKeyMutation.isPending}
+                        onPress={() => revokeApiKeyMutation.mutate(apiKey.keyId)}
+                      >
+                        {t('common.revoke')}
+                      </ActionButton>
+                    </Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </TableView>
+          )}
+        </section>
+      ) : null}
+
+      {access?.supportsDirectGrants &&
+      (access.canManageSpaceGrants || access.ownedDevices.length > 0) ? (
         <section className={sectionCard}>
           <div className={rowBetween}>
             <div className={inlineCluster}>
@@ -914,6 +535,7 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
                   {t('settings.access.colUsername')}
                 </Column>
                 <Column id="uri">{t('settings.grants.colUri')}</Column>
+                <Column id="effect">{t('settings.access.colEffect')}</Column>
                 <Column id="read">{t('settings.grants.colRead')}</Column>
                 <Column id="write">{t('settings.grants.colWrite')}</Column>
                 <Column id="action">{t('settings.access.colAction')}</Column>
@@ -921,20 +543,50 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
               <TableBody items={access.issuedGrants}>
                 {(grant) => (
                   <Row
-                    id={`${grant.username}:${grant.uri}`}
+                    id={`${grant.subjectKind}:${grant.username}:${grant.uri}:${grant.denied ? 'deny' : 'allow'}`}
                     textValue={`${grant.username} ${grant.uri}`}
                   >
-                    <Cell>{grant.username}</Cell>
+                    <Cell>
+                      <div className={inlineCluster}>
+                        <span>{grant.username}</span>
+                        {grant.subjectKind === 'group' ? (
+                          <Badge size="S" variant="informative" fillStyle="subtle">
+                            {t('settings.access.subjectKindGroup')}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </Cell>
                     <Cell>
                       <span className={monoText}>{grant.uri}</span>
                     </Cell>
                     <Cell>
-                      <StatusLight size="S" variant={grant.canRead ? 'positive' : 'neutral'}>
+                      <Badge
+                        size="S"
+                        variant={grant.denied ? 'negative' : 'positive'}
+                        fillStyle="subtle"
+                      >
+                        {grant.denied
+                          ? t('settings.access.grantEffectDeny')
+                          : t('settings.access.grantEffectAllow')}
+                      </Badge>
+                    </Cell>
+                    <Cell>
+                      <StatusLight
+                        size="S"
+                        variant={
+                          grant.canRead ? (grant.denied ? 'negative' : 'positive') : 'neutral'
+                        }
+                      >
                         {grant.canRead ? t('common.allowed') : t('common.denied')}
                       </StatusLight>
                     </Cell>
                     <Cell>
-                      <StatusLight size="S" variant={grant.canWrite ? 'positive' : 'neutral'}>
+                      <StatusLight
+                        size="S"
+                        variant={
+                          grant.canWrite ? (grant.denied ? 'negative' : 'positive') : 'neutral'
+                        }
+                      >
                         {grant.canWrite ? t('common.allowed') : t('common.denied')}
                       </StatusLight>
                     </Cell>
@@ -944,7 +596,11 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
                         isQuiet
                         isDisabled={revokeMutation.isPending}
                         onPress={() =>
-                          revokeMutation.mutate({ username: grant.username, uri: grant.uri })
+                          revokeMutation.mutate({
+                            username: grant.username,
+                            uri: grant.uri,
+                            subjectKind: grant.subjectKind,
+                          })
                         }
                       >
                         {t('common.revoke')}
@@ -969,9 +625,11 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
                 {t('settings.access.usersCount', { count: access.users.length })}
               </Badge>
             </div>
-            <Button variant="secondary" onPress={() => setActiveDialog('create-user')}>
-              {t('settings.access.createUserButton')}
-            </Button>
+            {access.supportsPasswordUsers ? (
+              <Button variant="secondary" onPress={() => setActiveDialog('create-user')}>
+                {t('settings.access.createUserButton')}
+              </Button>
+            ) : null}
           </div>
 
           {access.users.length === 0 ? (
@@ -992,7 +650,7 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
                   <Row id={user.userId} textValue={user.username}>
                     <Cell>{user.username}</Cell>
                     <Cell>
-                      <span className={monoText}>{user.account}</span>
+                      <span className={monoText}>{user.defaultSpace}</span>
                     </Cell>
                   </Row>
                 )}
@@ -1040,7 +698,7 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
                     </Cell>
                     <Cell>{dev.ownerUsername}</Cell>
                     <Cell>
-                      <span className={monoText}>{dev.ownerAccount}</span>
+                      <span className={monoText}>{dev.ownerSpace}</span>
                     </Cell>
                   </Row>
                 )}
@@ -1064,7 +722,7 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
           <InlineAlert variant="informative">
             <Heading>{t('settings.grants.emptyHeading')}</Heading>
             <Content>
-              {session.ownsAccount
+              {session.managesSpace
                 ? t('settings.grants.emptyOwner')
                 : t('settings.grants.emptyOther')}
             </Content>
@@ -1075,22 +733,42 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
               <Column id="uri" isRowHeader>
                 {t('settings.grants.colUri')}
               </Column>
+              <Column id="effect">{t('settings.access.colEffect')}</Column>
               <Column id="read">{t('settings.grants.colRead')}</Column>
               <Column id="write">{t('settings.grants.colWrite')}</Column>
             </TableHeader>
             <TableBody items={session.grants}>
               {(grant) => (
-                <Row id={grant.uri} textValue={grant.uri}>
+                <Row id={`${grant.uri}:${grant.denied ? 'deny' : 'allow'}`} textValue={grant.uri}>
                   <Cell>
                     <span className={monoText}>{grant.uri}</span>
                   </Cell>
                   <Cell>
-                    <StatusLight size="S" variant={grant.canRead ? 'positive' : 'neutral'}>
+                    <Badge
+                      size="S"
+                      variant={grant.denied ? 'negative' : 'positive'}
+                      fillStyle="subtle"
+                    >
+                      {grant.denied
+                        ? t('settings.access.grantEffectDeny')
+                        : t('settings.access.grantEffectAllow')}
+                    </Badge>
+                  </Cell>
+                  <Cell>
+                    <StatusLight
+                      size="S"
+                      variant={grant.canRead ? (grant.denied ? 'negative' : 'positive') : 'neutral'}
+                    >
                       {grant.canRead ? t('common.allowed') : t('common.denied')}
                     </StatusLight>
                   </Cell>
                   <Cell>
-                    <StatusLight size="S" variant={grant.canWrite ? 'positive' : 'neutral'}>
+                    <StatusLight
+                      size="S"
+                      variant={
+                        grant.canWrite ? (grant.denied ? 'negative' : 'positive') : 'neutral'
+                      }
+                    >
                       {grant.canWrite ? t('common.allowed') : t('common.denied')}
                     </StatusLight>
                   </Cell>
@@ -1102,6 +780,13 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
       </section>
 
       <DialogContainer onDismiss={() => setActiveDialog(null)}>
+        {activeDialog === 'create-space' ? (
+          <CreateSpaceDialog
+            accessEnabled={bootstrap.accessEnabled}
+            onClose={() => setActiveDialog(null)}
+            onCreated={() => refreshAccessQueries()}
+          />
+        ) : null}
         {activeDialog === 'create-user' ? (
           <CreateUserDialog
             onClose={() => setActiveDialog(null)}
@@ -1118,12 +803,23 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
         ) : null}
         {activeDialog === 'grant' ? (
           <GrantAccessDialog
-            accountId={session.account}
-            canManageAccountGrants={Boolean(access?.canManageAccountGrants)}
+            spaceId={session.space}
+            canManageSpaceGrants={Boolean(access?.canManageSpaceGrants)}
+            supportsGroups={access?.permissionProviderId === 'group-policy'}
             ownedDevices={access?.ownedDevices ?? []}
             users={access?.users ?? []}
             onClose={() => setActiveDialog(null)}
             onSuccess={refreshAccessQueries}
+          />
+        ) : null}
+        {activeDialog === 'issue-key' ? (
+          <IssueApiKeyDialog
+            spaces={accessibleSpaces}
+            onClose={() => setActiveDialog(null)}
+            onIssued={(issued) => {
+              setNewlyIssuedKey(issued);
+              refreshAccessQueries();
+            }}
           />
         ) : null}
       </DialogContainer>

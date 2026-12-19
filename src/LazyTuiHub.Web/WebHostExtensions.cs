@@ -34,8 +34,13 @@ public static class WebHostExtensions
     private sealed class LocalSessionInspector : IWebSessionInspector
     {
         public bool AccessEnabled => false;
+        public ClientAuthDescriptor AuthDescriptor { get; } = new(ClientAuthDescriptor.NoneMode, "local", "Local");
+        public string PermissionProviderId => "local";
 
         public Interaction.WorkspaceIdentity? Inspect(Microsoft.AspNetCore.Http.HttpContext context) => null;
+
+        public IReadOnlyList<AccessibleSpace> ListAccessibleSpaces(Microsoft.AspNetCore.Http.HttpContext context) =>
+            [new(ResourceAccess.LocalSpace, "Local Space", IsDefault: true, CanManage: true)];
     }
 
     private sealed class DisabledAccountManagement : IAccountManagement
@@ -46,13 +51,33 @@ public static class WebHostExtensions
 
         public AccessManagementSnapshot Inspect() => new(false, false, false, false, [], [], [], []);
 
+        public AccessibleSpace CreateWorkspaceSpace(
+            string displayName,
+            string? spaceId = null,
+            bool isShared = false
+        ) => throw new InvalidOperationException(DisabledMessage);
+
         public ManagedUserRecord AddUser(string username, string password) =>
             throw new InvalidOperationException(DisabledMessage);
 
         public ManagedDeviceRecord AssignDeviceOwner(string device, string username) =>
             throw new InvalidOperationException(DisabledMessage);
 
-        public IssuedGrantRecord ConfigureGrant(string username, string uri, AccessMode mode) =>
-            throw new InvalidOperationException(DisabledMessage);
+        public IssuedGrantRecord ConfigureGrant(
+            string subject,
+            string uri,
+            AccessMode mode,
+            string subjectKind = "principal",
+            bool isDeny = false
+        ) => throw new InvalidOperationException(DisabledMessage);
+
+        public IssuedApiKeyRecord CreateApiKey(
+            string displayName,
+            AccessMode maxMode,
+            string? scopedSpace = null,
+            int? ttlHours = null
+        ) => throw new InvalidOperationException(DisabledMessage);
+
+        public void RevokeApiKey(string keyId) => throw new InvalidOperationException(DisabledMessage);
     }
 }

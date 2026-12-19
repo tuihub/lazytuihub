@@ -213,7 +213,7 @@ public sealed class PluginLifecycleTests
             owner,
             [MigrationStep.Sql("20261213_01_init", $"CREATE TABLE {table} (id TEXT PRIMARY KEY)")]
         );
-        var db = new PluginDb(source, owner, new(singleAccount: true));
+        var db = new PluginDb(source, owner, new(singleSpace: true));
         Assert.Throws<InvalidOperationException>(() =>
             db.Transaction("example", AccessMode.Write, (connection, transaction) =>
             {

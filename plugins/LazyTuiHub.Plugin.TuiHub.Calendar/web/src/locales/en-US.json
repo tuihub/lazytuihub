@@ -117,6 +117,7 @@
   "calendar.inspector.dayEmpty": "No events on this day.",
   "calendar.inspector.addForDay": "Add event",
   "calendar.inspector.openExternal": "Open link",
+  "calendar.inspector.openResource": "Open in LazyTuiHub",
 
   "calendar.dialog.event.createTitle": "New Event",
   "calendar.dialog.event.editTitle": "Edit Event",

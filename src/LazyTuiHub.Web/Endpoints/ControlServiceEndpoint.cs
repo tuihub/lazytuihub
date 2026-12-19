@@ -43,6 +43,8 @@ internal sealed partial class ControlServiceEndpoint(
             {
                 AccessEnabled = inspector.AccessEnabled,
                 ClusterId = topology.Instance,
+                AuthDescriptor = ControlProtoMappers.ToAuthDescriptorInfo(inspector.AuthDescriptor),
+                PermissionProviderId = inspector.PermissionProviderId,
             }
         );
 
@@ -54,7 +56,8 @@ internal sealed partial class ControlServiceEndpoint(
             ApiErrors.Run(
                 () =>
                 {
-                    var identity = inspector.Inspect(context.GetHttpContext());
+                    var httpContext = context.GetHttpContext();
+                    var identity = inspector.Inspect(httpContext);
                     var canManageOperations = access.Allows(
                         ResourceUri.SystemControl(OperationsResource),
                         AccessMode.Write
@@ -72,10 +75,20 @@ internal sealed partial class ControlServiceEndpoint(
                         AccessEnabled = inspector.AccessEnabled,
                         Session = session,
                         Cluster = new ClusterSummary { Id = topology.Instance, PeerCount = topology.Peers.Count },
+                        AuthDescriptor = ControlProtoMappers.ToAuthDescriptorInfo(inspector.AuthDescriptor),
+                        PermissionProviderId = inspector.PermissionProviderId,
                     };
                     response.Cluster.Resources.AddRange(topology.Resources.Order(StringComparer.Ordinal));
                     response.ActivePluginIds.AddRange(activeViews.Select(view => view.Saved.Spec.Id));
                     response.Pages.AddRange(BuildOrderedPages(activeViews));
+                    response.AccessibleSpaces.AddRange(
+                        inspector.ListAccessibleSpaces(httpContext).Select(ControlProtoMappers.ToSpaceInfo)
+                    );
+                    response.ResourceLinks.AddRange(
+                        plugins.ActiveResourceLinks.Select(item =>
+                            ControlProtoMappers.ToWebResourceLinkSummary(item.ViewerPluginId, item.Link)
+                        )
+                    );
                     return response;
                 },
                 logger
@@ -224,44 +237,52 @@ internal sealed partial class ControlServiceEndpoint(
     public override Task<BrowseFilesystemResponse> BrowseFilesystem(
         BrowseFilesystemRequest request,
         ServerCallContext context
-    ) =>
-        Task.FromResult(
-            ApiErrors.Run(
-                () =>
-                {
-                    var permitted =
-                        access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write)
-                        || plugins.AllowsFilesystemBrowse(access);
-                    if (!permitted)
-                        throw new AccessDeniedException();
+    ) => Task.FromResult(ApiErrors.Run(() => BrowseFilesystemCore(request), logger));
 
-                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                    var homePath =
-                        !string.IsNullOrWhiteSpace(home) && Directory.Exists(home) ? Path.GetFullPath(home) : null;
+    private BrowseFilesystemResponse BrowseFilesystemCore(BrowseFilesystemRequest request)
+    {
+        var permitted =
+            (
+                access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write)
+                && !access.IsExplicitlyDenied(ResourceUri.SystemControl("filesystem"), AccessMode.Read)
+            ) || plugins.AllowsFilesystemBrowse(access);
+        if (!permitted)
+            throw new AccessDeniedException();
 
-                    if (string.IsNullOrWhiteSpace(request.Path))
-                    {
-                        var rootResponse = new BrowseFilesystemResponse { Home = homePath ?? string.Empty };
-                        rootResponse.Entries.AddRange(RootEntries(homePath));
-                        return rootResponse;
-                    }
+        var allowedRoots = ResolveAllowedBrowseRoots();
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var homePath = !string.IsNullOrWhiteSpace(home) && Directory.Exists(home) ? Path.GetFullPath(home) : null;
+        var effectiveHome = allowedRoots.Length > 0 ? allowedRoots[0] : (homePath ?? string.Empty);
 
-                    var fullPath = Path.GetFullPath(request.Path);
-                    if (!Directory.Exists(fullPath))
-                        throw new KeyNotFoundException($"Directory not found: {fullPath}");
+        if (string.IsNullOrWhiteSpace(request.Path))
+        {
+            var rootResponse = new BrowseFilesystemResponse { Home = effectiveHome };
+            rootResponse.Entries.AddRange(
+                allowedRoots.Length > 0
+                    ? allowedRoots.Select(root => new FilesystemEntry { DisplayName = root, Path = root })
+                    : RootEntries(homePath)
+            );
+            return rootResponse;
+        }
 
-                    var response = new BrowseFilesystemResponse
-                    {
-                        Path = fullPath,
-                        Parent = Directory.GetParent(fullPath)?.FullName ?? string.Empty,
-                        Home = homePath ?? string.Empty,
-                    };
-                    response.Entries.AddRange(ReadSubdirectories(fullPath));
-                    return response;
-                },
-                logger
-            )
-        );
+        var fullPath = Path.GetFullPath(request.Path);
+        if (allowedRoots.Length > 0 && !IsWithinAllowedRoots(fullPath, allowedRoots))
+            throw new AccessDeniedException();
+        if (!Directory.Exists(fullPath))
+            throw new KeyNotFoundException($"Directory not found: {fullPath}");
+
+        var parent = Directory.GetParent(fullPath)?.FullName ?? string.Empty;
+        if (allowedRoots.Length > 0 && !string.IsNullOrEmpty(parent) && !IsWithinAllowedRoots(parent, allowedRoots))
+            parent = string.Empty;
+        var response = new BrowseFilesystemResponse
+        {
+            Path = fullPath,
+            Parent = parent,
+            Home = effectiveHome,
+        };
+        response.Entries.AddRange(ReadSubdirectories(fullPath));
+        return response;
+    }
 
     private void RequireOperationsWrite()
     {
@@ -275,18 +296,28 @@ internal sealed partial class ControlServiceEndpoint(
             return new WorkspaceSession
             {
                 Username = "local",
-                Account = access.Account,
-                OwnsAccount = true,
+                Space = access.Space,
+                ManagesSpace = true,
                 CanManageOperations = canManageOperations,
+                PrincipalId = "local",
+                DisplayName = "Local",
+                AuthProviderId = "local",
+                MaxMode = "all",
+                CanCreateSpaces = true,
             };
 
         var session = new WorkspaceSession
         {
             Username = identity.Username,
-            Account = identity.Account,
-            ExpireTime = Timestamp.FromDateTimeOffset(identity.Expires),
-            OwnsAccount = identity.OwnsAccount,
+            Space = identity.Space,
+            ExpireTime = identity.Expires is { } expires ? Timestamp.FromDateTimeOffset(expires) : null,
+            ManagesSpace = identity.ManagesSpace,
             CanManageOperations = canManageOperations,
+            PrincipalId = identity.PrincipalId,
+            DisplayName = identity.DisplayName,
+            AuthProviderId = identity.AuthProviderId,
+            MaxMode = identity.MaxMode,
+            CanCreateSpaces = identity.CanCreateSpaces,
         };
         session.Grants.AddRange(
             identity.Grants.Select(grant => new ProtoGrant
@@ -294,6 +325,8 @@ internal sealed partial class ControlServiceEndpoint(
                 Uri = grant.Uri,
                 CanRead = grant.CanRead,
                 CanWrite = grant.CanWrite,
+                CanManage = grant.CanManage,
+                Denied = grant.IsDeny,
             })
         );
         return session;
@@ -360,17 +393,37 @@ internal sealed partial class ControlServiceEndpoint(
             .ThenBy(page => page.Id, StringComparer.Ordinal);
     }
 
+    private string[] ResolveAllowedBrowseRoots() =>
+        (configuration.GetSection("Access:AllowedBrowseRoots").Get<string[]>() ?? [])
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => Path.GetFullPath(path.Trim()))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+    private static bool IsWithinAllowedRoots(string fullPath, string[] allowedRoots)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var root in allowedRoots)
+        {
+            var trimmedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(fullPath, trimmedRoot, comparison))
+                return true;
+            if (fullPath.StartsWith(trimmedRoot + Path.DirectorySeparatorChar, comparison))
+                return true;
+        }
+        return false;
+    }
+
     private static bool IsPagePermitted(ResourceAccess access, DeclaredPage page)
     {
         if (page.RequiredReadResource is not { } required)
             return true;
-        var uri = required.UriFor(access.Account);
+        var uri = required.UriFor(access.Space);
         if (access.Allows(uri, required.Mode))
             return true;
         if (required.Mode != AccessMode.Read)
             return false;
-        var children = access.ReadableChildren(uri);
-        return children is null || children.Length > 0;
+        return !access.ReadScope(uri).IsEmpty;
     }
 
     private static async Task<PeerNodeStatus> ProbePeerAsync(IExecutionPeer peer, CancellationToken token)

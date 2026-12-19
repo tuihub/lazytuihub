@@ -40,7 +40,7 @@ internal sealed partial class CalendarStore(PluginDb db)
     private readonly string eventsTable = db.Table(CalendarSchema.EventsKey);
     private readonly string connectionsTable = db.Table(CalendarSchema.ConnectionsKey);
 
-    public string CurrentAccount => db.CurrentAccount;
+    public string CurrentSpace => db.CurrentSpace;
     public string CalendarCollectionUri => db.ResourceUriFor(CalendarsResource);
     public string ConnectionsCollectionUri => db.ResourceUriFor(ConnectionsResource);
 
@@ -72,7 +72,7 @@ internal sealed partial class CalendarStore(PluginDb db)
 
         return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
             {
                 if (
@@ -144,7 +144,7 @@ internal sealed partial class CalendarStore(PluginDb db)
 
         return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
             {
                 if (
@@ -199,9 +199,9 @@ internal sealed partial class CalendarStore(PluginDb db)
 
     public IReadOnlyList<CalendarRecord> ListCalendars(CalendarSelection selection)
     {
-        var account = db.CurrentAccount;
-        var allowed = db.ReadableChildren(CalendarsResource);
-        if (allowed is { Length: 0 })
+        var account = db.CurrentSpace;
+        var scope = db.ReadScope(CalendarsResource);
+        if (scope.IsEmpty)
             return [];
 
         using var connection = db.OpenScoped();
@@ -213,13 +213,21 @@ internal sealed partial class CalendarStore(PluginDb db)
               AND ($calendarId IS NULL OR c.id = $calendarId)
               AND c.id > $after
               AND ($allowed IS NULL OR c.id IN (SELECT value FROM json_each($allowed)))
+              AND ($excluded IS NULL OR c.id NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY c.id
             LIMIT $count
             """;
         cmd.AddValue(AccountParam, account);
         cmd.AddValue(CalendarIdParam, (object?)selection.CalendarId ?? DBNull.Value);
         cmd.AddValue("$after", selection.AfterId);
-        cmd.AddValue("$allowed", allowed is null ? DBNull.Value : JsonSerializer.Serialize(allowed));
+        cmd.AddValue(
+            "$allowed",
+            scope.IncludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.IncludedIds)
+        );
+        cmd.AddValue(
+            "$excluded",
+            scope.ExcludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.ExcludedIds)
+        );
         cmd.AddValue("$count", selection.Count);
         using var reader = cmd.ExecuteReader();
         var list = new List<CalendarRecord>();
@@ -230,9 +238,9 @@ internal sealed partial class CalendarStore(PluginDb db)
 
     public IReadOnlyList<CalendarRecord> ListSubscriptionCalendars(string? calendarId = null)
     {
-        var account = db.CurrentAccount;
-        var allowed = db.ReadableChildren(CalendarsResource);
-        if (allowed is { Length: 0 })
+        var account = db.CurrentSpace;
+        var scope = db.ReadScope(CalendarsResource);
+        if (scope.IsEmpty)
             return [];
 
         using var connection = db.OpenScoped();
@@ -244,12 +252,20 @@ internal sealed partial class CalendarStore(PluginDb db)
               AND c.source_kind = $kind
               AND ($calendarId IS NULL OR c.id = $calendarId)
               AND ($allowed IS NULL OR c.id IN (SELECT value FROM json_each($allowed)))
+              AND ($excluded IS NULL OR c.id NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY c.id
             """;
         cmd.AddValue(AccountParam, account);
         cmd.AddValue("$kind", (int)CalendarSourceKind.Subscription);
         cmd.AddValue(CalendarIdParam, (object?)calendarId ?? DBNull.Value);
-        cmd.AddValue("$allowed", allowed is null ? DBNull.Value : JsonSerializer.Serialize(allowed));
+        cmd.AddValue(
+            "$allowed",
+            scope.IncludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.IncludedIds)
+        );
+        cmd.AddValue(
+            "$excluded",
+            scope.ExcludedIds is null ? DBNull.Value : JsonSerializer.Serialize(scope.ExcludedIds)
+        );
         using var reader = cmd.ExecuteReader();
         var list = new List<CalendarRecord>();
         while (reader.Read())
@@ -259,7 +275,7 @@ internal sealed partial class CalendarStore(PluginDb db)
 
     public CalendarRecord GetCalendar(string calendarId)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
         return ReadCalendarByIdCore(connection, null, account, calendarId)
             ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
@@ -274,7 +290,7 @@ internal sealed partial class CalendarStore(PluginDb db)
         bool? visible
     )
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         var normalizedColor = color is not null ? CalendarSemantics.NormalizeColor(color) : null;
         var normalizedTz = timeZone is not null ? CalendarSemantics.NormalizeTimeZoneId(timeZone) : null;
 
@@ -323,7 +339,7 @@ internal sealed partial class CalendarStore(PluginDb db)
 
     public void DeleteCalendar(string calendarId, bool force)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         db.Transaction(
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
@@ -362,7 +378,7 @@ internal sealed partial class CalendarStore(PluginDb db)
 
     public void RecordCalendarSyncError(string calendarId, string errorMessage)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
@@ -489,11 +505,11 @@ internal sealed partial class CalendarStore(PluginDb db)
         return reader.IsDBNull(ordinal) ? null : CalendarSemantics.ParseIsoDate(reader.GetString(ordinal));
     }
 
-    internal static string CalendarUri(string account, string calendarId) =>
-        ResourceUri.InAccount(PluginProject.Id, account, CalendarsResource, calendarId);
+    internal static string CalendarUri(string space, string calendarId) =>
+        ResourceUri.InSpace(PluginProject.Id, space, CalendarsResource, calendarId);
 
-    internal static string ConnectionUri(string account, string connectionId) =>
-        ResourceUri.InAccount(PluginProject.Id, account, ConnectionsResource, connectionId);
+    internal static string ConnectionUri(string space, string connectionId) =>
+        ResourceUri.InSpace(PluginProject.Id, space, ConnectionsResource, connectionId);
 
     private static object NullableText(string? value) => string.IsNullOrEmpty(value) ? DBNull.Value : value;
 

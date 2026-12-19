@@ -1,6 +1,7 @@
 import type {
   AccessGrantMode,
   AccessManagementResponse,
+  AuthClientMode,
   BootstrapResponse,
   CapabilitiesResponse,
   CapabilityAction,
@@ -8,9 +9,12 @@ import type {
   CapabilityInvokeResponse,
   CapabilityParameter,
   CapabilityParameterKind,
+  ClientAuthDescriptorInfo,
   DaoResponse,
   FsBrowseResponse,
+  IssuedApiKeyResponse,
   IssuedGrantInfo,
+  ManagedApiKeyInfo,
   ManagedDeviceInfo,
   ManagedUserInfo,
   NodesResponse,
@@ -23,7 +27,9 @@ import type {
   PluginView,
   RetentionView,
   SchemaMigrationTrack,
+  SpaceInfo,
   WebPageSummary,
+  WebResourceLinkSummary,
   WebStatusResponse,
   WorkflowBoundaryInput,
   WorkflowBoundaryPort,
@@ -112,7 +118,7 @@ function normalizeDataReference(
   return {
     type: raw.type ?? '',
     key: raw.key ?? '',
-    account: raw.account ?? '',
+    space: raw.space ?? '',
   };
 }
 
@@ -272,6 +278,58 @@ export function resolvePageTitle(
   return prefixMatch ?? page.title;
 }
 
+function normalizeAuthDescriptor(
+  raw: Partial<ClientAuthDescriptorInfo> | undefined,
+  accessEnabled: boolean,
+): ClientAuthDescriptorInfo {
+  const mode: AuthClientMode =
+    raw?.mode === 'form' || raw?.mode === 'redirect' || raw?.mode === 'none'
+      ? raw.mode
+      : accessEnabled
+        ? 'form'
+        : 'none';
+  return {
+    mode,
+    providerId: raw?.providerId || (accessEnabled ? 'session' : 'local'),
+    displayName: raw?.displayName ?? '',
+    loginUri: raw?.loginUri ?? '',
+  };
+}
+
+function normalizeSpaceInfo(raw: Partial<SpaceInfo> | undefined): SpaceInfo {
+  return {
+    spaceId: raw?.spaceId ?? '',
+    displayName: raw?.displayName || raw?.spaceId || '',
+    defaultSpace: Boolean(raw?.defaultSpace),
+    canManage: Boolean(raw?.canManage),
+    shared: Boolean(raw?.shared),
+  };
+}
+
+function normalizeResourceLink(
+  raw: Partial<WebResourceLinkSummary> | undefined,
+): WebResourceLinkSummary {
+  return {
+    viewerPluginId: raw?.viewerPluginId ?? '',
+    pluginKey: raw?.pluginKey ?? '',
+    resourcePattern: raw?.resourcePattern ?? '',
+    pageId: raw?.pageId ?? '',
+    subPathTemplate: raw?.subPathTemplate ?? '',
+  };
+}
+
+function normalizeManagedApiKey(raw: Partial<ManagedApiKeyInfo> | undefined): ManagedApiKeyInfo {
+  return {
+    keyId: raw?.keyId ?? '',
+    displayName: raw?.displayName ?? '',
+    principal: raw?.principal ?? '',
+    maxMode: raw?.maxMode || 'read',
+    scopedSpace: raw?.scopedSpace ?? '',
+    expireTime: raw?.expireTime || null,
+    createTime: raw?.createTime || null,
+  };
+}
+
 export async function inspectWorkspaceStatus(): Promise<WebStatusResponse> {
   const response = await fetch('/api/v1/workspace:inspectWorkspaceStatus', { cache: 'no-store' });
   if (!response.ok) {
@@ -280,9 +338,12 @@ export async function inspectWorkspaceStatus(): Promise<WebStatusResponse> {
     });
   }
   const raw = (await response.json()) as Partial<WebStatusResponse> | null;
+  const accessEnabled = Boolean(raw?.accessEnabled);
   return {
-    accessEnabled: Boolean(raw?.accessEnabled),
+    accessEnabled,
     clusterId: raw?.clusterId ?? '',
+    authDescriptor: normalizeAuthDescriptor(raw?.authDescriptor, accessEnabled),
+    permissionProviderId: raw?.permissionProviderId || (accessEnabled ? 'direct-grant' : 'local'),
   };
 }
 
@@ -291,11 +352,16 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
     accessEnabled?: boolean;
     session?: {
       username?: string;
-      account?: string;
+      space?: string;
       expireTime?: string;
-      ownsAccount?: boolean;
+      managesSpace?: boolean;
       canManageOperations?: boolean;
       grants?: Partial<WorkspaceGrant>[];
+      principalId?: string;
+      displayName?: string;
+      authProviderId?: string;
+      maxMode?: string;
+      canCreateSpaces?: boolean;
     };
     activePluginIds?: string[];
     pages?: Array<{
@@ -313,9 +379,14 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
       resources?: string[];
       peerCount?: number;
     };
+    accessibleSpaces?: Array<Partial<SpaceInfo>>;
+    authDescriptor?: Partial<ClientAuthDescriptorInfo>;
+    permissionProviderId?: string;
+    resourceLinks?: Array<Partial<WebResourceLinkSummary>>;
   }
 
   const raw = await hostFetchJson<RawBootstrap>('/api/v1/workspace:bootstrap');
+  const accessEnabled = Boolean(raw?.accessEnabled);
   const pages: WebPageSummary[] = (raw?.pages ?? []).map((page) => ({
     pluginId: page.pluginId ?? '',
     id: page.id ?? '',
@@ -328,18 +399,25 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
   }));
 
   return {
-    accessEnabled: Boolean(raw?.accessEnabled),
+    accessEnabled,
     session: {
       username: raw?.session?.username ?? '',
-      account: raw?.session?.account ?? '',
+      space: raw?.session?.space ?? '',
       expireTime: raw?.session?.expireTime || null,
-      ownsAccount: Boolean(raw?.session?.ownsAccount),
+      managesSpace: Boolean(raw?.session?.managesSpace),
       canManageOperations: Boolean(raw?.session?.canManageOperations),
       grants: (raw?.session?.grants ?? []).map((grant) => ({
         uri: grant.uri ?? '',
         canRead: Boolean(grant.canRead),
         canWrite: Boolean(grant.canWrite),
+        canManage: Boolean(grant.canManage),
+        denied: Boolean(grant.denied),
       })),
+      principalId: raw?.session?.principalId ?? '',
+      displayName: raw?.session?.displayName || raw?.session?.username || '',
+      authProviderId: raw?.session?.authProviderId || (accessEnabled ? 'session' : 'local'),
+      maxMode: raw?.session?.maxMode || 'all',
+      canCreateSpaces: Boolean(raw?.session?.canCreateSpaces),
     },
     activePluginIds: normalizeStringArray(raw?.activePluginIds),
     pages,
@@ -348,7 +426,30 @@ export async function bootstrapWorkspace(): Promise<BootstrapResponse> {
       resources: normalizeStringArray(raw?.cluster?.resources),
       peerCount: Number(raw?.cluster?.peerCount ?? 0),
     },
+    accessibleSpaces: (raw?.accessibleSpaces ?? []).map(normalizeSpaceInfo),
+    authDescriptor: normalizeAuthDescriptor(raw?.authDescriptor, accessEnabled),
+    permissionProviderId: raw?.permissionProviderId || (accessEnabled ? 'direct-grant' : 'local'),
+    resourceLinks: (raw?.resourceLinks ?? []).map(normalizeResourceLink),
   };
+}
+
+export async function addWorkspaceSpace(
+  displayName: string,
+  spaceId?: string,
+  shared = false,
+): Promise<SpaceInfo> {
+  const raw = await hostFetchJson<{ space?: Partial<SpaceInfo> }>(
+    '/api/v1/workspace:addWorkspaceSpace',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        displayName,
+        spaceId: spaceId?.trim() || undefined,
+        shared,
+      }),
+    },
+  );
+  return normalizeSpaceInfo(raw?.space);
 }
 
 export async function inspectCluster(): Promise<NodesResponse> {
@@ -613,6 +714,7 @@ export async function queryWorkspace(
       title: hit.title ?? '',
       subtitle: hit.subtitle ?? '',
       targetPath: hit.targetPath ?? '',
+      resourceUri: hit.resourceUri ?? '',
     })),
   };
 }
@@ -622,11 +724,17 @@ export async function inspectAccess(): Promise<AccessManagementResponse> {
     accessEnabled?: boolean;
     canManageUsers?: boolean;
     canManageDevices?: boolean;
-    canManageAccountGrants?: boolean;
+    canManageSpaceGrants?: boolean;
     ownedDevices?: string[];
     users?: Array<Partial<ManagedUserInfo>>;
     devices?: Array<Partial<ManagedDeviceInfo>>;
     issuedGrants?: Array<Partial<IssuedGrantInfo>>;
+    permissionProviderId?: string;
+    supportsDirectGrants?: boolean;
+    supportsPasswordUsers?: boolean;
+    supportsApiKeys?: boolean;
+    spaces?: Array<Partial<SpaceInfo>>;
+    apiKeys?: Array<Partial<ManagedApiKeyInfo>>;
   }
 
   const raw = await hostFetchJson<RawInspectAccess>('/api/v1/access:inspect');
@@ -634,24 +742,34 @@ export async function inspectAccess(): Promise<AccessManagementResponse> {
     accessEnabled: Boolean(raw?.accessEnabled),
     canManageUsers: Boolean(raw?.canManageUsers),
     canManageDevices: Boolean(raw?.canManageDevices),
-    canManageAccountGrants: Boolean(raw?.canManageAccountGrants),
+    canManageSpaceGrants: Boolean(raw?.canManageSpaceGrants),
     ownedDevices: normalizeStringArray(raw?.ownedDevices),
     users: (raw?.users ?? []).map((user) => ({
       userId: user.userId ?? '',
       username: user.username ?? '',
-      account: user.account ?? '',
+      defaultSpace: user.defaultSpace ?? '',
     })),
     devices: (raw?.devices ?? []).map((device) => ({
       device: device.device ?? '',
       ownerUsername: device.ownerUsername ?? '',
-      ownerAccount: device.ownerAccount ?? '',
+      ownerSpace: device.ownerSpace ?? '',
     })),
     issuedGrants: (raw?.issuedGrants ?? []).map((grant) => ({
       username: grant.username ?? '',
       uri: grant.uri ?? '',
       canRead: Boolean(grant.canRead),
       canWrite: Boolean(grant.canWrite),
+      canManage: Boolean(grant.canManage),
+      denied: Boolean(grant.denied),
+      subjectKind: grant.subjectKind === 'group' ? 'group' : 'principal',
     })),
+    permissionProviderId:
+      raw?.permissionProviderId || (raw?.accessEnabled ? 'direct-grant' : 'local'),
+    supportsDirectGrants: Boolean(raw?.supportsDirectGrants),
+    supportsPasswordUsers: Boolean(raw?.supportsPasswordUsers),
+    supportsApiKeys: Boolean(raw?.supportsApiKeys),
+    spaces: (raw?.spaces ?? []).map(normalizeSpaceInfo),
+    apiKeys: (raw?.apiKeys ?? []).map(normalizeManagedApiKey),
   };
 }
 
@@ -666,7 +784,7 @@ export async function addAccessUser(username: string, password: string): Promise
   return {
     userId: raw?.user?.userId ?? '',
     username: raw?.user?.username ?? username,
-    account: raw?.user?.account ?? '',
+    defaultSpace: raw?.user?.defaultSpace ?? '',
   };
 }
 
@@ -684,7 +802,7 @@ export async function assignDeviceOwner(
   return {
     device: raw?.device?.device ?? device,
     ownerUsername: raw?.device?.ownerUsername ?? username,
-    ownerAccount: raw?.device?.ownerAccount ?? '',
+    ownerSpace: raw?.device?.ownerSpace ?? '',
   };
 }
 
@@ -692,17 +810,58 @@ export async function configureAccessGrant(
   username: string,
   uri: string,
   mode: AccessGrantMode,
+  options?: { subjectKind?: 'principal' | 'group'; denied?: boolean },
 ): Promise<IssuedGrantInfo> {
   const raw = await hostFetchJson<Partial<IssuedGrantInfo>>('/api/v1/access:configureAccessGrant', {
     method: 'POST',
-    body: JSON.stringify({ username, uri, mode }),
+    body: JSON.stringify({
+      username,
+      uri,
+      mode,
+      subjectKind: options?.subjectKind ?? 'principal',
+      denied: Boolean(options?.denied),
+    }),
   });
   return {
     username: raw?.username ?? username,
     uri: raw?.uri ?? uri,
     canRead: Boolean(raw?.canRead),
     canWrite: Boolean(raw?.canWrite),
+    canManage: Boolean(raw?.canManage),
+    denied: Boolean(raw?.denied),
+    subjectKind: raw?.subjectKind === 'group' ? 'group' : 'principal',
   };
+}
+
+export async function issueAccessApiKey(
+  displayName: string,
+  maxMode: Exclude<AccessGrantMode, 'none'>,
+  scopedSpace?: string,
+  expireTime?: string,
+): Promise<IssuedApiKeyResponse> {
+  const raw = await hostFetchJson<{ token?: string; apiKey?: Partial<ManagedApiKeyInfo> }>(
+    '/api/v1/access:issueAccessApiKey',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        displayName,
+        maxMode,
+        scopedSpace: scopedSpace?.trim() || undefined,
+        expireTime: expireTime?.trim() || undefined,
+      }),
+    },
+  );
+  return {
+    token: raw?.token ?? '',
+    apiKey: normalizeManagedApiKey(raw?.apiKey),
+  };
+}
+
+export async function revokeAccessApiKey(keyId: string): Promise<void> {
+  await hostFetchJson('/api/v1/access:revokeAccessApiKey', {
+    method: 'POST',
+    body: JSON.stringify({ keyId }),
+  });
 }
 
 export async function browseFilesystem(path?: string): Promise<FsBrowseResponse> {

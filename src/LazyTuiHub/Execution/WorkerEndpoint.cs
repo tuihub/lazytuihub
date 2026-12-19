@@ -10,9 +10,18 @@ using LazyTuiHub.Plugins;
 
 namespace LazyTuiHub.Execution;
 
-internal sealed class WorkerEndpoint(IWorkerApi application, ResourceAccess access, WorkflowRuntime workflows)
-    : WorkerService.WorkerServiceBase
+internal sealed class WorkerEndpoint(
+    IWorkerApi application,
+    ResourceAccess access,
+    WorkflowRuntime workflows,
+    IConfiguration configuration
+) : WorkerService.WorkerServiceBase
 {
+    private readonly HashSet<string> allowedSpaces = ClusterConfiguration.Set(
+        configuration.GetSection("Cluster"),
+        "AllowedSpaces"
+    );
+
     public override Task<DescribeWorkerResponse> DescribeWorker(
         DescribeWorkerRequest request,
         ServerCallContext context
@@ -23,24 +32,23 @@ internal sealed class WorkerEndpoint(IWorkerApi application, ResourceAccess acce
         ServerCallContext context
     )
     {
-        var account = context.GetHttpContext().Request.Headers[AccessHosting.AccountHeader].FirstOrDefault();
-        if (access.IsSingleAccount != (account is null))
-            throw RpcErrors.Create(
-                StatusCode.FailedPrecondition,
-                "ACCOUNT_SCOPE_MISMATCH",
-                "The coordinator and worker must agree on account-scoped execution."
-            );
-        if (account is null)
-            return await application.ExecutePacketAsync(request, context.CancellationToken);
-        if (!ResourceUri.IsAccountId(account))
+        var rawSpace = context.GetHttpContext().Request.Headers[AccessHosting.SpaceHeader].FirstOrDefault();
+        var space = string.IsNullOrWhiteSpace(rawSpace) ? ResourceAccess.LocalSpace : rawSpace.Trim();
+        if (!ResourceUri.IsSpaceId(space))
             throw RpcErrors.Create(
                 StatusCode.InvalidArgument,
-                "INVALID_ACCOUNT",
-                "The assignment has an invalid account."
+                "INVALID_SPACE",
+                "The assignment has an invalid workspace space."
+            );
+        if (allowedSpaces.Count > 0 && !allowedSpaces.Contains(space))
+            throw RpcErrors.Create(
+                StatusCode.PermissionDenied,
+                "SPACE_NOT_ALLOWED",
+                "This worker does not accept assignments for the requested workspace space."
             );
         var data = workflows.Registry.DataAccess(request.NodeType);
-        IReadOnlyList<UriGrant> grants = data is null ? [] : [new(data.UriFor(account), data.Mode)];
-        using var assignment = access.Enter(new(request.Instance, account, () => grants));
+        IReadOnlyList<UriGrant> grants = data is null ? [] : [new(data.UriFor(space), data.Mode)];
+        using var assignment = access.Enter(new(request.Instance, space, () => grants, AccessMode.All));
         return await application.ExecutePacketAsync(request, context.CancellationToken);
     }
 

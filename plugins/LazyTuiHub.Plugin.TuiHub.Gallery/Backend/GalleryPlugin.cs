@@ -53,14 +53,19 @@ internal sealed class GalleryPlugin : IApplicationPlugin
         registration.AddCapabilities<GalleryOperations>(Group);
         registration.Pages.Add(
             new(
-                "gallery",
+                Group,
                 "Gallery",
-                "gallery",
-                new(PluginProject.Id, Group, AccessMode.Read),
+                Group,
+                new(PluginProject.Id, GalleryStore.Collection, AccessMode.Read),
                 Order: 24,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "图库" }
             )
         );
+        var galleryKey = ResourceUri.PluginKey(PluginProject.Id);
+        registration.ResourceLinks.Add(new(galleryKey, "items/{id}", Group, "/all?item={id}"));
+        registration.ResourceLinks.Add(new(galleryKey, "items", Group, "/all"));
+        registration.ResourceLinks.Add(new(galleryKey, "origins/{id}", Group, "/all?origin={id}"));
+        registration.ResourceLinks.Add(new(galleryKey, "origins", Group, "/origins"));
         registration.FilesystemBrowsePermissions.Add(
             new(PluginProject.Id, GalleryStore.OriginsCollection, AccessMode.Read | AccessMode.Write)
         );
@@ -97,7 +102,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             [PortDescriptor.Stream<GalleryImportPayload>(StreamNodes.Input)],
             [PortDescriptor.Stream<GalleryImportedEntry>(StreamNodes.Output)],
             ExecutionTopology.PrimaryWorkspace,
-            new(PluginProject.Id, Group, AccessMode.Write)
+            new(PluginProject.Id, GalleryStore.Collection, AccessMode.Write)
         );
         nodes.RegisterOwned<GalleryImportPayload, GalleryImportedEntry>(storeDescriptor, (packet, _, _) =>
         {
@@ -105,7 +110,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             var reference = new DataReference(
                 "gallery.item",
                 entry.ItemId,
-                services.GetRequiredService<ResourceAccess>().Account
+                services.GetRequiredService<ResourceAccess>().Space
             );
             return Task.FromResult(new DataPacket<GalleryImportedEntry>(entry, reference));
         });

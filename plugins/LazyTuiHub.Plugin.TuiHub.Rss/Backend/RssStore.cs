@@ -21,7 +21,6 @@ internal sealed class RssStore(PluginDb db)
 {
     internal const string CollectionName = "feeds";
     private const int SearchScanLimit = 500;
-    private const string ArticlesPluginId = "lazytuihub.plugin.tuihub.articles";
     private const string AccountParameter = "$account";
     private const string FeedParameter = "$feed";
     private const string FeedTitleColumn = "feed_title";
@@ -30,7 +29,7 @@ internal sealed class RssStore(PluginDb db)
     public FeedRecord Subscribe(SubscribeFeed request, bool reuseUrl = false) =>
         db.Transaction(CollectionName, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             var displayName = request.DisplayName;
             var existing = ReadRequest(connection, transaction, account, request.RequestId);
             if (existing is not null)
@@ -74,7 +73,7 @@ internal sealed class RssStore(PluginDb db)
 
     public FeedRecord Rename(string id, string title)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(CollectionName, AccessMode.Read | AccessMode.Write, id);
         using var command = connection.CreateCommand();
         command.CommandText =
@@ -93,7 +92,7 @@ internal sealed class RssStore(PluginDb db)
 
     public void Delete(string id)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(CollectionName, AccessMode.Read | AccessMode.Write, id);
         using var command = connection.CreateCommand();
         command.CommandText = $"DELETE FROM {feeds} WHERE account_id=$account AND id=$feed";
@@ -111,24 +110,26 @@ internal sealed class RssStore(PluginDb db)
         using var command = connection.CreateCommand();
         command.CommandText = $"UPDATE {feeds} SET feed_title=$title WHERE account_id=$account AND id=$feed";
         command.AddValue("$title", title.Trim());
-        command.AddValue(AccountParameter, db.CurrentAccount);
+        command.AddValue(AccountParameter, db.CurrentSpace);
         command.AddValue(FeedParameter, id);
         command.ExecuteNonQuery();
     }
 
     public IEnumerable<FeedRecord> ReadFeeds(FeedSelection selection)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.OpenScoped();
         using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT id, url, display_name, feed_title FROM {feeds}
             WHERE account_id = $account AND ($feed IS NULL OR id = $feed) AND id > $after
                 AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+                AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY id LIMIT $count
             """;
         command.AddValue(AccountParameter, account);
         command.AddValue("$allowed", db.ReadableChildrenJson(CollectionName));
+        command.AddValue("$excluded", db.ExcludedChildrenJson(CollectionName));
         command.AddValue(FeedParameter, selection.FeedId);
         command.AddValue("$after", selection.AfterId);
         command.AddValue("$count", selection.Count);
@@ -160,13 +161,7 @@ internal sealed class RssStore(PluginDb db)
             .Select(feed =>
             {
                 var label = ResolveFeedLabel(feed);
-                var feedId = Uri.EscapeDataString(feed.Id);
-                return new PluginSearchHit(
-                    "feed",
-                    label,
-                    $"/plugins/{ArticlesPluginId}/reader/feeds/{feedId}",
-                    feed.Url
-                );
+                return new PluginSearchHit("feed", label, db.ResourceUriFor(CollectionName, feed.Id), feed.Url);
             })
             .ToArray();
     }

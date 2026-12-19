@@ -10,7 +10,7 @@ English | [中文](2026-11-17-mvp-framework.zh.md)
 
 MVP choices remain provisional until merge into `main`; optimize for the final product without preserving prototype code, graphs, or SQLite schemas, while honoring frozen repository/API Notes ([project conventions](../../AGENTS.md)). Related MVP contracts live in [node execution](2026-11-17-mvp-node-execution.en.md), [trusted plugins](2026-11-17-mvp-plugins.en.md), [storage and DAO](2026-11-17-mvp-storage-dao.en.md), [account identity](2026-11-19-mvp-account-identity.en.md), and [coordination](2026-11-19-mvp-coordination.en.md).
 
-LazyTuiHub is a client/server monolith following [API transport and routing](2026-12-13-api-transport-and-routing.en.md): inexpensive in-process C# calls locally, conventional HTTP/JSON remotely, and separate SSE/WebSocket adaptation for push streams. Internal workflow ports do not automatically become public APIs.
+LazyTuiHub is a client/server monolith following [API transport and routing](2026-12-16-api-transport-and-routing.en.md): inexpensive in-process C# calls locally, conventional HTTP/JSON remotely, and separate SSE/WebSocket adaptation for push streams. Internal workflow ports do not automatically become public APIs.
 
 | Layer / module | Responsibility |
 | --- | --- |

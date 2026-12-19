@@ -34,7 +34,7 @@ internal sealed partial class CalendarStore
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentAccount;
+                var account = db.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
@@ -81,7 +81,7 @@ internal sealed partial class CalendarStore
         long count = long.MaxValue
     )
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
         if (ReadCalendarByIdCore(connection, null, account, calendarId) is null)
             throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
@@ -105,7 +105,7 @@ internal sealed partial class CalendarStore
     {
         if (calendarIds.Count == 0)
             return [];
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.OpenScoped();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
@@ -122,7 +122,7 @@ internal sealed partial class CalendarStore
 
     public CalendarEventRecord GetEvent(string calendarId, string eventId)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
         return ReadEventByIdCore(connection, null, account, calendarId, eventId)
             ?? throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
@@ -143,7 +143,7 @@ internal sealed partial class CalendarStore
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentAccount;
+                var account = db.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
@@ -178,7 +178,7 @@ internal sealed partial class CalendarStore
 
     public void DeleteEvent(string calendarId, string eventId, bool allowReadOnlyCalendar = false)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         db.Transaction(
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
@@ -218,7 +218,7 @@ internal sealed partial class CalendarStore
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentAccount;
+                var account = db.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (calendar.SourceKind != CalendarSourceKind.Local)
@@ -250,7 +250,7 @@ internal sealed partial class CalendarStore
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentAccount;
+                var account = db.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (calendar.SourceKind != CalendarSourceKind.Subscription)
@@ -316,7 +316,7 @@ internal sealed partial class CalendarStore
             EnsurePluginCalendarCore(
                 connection,
                 transaction,
-                db.CurrentAccount,
+                db.CurrentSpace,
                 spec,
                 normalizedTz,
                 normalizedColor,
@@ -338,7 +338,7 @@ internal sealed partial class CalendarStore
 
         return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             var calendar = EnsurePluginCalendarCore(
                 connection,
                 transaction,
@@ -393,7 +393,7 @@ internal sealed partial class CalendarStore
 
         return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             var calendar = FindPluginCalendar(connection, transaction, account, pluginId, calendarKey);
             if (calendar is null)
                 return 0;

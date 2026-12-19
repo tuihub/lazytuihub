@@ -23,7 +23,7 @@ internal sealed class CalDavSyncService(CalendarStore store, CalDavClient client
         var discovery = await client.DiscoverAsync(serverUri, credentials, token);
 
         var connectionId = Guid.NewGuid().ToString("D");
-        var protector = protection.CreateProtector(ProtectorScope, store.CurrentAccount, connectionId);
+        var protector = protection.CreateProtector(ProtectorScope, store.CurrentSpace, connectionId);
         var protectedSecret = protector.Protect(secret);
         var displayName = ResolveConnectionDisplayName(request.DisplayName, username, serverUri);
 

@@ -34,7 +34,7 @@ internal sealed class GamesPlugin : IApplicationPlugin
         registration.AddCapabilities<GameOperations>(Group);
         registration.Pages.Add(
             new(
-                "games",
+                Group,
                 "Games",
                 "gamepad",
                 new(PluginProject.Id, Group, AccessMode.Read),
@@ -42,6 +42,11 @@ internal sealed class GamesPlugin : IApplicationPlugin
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "游戏库" }
             )
         );
+        var gamesKey = ResourceUri.PluginKey(PluginProject.Id);
+        registration.ResourceLinks.Add(new(gamesKey, "games/{id}", Group, "/all?game={id}"));
+        registration.ResourceLinks.Add(new(gamesKey, Group, Group, "/all"));
+        registration.ResourceLinks.Add(new(gamesKey, "connections/{id}", Group, "/connections/{id}"));
+        registration.ResourceLinks.Add(new(gamesKey, "connections", Group, "/sources"));
         registration.FilesystemBrowsePermissions.Add(
             new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
         );
@@ -75,9 +80,9 @@ internal sealed class GamesPlugin : IApplicationPlugin
                 (packet, _, _) =>
                 {
                     var entry = library.Import(packet.Value.Metadata, packet.Value.Target);
-                    var account = services.GetRequiredService<ResourceAccess>().Account;
+                    var space = services.GetRequiredService<ResourceAccess>().Space;
                     return Task.FromResult(
-                        new DataPacket<GameEntry>(entry, new DataReference("games.game", entry.Id, account))
+                        new DataPacket<GameEntry>(entry, new DataReference("games.game", entry.Id, space))
                     );
                 }
             );

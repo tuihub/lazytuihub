@@ -6,7 +6,7 @@
 - **Tags:** ControlService
 
 Queries active plugin search providers for items visible to the caller in
-the current workspace account.
+the current workspace space.
 
 ## Effective servers
 

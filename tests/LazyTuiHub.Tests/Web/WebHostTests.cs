@@ -19,15 +19,18 @@ public sealed class WebHostTests
 {
     private const string Admin = "admin";
     private const string Reader = "reader";
-    private const string AccountHeader = "X-LazyTuiHub-Account";
-    private const string CustomPluginId = "lazytuihub.plugin.tests.compatibility";
+    private const string SpaceHeader = "X-LazyTuiHub-Space";
+    internal const string CustomPluginId = "lazytuihub.plugin.tests.compatibility";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     internal sealed class CustomRoutePlugin : IApplicationPlugin
     {
-        public void Configure(PluginRegistration registration) =>
+        public void Configure(PluginRegistration registration)
+        {
             registration.MapEndpoints = endpoints =>
                 endpoints.MapGet("/custom-ping", () => Results.Ok(new { message = "pong" }));
+            registration.PermissionProviders.Add(_ => new TestReadOnlyPermissionProvider());
+        }
     }
 
     [Fact]
@@ -445,7 +448,7 @@ public sealed class WebHostTests
                 (await readerClient.GetAsync("/api/v1/filesystem:browse", Token)).StatusCode
             );
 
-            readerClient.DefaultRequestHeaders.Add(AccountHeader, adminAuth.Account);
+            readerClient.DefaultRequestHeaders.Add(SpaceHeader, adminAuth.Space);
             var foreignBootstrap = await readerClient.GetFromJsonAsync<JsonElement>(
                 "/api/v1/workspace:bootstrap",
                 Token

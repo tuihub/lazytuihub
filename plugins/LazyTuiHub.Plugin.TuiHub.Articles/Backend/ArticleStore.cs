@@ -31,7 +31,7 @@ internal sealed class ArticleStore(PluginDb db)
     public ArticleRecord Save(ArticleDraft article) =>
         db.Transaction(CollectionName, AccessMode.Write, (connection, transaction) =>
         {
-            var account = db.CurrentAccount;
+            var account = db.CurrentSpace;
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = $"""
@@ -75,6 +75,7 @@ internal sealed class ArticleStore(PluginDb db)
         $"""
             account_id = $account AND ($source IS NULL OR source = $source)
                     AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+                    AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
                     AND ($read IS NULL OR is_read = $read)
                     AND ($text IS NULL OR id IN (
                         SELECT id FROM {search.TableName}
@@ -84,8 +85,9 @@ internal sealed class ArticleStore(PluginDb db)
 
     private void BindFilter(DbCommand command, ArticleQuery query)
     {
-        command.AddValue(AccountParameter, db.CurrentAccount);
+        command.AddValue(AccountParameter, db.CurrentSpace);
         command.AddValue("$allowed", db.ReadableChildrenJson(CollectionName));
+        command.AddValue("$excluded", db.ExcludedChildrenJson(CollectionName));
         command.AddValue(SourceParameter, query.Source);
         command.AddValue("$read", query.Read);
         command.AddValue(
@@ -141,7 +143,7 @@ internal sealed class ArticleStore(PluginDb db)
 
     public ArticleRecord GetArticle(string id, bool? markRead = null)
     {
-        var account = db.CurrentAccount;
+        var account = db.CurrentSpace;
         using var connection = db.Open(
             CollectionName,
             markRead.HasValue ? AccessMode.Read | AccessMode.Write : AccessMode.Read,
@@ -167,16 +169,19 @@ internal sealed class ArticleStore(PluginDb db)
         return reader.Read() ? ReadArticle(reader) : throw new KeyNotFoundException("The article does not exist.");
     }
 
-    public IReadOnlyList<string> Search(string query) =>
-        search.Search(query, db.CurrentAccount, db.ReadableChildren(CollectionName));
+    public IReadOnlyList<string> Search(string query)
+    {
+        var scope = db.ReadScope(CollectionName);
+        return scope.IsEmpty ? [] : search.Search(query, db.CurrentSpace, scope.IncludedIds, scope.ExcludedIds);
+    }
 
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
     {
         var trimmed = query.Trim();
         if (trimmed.Length == 0 || limit <= 0)
             return [];
-        var allowed = db.ReadableChildren(CollectionName);
-        if (allowed is { Length: 0 })
+        var scope = db.ReadScope(CollectionName);
+        if (scope.IsEmpty)
             return [];
 
         using var connection = db.OpenScoped();
@@ -186,6 +191,7 @@ internal sealed class ArticleStore(PluginDb db)
             FROM {articles}
             WHERE account_id = $account
               AND ($allowed IS NULL OR id IN (SELECT value FROM json_each($allowed)))
+              AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
               AND (
                 title LIKE $like ESCAPE '\'
                 OR id IN (
@@ -197,8 +203,9 @@ internal sealed class ArticleStore(PluginDb db)
                      julianday(published_at) DESC, sequence DESC
             LIMIT $limit
             """;
-        command.AddValue(AccountParameter, db.CurrentAccount);
+        command.AddValue(AccountParameter, db.CurrentSpace);
         command.AddValue("$allowed", db.ReadableChildrenJson(CollectionName));
+        command.AddValue("$excluded", db.ExcludedChildrenJson(CollectionName));
         command.AddValue("$like", "%" + EscapeLike(trimmed) + "%");
         command.AddValue("$fts", "\"" + trimmed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"*");
         command.AddValue("$limit", limit);
@@ -213,7 +220,7 @@ internal sealed class ArticleStore(PluginDb db)
                 new(
                     "article",
                     title,
-                    $"/plugins/{PluginProject.Id}/reader/all/articles/{Uri.EscapeDataString(id)}",
+                    db.ResourceUriFor(CollectionName, id),
                     string.IsNullOrWhiteSpace(source) ? null : source
                 )
             );

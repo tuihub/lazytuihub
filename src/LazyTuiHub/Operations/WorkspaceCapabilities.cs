@@ -20,7 +20,7 @@ internal static class WorkspaceCapabilities
         bool Manage() => access.Allows(AccountAuthority.OperationsUri, AccessMode.Write);
         var session = services.GetService<ClientSession>();
         var authority = services.GetService<AccountAuthority>();
-        if (authority is not null && session is { Token: null })
+        if (authority is { AccessEnabled: true } && session is { Token: null })
             return new([CapabilityGroup.For(AccessGroup, () => new LocalSignIn(authority, session))], _ =>
                 "A valid user session is required."
             );
@@ -28,7 +28,7 @@ internal static class WorkspaceCapabilities
         groups.Add(CapabilityGroup.For(PluginsGroup, services.GetRequiredService<PluginOperations>, Manage));
         groups.Add(CapabilityGroup.For(WorkflowGroup, services.GetRequiredService<WorkflowOperations>, Manage));
         groups.Add(CapabilityGroup.For(DaoGroup, () => new DaoOperations(plugins), Manage));
-        if (authority is not null && session is not null)
+        if (authority is { AccessEnabled: true } && session is not null)
             groups.Add(CapabilityGroup.For(AccessGroup, () => new AccessOperations(authority, session)));
         return new(groups, plugins.UnavailableGroup);
     }

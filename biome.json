@@ -15,6 +15,8 @@
       "src/LazyTuiHub.Web/web/src/**",
       "plugins/*/web/package.json",
       "plugins/*/web/src/**",
+      "examples/*/web/package.json",
+      "examples/*/web/src/**",
       "!!**/.local",
       "!!**/dist",
       "!!**/node_modules",

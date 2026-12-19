@@ -7,7 +7,7 @@ public sealed class UserKvStore(SqliteDatabase database, string pluginId, Resour
     private readonly SqliteKvStore store = new(database);
 
     public bool Allows(string resource, AccessMode mode) =>
-        access.Allows(ResourceUri.InAccount(pluginId, access.Account, resource), mode);
+        access.Allows(ResourceUri.InSpace(pluginId, access.Space, resource), mode);
 
     public void Put<T>(
         string collection,
@@ -18,9 +18,9 @@ public sealed class UserKvStore(SqliteDatabase database, string pluginId, Resour
         string? resource = null
     )
     {
-        var account = access.Account;
-        access.Require(ResourceUri.InAccount(pluginId, account, resource ?? collection), AccessMode.Write);
-        store.Put(pluginId, account, collection, key, value, now ?? DateTimeOffset.UtcNow, expiresAt);
+        var space = access.Space;
+        access.Require(ResourceUri.InSpace(pluginId, space, resource ?? collection), AccessMode.Write);
+        store.Put(pluginId, space, collection, key, value, now ?? DateTimeOffset.UtcNow, expiresAt);
     }
 
     public StoredRecord<T>? Get<T>(
@@ -31,9 +31,9 @@ public sealed class UserKvStore(SqliteDatabase database, string pluginId, Resour
         string? resource = null
     )
     {
-        var account = access.Account;
-        access.Require(ResourceUri.InAccount(pluginId, account, resource ?? collection), AccessMode.Read);
-        return store.Get<T>(pluginId, account, collection, key, now ?? DateTimeOffset.UtcNow, includeExpired);
+        var space = access.Space;
+        access.Require(ResourceUri.InSpace(pluginId, space, resource ?? collection), AccessMode.Read);
+        return store.Get<T>(pluginId, space, collection, key, now ?? DateTimeOffset.UtcNow, includeExpired);
     }
 
     public IReadOnlyList<StoredRecord<T>> List<T>(
@@ -46,11 +46,11 @@ public sealed class UserKvStore(SqliteDatabase database, string pluginId, Resour
         string? resource = null
     )
     {
-        var account = access.Account;
-        access.Require(ResourceUri.InAccount(pluginId, account, resource ?? collection), AccessMode.Read);
+        var space = access.Space;
+        access.Require(ResourceUri.InSpace(pluginId, space, resource ?? collection), AccessMode.Read);
         return store.List<T>(
             pluginId,
-            account,
+            space,
             collection,
             now ?? DateTimeOffset.UtcNow,
             keyPrefix,
@@ -62,15 +62,15 @@ public sealed class UserKvStore(SqliteDatabase database, string pluginId, Resour
 
     public bool Keep(string collection, string key, string? resource = null)
     {
-        var account = access.Account;
-        access.Require(ResourceUri.InAccount(pluginId, account, resource ?? collection), AccessMode.Write);
-        return store.Keep(pluginId, account, collection, key);
+        var space = access.Space;
+        access.Require(ResourceUri.InSpace(pluginId, space, resource ?? collection), AccessMode.Write);
+        return store.Keep(pluginId, space, collection, key);
     }
 
     public bool Delete(string collection, string key, string? resource = null)
     {
-        var account = access.Account;
-        access.Require(ResourceUri.InAccount(pluginId, account, resource ?? collection), AccessMode.Write);
-        return store.Delete(pluginId, account, collection, key);
+        var space = access.Space;
+        access.Require(ResourceUri.InSpace(pluginId, space, resource ?? collection), AccessMode.Write);
+        return store.Delete(pluginId, space, collection, key);
     }
 }

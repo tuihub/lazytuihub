@@ -4,12 +4,19 @@
 
 An explicit resource permission of the authenticated user.
 
+- **`canManage`**: `boolean`, readOnly
+
+  Output only. Whether the grant covers managing permissions on the resource.
 - **`canRead`**: `boolean`, readOnly
 
-  Output only. Whether the grant allows reading the resource.
+  Output only. Whether the grant covers reading the resource.
 - **`canWrite`**: `boolean`, readOnly
 
-  Output only. Whether the grant allows writing the resource.
+  Output only. Whether the grant covers writing the resource.
+- **`denied`**: `boolean`, readOnly
+
+  Output only. Whether this rule explicitly denies the covered modes instead
+  of allowing them.
 - **`uri`**: `string`, readOnly
 
   Output only. The granted LazyTuiHub resource URI.
@@ -20,6 +27,8 @@ An explicit resource permission of the authenticated user.
 {
   "uri": "",
   "canRead": true,
-  "canWrite": true
+  "canWrite": true,
+  "canManage": true,
+  "denied": true
 }
 ```

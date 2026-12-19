@@ -45,10 +45,10 @@ message AuthenticateUserResponse {
   // Output only. Present this credential in the Authorization header as a
   // bearer token. RevokeSession invalidates the token before it would expire.
   string token = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. The user's personal account ID. Business calls default to this
-  // account. Use the X-LazyTuiHub-Account header to select an account that
-  // shares specific resources with the user.
-  string account = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The user's default space ID. Business calls default to this
+  // space. Use the X-LazyTuiHub-Space header to select another space
+  // accessible to the user.
+  string space = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Time at which the credential expires.
   google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
@@ -66,24 +66,33 @@ message InspectSessionRequest {}
 message InspectSessionResponse {
   // Output only. The authenticated user's sign-in name.
   string username = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. The selected account ID. The user's personal account is used
-  // when the X-LazyTuiHub-Account header is absent.
-  string account = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. The selected space ID. The user's default space is used
+  // when the X-LazyTuiHub-Space header is absent.
+  string space = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Time at which this session expires.
   google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Explicit resource grants for the selected account.
+  // Output only. Explicit resource grants for the selected space.
   repeated SessionGrant grants = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the user owns the selected account. An account owner
-  // also has read-write access to that account's plugin data.
-  bool owns_account = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the user holds Manage access on the selected space.
+  bool manages_space = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Stable principal identifier of the authenticated subject.
+  string principal_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective permission mode ceiling enforced for this
+  // credential, such as `all` or `read`.
+  string max_mode = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // An explicit resource permission of the authenticated user.
 message SessionGrant {
   // Output only. The granted LazyTuiHub resource URI.
   string uri = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the grant allows reading the resource.
+  // Output only. Whether the grant covers reading the resource.
   bool can_read = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the grant allows writing the resource.
+  // Output only. Whether the grant covers writing the resource.
   bool can_write = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the grant covers managing permissions on the resource.
+  bool can_manage = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether this rule explicitly denies the covered modes instead
+  // of allowing them.
+  bool denied = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

@@ -6,7 +6,9 @@
     "src/LazyTuiHub.Web/web/src/**/*.ts",
     "src/LazyTuiHub.Web/web/src/**/*.tsx",
     "plugins/*/web/src/**/*.ts",
-    "plugins/*/web/src/**/*.tsx"
+    "plugins/*/web/src/**/*.tsx",
+    "examples/*/web/src/**/*.ts",
+    "examples/*/web/src/**/*.tsx"
   ],
   "exclude": ["**/node_modules", "**/dist"]
 }

@@ -2,6 +2,7 @@
   <PropertyGroup>
     <PluginId>lazytuihub.plugin.tuihub.articles</PluginId>
     <Title>Article Library</Title>
+    <PluginVersion>1.0.0</PluginVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <PluginProtoRoot>Api/Protos</PluginProtoRoot>

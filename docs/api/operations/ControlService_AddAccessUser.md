@@ -5,7 +5,8 @@
 - **Operation ID:** `ControlService_AddAccessUser`
 - **Tags:** ControlService
 
-Creates a new user with a personal account when access control is enabled.
+Creates a new user with a personal default space when access control is
+enabled.
 
 ## Effective servers
 

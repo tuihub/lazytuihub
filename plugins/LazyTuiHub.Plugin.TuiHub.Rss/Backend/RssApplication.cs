@@ -65,7 +65,7 @@ internal sealed class RssApplication(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
-            var scope = ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection);
+            var scope = ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection);
             var after = tokens.Decode(scope, request.PageToken, string.Empty);
             var feeds = store.ReadFeeds(new FeedSelection(AfterId: after, Count: (long)size + 1)).ToArray();
             var response = new ListFeedsResponse();
@@ -86,7 +86,7 @@ internal sealed class RssApplication(
                 new CheckFeedAccessResponse
                 {
                     CanSubscribe = access.Allows(
-                        ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection),
+                        ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection),
                         AccessMode.Read | AccessMode.Write
                     ),
                 }
@@ -136,10 +136,7 @@ internal sealed class RssApplication(
         RunAsync(async () =>
         {
             var id = RssServicePaths.FeedId(request.Name);
-            access.Require(
-                ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection, id),
-                AccessMode.Write
-            );
+            access.Require(ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection, id), AccessMode.Write);
             FindFeed(id);
             return new RefreshFeedResponse
             {
@@ -175,7 +172,7 @@ internal sealed class RssApplication(
             Uri = feed.Url,
             DisplayName = feed.ResolvedTitle,
             CanManage = access.Allows(
-                ResourceUri.InAccount(PluginProject.Id, access.Account, FeedCollection, feed.Id),
+                ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection, feed.Id),
                 AccessMode.Read | AccessMode.Write
             ),
         };

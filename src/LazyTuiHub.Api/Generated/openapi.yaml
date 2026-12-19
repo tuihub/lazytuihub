@@ -2380,8 +2380,9 @@ paths:
     post:
       tags:
         - ControlService
-      description: Creates a new user with a personal account when access control is
-        enabled.
+      description: |-
+        Creates a new user with a personal default space when access control is
+         enabled.
       operationId: ControlService_AddAccessUser
       requestBody:
         content:
@@ -2420,8 +2421,8 @@ paths:
       tags:
         - ControlService
       description: |-
-        Grants, updates, or revokes an explicit resource URI permission for a
-         target username. Set `mode` to `none` to revoke the grant.
+        Grants, denies, updates, or revokes an explicit resource URI rule for a
+         target user or group. Set `mode` to `none` to revoke the rule.
       operationId: ControlService_ConfigureAccessGrant
       requestBody:
         content:
@@ -2440,9 +2441,9 @@ paths:
     get:
       tags:
         - ControlService
-      description: |-
+      description: >-
         Returns access-control management permissions, managed users, device
-         owners, and outgoing resource grants controllable by the caller.
+         owners, API keys, and outgoing resource rules controllable by the caller.
       operationId: ControlService_InspectAccess
       responses:
         "200":
@@ -2451,6 +2452,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InspectAccessResponse"
+  /api/v1/access:issueAccessApiKey:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Issues a scoped bearer API key for the current authenticated principal.
+         The plaintext secret token is returned only once in this response.
+      operationId: ControlService_IssueAccessApiKey
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueAccessApiKeyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueAccessApiKeyResponse"
+  /api/v1/access:revokeAccessApiKey:
+    post:
+      tags:
+        - ControlService
+      description: Revokes a previously issued bearer API key by its key identifier.
+      operationId: ControlService_RevokeAccessApiKey
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeAccessApiKeyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeAccessApiKeyResponse"
   /api/v1/capabilities:inspect:
     get:
       tags:
@@ -2854,6 +2895,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InspectWorkflowCatalogResponse"
+  /api/v1/workspace:addWorkspaceSpace:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Creates a new workspace data space owned by the caller or shared across
+         authorized principals or groups.
+      operationId: ControlService_AddWorkspaceSpace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddWorkspaceSpaceRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkspaceSpaceResponse"
   /api/v1/workspace:bootstrap:
     get:
       tags:
@@ -2893,7 +2955,7 @@ paths:
       description: >-
         Queries active plugin search providers for items visible to the caller
         in
-         the current workspace account.
+         the current workspace space.
       operationId: ControlService_QueryWorkspace
       parameters:
         - name: query
@@ -3000,6 +3062,36 @@ components:
             - $ref: "#/components/schemas/GameEntry"
           description: Output only. Created library game entry.
       description: Response for AddGame.
+    AddWorkspaceSpaceRequest:
+      required:
+        - displayName
+      type: object
+      properties:
+        displayName:
+          type: string
+          description: Required. Human-readable display name for the new workspace data
+            space.
+        spaceId:
+          type: string
+          description: >-
+            Optional. Custom lowercase RFC 1034 DNS label identifier for the
+            space.
+             Auto-generated when omitted.
+        shared:
+          type: boolean
+          description: |-
+            Optional. When true, creates a shared space without a single owner
+             principal.
+      description: Request for AddWorkspaceSpace.
+    AddWorkspaceSpaceResponse:
+      type: object
+      properties:
+        space:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/SpaceInfo"
+          description: Output only. Summary of the newly created workspace data space.
+      description: Response for AddWorkspaceSpace.
     Article:
       type: object
       properties:
@@ -3805,14 +3897,14 @@ components:
             Output only. Present this credential in the Authorization header as
             a
              bearer token. RevokeSession invalidates the token before it would expire.
-        account:
+        space:
           readOnly: true
           type: string
           description: >-
-            Output only. The user's personal account ID. Business calls default
-            to this
-             account. Use the X-LazyTuiHub-Account header to select an account that
-             shares specific resources with the user.
+            Output only. The user's default space ID. Business calls default to
+            this
+             space. Use the X-LazyTuiHub-Space header to select another space
+             accessible to the user.
         expireTime:
           readOnly: true
           type: string
@@ -3848,6 +3940,28 @@ components:
           allOf:
             - $ref: "#/components/schemas/ClusterSummary"
           description: Output only. Summary of the local cluster instance.
+        accessibleSpaces:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/SpaceInfo"
+          description: Output only. Workspace data spaces accessible to the current caller.
+        authDescriptor:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ClientAuthDescriptorInfo"
+          description: Output only. Client authentication descriptor for the active auth
+            provider.
+        permissionProviderId:
+          readOnly: true
+          type: string
+          description: Output only. Active permission provider identifier on this host.
+        resourceLinks:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/WebResourceLinkSummary"
+          description: Output only. Active plugin resource deep-link routing rules.
       description: Response for BootstrapWorkspace.
     BrowseFilesystemResponse:
       type: object
@@ -4331,6 +4445,27 @@ components:
             $ref: "#/components/schemas/RetentionTargetView"
           description: Output only. Updated state of all registered retention targets.
       description: Response for CleanDaoRetention.
+    ClientAuthDescriptorInfo:
+      type: object
+      properties:
+        mode:
+          readOnly: true
+          type: string
+          description: "Output only. Client sign-in flow: `none`, `form`, or `redirect`."
+        providerId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the primary authentication provider.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable label for the authentication provider.
+        loginUri:
+          readOnly: true
+          type: string
+          description: Output only. Optional external sign-in URI when `mode` is `redirect`.
+      description: Describes how clients should initiate authentication with the
+        active host.
     ClusterSummary:
       type: object
       properties:
@@ -4360,19 +4495,26 @@ components:
       properties:
         username:
           type: string
-          description: Required. Login username receiving or losing the grant.
+          description: Required. Target username or group identifier receiving or losing
+            the rule.
         uri:
           type: string
           description: >-
-            Required. Canonical LazyTuiHub resource URI under an account or
-            owned
-             device jobs scope.
+            Required. Canonical LazyTuiHub resource URI under a space, owned
+            device,
+             or system scope.
         mode:
           type: string
-          description: >-
+          description: |-
             Required. Permission mode to apply: `read`, `write`, `read-write`,
-            or
-             `none` to revoke the grant.
+             `manage`, `all`, or `none` to revoke the rule.
+        subjectKind:
+          type: string
+          description: "Optional. Target subject kind: `principal` (default) or `group`."
+        denied:
+          type: boolean
+          description: Optional. When true, stores an explicit deny rule instead of an
+            allow rule.
       description: Request for ConfigureAccessGrant.
     ConfigureAccessGrantResponse:
       type: object
@@ -4380,7 +4522,8 @@ components:
         username:
           readOnly: true
           type: string
-          description: Output only. Login username whose grant was updated.
+          description: Output only. Target username or group identifier whose rule was
+            updated.
         uri:
           readOnly: true
           type: string
@@ -4388,11 +4531,23 @@ components:
         canRead:
           readOnly: true
           type: boolean
-          description: Output only. Whether the resulting grant allows reading the resource.
+          description: Output only. Whether the resulting rule covers reading the resource.
         canWrite:
           readOnly: true
           type: boolean
-          description: Output only. Whether the resulting grant allows writing the resource.
+          description: Output only. Whether the resulting rule covers writing the resource.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the resulting rule covers managing permissions.
+        denied:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the resulting rule is an explicit deny rule.
+        subjectKind:
+          readOnly: true
+          type: string
+          description: "Output only. Subject category: `principal` or `group`."
       description: Response for ConfigureAccessGrant.
     ConfigurePluginSettingsRequest:
       required:
@@ -6382,13 +6537,13 @@ components:
           type: boolean
           description: Output only. Whether the caller may list and assign cluster device
             owners.
-        canManageAccountGrants:
+        canManageSpaceGrants:
           readOnly: true
           type: boolean
           description: >-
             Output only. Whether the caller may manage sharing grants on the
             active
-             account.
+             space.
         ownedDevices:
           readOnly: true
           type: array
@@ -6417,9 +6572,41 @@ components:
           items:
             $ref: "#/components/schemas/IssuedGrantInfo"
           description: >-
-            Output only. Outgoing explicit resource URI grants controllable by
+            Output only. Outgoing explicit resource URI rules controllable by
             the
              caller.
+        permissionProviderId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the active permission provider.
+        supportsDirectGrants:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether the active permission provider accepts direct
+            URI
+             rule mutations.
+        supportsPasswordUsers:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether first-party password user creation is active.
+        supportsApiKeys:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether scoped API key management is active.
+        spaces:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/SpaceInfo"
+          description: Output only. Workspace data spaces accessible to the caller.
+        apiKeys:
+          readOnly: true
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagedApiKeyInfo"
+          description: Output only. Managed API keys visible to the caller without raw
+            secrets.
       description: Response for InspectAccess.
     InspectAudioResponse:
       type: object
@@ -6780,13 +6967,12 @@ components:
           readOnly: true
           type: string
           description: Output only. The authenticated user's sign-in name.
-        account:
+        space:
           readOnly: true
           type: string
-          description: >-
-            Output only. The selected account ID. The user's personal account is
-            used
-             when the X-LazyTuiHub-Account header is absent.
+          description: |-
+            Output only. The selected space ID. The user's default space is used
+             when the X-LazyTuiHub-Space header is absent.
         expireTime:
           readOnly: true
           type: string
@@ -6797,14 +6983,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SessionGrant"
-          description: Output only. Explicit resource grants for the selected account.
-        ownsAccount:
+          description: Output only. Explicit resource grants for the selected space.
+        managesSpace:
           readOnly: true
           type: boolean
-          description: >-
-            Output only. Whether the user owns the selected account. An account
-            owner
-             also has read-write access to that account's plugin data.
+          description: Output only. Whether the user holds Manage access on the selected
+            space.
+        principalId:
+          readOnly: true
+          type: string
+          description: Output only. Stable principal identifier of the authenticated
+            subject.
+        maxMode:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Effective permission mode ceiling enforced for this
+             credential, such as `all` or `read`.
       description: Response for InspectSession.
     InspectWorkflowCatalogResponse:
       type: object
@@ -6844,6 +7039,16 @@ components:
           readOnly: true
           type: string
           description: Output only. The configured cluster identity of this host instance.
+        authDescriptor:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ClientAuthDescriptorInfo"
+          description: Output only. Client authentication descriptor for the active auth
+            provider.
+        permissionProviderId:
+          readOnly: true
+          type: string
+          description: Output only. Active permission provider identifier on this host.
       description: Response for InspectWorkspaceStatus.
     InstallationEvidence:
       type: object
@@ -6974,26 +7179,81 @@ components:
           type: boolean
           description: Output only. Whether the lifecycle hook completed successfully.
       description: Response for InvokePluginHook.
+    IssueAccessApiKeyRequest:
+      required:
+        - displayName
+        - maxMode
+      type: object
+      properties:
+        displayName:
+          type: string
+          description: Required. Human-readable label for the new API key.
+        maxMode:
+          type: string
+          description: >-
+            Required. Maximum permission mode ceiling: `read`, `write`,
+            `read-write`,
+             `manage`, or `all`.
+        scopedSpace:
+          type: string
+          description: Optional. Workspace space identifier to pin this key to.
+        expireTime:
+          type: string
+          description: Optional. Expiration time for the issued key. Omit for no expiration.
+          format: date-time
+      description: Request for IssueAccessApiKey.
+    IssueAccessApiKeyResponse:
+      type: object
+      properties:
+        token:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. One-time plaintext bearer token (`lthk_...`). Present
+            it in
+             the Authorization header as a bearer credential.
+        apiKey:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/ManagedApiKeyInfo"
+          description: Output only. Metadata summary of the issued API key.
+      description: Response for IssueAccessApiKey.
     IssuedGrantInfo:
       type: object
       properties:
         username:
           readOnly: true
           type: string
-          description: Output only. Login username receiving the grant.
+          description: Output only. Target username or group identifier receiving the rule.
         uri:
           readOnly: true
           type: string
-          description: Output only. Canonical LazyTuiHub resource URI covered by the grant.
+          description: Output only. Canonical LazyTuiHub resource URI covered by the rule.
         canRead:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows reading the resource.
+          description: Output only. Whether the rule covers reading the resource.
         canWrite:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows writing the resource.
-      description: An explicit resource URI grant issued to a target user.
+          description: Output only. Whether the rule covers writing the resource.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the rule covers managing permissions on the
+            resource.
+        denied:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether this rule explicitly denies the covered modes
+            instead
+             of allowing them.
+        subjectKind:
+          readOnly: true
+          type: string
+          description: "Output only. Subject category: `principal` or `group`."
+      description: An explicit resource URI rule issued to a target user or group.
     LibraryScopeCounts:
       type: object
       properties:
@@ -7162,6 +7422,41 @@ components:
           type: string
           description: A continuation token, or empty at the end of the collection.
       description: Response for ListFeeds.
+    ManagedApiKeyInfo:
+      type: object
+      properties:
+        keyId:
+          readOnly: true
+          type: string
+          description: Output only. Unique API key identifier used when revoking the key.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable label assigned to the API key.
+        principal:
+          readOnly: true
+          type: string
+          description: Output only. Principal username that owns the API key.
+        maxMode:
+          readOnly: true
+          type: string
+          description: Output only. Maximum permission mode enforced when this key
+            authenticates.
+        scopedSpace:
+          readOnly: true
+          type: string
+          description: Output only. Optional workspace space identifier pinned to this key.
+        expireTime:
+          readOnly: true
+          type: string
+          description: Output only. Optional expiration timestamp of this API key.
+          format: date-time
+        createTime:
+          readOnly: true
+          type: string
+          description: Output only. Creation timestamp of this API key.
+          format: date-time
+      description: Summary of one managed API key without exposing the secret bearer token.
     ManagedDeviceInfo:
       type: object
       properties:
@@ -7173,10 +7468,10 @@ components:
           readOnly: true
           type: string
           description: Output only. Login username of the device owner.
-        ownerAccount:
+        ownerSpace:
           readOnly: true
           type: string
-          description: Output only. Personal account identifier of the device owner.
+          description: Output only. Default space identifier of the device owner.
       description: Ownership record linking a cluster device identifier to its owner user.
     ManagedUserInfo:
       type: object
@@ -7189,10 +7484,10 @@ components:
           readOnly: true
           type: string
           description: Output only. Login username of the user.
-        account:
+        defaultSpace:
           readOnly: true
           type: string
-          description: Output only. Personal account identifier owned by the user.
+          description: Output only. Default space identifier owned by the user.
       description: Summary of one registered user account.
     MarkArticleReadRequest:
       required:
@@ -7858,6 +8153,19 @@ components:
           description: Output only. Diagnostic explanation when cleanup failed, if any.
       description: Combined persisted state and live status of a registered retention
         target.
+    RevokeAccessApiKeyRequest:
+      required:
+        - keyId
+      type: object
+      properties:
+        keyId:
+          type: string
+          description: Required. Identifier of the API key to revoke.
+      description: Request for RevokeAccessApiKey.
+    RevokeAccessApiKeyResponse:
+      type: object
+      properties: {}
+      description: Response for RevokeAccessApiKey.
     RevokeSessionRequest:
       type: object
       properties: {}
@@ -8115,12 +8423,54 @@ components:
         canRead:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows reading the resource.
+          description: Output only. Whether the grant covers reading the resource.
         canWrite:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows writing the resource.
+          description: Output only. Whether the grant covers writing the resource.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the grant covers managing permissions on the
+            resource.
+        denied:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether this rule explicitly denies the covered modes
+            instead
+             of allowing them.
       description: An explicit resource permission of the authenticated user.
+    SpaceInfo:
+      type: object
+      properties:
+        spaceId:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Stable workspace space identifier used in
+             `X-LazyTuiHub-Space` and resource URIs (`lazytuihub://<space>`).
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display name of the workspace data space.
+        defaultSpace:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether this space is the caller's default workspace
+            space.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller holds `Manage` access on this space.
+        shared:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether this space is a shared space without a single
+            owner
+             principal.
+      description: Summary of a workspace data space accessible to the caller.
     SplitGalleryItemRequest:
       required:
         - item
@@ -8501,6 +8851,39 @@ components:
              owning plugin.
       description: Navigation metadata and asset locations for a declared plugin Web
         UI page.
+    WebResourceLinkSummary:
+      type: object
+      properties:
+        viewerPluginId:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Identifier of the active plugin whose page renders
+            matching
+             resource URIs.
+        pluginKey:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Compact plugin key segment matched in
+             `lazytuihub://<space>/<pluginKey>/...`.
+        resourcePattern:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Relative resource path pattern such as `games/{id}` or
+             `calendars/{calendar}/events/{event}`.
+        pageId:
+          readOnly: true
+          type: string
+          description: Output only. Target page identifier owned by `viewer_plugin_id`.
+        subPathTemplate:
+          readOnly: true
+          type: string
+          description: |-
+            Output only. Relative sub-path or query template appended to
+             `/plugins/{viewer_plugin_id}/{page_id}`.
+      description: Declarative resource URI route registered by an active Web UI plugin.
     WirePortPacket:
       type: object
       properties:
@@ -8579,10 +8962,10 @@ components:
           readOnly: true
           type: string
           description: Output only. Stable key identifying the entity.
-        account:
+        space:
           readOnly: true
           type: string
-          description: Output only. Account owning the referenced data.
+          description: Output only. Workspace space owning the referenced data.
       description: Reference identifying a business data entity carried by a workflow
         packet.
     WorkflowDefinition:
@@ -8878,16 +9261,28 @@ components:
         uri:
           readOnly: true
           type: string
-          description: Output only. The granted LazyTuiHub resource URI.
+          description: Output only. The targeted LazyTuiHub resource URI.
         canRead:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows reading the resource.
+          description: Output only. Whether the rule covers reading the resource.
         canWrite:
           readOnly: true
           type: boolean
-          description: Output only. Whether the grant allows writing the resource.
-      description: An explicit resource permission granted to the caller.
+          description: Output only. Whether the rule covers writing the resource.
+        canManage:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the rule covers managing permissions on the
+            resource.
+        denied:
+          readOnly: true
+          type: boolean
+          description: >-
+            Output only. Whether this rule explicitly denies the covered modes
+            instead
+             of allowing them.
+      description: An explicit resource permission rule compiled for the caller.
     WorkspaceSearchHit:
       type: object
       properties:
@@ -8915,6 +9310,13 @@ components:
           type: string
           description: Output only. In-app plugin route path to open when the hit is
             selected.
+        resourceUri:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Canonical or query-annotated `lazytuihub://` resource
+            URI for
+             this hit.
       description: A single search hit returned by an active plugin search provider.
     WorkspaceSession:
       type: object
@@ -8926,20 +9328,23 @@ components:
             Output only. The authenticated username, or `local` when access
             control is
              disabled.
-        account:
+        space:
           readOnly: true
           type: string
-          description: Output only. The active account identifier for this request.
+          description: Output only. The active space identifier for this request.
         expireTime:
           readOnly: true
           type: string
           description: Output only. Time when the bearer session expires, omitted in local
             mode.
           format: date-time
-        ownsAccount:
+        managesSpace:
           readOnly: true
           type: boolean
-          description: Output only. Whether the caller owns the active account.
+          description: >-
+            Output only. Whether the caller holds management permission on the
+            active
+             workspace space.
         canManageOperations:
           readOnly: true
           type: boolean
@@ -8950,7 +9355,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkspaceGrant"
-          description: Output only. Explicit resource URI grants for the active account.
+          description: Output only. Explicit resource URI rules for the active space.
+        principalId:
+          readOnly: true
+          type: string
+          description: Output only. Stable principal identifier of the authenticated
+            subject.
+        displayName:
+          readOnly: true
+          type: string
+          description: Output only. Human-readable display name of the authenticated
+            subject.
+        authProviderId:
+          readOnly: true
+          type: string
+          description: >-
+            Output only. Identifier of the authentication provider that
+            authenticated
+             this request.
+        maxMode:
+          readOnly: true
+          type: string
+          description: Output only. Effective permission mode ceiling enforced on this
+            request.
+        canCreateSpaces:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether the caller may create additional workspace
+            spaces.
       description: Summary of the current caller's session and permissions.
 tags:
   - name: ArticleService

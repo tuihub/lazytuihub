@@ -203,9 +203,12 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEv
             null,
             $"""
             SELECT id,title,categories FROM {games} WHERE account=$account
-            AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids))) ORDER BY title,id
+            AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids)))
+            AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
+            ORDER BY title,id
             """,
-            ("$ids", db.ReadableChildrenJson(Collection))
+            ("$ids", db.ReadableChildrenJson(Collection)),
+            ("$excluded", db.ExcludedChildrenJson(Collection))
         );
         using var reader = command.ExecuteReader();
         var entries = new List<GameEntry>();
@@ -359,7 +362,7 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEv
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.AddValue("$account", db.CurrentAccount);
+        command.AddValue("$account", db.CurrentSpace);
         foreach (var (name, value) in values)
             command.AddValue(name, value);
         return command;

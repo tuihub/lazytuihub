@@ -21,6 +21,7 @@
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Games/LazyTuiHub.Plugin.TuiHub.Games.csproj"
                       PluginRelation="CompatibleWith" PluginVersionRange="[2.0.0,3.0.0)" />
     <ProjectReference Include="../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/LazyTuiHub.Plugin.TuiHub.Rss.csproj" />
+    <ProjectReference Include="../../examples/LazyTuiHub.Plugin.Examples.DailyJournal/LazyTuiHub.Plugin.Examples.DailyJournal.csproj" ReferenceOutputAssembly="false" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
   <Import Project="../../src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets" />

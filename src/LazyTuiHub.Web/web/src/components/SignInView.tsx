@@ -20,8 +20,11 @@ import { useHostI18n } from '../i18n';
 import { authenticateUser, formatHostError } from '../services/apiClient';
 import { type LocalePreference, notifyHost, useShellStore } from '../state/shellStore';
 
+import type { ClientAuthDescriptorInfo } from '../types/api';
+
 interface SignInViewProps {
   clusterId: string;
+  authDescriptor: ClientAuthDescriptorInfo;
   onAuthenticated(): void;
 }
 
@@ -90,7 +93,7 @@ const subtleText = style({
   color: 'neutral-subdued',
 });
 
-export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
+export function SignInView({ clusterId, authDescriptor, onAuthenticated }: SignInViewProps) {
   const { locale, t } = useHostI18n();
   const colorScheme = useShellStore((state) => state.colorScheme);
   const toggleColorScheme = useShellStore((state) => state.toggleColorScheme);
@@ -119,15 +122,15 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
     setSignInError(null);
     try {
       const response = await authenticateUser(trimmedUser, password);
-      const selectedAccount = accountOverride.trim() || null;
-      setCredentials(response.token, selectedAccount);
+      const selectedSpace = accountOverride.trim() || null;
+      setCredentials(response.token, selectedSpace);
       notifyHost({
         tone: 'positive',
         title: t('auth.signedInToastTitle'),
-        description: selectedAccount
+        description: selectedSpace
           ? t('auth.signedInToastDescWithAccount', {
               username: trimmedUser,
-              account: selectedAccount,
+              account: selectedSpace,
             })
           : t('auth.signedInToastDesc', { username: trimmedUser }),
       });
@@ -213,49 +216,80 @@ export function SignInView({ clusterId, onAuthenticated }: SignInViewProps) {
           </InlineAlert>
         ) : null}
 
-        <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
+        {authDescriptor.mode === 'redirect' && authDescriptor.loginUri ? (
           <div className={formStack}>
-            <TextField
-              label={t('auth.usernameLabel')}
-              value={username}
-              onChange={setUsername}
-              autoComplete="username"
-              isRequired
-              autoFocus
-              isDisabled={submitting}
-              styles={style({ width: 'full' })}
-            />
-            <TextField
-              label={t('auth.passwordLabel')}
-              type="password"
-              value={password}
-              onChange={setPassword}
-              autoComplete="current-password"
-              isRequired
-              isDisabled={submitting}
-              styles={style({ width: 'full' })}
-            />
-            <TextField
-              label={t('auth.accountOptionalLabel')}
-              value={accountOverride}
-              onChange={setAccountOverride}
-              placeholder={t('auth.accountOptionalPlaceholder')}
-              description={t('auth.accountOptionalDescription')}
-              isDisabled={submitting}
-              styles={style({ width: 'full' })}
-            />
+            <InlineAlert variant="informative">
+              <Heading>{authDescriptor.displayName || t('auth.ssoHeading')}</Heading>
+              <Content>{t('auth.ssoRedirectNotice')}</Content>
+            </InlineAlert>
             <div className={submitRow}>
               <Button
-                type="submit"
                 variant="accent"
-                isPending={submitting}
-                isDisabled={submitting || !username.trim() || !password}
+                onPress={() => {
+                  window.location.assign(authDescriptor.loginUri);
+                }}
               >
-                {t('auth.signInButton')}
+                {t('auth.continueWithSso')}
               </Button>
             </div>
           </div>
-        </Form>
+        ) : authDescriptor.mode === 'none' ? (
+          <div className={formStack}>
+            <InlineAlert variant="notice">
+              <Heading>{authDescriptor.displayName || t('auth.proxyRequiredHeading')}</Heading>
+              <Content>{t('auth.proxyRequiredBody')}</Content>
+            </InlineAlert>
+            <div className={submitRow}>
+              <Button variant="accent" onPress={onAuthenticated}>
+                {t('common.retry')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Form onSubmit={handleSubmit} styles={style({ width: 'full' })}>
+            <div className={formStack}>
+              <TextField
+                label={t('auth.usernameLabel')}
+                value={username}
+                onChange={setUsername}
+                autoComplete="username"
+                isRequired
+                autoFocus
+                isDisabled={submitting}
+                styles={style({ width: 'full' })}
+              />
+              <TextField
+                label={t('auth.passwordLabel')}
+                type="password"
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+                isRequired
+                isDisabled={submitting}
+                styles={style({ width: 'full' })}
+              />
+              <TextField
+                label={t('auth.accountOptionalLabel')}
+                value={accountOverride}
+                onChange={setAccountOverride}
+                placeholder={t('auth.accountOptionalPlaceholder')}
+                description={t('auth.accountOptionalDescription')}
+                isDisabled={submitting}
+                styles={style({ width: 'full' })}
+              />
+              <div className={submitRow}>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isPending={submitting}
+                  isDisabled={submitting || !username.trim() || !password}
+                >
+                  {t('auth.signInButton')}
+                </Button>
+              </div>
+            </div>
+          </Form>
+        )}
 
         <Text styles={subtleText}>{t('auth.sessionFooterNote')}</Text>
       </section>

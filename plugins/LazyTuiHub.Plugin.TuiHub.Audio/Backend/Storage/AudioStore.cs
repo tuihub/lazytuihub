@@ -33,7 +33,7 @@ internal sealed partial class AudioStore(
     IWebEventBroadcaster? broadcaster = null
 )
 {
-    internal const string Collection = AudioPlugin.Group;
+    internal const string Collection = "works";
     internal const string OriginsCollection = "origins";
     private const string AccountKey = "$acct";
     private const string WorkKey = "$work";
@@ -261,12 +261,7 @@ internal sealed partial class AudioStore(
             meta.Add(work.Category);
 
             results.Add(
-                new PluginSearchHit(
-                    "Audio",
-                    work.Title,
-                    $"/plugins/{PluginProject.Id}/audio/all?work={Uri.EscapeDataString(work.Id)}",
-                    string.Join(" · ", meta)
-                )
+                new PluginSearchHit("Audio", work.Title, ResourceUriForWork(work.Id), string.Join(" · ", meta))
             );
         }
         return results;
@@ -364,6 +359,7 @@ internal sealed partial class AudioStore(
     {
         using var conn = db.OpenScoped();
         var readableIds = db.ReadableChildrenJson(Collection);
+        var excludedIds = db.ExcludedChildrenJson(Collection);
         var shells = new List<WorkShell>();
         using (
             var cmd = Cmd(
@@ -376,8 +372,10 @@ internal sealed partial class AudioStore(
                 FROM {worksTbl}
                 WHERE account = {AccountKey}
                   AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids)))
+                  AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
                 """,
-                ("$ids", readableIds)
+                ("$ids", readableIds),
+                ("$excluded", excludedIds)
             )
         )
         {
@@ -900,7 +898,7 @@ internal sealed partial class AudioStore(
             return;
         try
         {
-            AudioCalendarSync.RecordCompletedWork(services, work, finishedAt);
+            AudioCalendarSync.RecordCompletedWork(services, db.CurrentSpace, work, finishedAt);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -980,7 +978,7 @@ internal sealed partial class AudioStore(
         DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Audio.Bindings", db.CurrentAccount, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Audio.Bindings", db.CurrentSpace, provider, externalId);
 
     private SqliteCommand Cmd(
         SqliteConnection conn,
@@ -992,7 +990,7 @@ internal sealed partial class AudioStore(
         var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
-        cmd.AddValue(AccountKey, db.CurrentAccount);
+        cmd.AddValue(AccountKey, db.CurrentSpace);
         foreach (var (name, value) in values)
             cmd.AddValue(name, value ?? DBNull.Value);
         return cmd;

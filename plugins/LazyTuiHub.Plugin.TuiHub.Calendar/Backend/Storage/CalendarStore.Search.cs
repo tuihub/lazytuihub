@@ -1,3 +1,4 @@
+using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
@@ -49,8 +50,15 @@ internal sealed partial class CalendarStore
             var cal = calendarsById[item.CalendarId];
             var calTitle = ResolveCalendarTitle(cal);
             var dateKey = ResolveAnchorDateKey(item);
-            var eventPath = Uri.EscapeDataString($"calendars/{item.CalendarId}/events/{item.Id}");
-            var target = $"/plugins/{PluginProject.Id}/calendar/day/{Uri.EscapeDataString(dateKey)}?event={eventPath}";
+            var target =
+                ResourceUri.InSpace(
+                    PluginProject.Id,
+                    db.CurrentSpace,
+                    CalendarsResource,
+                    item.CalendarId,
+                    "events",
+                    item.Id
+                ) + $"?date={Uri.EscapeDataString(dateKey)}";
             var subtitleParts = new List<string> { dateKey };
             if (!string.IsNullOrWhiteSpace(calTitle))
                 subtitleParts.Add(calTitle);
@@ -60,7 +68,7 @@ internal sealed partial class CalendarStore
         }
     }
 
-    private static void AppendCalendarHits(
+    private void AppendCalendarHits(
         List<PluginSearchHit> hits,
         IReadOnlyList<CalendarRecord> calendars,
         string query,
@@ -77,12 +85,11 @@ internal sealed partial class CalendarStore
         )
         {
             var title = ResolveCalendarTitle(cal);
-            var calPath = Uri.EscapeDataString($"calendars/{cal.Id}");
             hits.Add(
                 new(
                     "calendar",
                     title,
-                    $"/plugins/{PluginProject.Id}/calendar?calendar={calPath}",
+                    db.ResourceUriFor(CalendarsResource, cal.Id),
                     string.IsNullOrWhiteSpace(cal.Description) ? null : cal.Description
                 )
             );

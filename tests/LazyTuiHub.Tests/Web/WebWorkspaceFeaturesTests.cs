@@ -19,7 +19,7 @@ public sealed class WebWorkspaceFeaturesTests
 {
     private const string Admin = "admin";
     private const string Alice = "alice";
-    private const string AccountHeader = "X-LazyTuiHub-Account";
+    private const string SpaceHeader = "X-LazyTuiHub-Space";
     private const string GamesPrefix = "/api/plugins/lazytuihub.plugin.tuihub.games/v1";
     private const string RssPrefix = "/api/plugins/lazytuihub.plugin.tuihub.rss/v1";
     private const string CalendarPrefix = "/api/plugins/lazytuihub.plugin.tuihub.calendar/v1";
@@ -116,14 +116,14 @@ public sealed class WebWorkspaceFeaturesTests
             await VerifyNonAdminDeviceGrantsAsync(aliceClient);
             await VerifyScopedSseAndPausedTasksAsync(adminClient, aliceClient);
 
-            aliceClient.DefaultRequestHeaders.Add(AccountHeader, adminAccount);
+            aliceClient.DefaultRequestHeaders.Add(SpaceHeader, adminAccount);
             var hiddenSearch = await aliceClient.GetFromJsonAsync<JsonElement>(
                 "/api/v1/workspace:query?query=Secret",
                 Token
             );
             Assert.False(hiddenSearch.TryGetProperty("hits", out var hiddenHits) && hiddenHits.GetArrayLength() > 0);
 
-            var gamesUri = $"lazytuihub://{GamesPluginId}/accounts/{adminAccount}/games";
+            var gamesUri = ResourceUri.InSpace(GamesPluginId, adminAccount, "games");
             using var grantResp = await adminClient.PostAsJsonAsync(
                 ConfigureAccessGrantPath,
                 new
@@ -326,9 +326,11 @@ public sealed class WebWorkspaceFeaturesTests
         );
         Assert.Equal("Nebula Launch Party", eventHit.GetProperty("title").GetString());
         var eventPath = eventHit.GetProperty("targetPath").GetString()!;
+        Assert.StartsWith($"/plugins/{CalendarPluginId}/calendar?event=", eventPath, StringComparison.Ordinal);
+        Assert.Contains("date=2026-12-20", eventPath, StringComparison.Ordinal);
         Assert.StartsWith(
-            $"/plugins/{CalendarPluginId}/calendar/day/2026-12-20?event=",
-            eventPath,
+            "lazytuihub://local/tuihub.calendar/calendars/",
+            eventHit.GetProperty("resourceUri").GetString(),
             StringComparison.Ordinal
         );
 
@@ -376,7 +378,7 @@ public sealed class WebWorkspaceFeaturesTests
             Token
         );
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
-        return auth.Account;
+        return auth.Space;
     }
 
     private static async Task VerifyAdminUserAndDeviceManagementAsync(HttpClient adminClient, string password)
@@ -385,7 +387,7 @@ public sealed class WebWorkspaceFeaturesTests
         Assert.True(inspect.GetProperty("accessEnabled").GetBoolean());
         Assert.True(inspect.GetProperty("canManageUsers").GetBoolean());
         Assert.True(inspect.GetProperty("canManageDevices").GetBoolean());
-        Assert.True(inspect.GetProperty("canManageAccountGrants").GetBoolean());
+        Assert.True(inspect.GetProperty("canManageSpaceGrants").GetBoolean());
         Assert.Contains(inspect.GetProperty("users").EnumerateArray(), user =>
             user.GetProperty("username").GetString() == Admin
         );
@@ -424,7 +426,7 @@ public sealed class WebWorkspaceFeaturesTests
         var inspect = await aliceClient.GetFromJsonAsync<JsonElement>(AccessInspectPath, Token);
         Assert.False(inspect.TryGetProperty("canManageUsers", out var manageUsers) && manageUsers.GetBoolean());
         Assert.False(inspect.TryGetProperty("canManageDevices", out var manageDevices) && manageDevices.GetBoolean());
-        Assert.True(inspect.GetProperty("canManageAccountGrants").GetBoolean());
+        Assert.True(inspect.GetProperty("canManageSpaceGrants").GetBoolean());
         Assert.Contains(inspect.GetProperty("ownedDevices").EnumerateArray(), device =>
             device.GetString() == "worker-1"
         );

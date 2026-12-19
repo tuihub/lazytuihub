@@ -8,12 +8,12 @@ category: architecture
 
 ## 有效契约与边界
 
-唯一固定主节点拥有全部工作流规划、调度、账户资源绑定与完整业务插件集合；主节点离线时系统不可用。主节点托管隔离的账户服务（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)），并在自身具备资源与权限时优先本地完成全部步骤，仅在本地无法满足且操作允许回退时委派给工作节点（[框架](2026-11-17-mvp-framework.zh.md) · [API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)）。
+唯一固定主节点拥有全部工作流规划、调度、账户资源绑定与完整业务插件集合；主节点离线时系统不可用。主节点托管隔离的账户服务（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)），并在自身具备资源与权限时优先本地完成全部步骤，仅在本地无法满足且操作允许回退时委派给工作节点（[框架](2026-11-17-mvp-framework.zh.md) · [API 传输与路由](2026-12-16-api-transport-and-routing.zh.md)）。
 
 ### 工作节点准入与现行推送原型
 
 - **插件严格一致**：参与执行的工作节点必须与主节点安装完全相同的插件 ID 集合及版本；缺失插件、多余插件或版本差异均会报告诊断并阻断派发。各节点独立广告自身资源与导出的包级操作。直连远程服务的客户端继续使用用户会话，无需设备入网。
-- **现行推送协议**：[WorkflowRuntime](../../src/LazyTuiHub.Plugins/Workflows/WorkflowRuntime.cs) 按本地节点描述符校验工作流；协调器通过 `GET /api/v1:describeWorker` 查询节点清单，经 `POST /api/v1:executePacket` 派发数据包（[worker_service.proto](../../src/LazyTuiHub.Api/Protos/lazytuihub/execution/v1/worker_service.proto)）。账户模式下，可重复变换按设备作业授权筛选候选，归属绑定写入校验业务资源 URI 与唯一 `workspace.primary` 绑定，并向工作节点传递已验证账户范围。
+- **现行推送协议**：[WorkflowRuntime](../../src/LazyTuiHub.Plugins/Workflows/WorkflowRuntime.cs) 按本地节点描述符校验工作流；协调器通过 `GET /api/v1:describeWorker` 查询节点清单，经 `POST /api/v1:executePacket` 派发数据包（[worker_service.proto](../../src/LazyTuiHub.Api/Protos/lazytuihub/execution/v1/worker_service.proto) · [WorkerEndpoint](../../src/LazyTuiHub/Execution/WorkerEndpoint.cs)）。人类用户的 AuthN 与 AuthZ 严格终止于主节点：账户模式下，可重复变换按 `core/devices/<device>/jobs` 授权筛选候选，归属绑定写入校验业务 `DataAccess` URI 与唯一 `workspace.primary` 绑定；[WorkerPeer](../../src/LazyTuiHub/Execution/WorkerPeer.cs) 始终随集群节点凭据透传 `X-LazyTuiHub-Space`（默认 `"local"`），因此工作节点无需同步启用 `Access:Enabled=true` 或持有用户／策略表，并可通过导出操作、本地存储与可选 `Cluster:AllowedSpaces` 白名单保持本地物理自治。
 
 ### 规划输入与落点规则
 
@@ -35,6 +35,7 @@ category: architecture
   3. 工作节点校验目标、操作、账户范围与本地导出规则，以设备身份 + 尝试 ID 回传回执。主节点仅接受被指派设备的状态迁移；重复回执返回已存结果；迟到回执绝不覆盖后续尝试。
   4. 断线或重启后主节点先核对持久化尝试：可重复操作可在另一合格节点新建尝试，而可能已投递的归属写入保持 `outcome unknown` 并向所有者记录对账，绝不自动重发。撤销凭据后立即阻断新领取／回退、发起协作取消并拒绝后续回执。
 - **流式会话与中继解耦**：首版协议用轮询领取离散任务单元并经 HTTPS 回传结果；未来连续流任务在领取后获取授权端点与会话并建立持久连接（如 WebSocket）承载背压与取消。中继仅转发加密流量，不改变计划或回执中的目标设备身份。
+- **工作节点自治与未来多主扩展约束**：人类 AuthN／AuthZ 严格终止于各自 Primary，工作节点仅关心节点互信、本地导出能力与空间白名单（`Cluster:AllowedSpaces`），既保证本地物理控制权始终优先，也将未来潜在的多主节点配对与资源配额扩展收敛在宿主 `Execution/` 内，绝不向工作节点引入外部账户体系。
 
 ## 开放项与目标范围
 

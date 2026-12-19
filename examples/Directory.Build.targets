@@ -1,0 +1,4 @@
+<Project>
+  <Import Project="../Directory.Build.targets" />
+  <Import Project="../src/LazyTuiHub.Sdk/build/LazyTuiHub.Sdk.targets" />
+</Project>

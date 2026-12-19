@@ -58,7 +58,7 @@ internal sealed class AudioPlugin : IApplicationPlugin
         [PortDescriptor.Stream<AudioImportPayload>(StreamNodes.Input)],
         [PortDescriptor.Stream<AudioImportedEntry>(StreamNodes.Output)],
         ExecutionTopology.PrimaryWorkspace,
-        new(PluginProject.Id, Group, AccessMode.Write)
+        new(PluginProject.Id, AudioStore.Collection, AccessMode.Write)
     );
 
     private static void RegisterWorkflowNodes(PluginRegistration registration) =>
@@ -96,17 +96,14 @@ internal sealed class AudioPlugin : IApplicationPlugin
     {
         var imported = store.ImportCatalogEntry(payload.Entry, payload.WorkId);
         return Task.FromResult(
-            new DataPacket<AudioImportedEntry>(
-                imported,
-                new DataReference("audio.work", imported.WorkId, access.Account)
-            )
+            new DataPacket<AudioImportedEntry>(imported, new DataReference("audio.work", imported.WorkId, access.Space))
         );
     }
 
     private static void RegisterSurface(PluginRegistration registration)
     {
-        var readGrant = new AccountResourceAccess(PluginProject.Id, Group, AccessMode.Read);
-        var browseGrant = new AccountResourceAccess(
+        var readGrant = new SpaceResourceAccess(PluginProject.Id, AudioStore.Collection, AccessMode.Read);
+        var browseGrant = new SpaceResourceAccess(
             PluginProject.Id,
             AudioStore.OriginsCollection,
             AccessMode.Read | AccessMode.Write
@@ -114,7 +111,12 @@ internal sealed class AudioPlugin : IApplicationPlugin
         var localized = new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "音频库" };
 
         registration.FilesystemBrowsePermissions.Add(browseGrant);
-        registration.Pages.Add(new("audio", "Audio", "audio", readGrant, Order: PageOrder, LocalizedTitles: localized));
+        registration.Pages.Add(new(Group, "Audio", Group, readGrant, Order: PageOrder, LocalizedTitles: localized));
+        var audioKey = ResourceUri.PluginKey(PluginProject.Id);
+        registration.ResourceLinks.Add(new(audioKey, "works/{id}", Group, "/all?work={id}"));
+        registration.ResourceLinks.Add(new(audioKey, "works", Group, "/all"));
+        registration.ResourceLinks.Add(new(audioKey, "origins/{id}", Group, "/origins"));
+        registration.ResourceLinks.Add(new(audioKey, "origins", Group, "/origins"));
         registration.AddCapabilities<AudioOperations>(Group);
         registration.MapEndpoints = MapAudioRoutes;
         registration.Search = HandleWorkspaceSearch;

@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as snapshot:
         rows = db.execute("SELECT account_id FROM p_tuihub_articles__articles WHERE source = ?", (sys.argv[1],))
         print(json.dumps([row[0] for row in rows]))`;
     const accounts = JSON.parse(cmd('exec', '-T', 'shared-feed', 'python', '-c', query, shared));
-    assert.deepEqual(accounts, [session.account]);
+    assert.deepEqual(accounts, [session.space]);
     record('account-scoped write on remote storage without its job grant', {fetch: 'D', store: 'A', accountVerified: true});
 }
 try {

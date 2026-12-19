@@ -41,7 +41,10 @@ public sealed class PluginRegistration : PluginServices
     public ICollection<PipelineDefinition> Workflows { get; } = [];
     public ICollection<PluginTask> Tasks { get; } = [];
     public ICollection<DeclaredPage> Pages { get; } = [];
-    public ICollection<AccountResourceAccess> FilesystemBrowsePermissions { get; } = [];
+    public ICollection<DeclaredResourceLink> ResourceLinks { get; } = [];
+    public ICollection<SpaceResourceAccess> FilesystemBrowsePermissions { get; } = [];
+    public IList<Func<IServiceProvider, IAuthProvider>> AuthProviders { get; } = [];
+    public IList<Func<IServiceProvider, IPermissionProvider>> PermissionProviders { get; } = [];
     public Action<NodeRegistration, IServiceProvider>? RegisterNodes { get; set; }
     public Action<IEndpointRouteBuilder>? MapEndpoints { get; set; }
     public Func<

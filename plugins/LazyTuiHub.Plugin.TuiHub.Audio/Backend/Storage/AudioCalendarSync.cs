@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Calendar;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +13,12 @@ internal static class AudioCalendarSync
     private const string CalendarColor = "#9B6BFF";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static void RecordCompletedWork(IServiceProvider services, AudioWorkRecord work, DateTimeOffset finishedAt)
+    internal static void RecordCompletedWork(
+        IServiceProvider services,
+        string space,
+        AudioWorkRecord work,
+        DateTimeOffset finishedAt
+    )
     {
         var ledger = services.GetService<ICalendarLedger>();
         if (ledger is null)
@@ -43,7 +49,7 @@ internal static class AudioCalendarSync
             StartDate: date,
             EndDate: date.AddDays(1),
             Description: string.Join(" · ", detailParts),
-            Uri: $"/plugins/{PluginProject.Id}/audio/all?work={Uri.EscapeDataString(work.Id)}",
+            Uri: ResourceUri.InSpace(PluginProject.Id, space, AudioStore.Collection, work.Id),
             Categories: ["audio", work.Category]
         );
 

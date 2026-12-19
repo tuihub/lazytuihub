@@ -21,7 +21,7 @@ public sealed class GalleryPluginTests
     private const string Prefix = "/api/plugins/lazytuihub.plugin.tuihub.gallery/v1";
     private const string AdminUser = "admin";
     private const string ReaderUser = "alice";
-    private const string AccountHeader = "X-LazyTuiHub-Account";
+    private const string SpaceHeader = "X-LazyTuiHub-Space";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -265,7 +265,7 @@ public sealed class GalleryPluginTests
             );
             Assert.Equal(HttpStatusCode.OK, scanResp.StatusCode);
 
-            var galleryUri = $"lazytuihub://{GalleryPluginId}/accounts/{adminAccount}/gallery";
+            var galleryUri = LazyTuiHub.Framework.ResourceUri.InSpace(GalleryPluginId, adminAccount, "items");
             using var grantResp = await adminHttp.PostAsJsonAsync(
                 "/api/v1/access:configureAccessGrant",
                 new
@@ -280,7 +280,7 @@ public sealed class GalleryPluginTests
 
             using var aliceHttp = TestTls.CreateClient(endpoint, certificate);
             _ = await SignInAsync(aliceHttp, ReaderUser, password);
-            aliceHttp.DefaultRequestHeaders.Add(AccountHeader, adminAccount);
+            aliceHttp.DefaultRequestHeaders.Add(SpaceHeader, adminAccount);
 
             var queried = await aliceHttp.GetFromJsonAsync<JsonElement>($"{Prefix}/items:query?scope=all", Token);
             var item = Assert.Single(queried.GetProperty("items").EnumerateArray());
@@ -846,7 +846,7 @@ public sealed class GalleryPluginTests
             "Bearer",
             body.GetProperty("token").GetString()!
         );
-        return body.GetProperty("account").GetString()!;
+        return body.GetProperty("space").GetString()!;
     }
 
     internal static byte[] CreateSolidPng(int width, int height, byte r, byte g, byte b)

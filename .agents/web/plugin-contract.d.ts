@@ -15,7 +15,7 @@ export interface PluginSessionGrant {
 
 export interface PluginSessionSummary {
   readonly username: string;
-  readonly account: string;
+  readonly space: string;
   readonly expiresAt?: string | null;
   readonly grants: readonly PluginSessionGrant[];
 }
@@ -102,7 +102,7 @@ export interface PluginApiError extends Error {
  *   (the plugin's own endpoint namespace).
  * - Root-relative URLs starting with `/` resolve against the host origin root
  *   (for example `/api/plugins/<otherPluginId>/v1/...` or `/api/v1/...`).
- * - Requests automatically include host auth/account headers and abort with
+ * - Requests automatically include host auth/space headers and abort with
  *   `context.signal` (combined with any caller-supplied `init.signal`).
  * - Failed `fetchJson` requests reject with a `PluginApiError`.
  */
@@ -185,6 +185,7 @@ export interface PluginMountContext {
   notify(notification: HostNotification): void;
   browseDirectory(initialPath?: string): Promise<string | null>;
   setPageBadge(count: number | null): void;
+  openResource(uri: string): boolean;
 }
 
 export interface PluginMountHandle {

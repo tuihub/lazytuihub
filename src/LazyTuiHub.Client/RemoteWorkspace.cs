@@ -14,7 +14,7 @@ public sealed class RemoteWorkspace : IDisposable
     private readonly PluginAssemblies assemblies = new();
     public ClientSession Session { get; }
 
-    public RemoteWorkspace(string endpoint, string? session, string? account, HttpMessageHandler? transport = null)
+    public RemoteWorkspace(string endpoint, string? session, string? space, HttpMessageHandler? transport = null)
     {
         var address = WorkspaceEndpoint.Parse(endpoint);
         Session = new ClientSession(session);
@@ -25,8 +25,8 @@ public sealed class RemoteWorkspace : IDisposable
         };
         http = new HttpClient(handler, disposeHandler: false) { BaseAddress = address };
         http.DefaultRequestHeaders.UserAgent.ParseAdd(PluginHttpIdentity.UserAgent);
-        if (!string.IsNullOrEmpty(account))
-            http.DefaultRequestHeaders.Add("X-LazyTuiHub-Account", account);
+        if (!string.IsNullOrEmpty(space))
+            http.DefaultRequestHeaders.Add("X-LazyTuiHub-Space", space);
     }
 
     public void Configure(IServiceCollection services, string directory, Action<string> report)
@@ -98,7 +98,7 @@ public sealed class RemoteWorkspace : IDisposable
             token
         );
         Session.SignIn(result.Token);
-        return new(result.Token, result.Account, result.ExpireTime.ToDateTimeOffset());
+        return new(result.Token, result.Space, result.ExpireTime.ToDateTimeOffset());
     }
 
     private async Task SignOutAsync(CancellationToken token)

@@ -30,6 +30,7 @@ interface PluginHostViewProps {
   accessEnabled: boolean;
   session: SessionSummary;
   activePluginIds: readonly string[];
+  onOpenResource: (uri: string) => boolean;
 }
 
 const hostWrapper = style({
@@ -92,7 +93,7 @@ function toPluginSessionSummary(session: SessionSummary): PluginSessionSummary {
   });
   return {
     username: session.username,
-    account: session.account,
+    space: session.space,
     expiresAt: session.expireTime,
     grants,
   };
@@ -166,6 +167,7 @@ export function PluginHostView({
   accessEnabled,
   session,
   activePluginIds,
+  onOpenResource,
 }: PluginHostViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<PluginMountHandle | PluginCleanup | null>(null);
@@ -174,7 +176,7 @@ export function PluginHostView({
   const { locale, t } = useHostI18n();
   const reducedMotion = useShellStore((state) => state.reducedMotion);
   const authToken = useShellStore((state) => state.authToken);
-  const selectedAccount = useShellStore((state) => state.selectedAccount);
+  const selectedSpace = useShellStore((state) => state.selectedSpace);
 
   const latestPropsRef = useRef({
     subPath,
@@ -182,6 +184,7 @@ export function PluginHostView({
     activePluginIds,
     accessEnabled,
     reducedMotion,
+    onOpenResource,
   });
 
   const [mountState, setMountState] = useState<'loading' | 'ready' | 'error' | 'missing'>(
@@ -199,6 +202,7 @@ export function PluginHostView({
       activePluginIds,
       accessEnabled,
       reducedMotion,
+      onOpenResource,
     };
     const handle = handleRef.current;
     const ctx = contextRef.current;
@@ -209,7 +213,7 @@ export function PluginHostView({
         // Isolate plugin update exceptions.
       }
     }
-  }, [subPath, session, activePluginIds, accessEnabled, reducedMotion]);
+  }, [subPath, session, activePluginIds, accessEnabled, reducedMotion, onOpenResource]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -225,7 +229,7 @@ export function PluginHostView({
 
     const controller = new AbortController();
     const signal = controller.signal;
-    const mountKey = `${authToken ? 'auth' : 'local'}:${selectedAccount ?? 'default'}:${retryNonce}`;
+    const mountKey = `${authToken ? 'auth' : 'local'}:${session.space || selectedSpace || 'default'}:${retryNonce}`;
     const mountId = `plugin:${page.pluginId}:${page.id}:${mountKey}:${++mountSequence}`;
     const storagePrefix = `lth:${clusterId}:${page.pluginId}:`;
 
@@ -448,6 +452,12 @@ export function PluginHostView({
           useShellStore.getState().setPageBadge(page.pluginId, page.id, count);
         }
       },
+      openResource: (uri: string) => {
+        if (signal.aborted) {
+          return false;
+        }
+        return latestPropsRef.current.onOpenResource(uri);
+      },
     };
 
     contextRef.current = context;
@@ -527,7 +537,8 @@ export function PluginHostView({
     basePath,
     clusterId,
     authToken,
-    selectedAccount,
+    selectedSpace,
+    session.space,
     retryNonce,
   ]);
 

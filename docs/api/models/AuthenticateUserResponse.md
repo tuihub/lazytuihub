@@ -4,14 +4,14 @@
 
 Response for AuthenticateUser.
 
-- **`account`**: `string`, readOnly
-
-  Output only. The user's personal account ID. Business calls default to this
-  account. Use the X-LazyTuiHub-Account header to select an account that
-  shares specific resources with the user.
 - **`expireTime`**: `string`, format: `date-time`, readOnly
 
   Output only. Time at which the credential expires.
+- **`space`**: `string`, readOnly
+
+  Output only. The user's default space ID. Business calls default to this
+  space. Use the X-LazyTuiHub-Space header to select another space
+  accessible to the user.
 - **`token`**: `string`, readOnly
 
   Output only. Present this credential in the Authorization header as a
@@ -22,7 +22,7 @@ Response for AuthenticateUser.
 ```json
 {
   "token": "",
-  "account": "",
+  "space": "",
   "expireTime": "2000-01-01T00:00:00.000Z"
 }
 ```

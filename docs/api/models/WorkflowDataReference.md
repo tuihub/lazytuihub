@@ -4,12 +4,12 @@
 
 Reference identifying a business data entity carried by a workflow packet.
 
-- **`account`**: `string`, readOnly
-
-  Output only. Account owning the referenced data.
 - **`key`**: `string`, readOnly
 
   Output only. Stable key identifying the entity.
+- **`space`**: `string`, readOnly
+
+  Output only. Workspace space owning the referenced data.
 - **`type`**: `string`, readOnly
 
   Output only. Logical data type name.
@@ -20,6 +20,6 @@ Reference identifying a business data entity carried by a workflow packet.
 {
   "type": "",
   "key": "",
-  "account": ""
+  "space": ""
 }
 ```

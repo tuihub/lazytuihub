@@ -23,7 +23,7 @@ internal sealed class WebEventBroadcaster(ResourceAccess access) : IWebEventBroa
     public void Publish(string pluginId, string type, object? payload = null)
     {
         var envelope = new WebEvent(pluginId, type, payload, DateTimeOffset.UtcNow);
-        if (access.IsSingleAccount)
+        if (access.IsSingleSpace)
         {
             foreach (var subscriber in subscribers.Values)
                 subscriber.Channel.Writer.TryWrite(envelope);
@@ -38,10 +38,10 @@ internal sealed class WebEventBroadcaster(ResourceAccess access) : IWebEventBroa
 
         if (!access.TryGetCurrentPrincipal(out var actor))
             return;
-        var targetAccount = actor.Account;
+        var targetSpace = actor.Space;
         foreach (
             var subscriber in subscribers.Values.Where(item =>
-                ShouldDeliverPluginEvent(item.Principal, pluginId, targetAccount)
+                ShouldDeliverPluginEvent(item.Principal, pluginId, targetSpace)
             )
         )
             subscriber.Channel.Writer.TryWrite(envelope);
@@ -65,22 +65,20 @@ internal sealed class WebEventBroadcaster(ResourceAccess access) : IWebEventBroa
             subscriber.Channel.Writer.TryWrite(envelope);
     }
 
-    private static bool ShouldDeliverPluginEvent(AccessPrincipal? principal, string pluginId, string account)
+    private static bool ShouldDeliverPluginEvent(AccessPrincipal? principal, string pluginId, string space)
     {
-        if (principal is null || !string.Equals(principal.Account, account, StringComparison.Ordinal))
+        if (principal is null || !string.Equals(principal.Space, space, StringComparison.Ordinal))
             return false;
-        if (principal.OwnsAccount)
+        var pluginScope = ResourceUri.PluginInSpace(pluginId, space);
+        if (principal.Allows(pluginScope, AccessMode.Read))
             return true;
-        var accountScope = $"lazytuihub://{pluginId}/accounts/{account}";
-        var accountPrefix = accountScope + "/";
+        var pluginPrefix = pluginScope + "/";
         return principal
             .Grants()
             .Any(grant =>
-                grant.Mode.HasFlag(AccessMode.Read)
-                && (
-                    ResourceUri.Covers(grant.Uri, accountScope)
-                    || grant.Uri.StartsWith(accountPrefix, StringComparison.Ordinal)
-                )
+                grant.Allow.HasFlag(AccessMode.Read)
+                && grant.Uri.StartsWith(pluginPrefix, StringComparison.Ordinal)
+                && principal.Allows(grant.Uri, AccessMode.Read)
             );
     }
 
@@ -101,7 +99,7 @@ internal sealed class WebEventBroadcaster(ResourceAccess access) : IWebEventBroa
         var channel = Channel.CreateBounded<WebEvent>(
             new BoundedChannelOptions(ChannelCapacity) { FullMode = BoundedChannelFullMode.DropOldest }
         );
-        var principal = access.IsSingleAccount ? null : access.CurrentPrincipal;
+        var principal = access.IsSingleSpace ? null : access.CurrentPrincipal;
         broadcaster.subscribers[id] = new(channel, principal);
         try
         {

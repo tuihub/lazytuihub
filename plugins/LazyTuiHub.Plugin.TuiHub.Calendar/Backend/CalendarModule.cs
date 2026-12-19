@@ -74,7 +74,7 @@ internal static class CalendarModule
             (packet, _, _) =>
             {
                 var result = ledger.UpsertPluginEvents(packet.Value);
-                var reference = new DataReference("calendar.calendar", result.CalendarId, store.CurrentAccount);
+                var reference = new DataReference("calendar.calendar", result.CalendarId, store.CurrentSpace);
                 return Task.FromResult(new DataPacket<CalendarSyncResult>(result, reference));
             }
         );

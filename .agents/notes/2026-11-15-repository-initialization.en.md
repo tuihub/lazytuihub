@@ -3,6 +3,7 @@ status: superseded
 category: repository
 superseded_by:
     - 2026-11-24-dotnet-lts.en.md
+    - 2026-12-19-documentation-boundaries-and-starlight-layout.en.md
 ---
 # Repository initialization agreements
 

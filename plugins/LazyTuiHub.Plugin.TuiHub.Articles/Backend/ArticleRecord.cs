@@ -8,8 +8,8 @@ internal sealed record ArticleRecord(
     string Id,
     ArticleDraft Article,
     bool IsRead,
-    string Account = ResourceAccess.LocalAccount
+    string Space = ResourceAccess.LocalSpace
 )
 {
-    public DataReference Reference => new("articles.article", Id, Account);
+    public DataReference Reference => new("articles.article", Id, Space);
 }

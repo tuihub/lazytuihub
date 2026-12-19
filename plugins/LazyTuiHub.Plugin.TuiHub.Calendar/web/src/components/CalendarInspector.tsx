@@ -198,7 +198,9 @@ export function CalendarInspector({
   const confirmation = detail?.confirmation ?? selectedOccurrence.confirmation;
   const recurrenceRule = detail?.recurrenceRule ?? '';
 
-  const safeExternalUrl = getSafeExternalUrl(uri);
+  const trimmedUri = uri?.trim() ?? '';
+  const isInternalResourceUri = trimmedUri.startsWith('lazytuihub://');
+  const safeExternalUrl = isInternalResourceUri ? null : getSafeExternalUrl(trimmedUri);
 
   const isRecurringInstance = selectedOccurrence.recurring || Boolean(recurrenceRule);
   const effectiveAllDay = isRecurringInstance
@@ -354,7 +356,21 @@ export function CalendarInspector({
             </div>
           ) : null}
 
-          {safeExternalUrl ? (
+          {isInternalResourceUri ? (
+            <div className="lth-cal-detail-block">
+              <span className="lth-cal-detail-label">{t('calendar.inspector.sectionLink')}</span>
+              <ActionButton
+                isQuiet
+                size="S"
+                onPress={() => {
+                  context.openResource(trimmedUri);
+                }}
+              >
+                <OpenInIcon />
+                <Text>{t('calendar.inspector.openResource')}</Text>
+              </ActionButton>
+            </div>
+          ) : safeExternalUrl ? (
             <div className="lth-cal-detail-block">
               <span className="lth-cal-detail-label">{t('calendar.inspector.sectionLink')}</span>
               <Link href={safeExternalUrl} target="_blank" rel="noopener noreferrer">

@@ -35,7 +35,7 @@ internal sealed partial class GalleryStore(
     IWebEventBroadcaster? broadcaster = null
 )
 {
-    internal const string Collection = GalleryPlugin.Group;
+    internal const string Collection = "items";
     internal const string OriginsCollection = "origins";
     private const string AccountParam = "$account";
     private const string ItemIdParam = "$itemId";
@@ -360,7 +360,7 @@ internal sealed partial class GalleryStore(
     }
 
     private Dictionary<string, byte[]> GetAccountPalettes() =>
-        palettesByAccount.GetOrAdd(db.CurrentAccount, _ => LoadAccountPalettes());
+        palettesByAccount.GetOrAdd(db.CurrentSpace, _ => LoadAccountPalettes());
 
     private Dictionary<string, byte[]> LoadAccountPalettes()
     {
@@ -385,7 +385,7 @@ internal sealed partial class GalleryStore(
         return map;
     }
 
-    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(db.CurrentAccount, out _);
+    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(db.CurrentSpace, out _);
 
     public GalleryItemRecord InspectItem(string itemId)
     {
@@ -445,7 +445,7 @@ internal sealed partial class GalleryStore(
                 new PluginSearchHit(
                     "Gallery",
                     item.Title,
-                    $"/plugins/{PluginProject.Id}/gallery/all?item={Uri.EscapeDataString(item.Id)}",
+                    ResourceUriForItem(item.Id),
                     subtitleParts.Count > 0 ? string.Join(SearchSubtitleSeparator, subtitleParts) : item.Category
                 )
             );
@@ -457,6 +457,7 @@ internal sealed partial class GalleryStore(
     {
         using var connection = db.OpenScoped();
         var readableIds = db.ReadableChildrenJson(Collection);
+        var excludedIds = db.ExcludedChildrenJson(Collection);
         var itemShells = new List<ItemRow>();
 
         using (
@@ -469,8 +470,10 @@ internal sealed partial class GalleryStore(
                 FROM {itemsTable}
                 WHERE account = {AccountParam}
                   AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids)))
+                  AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
                 """,
-                ("$ids", readableIds)
+                ("$ids", readableIds),
+                ("$excluded", excludedIds)
             )
         )
         {
@@ -813,7 +816,7 @@ internal sealed partial class GalleryStore(
         try
         {
             var items = LoadReadableItems();
-            GalleryCalendarSync.SyncDailyFootprint(services, items);
+            GalleryCalendarSync.SyncDailyFootprint(services, db.CurrentSpace, items);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -1018,7 +1021,7 @@ internal sealed partial class GalleryStore(
         value?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", db.CurrentAccount, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", db.CurrentSpace, provider, externalId);
 
     private SqliteCommand Command(
         SqliteConnection connection,
@@ -1030,7 +1033,7 @@ internal sealed partial class GalleryStore(
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.AddValue(AccountParam, db.CurrentAccount);
+        command.AddValue(AccountParam, db.CurrentSpace);
         foreach (var (name, value) in values)
             command.AddValue(name, value ?? DBNull.Value);
         return command;

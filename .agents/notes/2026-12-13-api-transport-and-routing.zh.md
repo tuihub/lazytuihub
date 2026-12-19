@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: architecture
+superseded_by:
+  - 2026-12-16-api-transport-and-routing.zh.md
 ---
 # API 传输、Google AIP 采用与四象限路由
 

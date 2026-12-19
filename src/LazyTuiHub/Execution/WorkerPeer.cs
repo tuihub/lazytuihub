@@ -74,8 +74,8 @@ internal sealed class WorkerPeer(Uri address, string credential, IHttpClientFact
         using var http = clients.CreateClient(nameof(WorkerPeer));
         http.BaseAddress = address;
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", credential);
-        if (!inspecting && !access.IsSingleAccount)
-            http.DefaultRequestHeaders.Add(AccessHosting.AccountHeader, access.Account);
+        if (!inspecting)
+            http.DefaultRequestHeaders.Add(AccessHosting.SpaceHeader, access.Space);
         try
         {
             return await request(new WorkerHttpClient(http));

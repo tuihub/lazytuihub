@@ -7,9 +7,9 @@ Ownership record linking a cluster device identifier to its owner user.
 - **`device`**: `string`, readOnly
 
   Output only. Cluster device identifier.
-- **`ownerAccount`**: `string`, readOnly
+- **`ownerSpace`**: `string`, readOnly
 
-  Output only. Personal account identifier of the device owner.
+  Output only. Default space identifier of the device owner.
 - **`ownerUsername`**: `string`, readOnly
 
   Output only. Login username of the device owner.
@@ -20,6 +20,6 @@ Ownership record linking a cluster device identifier to its owner user.
 {
   "device": "",
   "ownerUsername": "",
-  "ownerAccount": ""
+  "ownerSpace": ""
 }
 ```

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Calendar;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,7 +13,11 @@ internal static class GalleryCalendarSync
     private const string CalendarColor = "#5B8DEF";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static void SyncDailyFootprint(IServiceProvider services, IReadOnlyList<GalleryItemRecord> items)
+    internal static void SyncDailyFootprint(
+        IServiceProvider services,
+        string space,
+        IReadOnlyList<GalleryItemRecord> items
+    )
     {
         var ledger = services.GetService<ICalendarLedger>();
         if (ledger is null)
@@ -46,7 +51,7 @@ internal static class GalleryCalendarSync
             var artworks = group.Count() - screenshots;
             var summary = FormatSummary(screenshots, artworks);
             var titles = string.Join(", ", group.Select(item => item.Title).Take(5));
-            var pagePath = $"/plugins/{PluginProject.Id}/gallery/all";
+            var itemsUri = ResourceUri.InSpace(PluginProject.Id, space, GalleryStore.Collection);
 
             drafts.Add(
                 new PluginCalendarEventDraft(
@@ -56,7 +61,7 @@ internal static class GalleryCalendarSync
                     StartDate: date,
                     EndDate: date.AddDays(1),
                     Description: titles,
-                    Uri: pagePath,
+                    Uri: itemsUri,
                     Categories: ["gallery"]
                 )
             );

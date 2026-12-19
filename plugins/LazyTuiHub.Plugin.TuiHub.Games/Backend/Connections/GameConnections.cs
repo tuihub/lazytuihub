@@ -73,7 +73,7 @@ internal sealed class GameConnections(
     }
 
     private IDataProtector Protector(string provider, string id) =>
-        protection.CreateProtector("LazyTuiHub.Games.Bindings", access.Account, provider, id);
+        protection.CreateProtector("LazyTuiHub.Games.Bindings", access.Space, provider, id);
 
     private GameAccountProvider Provider(string id) =>
         Providers.FirstOrDefault(p => p.Id.Equals(id, StringComparison.Ordinal))

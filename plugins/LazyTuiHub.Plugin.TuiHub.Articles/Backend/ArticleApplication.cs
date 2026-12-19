@@ -51,7 +51,7 @@ internal sealed class ArticleApplication(
             cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
             var filter = ArticleFilter.Parse(request.Filter);
-            var scope = $"{access.Account}:articles:{request.Filter}";
+            var scope = $"{access.Space}:articles:{request.Filter}";
             var cursor = tokens.Decode(scope, request.PageToken, "").Split('|', 2);
             var sequence = cursor[0].Length > 0 ? long.Parse(cursor[0], CultureInfo.InvariantCulture) : long.MaxValue;
             var articles = store
@@ -113,7 +113,7 @@ internal sealed class ArticleApplication(
             Content = record.Article.Content,
             Read = record.IsRead,
             CanChangeReadState = access.Allows(
-                ResourceUri.InAccount(PluginProject.Id, access.Account, "articles", record.Id),
+                ResourceUri.InSpace(PluginProject.Id, access.Space, "articles", record.Id),
                 AccessMode.Write
             ),
             PublishTime = record.Article.PublishedAt is { } published ? Timestamp.FromDateTimeOffset(published) : null,

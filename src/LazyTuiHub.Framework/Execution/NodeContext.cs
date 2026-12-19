@@ -143,7 +143,7 @@ public sealed class NodeContext
         if (access is null)
             return true;
         if (planned.Descriptor.DataAccess is { } data)
-            access.Require(data.UriFor(access.Account), data.Mode);
+            access.Require(data.UriFor(access.Space), data.Mode);
         return planned.Registration.Mode != PacketExecutionMode.Repeatable
             || access.Allows(ResourceUri.DeviceJobs(target.Instance), AccessMode.Write);
     }

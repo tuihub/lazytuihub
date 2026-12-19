@@ -8,7 +8,7 @@ category: architecture
 
 ## 有效契约与边界
 
-本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-13-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
+本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-16-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
 
 ### 执行模型与打包约定
 
@@ -30,12 +30,12 @@ category: architecture
 | 本地 CLI | `Server` 与 `Client` |
 | 远程 CLI | `Client` |
 
-- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`NodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、可选工作区搜索提供方（`PluginRegistration.Search`，将 `PluginSearchQuery` 映射为遵守账户与 URI ACL 隔离的 `PluginSearchHit`，宿主绝不直接查询插件表）、Web 页面、HTTP 端点与目录浏览权限。
+- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`NodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、可选工作区搜索提供方（`PluginRegistration.Search`，将 `PluginSearchQuery` 映射为遵守空间与 URI ACL 隔离且携带规范 `ResourceUri` 的 `PluginSearchHit`，宿主绝不直接查询插件表）、单向资源深链声明（`PluginRegistration.ResourceLinks`，将 `lazytuihub://<space>/<pluginKey>/...` 映射至 SPA 页面子路由）、可选冷启动 AuthN／AuthZ SPI 提供方（`PluginRegistration.AuthProviders` / `PluginRegistration.PermissionProviders`，仅在激活态绑定并执行启动期 Fail-Closed 校验）、Web 页面、HTTP 端点与目录浏览权限。
 - **`Client`**：注册跨界面共享的交互能力（`AddCapabilities<T>` / `[Capability]`），并为 CLI 绑定本地服务或远程 HTTP 客户端。
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。
   - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`、`Gallery`、`Audio`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
-  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；插件资源 URI 锚定在 `lazytuihub://<pluginId>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
+  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugins/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；`PluginRuntime.ValidateContributions` 强制约束 `Pages.RequiredReadResource`、`FilesystemBrowsePermissions` 与 `NodeDescriptor.DataAccess` 仅指向声明插件自身前缀；插件资源 URI 锚定在 `lazytuihub://<space>/<pluginKey>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
 
 ### 插件关系与版本
 
