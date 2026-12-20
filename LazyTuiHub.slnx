@@ -34,6 +34,7 @@
   </Folder>
   <Folder Name="/Examples/">
     <Project Path="examples/LazyTuiHub.Plugin.Examples.DailyJournal/LazyTuiHub.Plugin.Examples.DailyJournal.csproj" />
+    <Project Path="examples/LazyTuiHub.Plugin.Examples.Notes/LazyTuiHub.Plugin.Examples.Notes.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/RssDemo/RssDemo.csproj" />
