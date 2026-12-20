@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Meziantou.Framework.RobotsTxt;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,8 +1,9 @@
 using System.Text.Json;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Framework;
 
-public sealed class NodeContext
+public sealed class NodeContext : INodeContext
 {
     private readonly Func<string, DataPacket, string?, CancellationToken, ValueTask> publish;
     private readonly Dictionary<string, PortDescriptor> inputPorts;

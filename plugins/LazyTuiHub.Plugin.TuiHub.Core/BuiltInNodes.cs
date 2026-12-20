@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Core;
 
@@ -10,7 +9,7 @@ internal static class BuiltInNodes
     private const string Module = "builtin";
 
     public static void Register(
-        NodeRegistration registry,
+        INodeRegistration registry,
         HttpClient httpClient,
         IReadOnlySet<string>? allowedOrigins = null
     )
@@ -29,7 +28,7 @@ internal static class BuiltInNodes
     }
 
     private static async IAsyncEnumerable<DataPacket<TimerTick>> Ticks(
-        NodeContext context,
+        INodeContext context,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {

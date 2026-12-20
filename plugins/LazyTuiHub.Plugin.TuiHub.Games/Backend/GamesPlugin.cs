@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,13 +72,13 @@ internal sealed class GamesPlugin : IApplicationPlugin
                     Group,
                     [PortDescriptor.Stream<GameImport>(StreamNodes.Input)],
                     [PortDescriptor.Stream<GameEntry>(StreamNodes.Output)],
-                    ExecutionTopology.PrimaryWorkspace,
+                    ExecutionResources.PrimaryWorkspace,
                     new(PluginProject.Id, Group, AccessMode.Write)
                 ),
                 (packet, _, _) =>
                 {
                     var entry = library.Import(packet.Value.Metadata, packet.Value.Target);
-                    var space = services.GetRequiredService<ResourceAccess>().Space;
+                    var space = services.GetRequiredService<IResourceAccess>().Space;
                     return Task.FromResult(
                         new DataPacket<GameEntry>(entry, new DataReference("games.game", entry.Id, space))
                     );

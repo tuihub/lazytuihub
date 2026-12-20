@@ -1,8 +1,10 @@
+using LazyTuiHub.Sdk;
+
 namespace LazyTuiHub.Framework;
 
 public sealed class ExecutionTopology
 {
-    public const string PrimaryWorkspace = "workspace.primary";
+    public const string PrimaryWorkspace = ExecutionResources.PrimaryWorkspace;
     private const string InstanceResourcePrefix = "instance:";
     private readonly IReadOnlyList<IExecutionPeer> peers;
 

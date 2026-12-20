@@ -1,6 +1,6 @@
 using System.Text.Json;
 using LazyTuiHub.Framework;
-using LazyTuiHub.Interaction;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;
 

@@ -1,6 +1,4 @@
 using System.Globalization;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
@@ -10,7 +8,7 @@ internal static class CalendarModule
     private const string Module = "calendar";
 
     public static void Register(
-        NodeRegistration registry,
+        INodeRegistration registry,
         CalendarStore store,
         ICalendarLedger ledger,
         IWebEventBroadcaster? broadcaster
@@ -40,7 +38,7 @@ internal static class CalendarModule
                 Module,
                 [PortDescriptor.Stream<HttpDocument>(StreamNodes.Input)],
                 [PortDescriptor.Stream<SubscriptionApplyResult>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
             ),
             (packet, _, _) =>
@@ -68,7 +66,7 @@ internal static class CalendarModule
                 Module,
                 [PortDescriptor.Stream<PluginCalendarUpsertBatch>(StreamNodes.Input)],
                 [PortDescriptor.Stream<CalendarSyncResult>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
             ),
             (packet, _, _) =>
@@ -85,7 +83,7 @@ internal static class CalendarModule
                 Module,
                 [PortDescriptor.Stream<PluginCalendarDeleteBatch>(StreamNodes.Input)],
                 [PortDescriptor.Stream<int>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
             ),
             (packet, _, _) =>

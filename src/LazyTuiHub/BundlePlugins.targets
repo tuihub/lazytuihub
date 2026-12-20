@@ -1,6 +1,6 @@
 <Project>
   <ItemGroup>
-    <HostPluginContract Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Web/LazyTuiHub.Web.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Client/LazyTuiHub.Client.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Nodes/LazyTuiHub.Nodes.csproj" />
+    <HostPluginContract Include="$(MSBuildThisFileDirectory)../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Web/LazyTuiHub.Web.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Api.Hosting/LazyTuiHub.Api.Hosting.csproj;$(MSBuildThisFileDirectory)../LazyTuiHub.Client/LazyTuiHub.Client.csproj" />
     <ProjectReference Include="@(BundledPlugin)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
   <Target Name="BundlePlugins" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences" Condition="'$(DesignTimeBuild)' != 'true'">

@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: repository
+superseded_by:
+  - 2026-12-20-documentation-docusaurus-site.en.md
 ---
 # Documentation boundaries and Docusaurus site architecture
 

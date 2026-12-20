@@ -6,6 +6,9 @@
     <InternalsVisibleTo Include="LazyTuiHub.Client" />
     <InternalsVisibleTo Include="LazyTuiHub.Tests" />
     <ProjectReference Include="../LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Dao/LazyTuiHub.Dao.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Framework/LazyTuiHub.Framework.csproj" />
+    <ProjectReference Include="../LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="NuGet.Versioning" Version="7.0.0" />
     <PackageReference Include="Tomlyn" Version="2.11.2" />

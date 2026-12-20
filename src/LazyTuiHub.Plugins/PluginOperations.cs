@@ -1,5 +1,5 @@
 using System.Text.Json;
-using LazyTuiHub.Interaction;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;
 

@@ -1,6 +1,7 @@
 using Grpc.Core;
 using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

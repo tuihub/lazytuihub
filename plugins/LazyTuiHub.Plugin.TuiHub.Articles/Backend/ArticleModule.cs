@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
 
@@ -10,7 +8,7 @@ internal static class ArticleModule
     private const string Module = "articles";
 
     public static void Register(
-        NodeRegistration registry,
+        INodeRegistration registry,
         ArticleStore store,
         IWebEventBroadcaster? broadcaster = null
     ) =>
@@ -20,7 +18,7 @@ internal static class ArticleModule
                 Module,
                 [PortDescriptor.Stream<ArticleDraft>(StreamNodes.Input)],
                 [PortDescriptor.Stream<ArticleRecord>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, "articles", AccessMode.Write)
             ),
             (packet, _, _) =>

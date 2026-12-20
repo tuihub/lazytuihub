@@ -1,8 +1,9 @@
 using LazyTuiHub.Dao;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Framework;
 
-public sealed class UserKvStore(SqliteDatabase database, string pluginId, ResourceAccess access)
+public sealed class UserKvStore(SqliteDatabase database, string pluginId, ResourceAccess access) : IUserKvStore
 {
     private readonly SqliteKvStore store = new(database);
 

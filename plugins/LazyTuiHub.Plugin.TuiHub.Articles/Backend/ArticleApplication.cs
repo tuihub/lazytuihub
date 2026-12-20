@@ -2,7 +2,6 @@ using System.Globalization;
 using Google.Protobuf.WellKnownTypes;
 using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Hosting;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
@@ -14,7 +13,7 @@ internal sealed class ArticleApplication(
     ArticleStore store,
     IDataProtectionProvider protection,
     ILogger<ArticleApplication> logger,
-    ResourceAccess access,
+    IResourceAccess access,
     IWebEventBroadcaster? broadcaster = null
 ) : IArticleApi
 {

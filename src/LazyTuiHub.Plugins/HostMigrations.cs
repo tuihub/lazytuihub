@@ -1,5 +1,5 @@
 using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugins;

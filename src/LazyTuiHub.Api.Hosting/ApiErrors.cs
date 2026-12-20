@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Grpc.Core;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Logging;
 using static LazyTuiHub.Api.RpcErrors;

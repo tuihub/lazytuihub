@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

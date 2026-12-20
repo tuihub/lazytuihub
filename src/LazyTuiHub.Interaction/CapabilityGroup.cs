@@ -1,4 +1,5 @@
 using System.Reflection;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Interaction;
 
@@ -28,4 +29,7 @@ public sealed class CapabilityGroup
 
     public static CapabilityGroup For<T>(string name, Func<T> resolve, Func<bool>? available = null)
         where T : class => new(name, typeof(T), resolve, available);
+
+    public static CapabilityGroup For(string name, Type type, Func<object> resolve, Func<bool>? available = null) =>
+        new(name, type, resolve, available);
 }

@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -110,7 +108,7 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
         registration.MapEndpoints = MapEndpoints;
     }
 
-    private static void RegisterNodes(NodeRegistration nodes, IServiceProvider services)
+    private static void RegisterNodes(INodeRegistration nodes, IServiceProvider services)
     {
         var collector = services.GetRequiredService<DailyJournalCollector>();
         var summarizer = services.GetRequiredService<OpenRouterSummarizer>();
@@ -122,7 +120,7 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 ModuleName,
                 [PortDescriptor.Stream<string>(StreamNodes.Input)],
                 [PortDescriptor.Stream<JournalDraft>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, DailyJournalStore.EntriesCollection, AccessMode.Read)
             ),
             async (packet, _, token) =>
@@ -151,7 +149,7 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 ModuleName,
                 [PortDescriptor.Stream<SummarizedJournalDraft>(StreamNodes.Input)],
                 [PortDescriptor.Stream<JournalEntry>(StreamNodes.Output)],
-                ExecutionTopology.PrimaryWorkspace,
+                ExecutionResources.PrimaryWorkspace,
                 new(PluginProject.Id, DailyJournalStore.EntriesCollection, AccessMode.Write)
             ),
             (packet, _, _) =>

@@ -1,6 +1,6 @@
 using LazyTuiHub.Api.Articles.V1;
-using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles.Frontend;
 

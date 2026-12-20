@@ -61,15 +61,11 @@ const config: Config = {
   onBrokenLinks: 'throw',
   i18n: {
     defaultLocale: 'zh-Hans',
-    locales: ['zh-Hans', 'en'],
+    locales: ['zh-Hans'],
     localeConfigs: {
       'zh-Hans': {
         label: '简体中文',
         htmlLang: 'zh-CN',
-      },
-      en: {
-        label: 'English',
-        htmlLang: 'en-US',
       },
     },
   },
@@ -128,10 +124,6 @@ const config: Config = {
           label: 'HTTP API',
         },
         {
-          type: 'localeDropdown',
-          position: 'right',
-        },
-        {
           href: 'https://github.com/tuihub/lazytuihub',
           label: 'GitHub',
           position: 'right',
@@ -145,8 +137,8 @@ const config: Config = {
           title: '文档',
           items: [
             {
-              label: '插件开发',
-              to: '/plugins',
+              label: '快速开始',
+              to: '/plugins/quick-start',
             },
             {
               label: 'HTTP API 参考',

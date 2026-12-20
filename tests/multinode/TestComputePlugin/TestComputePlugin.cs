@@ -1,7 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.TestCompute;
@@ -13,7 +11,7 @@ internal sealed class TestComputePlugin : IApplicationPlugin
     public void Configure(PluginRegistration registration) =>
         registration.RegisterNodes = (nodes, _) => Register(nodes);
 
-    private static void Register(NodeRegistration registry)
+    private static void Register(INodeRegistration registry)
     {
         StreamNodes.Source<string>(registry, "builtin.text", Module, (context, _) =>
             new[] { new DataPacket<string>(context.Node.Settings.GetProperty("text").GetString()!) }.ToAsyncEnumerable()

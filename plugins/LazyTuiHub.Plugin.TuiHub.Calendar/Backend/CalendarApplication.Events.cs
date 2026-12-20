@@ -3,6 +3,7 @@ using Google.Protobuf.WellKnownTypes;
 using LazyTuiHub.Api.Calendar.V1;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Api;
+using LazyTuiHub.Sdk;
 using ProtoEvent = LazyTuiHub.Api.Calendar.V1.CalendarEvent;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
@@ -225,7 +226,7 @@ internal sealed partial class CalendarApplication
     {
         var calendar = store.GetCalendar(calendarId);
         if (!store.CanManageCalendar(calendarId))
-            throw new LazyTuiHub.Framework.AccessDeniedException();
+            throw new AccessDeniedException();
         if (!calendar.IsEditableByUser)
             throw CalendarException.FailedPrecondition(
                 "CALENDAR_READ_ONLY",

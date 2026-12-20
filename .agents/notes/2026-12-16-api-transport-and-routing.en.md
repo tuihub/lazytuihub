@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: architecture
+superseded_by:
+  - 2026-12-19-api-transport-and-routing.en.md
 ---
 # API transport, Google AIP adoption, and 4-quadrant routing
 

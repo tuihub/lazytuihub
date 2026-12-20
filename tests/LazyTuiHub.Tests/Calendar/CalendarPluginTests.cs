@@ -8,8 +8,6 @@ using Grpc.Core;
 using LazyTuiHub.Api.Access.V1;
 using LazyTuiHub.Api.Calendar.V1;
 using LazyTuiHub.Client;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugin.TuiHub.Calendar;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Api;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Frontend;

@@ -3,8 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Configuration;
 
@@ -13,12 +11,12 @@ namespace LazyTuiHub.Plugin.Examples.DailyJournal;
 [SuppressMessage(
     "Security",
     "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Table and index identifiers are validated ASCII names produced by PluginDb and DaoIdentifiers; all runtime values are parameterized."
+    Justification = "Table and index identifiers are validated ASCII names produced by IPluginDb and DaoIdentifiers; all runtime values are parameterized."
 )]
 [SuppressMessage(
     "Major Code Smell",
     "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "Table and index identifiers are validated ASCII names produced by PluginDb and DaoIdentifiers; all runtime values are parameterized."
+    Justification = "Table and index identifiers are validated ASCII names produced by IPluginDb and DaoIdentifiers; all runtime values are parameterized."
 )]
 internal sealed class DailyJournalStore
 {
@@ -39,16 +37,16 @@ internal sealed class DailyJournalStore
     private static readonly TimeSpan LogRetention = TimeSpan.FromDays(LogRetentionDays);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly PluginStorage storage;
-    private readonly PluginDb db;
-    private readonly SqliteFtsIndex searchIndex;
+    private readonly IPluginStorage storage;
+    private readonly IPluginDb db;
+    private readonly ISqliteFtsIndex searchIndex;
     private readonly IConfiguration configuration;
     private readonly DailyJournalOptions options;
     private readonly string dataDirectory;
     private readonly string entriesTable;
 
     public DailyJournalStore(
-        PluginStorage storage,
+        IPluginStorage storage,
         IConfiguration configuration,
         DailyJournalOptions options,
         string dataDirectory
@@ -63,11 +61,11 @@ internal sealed class DailyJournalStore
         entriesTable = db.Table(EntriesCollection);
     }
 
-    public static MigrationStep InitialMigration(PluginDb db)
+    public static MigrationStep InitialMigration(IPluginDb db)
     {
         var table = db.Table(EntriesCollection);
         var updatedIndex = db.Index(EntriesCollection, "by_space_updated");
-        var searchSql = SqliteFtsIndex.CreateTableSql(PluginProject.Id, SearchTable);
+        var searchSql = ISqliteFtsIndex.CreateTableSql(PluginProject.Id, SearchTable);
         return MigrationStep.Sql(
             "20261219_01_daily_journal",
             $"""

@@ -74,14 +74,16 @@ public sealed class RemoteWorkspace : IDisposable
                 assemblies
                     .Load<IPluginFrontend>(Path.Combine(directory, spec.Assembly), clientType)
                     .Configure(registration);
-                var conflict = registration.Capabilities.Keys.FirstOrDefault(commands.Contains);
+                var conflict = registration.CapabilityTargets.Keys.FirstOrDefault(commands.Contains);
                 if (conflict is not null)
                     throw new InvalidOperationException($"Command already registered: {conflict}.");
-                commands.UnionWith(registration.Capabilities.Keys);
+                commands.UnionWith(registration.CapabilityTargets.Keys);
                 foreach (var service in registration.Services)
                     services.Add(service);
-                foreach (var factory in registration.Capabilities.Values)
-                    services.AddSingleton(factory);
+                foreach (var (name, target) in registration.CapabilityTargets)
+                    services.AddSingleton(provider =>
+                        CapabilityGroup.For(name, target.TargetType, () => target.Resolve(provider))
+                    );
                 return true;
             }
             catch (Exception error)

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Xml;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss;
+using LazyTuiHub.Sdk;
 using Xunit;
 
 namespace LazyTuiHub.Tests;

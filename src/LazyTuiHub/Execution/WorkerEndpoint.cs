@@ -7,6 +7,7 @@ using LazyTuiHub.Api;
 using LazyTuiHub.Api.Execution.V1;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Execution;
 

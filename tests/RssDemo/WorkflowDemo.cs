@@ -1,5 +1,5 @@
 using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Examples;
 
@@ -95,7 +95,7 @@ public static class WorkflowDemo
         private readonly TaskCompletionSource[] configured = Enumerable.Range(0, 2).Select(_ => Signal()).ToArray();
         public List<int> Results { get; } = [];
 
-        public async Task ProduceAsync(NodeContext context, CancellationToken token)
+        public async Task ProduceAsync(INodeContext context, CancellationToken token)
         {
             await context.WriteAsync(FactorName, FirstFactor, token, messageKey: FirstName);
             await context.WriteAsync(DataName, SampleValue, token);
@@ -111,7 +111,7 @@ public static class WorkflowDemo
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
         }
 
-        public async Task ProcessAsync(NodeContext context, CancellationToken token)
+        public async Task ProcessAsync(INodeContext context, CancellationToken token)
         {
             var options = new Options(1, 0);
             await foreach (var input in context.ReadEventsAsync())

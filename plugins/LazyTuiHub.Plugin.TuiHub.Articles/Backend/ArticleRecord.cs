@@ -1,5 +1,5 @@
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
@@ -8,7 +8,7 @@ internal sealed record ArticleRecord(
     string Id,
     ArticleDraft Article,
     bool IsRead,
-    string Space = ResourceAccess.LocalSpace
+    string Space = IResourceAccess.LocalSpace
 )
 {
     public DataReference Reference => new("articles.article", Id, Space);

@@ -1,8 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
@@ -10,14 +8,14 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 [SuppressMessage(
     "Security",
     "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Statements interpolate only validated DAO table names from PluginDb. All values use parameters."
+    Justification = "Statements interpolate only validated DAO table names from IPluginDb. All values use parameters."
 )]
 [SuppressMessage(
     "Major Code Smell",
     "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "PluginDb emits validated ASCII table names and commands bind all runtime values."
+    Justification = "IPluginDb emits validated ASCII table names and commands bind all runtime values."
 )]
-internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEventBroadcaster? broadcaster = null)
+internal sealed partial class GameLibrary(IPluginDb db, GameIdIndex index, IWebEventBroadcaster? broadcaster = null)
     : IGameReferenceLookup
 {
     private const string Collection = GamesPlugin.Group;
@@ -28,7 +26,7 @@ internal sealed partial class GameLibrary(PluginDb db, GameIdIndex index, IWebEv
     private readonly string installations = db.Table("installations");
     private readonly string observations = db.Table("observations");
 
-    internal static (MigrationStep Versioned, RepeatableMigration View) Schema(PluginDb db)
+    internal static (MigrationStep Versioned, RepeatableMigration View) Schema(IPluginDb db)
     {
         var gamesTable = db.Table("library");
         var sourcesTable = db.Table("sources");

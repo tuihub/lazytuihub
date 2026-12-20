@@ -1,5 +1,6 @@
 using LazyTuiHub.Client;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Configuration;
 
 namespace LazyTuiHub.Cli;

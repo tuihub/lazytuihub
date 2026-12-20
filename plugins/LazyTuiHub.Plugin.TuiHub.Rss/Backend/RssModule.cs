@@ -1,6 +1,4 @@
 using System.Globalization;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
 
@@ -13,7 +11,7 @@ internal static class RssModule
     private const string ParseNode = "parse";
 
     public static void Register(
-        NodeRegistration registry,
+        INodeRegistration registry,
         RssStore store,
         RssDetails details,
         IWebEventBroadcaster? broadcaster = null

@@ -12,8 +12,7 @@
       "./.agents/scripts/remark-bilingual-structure.mjs",
       {
         "unpairedFiles": ["AGENTS.md", "SKILL.md"],
-        "unpairedPaths": ["/docs/api/", "/docs/README.md"],
-        "pairedTrees": [["docs/docs", "docs/i18n/en/docusaurus-plugin-content-docs/current"]]
+        "unpairedPaths": ["/docs/"]
       }
     ],
     [

@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -81,7 +79,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
         };
     }
 
-    private static void RegisterGalleryImportNodes(NodeRegistration nodes, IServiceProvider services)
+    private static void RegisterGalleryImportNodes(INodeRegistration nodes, IServiceProvider services)
     {
         var store = services.GetRequiredService<GalleryStore>();
         StreamNodes.Transform<GalleryCatalogMetadata, GalleryImportPayload>(
@@ -101,7 +99,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             Group,
             [PortDescriptor.Stream<GalleryImportPayload>(StreamNodes.Input)],
             [PortDescriptor.Stream<GalleryImportedEntry>(StreamNodes.Output)],
-            ExecutionTopology.PrimaryWorkspace,
+            ExecutionResources.PrimaryWorkspace,
             new(PluginProject.Id, GalleryStore.Collection, AccessMode.Write)
         );
         nodes.RegisterOwned<GalleryImportPayload, GalleryImportedEntry>(storeDescriptor, (packet, _, _) =>
@@ -110,7 +108,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             var reference = new DataReference(
                 "gallery.item",
                 entry.ItemId,
-                services.GetRequiredService<ResourceAccess>().Space
+                services.GetRequiredService<IResourceAccess>().Space
             );
             return Task.FromResult(new DataPacket<GalleryImportedEntry>(entry, reference));
         });

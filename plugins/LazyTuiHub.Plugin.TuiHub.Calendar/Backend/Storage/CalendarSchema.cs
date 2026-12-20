@@ -1,5 +1,4 @@
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 
@@ -9,7 +8,7 @@ internal static class CalendarSchema
     internal const string EventsKey = "events";
     internal const string ConnectionsKey = "caldav_connections";
 
-    public static IReadOnlyList<MigrationStep> Migrations(PluginDb db) =>
+    public static IReadOnlyList<MigrationStep> Migrations(IPluginDb db) =>
         [
             MigrationStep.Sql(
                 "20261213_01_calendar",
@@ -17,7 +16,7 @@ internal static class CalendarSchema
             ),
         ];
 
-    private static string CalendarsSql(PluginDb db)
+    private static string CalendarsSql(IPluginDb db)
     {
         var calendars = db.Table(CalendarsKey);
         var subIdx = db.Index(CalendarsKey, "by_sub_uri");
@@ -62,7 +61,7 @@ internal static class CalendarSchema
             """;
     }
 
-    private static string EventsSql(PluginDb db)
+    private static string EventsSql(IPluginDb db)
     {
         var events = db.Table(EventsKey);
         var calendarIdx = db.Index(EventsKey, "by_calendar");
@@ -104,7 +103,7 @@ internal static class CalendarSchema
             """;
     }
 
-    private static string ConnectionsSql(PluginDb db)
+    private static string ConnectionsSql(IPluginDb db)
     {
         var connections = db.Table(ConnectionsKey);
         return $$"""

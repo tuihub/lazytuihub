@@ -1,15 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>LazyTuiHub.Sdk</PackageId>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <Description>Standalone plugin SDK contracts and MSBuild targets for LazyTuiHub plugins.</Description>
+    <Authors>TuiHub</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/tuihub/lazytuihub</RepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../LazyTuiHub.Nodes/LazyTuiHub.Nodes.csproj" />
-    <ProjectReference Include="../LazyTuiHub.Interaction/LazyTuiHub.Interaction.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Remove="build/**/*.cs" />
-    <None Include="build/**/*.cs" Pack="true" PackagePath="build/%(Filename)%(Extension)" />
-    <None Update="build/*.targets" Pack="true" PackagePath="build/%(Filename)%(Extension)" />
+    <None Include="build/**/*.cs" Pack="true" PackagePath="build/%(RecursiveDir)%(Filename)%(Extension);buildTransitive/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Update="build/*.targets" Pack="true" PackagePath="build/%(Filename)%(Extension);buildTransitive/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="LazyTuiHub.Dao" />
+    <InternalsVisibleTo Include="LazyTuiHub.Framework" />
     <InternalsVisibleTo Include="LazyTuiHub.Plugins" />
     <InternalsVisibleTo Include="LazyTuiHub.Client" />
+    <InternalsVisibleTo Include="LazyTuiHub.Tests" />
   </ItemGroup>
 </Project>

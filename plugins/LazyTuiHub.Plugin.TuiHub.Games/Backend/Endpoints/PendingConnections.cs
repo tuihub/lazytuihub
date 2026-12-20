@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -11,7 +11,7 @@ internal sealed class PendingConnections : IDisposable
 
     public async Task<ConnectionAttempt> StartAsync(
         GameConnections connections,
-        ResourceAccess access,
+        IResourceAccess access,
         string provider,
         string personalToken,
         CancellationToken requestToken

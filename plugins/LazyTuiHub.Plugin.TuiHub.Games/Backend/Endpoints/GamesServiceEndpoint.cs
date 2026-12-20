@@ -3,7 +3,6 @@ using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Games.V1;
 using LazyTuiHub.Api.Hosting;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +14,7 @@ internal sealed class GamesServiceEndpoint(
     GameConnections connections,
     GameCuration curation,
     IEnumerable<SqliteGameProvider> catalogs,
-    ResourceAccess access,
+    IResourceAccess access,
     PendingConnections pending,
     IDataProtectionProvider protection,
     ILogger<GamesServiceEndpoint> logger

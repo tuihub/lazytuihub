@@ -2,8 +2,6 @@ using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
@@ -13,15 +11,15 @@ namespace LazyTuiHub.Plugin.TuiHub.Audio;
 [SuppressMessage(
     "Security",
     "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Statements interpolate only validated DAO table names from PluginDb. All values use parameters."
+    Justification = "Statements interpolate only validated DAO table names from IPluginDb. All values use parameters."
 )]
 [SuppressMessage(
     "Major Code Smell",
     "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "PluginDb emits validated ASCII table names and commands bind all runtime values."
+    Justification = "IPluginDb emits validated ASCII table names and commands bind all runtime values."
 )]
 internal sealed partial class AudioStore(
-    PluginDb db,
+    IPluginDb db,
     IEnumerable<IAudioScanner> scanners,
     IEnumerable<IAudioCatalog> catalogs,
     IEnumerable<AudioAccountProvider> accountProviders,

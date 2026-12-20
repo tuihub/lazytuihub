@@ -3,6 +3,7 @@ using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -100,9 +101,7 @@ public sealed class DaoTests
         var clock = new ManualClock(now);
         var storage = new PluginStorage(database, "lazytuihub.plugin.tuihub.rss", new(singleSpace: true));
         var details = new RssDetails(storage.UserKv, TimeSpan.FromMinutes(1), clock);
-        details.Capture(
-            new LazyTuiHub.Nodes.HttpDocument(new("https://example.com/feed"), [1, 2, 3], new("rss.feed", "example"))
-        );
+        details.Capture(new HttpDocument(new("https://example.com/feed"), [1, 2, 3], new("rss.feed", "example")));
         var saved = Assert.Single(details.Read());
         Assert.Equal(now.AddMinutes(1), saved.ExpiresAt);
         Assert.Equal(3L, saved.Value.Bytes);

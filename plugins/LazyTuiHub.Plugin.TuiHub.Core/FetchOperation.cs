@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Core;
 

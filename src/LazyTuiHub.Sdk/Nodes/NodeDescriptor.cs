@@ -1,0 +1,10 @@
+namespace LazyTuiHub.Sdk;
+
+public sealed record NodeDescriptor(
+    string Type,
+    string Module,
+    IReadOnlyList<PortDescriptor> Inputs,
+    IReadOnlyList<PortDescriptor> Outputs,
+    string? RequiredResource = null,
+    SpaceResourceAccess? DataAccess = null
+);

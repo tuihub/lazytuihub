@@ -1,8 +1,8 @@
 using System.Globalization;
 using Google.Protobuf.WellKnownTypes;
 using LazyTuiHub.Api.Calendar.V1;
-using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Api;
+using LazyTuiHub.Sdk;
 using ProtoCalendar = LazyTuiHub.Api.Calendar.V1.Calendar;
 using ProtoEvent = LazyTuiHub.Api.Calendar.V1.CalendarEvent;
 

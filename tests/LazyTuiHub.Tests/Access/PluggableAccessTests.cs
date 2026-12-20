@@ -4,8 +4,8 @@ using System.Net.Http.Json;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using LazyTuiHub.Client;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -71,7 +71,7 @@ public sealed class PluggableAccessTests
                     .EnumerateArray()
                     .Select(item => item.GetProperty("spaceId").GetString())
                     .ToArray();
-                Assert.Contains(ResourceAccess.LocalSpace, spaces);
+                Assert.Contains(IResourceAccess.LocalSpace, spaces);
                 Assert.Contains("archive", spaces);
 
                 http.DefaultRequestHeaders.Add(SpaceHeader, "archive");
@@ -118,7 +118,7 @@ public sealed class PluggableAccessTests
         {
             using var adminClient = TestTls.CreateClient(new(authApp.Urls.Single()), cert);
             var space = await SignInAsync(adminClient, Admin, password);
-            Assert.Equal(ResourceAccess.LocalSpace, space);
+            Assert.Equal(IResourceAccess.LocalSpace, space);
 
             var upgradedSearch = await adminClient.GetFromJsonAsync<JsonElement>(
                 "/api/v1/workspace:query?query=Local",
@@ -331,7 +331,7 @@ public sealed class PluggableAccessTests
             Assert.Equal(HttpStatusCode.Forbidden, writeBlocked.StatusCode);
 
             using var switchSpaceReq = new HttpRequestMessage(HttpMethod.Get, BootstrapPath);
-            switchSpaceReq.Headers.Add(SpaceHeader, ResourceAccess.LocalSpace);
+            switchSpaceReq.Headers.Add(SpaceHeader, IResourceAccess.LocalSpace);
             using var switchSpaceResp = await keyClient.SendAsync(switchSpaceReq, Token);
             Assert.Equal(HttpStatusCode.Forbidden, switchSpaceResp.StatusCode);
 

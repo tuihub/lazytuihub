@@ -6,6 +6,7 @@ using LazyTuiHub.Api.Control.V1;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Web.Endpoints;
 

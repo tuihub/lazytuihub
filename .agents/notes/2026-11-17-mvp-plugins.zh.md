@@ -8,7 +8,7 @@ category: architecture
 
 ## 有效契约与边界
 
-本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-16-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
+本 Note 定义可信插件的冷启动装配、清单归属、四象限 Web／API 集成以及无损启停契约，衔接[框架](2026-11-17-mvp-framework.zh.md)、[节点执行](2026-11-17-mvp-node-execution.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[API 传输与路由](2026-12-19-api-transport-and-routing.zh.md)与[Web 前端](2026-12-11-mvp-web-frontend.zh.md)。
 
 ### 执行模型与打包约定
 
@@ -22,7 +22,7 @@ category: architecture
 
 ### 入口点、SDK 与四象限集成
 
-每个插件根项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)，声明 `PluginId`、`Title`、可选 `PluginVersion` 及 `PluginEntryPoint`（`Server`、`Client`；入口类型可为带公开无参构造的 `internal` 类）。SDK 生成并嵌入 `LazyTuiHub.plugin.json`（含 `web/` 时写入 `webEntry`）、将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*`，并写入分发索引 `plugins/manifest.toml`。
+每个插件根项目引用 [LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/)——独立的最底层契约程序集与 NuGet 包（`PackageId=LazyTuiHub.Sdk`，通过 `mise run pack:sdk` 打包、经 `mise run verify:sdk` 执行跨仓库端到端验证），拥有**零**内部 `ProjectReference`（仅依赖 `Microsoft.Data.Sqlite` 与 `Microsoft.AspNetCore.App`）。全部面向插件的契约——入口点、存储（`IPluginStorage`、`IPluginDb`、`IUserKvStore`、`IPluginKvStore`、`ISqliteFtsIndex`）、资源权限（`IResourceAccess`、`SpaceResourceAccess`、`ResourceUri`、`AccessMode`）、工作流与共享节点辅助（原 `LazyTuiHub.Nodes` 已并入 `Sdk`：`INodeRegistration`、`INodeContext`、`StreamNodes`、`PacketOperation`、`ExecutionResources`）以及交互能力（`[Capability]`、`InteractionOutput`）——均收口在统一的 `LazyTuiHub.Sdk` 命名空间下，外部插件仅需一条 `using LazyTuiHub.Sdk;` 即可完成编译。插件声明 `PluginId`、`Title`、可选 `PluginVersion` 及 `PluginEntryPoint`（`Server`、`Client`；入口类型可为带公开无参构造的 `internal` 类）。SDK 的 MSBuild 目标文件（同时打包至 `build/` 与 `buildTransitive/`）生成并嵌入 `LazyTuiHub.plugin.json`（含 `web/` 时写入 `webEntry`）与 `PluginProject.g.cs`、将 `web/dist/**/*` 嵌入 `LazyTuiHub.WebUi/*`，并写入分发索引 `plugins/manifest.toml`。
 
 | 进程模式 | 加载的入口点 |
 | --- | --- |
@@ -31,12 +31,12 @@ category: architecture
 | 本地 CLI | `Server` 与 `Client` |
 | 远程 CLI | `Client` |
 
-- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`NodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、可选工作区搜索提供方（`PluginRegistration.Search`，将 `PluginSearchQuery` 映射为遵守空间与 URI ACL 隔离且携带规范 `ResourceUri` 的 `PluginSearchHit`，宿主绝不直接查询插件表）、单向资源深链声明（`PluginRegistration.ResourceLinks`，将 `lazytuihub://<space>/<pluginKey>/...` 映射至 SPA 页面子路由）、可选冷启动 AuthN／AuthZ SPI 提供方（`PluginRegistration.AuthProviders` / `PluginRegistration.PermissionProviders`，仅在激活态绑定并执行启动期 Fail-Closed 校验）、Web 页面、HTTP 端点与目录浏览权限。
+- **`Server`（`IApplicationPlugin`）**：注册业务服务、工作流节点（`INodeRegistration`）、内存态代码声明工作流（`PluginRegistration.Workflows` 或 `StreamWorkflow.Chain`，每次启动实时注册）、数据结构迁移（`Migrations` / `RepeatableMigrations`）、显式 KV 保留清理目标（`Retentions`）、后台任务、可选 `cleanup`/`uninstall` 钩子、可选工作区搜索提供方（`PluginRegistration.Search`，将 `PluginSearchQuery` 映射为遵守空间与 URI ACL 隔离且携带规范 `ResourceUri` 的 `PluginSearchHit`，宿主绝不直接查询插件表）、单向资源深链声明（`PluginRegistration.ResourceLinks`，将 `lazytuihub://<space>/<pluginKey>/...` 映射至 SPA 页面子路由）、可选冷启动 AuthN／AuthZ SPI 提供方（`PluginRegistration.AuthProviders` / `PluginRegistration.PermissionProviders`，仅在激活态绑定并执行启动期 Fail-Closed 校验）、Web 页面、HTTP 端点与目录浏览权限。
 - **`Client`**：注册跨界面共享的交互能力（`AddCapabilities<T>` / `[Capability]`），并为 CLI 绑定本地服务或远程 HTTP 客户端。
 - **四象限 Web 与 API 集成**：
   - **插件前端（`/plugins/{pluginId}/*`）**：通过 `PluginRegistration.Pages` 声明页面（`DeclaredPage(Id, Title, Icon, RequiredReadResource, Order, LocalizedTitles)`）。页面 ID `"assets"` 为保留字，由 `PluginRuntime.ValidateContributions` 拒绝，因为 `/plugins/{pluginId}/assets/*` 专用于仅激活插件的内嵌静态资源（停用或缺失返回 `404`，绝不回退 SPA）。UI 产物导出原生 DOM `mount(container, context)`，不限制第三方前端框架。
   - **插件后端 API（`/api/plugins/{pluginId}/*`）**：通过 `PluginRegistration.MapEndpoints` 注册路由，`PluginEndpoints` 将缓冲的 `DataSources` 提交到 `parent.MapGroup("/api/plugins/{pluginId}")`。暴露 HTTP 接口的官方内置插件（`Rss`、`Articles`、`Calendar`、`Games`、`Gallery`、`Audio`）统一使用 Proto + Google AIP（`/api/plugins/{pluginId}/v1/*`）；**第三方插件在 `/api/plugins/{pluginId}/*` 下不限制 API 格式**（REST、RPC、Proto 或自定义 HTTP），并自动继承 `AccessHosting` 的 HTTPS／Bearer 鉴权与激活态 `404` 生命周期。
-  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`PluginDb` / `UserKv` / `PluginKv`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugin-data/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；`PluginRuntime.ValidateContributions` 强制约束 `Pages.RequiredReadResource`、`FilesystemBrowsePermissions` 与 `NodeDescriptor.DataAccess` 仅指向声明插件自身前缀；插件资源 URI 锚定在 `lazytuihub://<space>/<pluginKey>/...`（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
+  - **防冲突与宿主权限**：`PluginRegistration.Storage`（`IPluginStorage`，提供 `IPluginDb` / `IUserKvStore` / `IPluginKvStore` 与 `ISqliteFtsIndex`）以可读前缀 `p_<publisher>_<name>__*` 隔离领域表、以 `pluginId` 隔离 `_sys_kv`；`PluginRegistration.PluginDataDirectory` 将插件文件隔离在 `<workspace>/plugin-data/<pluginId>`；`PluginRegistration.FilesystemBrowsePermissions` 声明宿主 `/api/v1/filesystem:browse` 授权而无需在 `LazyTuiHub.Web` 硬编码插件 ID；`PluginRuntime.ConfigurePlugin` 拒绝未带 Key 的 `HttpClient`／`HttpMessageHandler` DI 注册（要求使用 keyed service 同时保留多提供方接口）；`PluginRuntime.ValidateContributions` 强制约束 `Pages.RequiredReadResource`、`FilesystemBrowsePermissions` 与 `NodeDescriptor.DataAccess` 仅指向声明插件自身前缀；插件资源 URI 锚定在 `lazytuihub://<space>/<pluginKey>/...` 并经 `IResourceAccess` 核验（[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)）。
 
 ### 插件关系与版本
 
@@ -70,4 +70,4 @@ category: architecture
 
 ## 开放项与目标范围
 
-已由多进程 CLI、Web、生命周期与存储测试验证启停／缺失／恢复、维护模式钩子、事务回滚、单插件迁移故障隔离、仅激活态 `/plugins/{id}/assets/*` `404` 边界及保留页面名 `"assets"` 拒绝。后续开放项：初始化失败清理、私有原生依赖打包、持久运行状态保留、更丰富的钩子进度与结果，以及卸载删除代码文件。
+已由多进程 CLI、Web、生命周期、存储、SDK 边界与仓库外 NuGet 打包（`mise run verify:sdk`）测试验证启停／缺失／恢复、维护模式钩子、事务回滚、单插件迁移故障隔离、仅激活态 `/plugins/{id}/assets/*` `404` 边界及保留页面名 `"assets"` 拒绝。后续开放项：初始化失败清理、私有原生依赖打包、持久运行状态保留、更丰富的钩子进度与结果，以及卸载删除代码文件。

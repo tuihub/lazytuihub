@@ -2,7 +2,6 @@ using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Hosting;
 using LazyTuiHub.Api.Rss.V1;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
@@ -15,7 +14,7 @@ internal sealed class RssApplication(
     RssStore store,
     IDataProtectionProvider protection,
     ILogger<RssApplication> logger,
-    ResourceAccess access,
+    IResourceAccess access,
     IWebEventBroadcaster? broadcaster = null
 ) : IRssApi
 {

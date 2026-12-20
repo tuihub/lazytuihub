@@ -155,7 +155,7 @@ internal sealed partial class CalendarApplication(
             var id = CalendarServicePaths.CalendarId(request.Name);
             var calendar = store.GetCalendar(id);
             if (!store.CanManageCalendar(id))
-                throw new LazyTuiHub.Framework.AccessDeniedException();
+                throw new AccessDeniedException();
 
             if (calendar.SourceKind == CalendarSourceKind.Subscription)
             {

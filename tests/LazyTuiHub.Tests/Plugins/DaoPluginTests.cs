@@ -1,5 +1,4 @@
 using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
@@ -299,7 +298,7 @@ public sealed class DaoPluginTests
         {
             var items = registration.Storage.Db.Table("items");
             var view = registration.Storage.Db.Table("items_view");
-            var ftsSql = SqliteFtsIndex.CreateTableSql(registration.Id, "items_fts");
+            var ftsSql = ISqliteFtsIndex.CreateTableSql(registration.Id, "items_fts");
             registration.Migrations.Add(
                 MigrationStep.Sql(
                     "20261213_01_init",

@@ -2,17 +2,17 @@ using System.Runtime.CompilerServices;
 using Google.Protobuf.WellKnownTypes;
 using LazyTuiHub.Api.Articles.V1;
 using LazyTuiHub.Api.Calendar.V1;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Plugin.TuiHub.Calendar;
 using LazyTuiHub.Plugin.TuiHub.Calendar.Api;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.Examples.DailyJournal;
 
 internal sealed class DailyJournalCollector(
     IServiceProvider services,
-    PluginDb db,
+    IPluginDb db,
     bool hasCalendarPeer,
     bool hasArticlesPeer
 )

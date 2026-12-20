@@ -1,0 +1,3 @@
+namespace LazyTuiHub.Sdk;
+
+public sealed record PipelineEdge(string Source, string SourcePort, string Target, string TargetPort);

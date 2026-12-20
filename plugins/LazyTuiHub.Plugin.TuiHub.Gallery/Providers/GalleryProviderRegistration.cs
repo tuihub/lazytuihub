@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,7 +38,7 @@ public static class GalleryProviderRegistration
     }
 
     private static void RegisterGalleryNode<T>(
-        NodeRegistration nodes,
+        INodeRegistration nodes,
         string provider,
         string action,
         Func<string, CancellationToken, Task<T>> execute

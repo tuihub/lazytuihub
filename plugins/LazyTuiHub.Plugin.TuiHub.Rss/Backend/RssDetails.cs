@@ -1,10 +1,8 @@
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
-internal sealed class RssDetails(UserKvStore kv, TimeSpan? retention, TimeProvider clock)
+internal sealed class RssDetails(IUserKvStore kv, TimeSpan? retention, TimeProvider clock)
 {
     internal const string CollectionName = "fetch_details";
     private const string ResourceName = "details";

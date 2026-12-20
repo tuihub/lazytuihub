@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Games;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Steam;
 

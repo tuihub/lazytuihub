@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-
 namespace LazyTuiHub.Sdk;
 
 public sealed record AuthenticatedSubject(

@@ -1,6 +1,8 @@
 ---
-status: implemented
+status: archived
 category: repository
+superseded_by:
+  - 2026-12-20-documentation-docusaurus-site.zh.md
 ---
 # 文档职责边界与 Docusaurus 文档站架构
 

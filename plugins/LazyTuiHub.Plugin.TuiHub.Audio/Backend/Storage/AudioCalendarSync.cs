@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Calendar;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.TuiHub.Audio;

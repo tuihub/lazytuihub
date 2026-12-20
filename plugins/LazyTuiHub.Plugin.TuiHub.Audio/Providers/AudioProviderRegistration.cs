@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -37,7 +35,7 @@ public static class AudioProviderRegistration
     }
 
     private static void BindCatalogNode<TOutput>(
-        NodeRegistration nodeRegistry,
+        INodeRegistration nodeRegistry,
         string providerKey,
         string verb,
         Func<string, CancellationToken, Task<TOutput>> handler

@@ -51,6 +51,14 @@ description = "Build the web assets and .NET application"
 depends = ["build:web"]
 run = "dotnet build LazyTuiHub.slnx -p:RequireWebAssets=true"
 
+[tasks."pack:sdk"]
+description = "Pack the standalone LazyTuiHub.Sdk NuGet package"
+run = "dotnet pack src/LazyTuiHub.Sdk/LazyTuiHub.Sdk.csproj -c Release -o .local/packages"
+
+[tasks."verify:sdk"]
+description = "Verify LazyTuiHub.Sdk NuGet packaging and out-of-repo plugin loading"
+run = "node .agents/scripts/verify-sdk-package.mjs"
+
 [tasks."prepare:config"]
 description = "Ensure the local development configuration file exists"
 run = "node .agents/scripts/ensure-dev-config.mjs {{vars.workspace_config}}"

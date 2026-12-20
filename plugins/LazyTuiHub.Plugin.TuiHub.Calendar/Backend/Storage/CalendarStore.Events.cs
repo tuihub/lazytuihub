@@ -1,8 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using LazyTuiHub.Api.Calendar.V1;
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 

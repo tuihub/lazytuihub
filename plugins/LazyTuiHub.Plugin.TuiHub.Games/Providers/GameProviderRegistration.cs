@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,7 +30,7 @@ public static class GameProviderRegistration
     }
 
     private static void Register<T>(
-        NodeRegistration nodes,
+        INodeRegistration nodes,
         string id,
         string action,
         Func<string, CancellationToken, Task<T>> execute

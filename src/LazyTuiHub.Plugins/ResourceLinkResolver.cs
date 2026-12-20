@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;

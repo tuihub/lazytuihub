@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Audio;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Bangumi;

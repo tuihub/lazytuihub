@@ -98,6 +98,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private void Configure(IServiceCollection services, IReadOnlyList<DiscoveredPlugin> discovered)
     {
         services.AddSingleton(access);
+        services.AddSingleton<IResourceAccess>(access);
         services.AddSingleton<IPluginAvailability>(this);
         services.AddSingleton<IRetentionCleanup>(Retention);
         foreach (var item in discovered)
@@ -196,8 +197,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 spec.Id,
                 record.Settings,
                 configuration,
-                workspace,
-                access,
+                new PluginStorage(workspace, spec.Id, access),
+                Path.Combine(workspace.DirectoryPath, "plugin-data", spec.Id),
                 peerId => peers?.Contains(peerId) == true
             );
             var assembly = assemblies.LoadAssembly(path);
@@ -337,8 +338,12 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         var endpoints = routes is null ? null : new PluginEndpoints(routes, id);
         if (endpoints is not null)
             registration.MapEndpoints?.Invoke(endpoints);
-        ValidateContributions(registration, nodes, registration.Capabilities.Keys);
-        var groups = registration.Capabilities.Values.Select(create => create(services)).ToArray();
+        ValidateContributions(registration, nodes, registration.CapabilityTargets.Keys);
+        var groups = registration
+            .CapabilityTargets.Select(entry =>
+                CapabilityGroup.For(entry.Key, entry.Value.TargetType, () => entry.Value.Resolve(services))
+            )
+            .ToArray();
         Workflows.Register(id, nodes);
         Retention.Observe(registration);
         catalog.Declare(id, Declaration(registration, nodes));
@@ -410,7 +415,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 ))
                 .ToArray(),
             registration.DataTypes.ToArray(),
-            registration.Capabilities.Keys.ToArray(),
+            registration.CapabilityTargets.Keys.ToArray(),
             registration.Tasks.Select(task => new DeclaredTask(task.Id, task.Workflows.ToArray())).ToArray(),
             registration.Hooks.Cleanup is not null,
             registration.Hooks.Uninstall is not null

@@ -1,5 +1,6 @@
 using LazyTuiHub.Examples;
 using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Xunit;
 
 namespace LazyTuiHub.Tests;

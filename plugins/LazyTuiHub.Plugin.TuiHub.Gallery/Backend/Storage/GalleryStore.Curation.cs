@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Gallery;

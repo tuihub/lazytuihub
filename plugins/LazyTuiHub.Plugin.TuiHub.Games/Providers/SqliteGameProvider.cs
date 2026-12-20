@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;

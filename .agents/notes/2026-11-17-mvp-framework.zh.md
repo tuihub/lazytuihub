@@ -10,13 +10,13 @@ category: architecture
 
 MVP 合入 `main` 前所有技术与架构选择均保持临时性：以最终交付为目标自由替换原型代码、图定义与 SQLite Schema，不做历史原型兼容，同时遵守已冻结的仓库／API Note 生命周期（[项目约定](../../AGENTS.md)）。关联 MVP 契约见[节点执行](2026-11-17-mvp-node-execution.zh.md)、[可信插件](2026-11-17-mvp-plugins.zh.md)、[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md)、[账户与访问控制](2026-11-19-mvp-account-identity.zh.md)和[多节点协调](2026-11-19-mvp-coordination.zh.md)。
 
-LazyTuiHub 是遵循[API 传输与路由](2026-12-16-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
+LazyTuiHub 是遵循[API 传输与路由](2026-12-19-api-transport-and-routing.zh.md)的 C/S 单体应用：本地进程内直接调用 C# 服务，远程走常规 HTTP/JSON，推送流保留独立 SSE／WebSocket 边界。内部工作流端口不自动成为公开 API。
 
 | 层级／模块 | 职责 |
 | --- | --- |
 | 业务插件 | 拥有领域表、独立迁移、业务服务、传输适配与代码声明的工作流／节点。单插件本地单库 CRUD 直接调 Store；跨插件与跨节点操作默认走 Workflow，非工作流端点／服务保留给第三方插件或复杂状态逻辑作逃逸窗口。 |
 | 框架核心（`src/LazyTuiHub.Framework/`） | 严格领域无关的执行内核，维护节点／端口／连线声明与资源清单，生成并驱动计划（`NodeRegistry`、`PipelinePlanner`、`PipelineRunner`），提供传输、同步交付、扇出、背压与执行诊断——绝不为官方插件定制特化方法。 |
-| 共享节点库（`src/LazyTuiHub.Nodes/`）与 Core 插件 | `LazyTuiHub.Nodes` 提供通用端口／流注册辅助。`Core` 按普通插件机制实现通用的 `builtin.timer` 与 `builtin.http-fetch` 节点。 |
+| SDK 节点契约（`src/LazyTuiHub.Sdk/Nodes/`）与 Core 插件 | `LazyTuiHub.Sdk` 提供通用端口／流注册辅助（`INodeRegistration`、`INodeContext`、`StreamNodes`、`PacketOperation`、`ExecutionResources`，原 `LazyTuiHub.Nodes` 已并入 `Sdk`）。`Core` 按普通插件机制实现通用的 `builtin.timer` 与 `builtin.http-fetch` 节点。 |
 | 宿主与适配器（`src/LazyTuiHub/`、`src/LazyTuiHub.Plugins/`、`src/LazyTuiHub.Web/`） | 装配插件、在内存持有激活插件代码声明的工作流（`WorkflowRuntime`），并通过 CLI、Web UI 和 Proto HTTP 暴露业务操作，无需终端用户编辑或理解图模型。 |
 
 ### 工作流产品边界、代码声明图与执行计划
@@ -25,7 +25,7 @@ LazyTuiHub 是遵循[API 传输与路由](2026-12-16-api-transport-and-routing.z
 - **内存态代码声明**：激活插件在冷启动时通过代码声明工作流，取消 SQLite `pipelines` 图持久化表与 `SaveWorkflow` 写入接口，确保插件升级重启后新拓扑立即生效，杜绝历史 `insert-if-absent` 旧图僵死。
 - **沿用插件依赖归属而非无主契约串**：跨插件工作流连接严格沿用现有 `PluginRelation`（`Requires` / `CompatibleWith`、`PluginVersionRange`、`PluginAlias`）、真实 C# 端口载荷类型及每个 `PipelineNode` 上显式的 `PluginId` 归属——绝不另造无法识别从属插件的字符串总线。
 - **Reader 领域不变式**：订阅在首次抓取前即落库（解析出源标题前先显示 URI 主机名；抓取标题与用户重命名覆盖分开存储，刷新绝不覆盖重命名；首次抓取失败保留订阅可重试）。文章按 `(source, 稳定条目 ID)` 去重更新，保留文章 ID 与已读状态；搜索将带引号文本经 FTS5 与来源、已读及时间谓词共同过滤。
-- **本地事务持久化**：业务插件直接通过框架内置 `PluginDb` 事务原子提交领域数据与 FTS5 索引（[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md) · [RSS 工作流](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssModule.cs) · [文章存储](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs)），不再依赖全局 `DataCatalog` / `BusinessStorage` 协同注册。
+- **本地事务持久化**：业务插件直接通过框架内置 `IPluginDb` 事务原子提交领域数据与 FTS5 索引（[存储与 DAO](2026-11-17-mvp-storage-dao.zh.md) · [RSS 工作流](../../plugins/LazyTuiHub.Plugin.TuiHub.Rss/Backend/RssModule.cs) · [文章存储](../../plugins/LazyTuiHub.Plugin.TuiHub.Articles/Backend/ArticleStore.cs)），不再依赖全局 `DataCatalog` / `BusinessStorage` 协同注册。
 - **四层执行模型**：
   1. **逻辑工作流**：代码声明的节点（携带显式 `PluginId`）、具名端口、连线（`PipelineEdge`）、参数与可选 `requires` 资源；`PipelineRunner` 支持管线边界端口直喂／直取，彻底消灭 `*.query` / `*.output` 假适配节点。
   2. **资源清单**：各执行实例独立广告自身配置资源、导出的远程操作以及内置实例标识资源（`instance:<id>`，工作区宿主额外广告 `workspace.primary`）。

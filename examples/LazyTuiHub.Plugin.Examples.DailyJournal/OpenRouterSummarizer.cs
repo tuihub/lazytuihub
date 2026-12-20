@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LazyTuiHub.Plugin.Examples.DailyJournal;

@@ -1,4 +1,3 @@
-using LazyTuiHub.Framework;
 using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Tests;
@@ -24,7 +23,7 @@ internal sealed class TestReadOnlyPermissionProvider : IPermissionProvider
         AccessRequestEnvironment environment
     )
     {
-        var space = subject.DefaultSpace ?? ResourceAccess.LocalSpace;
+        var space = subject.DefaultSpace ?? IResourceAccess.LocalSpace;
         return [new(space, subject.DisplayName, IsDefault: true, CanManage: false, IsShared: false)];
     }
 }

@@ -1,4 +1,4 @@
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Logging;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;

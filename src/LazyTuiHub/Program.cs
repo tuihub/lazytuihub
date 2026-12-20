@@ -4,6 +4,7 @@ using LazyTuiHub.Cli;
 using LazyTuiHub.Configuration;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
+using LazyTuiHub.Sdk;
 using Microsoft.Extensions.Options;
 
 namespace LazyTuiHub;

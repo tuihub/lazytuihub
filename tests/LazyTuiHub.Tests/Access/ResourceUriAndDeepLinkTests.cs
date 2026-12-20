@@ -1,8 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
 using Microsoft.Extensions.DependencyInjection;
@@ -436,7 +434,7 @@ public sealed class ResourceUriAndDeepLinkTests
                         "tests",
                         [PortDescriptor.Stream<string>(StreamNodes.Input)],
                         [PortDescriptor.Stream<string>(StreamNodes.Output)],
-                        ExecutionTopology.PrimaryWorkspace,
+                        ExecutionResources.PrimaryWorkspace,
                         new(GamesPluginId, "games", AccessMode.Write)
                     ),
                     (packet, _, _) => Task.FromResult(packet)

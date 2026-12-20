@@ -1,10 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Framework;
 
-public sealed class ResourceAccess(bool singleSpace, Func<AccessPrincipal?>? sessionPrincipal = null)
+public sealed class ResourceAccess(bool singleSpace, Func<AccessPrincipal?>? sessionPrincipal = null) : IResourceAccess
 {
-    public const string LocalSpace = "local";
+    public const string LocalSpace = IResourceAccess.LocalSpace;
 
     private static readonly IReadOnlyList<UriGrant> LocalUnrestrictedGrants =
     [

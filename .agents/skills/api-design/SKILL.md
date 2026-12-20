@@ -5,7 +5,7 @@ description: Design, implement, or review this repository's Proto API contracts 
 
 # Design project APIs
 
-Read [API transport, Google AIP adoption, and 4-quadrant routing](../../notes/2026-12-16-api-transport-and-routing.en.md) ([中文](../../notes/2026-12-16-api-transport-and-routing.zh.md)), then inspect the affected `.proto` files and C# application service. The [API reference](../../../docs/api/index.md) is generated from Proto.
+Read [API transport, Google AIP adoption, and 4-quadrant routing](../../notes/2026-12-19-api-transport-and-routing.en.md) ([中文](../../notes/2026-12-19-api-transport-and-routing.zh.md)), then inspect the affected `.proto` files and C# application service. The [API reference](../../../docs/api/index.md) is generated from Proto.
 
 ## 4-quadrant scope and local wire rules
 

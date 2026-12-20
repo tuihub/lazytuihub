@@ -1,5 +1,4 @@
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Audio;
 
@@ -8,10 +7,10 @@ internal static class AudioSchema
     private const string ObservationsName = "observations";
     private const string WorksName = "works";
 
-    internal static MigrationStep Create(PluginDb db) =>
+    internal static MigrationStep Create(IPluginDb db) =>
         MigrationStep.Sql("20261214_01_audio", BuildCoreTablesSql(db) + "\n" + BuildMetadataTablesSql(db));
 
-    private static string BuildCoreTablesSql(PluginDb db)
+    private static string BuildCoreTablesSql(IPluginDb db)
     {
         var connections = db.Table("connections");
         var works = db.Table(WorksName);
@@ -66,7 +65,7 @@ internal static class AudioSchema
             """;
     }
 
-    private static string BuildMetadataTablesSql(PluginDb db)
+    private static string BuildMetadataTablesSql(IPluginDb db)
     {
         var attachments = db.Table("attachments");
         var sources = db.Table("sources");

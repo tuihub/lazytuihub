@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
+using LazyTuiHub.Sdk;
 using Xunit;
 
 namespace LazyTuiHub.Tests;

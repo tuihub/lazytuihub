@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using LazyTuiHub.Dao;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
@@ -67,7 +66,7 @@ internal sealed class RssPlugin : IApplicationPlugin
             services.GetRequiredService<RssStore>(),
             services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
             services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RssApplication>>(),
-            services.GetRequiredService<LazyTuiHub.Framework.ResourceAccess>(),
+            services.GetRequiredService<IResourceAccess>(),
             services.GetService<IWebEventBroadcaster>()
         ));
         registration.Services.AddSingleton(services => new FeedSubscriptions(

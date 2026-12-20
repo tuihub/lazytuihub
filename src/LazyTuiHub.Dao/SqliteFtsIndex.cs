@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Dao;
@@ -15,12 +16,12 @@ namespace LazyTuiHub.Dao;
     "S2077:Formatting SQL queries is security-sensitive",
     Justification = "DaoIdentifiers enforces strict ASCII prefixes and logical names; all queries and values are bound parameters."
 )]
-public sealed class SqliteFtsIndex(SqliteDatabase database, string pluginId, string tableName)
+public sealed class SqliteFtsIndex(SqliteDatabase database, string pluginId, string tableName) : ISqliteFtsIndex
 {
     public string TableName { get; } = DaoIdentifiers.Table(pluginId, tableName);
 
     public static string CreateTableSql(string pluginId, string tableName) =>
-        $"CREATE VIRTUAL TABLE IF NOT EXISTS {DaoIdentifiers.Table(pluginId, tableName)} USING fts5(id UNINDEXED, account UNINDEXED, text)";
+        ISqliteFtsIndex.CreateTableSql(pluginId, tableName);
 
     public void Index(
         SqliteConnection connection,

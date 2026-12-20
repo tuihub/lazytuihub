@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Dao;
+using LazyTuiHub.Sdk;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Framework;
 
-public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceAccess access)
+public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceAccess access) : IPluginDb
 {
     public string PluginId => pluginId;
     public string CurrentSpace => access.Space;
@@ -15,6 +16,8 @@ public sealed class PluginDb(SqliteDatabase database, string pluginId, ResourceA
     public string Index(string tableName, string indexName) => DaoIdentifiers.Index(pluginId, tableName, indexName);
 
     public SqliteFtsIndex Fts(string tableName) => new(database, pluginId, tableName);
+
+    ISqliteFtsIndex IPluginDb.Fts(string tableName) => Fts(tableName);
 
     public string ResourceUriFor(string collection, string? itemId = null) =>
         itemId is null

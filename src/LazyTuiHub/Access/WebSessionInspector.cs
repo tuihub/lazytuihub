@@ -27,8 +27,7 @@ internal sealed class WebSessionInspector(AccountAuthority authority, TimeProvid
         {
             return authority.AuthenticateEnvironment(AccessHosting.BuildEnvironment(context, clock));
         }
-        catch (Exception error)
-            when (error is LazyTuiHub.Framework.AccessRequiredException or LazyTuiHub.Framework.AccessDeniedException)
+        catch (Exception error) when (error is AccessRequiredException or AccessDeniedException)
         {
             return null;
         }

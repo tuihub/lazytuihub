@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -265,7 +266,7 @@ public sealed class GalleryPluginTests
             );
             Assert.Equal(HttpStatusCode.OK, scanResp.StatusCode);
 
-            var galleryUri = LazyTuiHub.Framework.ResourceUri.InSpace(GalleryPluginId, adminAccount, "items");
+            var galleryUri = ResourceUri.InSpace(GalleryPluginId, adminAccount, "items");
             using var grantResp = await adminHttp.PostAsJsonAsync(
                 "/api/v1/access:configureAccessGrant",
                 new

@@ -1,5 +1,3 @@
-using LazyTuiHub.Framework;
-using LazyTuiHub.Nodes;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -57,17 +55,17 @@ internal sealed class AudioPlugin : IApplicationPlugin
         Group,
         [PortDescriptor.Stream<AudioImportPayload>(StreamNodes.Input)],
         [PortDescriptor.Stream<AudioImportedEntry>(StreamNodes.Output)],
-        ExecutionTopology.PrimaryWorkspace,
+        ExecutionResources.PrimaryWorkspace,
         new(PluginProject.Id, AudioStore.Collection, AccessMode.Write)
     );
 
     private static void RegisterWorkflowNodes(PluginRegistration registration) =>
         registration.RegisterNodes = ConfigureAudioWorkflowNodes;
 
-    private static void ConfigureAudioWorkflowNodes(NodeRegistration nodes, IServiceProvider services)
+    private static void ConfigureAudioWorkflowNodes(INodeRegistration nodes, IServiceProvider services)
     {
         var store = services.GetRequiredService<AudioStore>();
-        var access = services.GetRequiredService<ResourceAccess>();
+        var access = services.GetRequiredService<IResourceAccess>();
         StreamNodes.Transform<AudioCatalogMetadata, AudioImportPayload>(
             nodes,
             "audio.prepare-import",
@@ -90,7 +88,7 @@ internal sealed class AudioPlugin : IApplicationPlugin
 
     private static Task<DataPacket<AudioImportedEntry>> CommitAudioImport(
         AudioStore store,
-        ResourceAccess access,
+        IResourceAccess access,
         AudioImportPayload payload
     )
     {

@@ -1,5 +1,4 @@
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Gallery;
 
@@ -8,10 +7,10 @@ internal static class GallerySchema
     private const string ObservationsName = "observations";
     private const string AssetsName = "assets";
 
-    internal static MigrationStep Create(PluginDb db) =>
+    internal static MigrationStep Create(IPluginDb db) =>
         MigrationStep.Sql("20261214_01_gallery", BuildCoreSql(db) + "\n" + BuildMetadataSql(db));
 
-    private static string BuildCoreSql(PluginDb db)
+    private static string BuildCoreSql(IPluginDb db)
     {
         var connections = db.Table("connections");
         var items = db.Table("items");
@@ -75,7 +74,7 @@ internal static class GallerySchema
             """;
     }
 
-    private static string BuildMetadataSql(PluginDb db)
+    private static string BuildMetadataSql(IPluginDb db)
     {
         var observations = db.Table(ObservationsName);
         var sources = db.Table("sources");

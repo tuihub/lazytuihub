@@ -1,4 +1,4 @@
-using LazyTuiHub.Framework;
+using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
@@ -8,7 +8,7 @@ internal sealed class GameConnections(
     IEnumerable<GameAccountProvider> platforms,
     HttpClient http,
     IDataProtectionProvider protection,
-    ResourceAccess access,
+    IResourceAccess access,
     IEnumerable<IInstallationScanner> scanners
 )
 {

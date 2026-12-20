@@ -1,5 +1,3 @@
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +14,7 @@ internal sealed class ArticlePlugin : IApplicationPlugin
         var db = registration.Storage.Db;
         var articlesTable = db.Table(ArticleStore.CollectionName);
         var bySourceIndex = db.Index(ArticleStore.CollectionName, "by_source");
-        var searchSql = SqliteFtsIndex.CreateTableSql(PluginProject.Id, ArticleStore.SearchTableName);
+        var searchSql = ISqliteFtsIndex.CreateTableSql(PluginProject.Id, ArticleStore.SearchTableName);
         registration.Migrations.Add(
             MigrationStep.Sql(
                 "20261213_01_articles",
@@ -44,7 +42,7 @@ internal sealed class ArticlePlugin : IApplicationPlugin
             services.GetRequiredService<ArticleStore>(),
             services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
             services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ArticleApplication>>(),
-            services.GetRequiredService<ResourceAccess>(),
+            services.GetRequiredService<IResourceAccess>(),
             services.GetService<IWebEventBroadcaster>()
         ));
         registration.DataTypes.Add("articles.article");

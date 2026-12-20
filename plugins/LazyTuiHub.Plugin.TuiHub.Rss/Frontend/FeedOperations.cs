@@ -1,6 +1,6 @@
 using LazyTuiHub.Api.Rss.V1;
-using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
+using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
 

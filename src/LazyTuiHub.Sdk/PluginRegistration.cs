@@ -1,6 +1,4 @@
 using System.Text.Json;
-using LazyTuiHub.Dao;
-using LazyTuiHub.Framework;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 
@@ -14,22 +12,22 @@ public sealed class PluginRegistration : PluginServices
         string id,
         JsonElement settings,
         IConfiguration configuration,
-        SqliteDatabase database,
-        ResourceAccess access,
+        IPluginStorage storage,
+        string pluginDataDirectory,
         Func<string, bool>? hasPeer = null
     )
         : base(id)
     {
         Settings = settings;
         Configuration = configuration;
-        Storage = new(database, id, access);
-        PluginDataDirectory = Path.Combine(database.DirectoryPath, "plugin-data", id);
+        Storage = storage;
+        PluginDataDirectory = pluginDataDirectory;
         this.hasPeer = hasPeer;
     }
 
     public JsonElement Settings { get; }
     public IConfiguration Configuration { get; }
-    public PluginStorage Storage { get; }
+    public IPluginStorage Storage { get; }
     public string PluginDataDirectory { get; }
 
     public bool HasPeer(string pluginId) => hasPeer?.Invoke(pluginId) == true;
@@ -45,7 +43,7 @@ public sealed class PluginRegistration : PluginServices
     public ICollection<SpaceResourceAccess> FilesystemBrowsePermissions { get; } = [];
     public IList<Func<IServiceProvider, IAuthProvider>> AuthProviders { get; } = [];
     public IList<Func<IServiceProvider, IPermissionProvider>> PermissionProviders { get; } = [];
-    public Action<NodeRegistration, IServiceProvider>? RegisterNodes { get; set; }
+    public Action<INodeRegistration, IServiceProvider>? RegisterNodes { get; set; }
     public Action<IEndpointRouteBuilder>? MapEndpoints { get; set; }
     public Func<
         IServiceProvider,

@@ -4,8 +4,8 @@ using System.Net.Http.Json;
 using System.Security.Cryptography.X509Certificates;
 using LazyTuiHub.Client;
 using LazyTuiHub.Examples;
-using LazyTuiHub.Framework;
 using LazyTuiHub.Plugin.TuiHub.Rss.Frontend;
+using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -45,7 +45,7 @@ public sealed class WorkerAutonomyTests
             "--Cluster:AllowInsecureHttp=true",
             "--Cluster:Export:0=builtin.http-fetch",
             "--Cluster:Export:1=rss.parse",
-            $"--Cluster:AllowedSpaces:0={ResourceAccess.LocalSpace}",
+            $"--Cluster:AllowedSpaces:0={IResourceAccess.LocalSpace}",
             $"--Cluster:FetchOrigins:0={new Uri(fixture.Urls.Single()).GetLeftPart(UriPartial.Authority)}",
         ]);
         await worker.StartAsync(Token);
@@ -79,7 +79,7 @@ public sealed class WorkerAutonomyTests
                 "Bearer",
                 adminSession.Token
             );
-            Assert.Equal(ResourceAccess.LocalSpace, adminSession.Space);
+            Assert.Equal(IResourceAccess.LocalSpace, adminSession.Space);
 
             using var addGuest = await adminClient.PostAsJsonAsync(
                 "/api/v1/access:addAccessUser",
@@ -126,7 +126,7 @@ public sealed class WorkerAutonomyTests
                 "Bearer",
                 guestSession.Token
             );
-            Assert.NotEqual(ResourceAccess.LocalSpace, guestSession.Space);
+            Assert.NotEqual(IResourceAccess.LocalSpace, guestSession.Space);
 
             var guestRss = new RssHttpClient(guestClient);
             var guestFeed = await guestRss.CreateFeedAsync(

@@ -12,7 +12,7 @@ category: architecture
 
 - **单库 SQLite 基线（`workspace.db`）**：工作区位置通过统一目录配置项 `workspace` 经三层配置合并提供（`命令行 > 必需的 config.toml > 编译期便携注入`，[配置与交付约定](2026-12-19-configuration-and-portable-delivery.zh.md)），并在 `<workspace>/` 下统一存放 `workspace.db`、`keys/`、`plugins/`、`plugin-data/` 与 `catalogs/`。框架直接管理指向单一 `workspace.db` 的 `Microsoft.Data.Sqlite` 连接池（`Pooling = true`、`PRAGMA journal_mode = WAL`、`PRAGMA synchronous = NORMAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA foreign_keys = OFF`，并在进程退出及维护钩子时显式调用 `SqliteConnection.ClearPool` 释放句柄）。
 - **退场多后端 DAO 中介层**：SQLite 是宿主唯一一等工作区存储引擎。目标契约移除三模式多后端注册表（`DaoRegistry`、`DaoMode`、`DaoCapability`、`DaoRequirement`）、独立的 `Storage.Sqlite` 包装插件、UTF-8 十六进制表名编码（`DaoNames`）以及无业务消费的全局 `DataCatalog`（`data_objects` / `data_relations` 同事务强绑定）。插件若需连接工作区以外的外部数据源（如只读上游 `.sqlite` 目录库），由插件自行管理驱动。
-- **全信任模型下的所有权约定**：在单进程全信任插件模型（[可信插件](2026-11-17-mvp-plugins.zh.md)）下，插件不触碰框架保留表 `_sys_*` 或其他插件表属于架构所有权约定而非安全沙箱；通过公开 SDK 表面积表达边界（`workspace.db` 归宿主内部持有，`PluginRegistration` 仅暴露插件自身作用域存储原语与 `PluginDataDirectory`），不引入代理 `DbConnection` 包装或 SQL 语法拦截。
+- **全信任模型下的所有权约定**：在单进程全信任插件模型（[可信插件](2026-11-17-mvp-plugins.zh.md)）下，插件不触碰框架保留表 `_sys_*` 或其他插件表属于架构所有权约定而非安全沙箱；通过独立公开的 SDK 表面积表达边界（[LazyTuiHub.Sdk](../../src/LazyTuiHub.Sdk/Storage/) 定义 `IPluginStorage`、`IPluginDb`、`IUserKvStore`、`IPluginKvStore`、`ISqliteFtsIndex` 及迁移／DAO 值类型，而 `workspace.db`、`SqliteDatabase` 与 `SchemaMigrator` 归宿主内部持有，`PluginRegistration` 仅暴露插件自身作用域存储接口与 `PluginDataDirectory`），不引入代理 `DbConnection` 包装或 SQL 语法拦截。
 
 ### 多用户共享表、可读命名与禁用物理外键
 
@@ -27,8 +27,8 @@ category: architecture
 
 | 原语 | 契约与职责边界 |
 | --- | --- |
-| 作用域 KV（`UserKv` / `PluginKv`） | 由 `_sys_kv(plugin_id, account_id, collection, key, value_json, updated_at, expires_at)` 承载。`UserKv` 自动从上下文 `ResourceAccess` 绑定 `account_id` 并校验集合 URI 权限（消除手拼 `account + "/"` 前缀与全表反序列化）；`PluginKv` 以 `account_id = ""` 存插件全局状态。支持单键 `Get` / `Put` / `Keep` / `Delete`、前缀分页列举与毫秒级 `expires_at`（`null` 表示永久）。 |
-| 作用域关系与 FTS5（`PluginDb`） | 打开连接池前自动核验集合 `ResourceAccess`（`Read` / `Write`），提供 `CurrentAccount`（及经授权跨账户共享／后台调度用的显式跨账户作用域开关）、轻量参数／行映射辅助方法、可选事务级幂等收据（`_sys_receipts`）与 FTS5 索引／检索辅助。 |
+| 作用域 KV（`IUserKvStore` / `IPluginKvStore`） | 由 `_sys_kv(plugin_id, account_id, collection, key, value_json, updated_at, expires_at)` 承载。`UserKv` 自动从上下文 `IResourceAccess` 绑定 `account_id` 并校验集合 URI 权限（消除手拼 `account + "/"` 前缀与全表反序列化）；`PluginKv` 以 `account_id = ""` 存插件全局状态。支持单键 `Get` / `Put` / `Keep` / `Delete`、前缀分页列举与毫秒级 `expires_at`（`null` 表示永久）。 |
+| 作用域关系与 FTS5（`IPluginDb` / `ISqliteFtsIndex`） | 打开连接池前自动核验集合 `IResourceAccess`（`Read` / `Write`），提供 `CurrentAccount`（及经授权跨账户共享／后台调度用的显式跨账户作用域开关）、轻量参数／行映射辅助方法、可选事务级幂等收据（`_sys_receipts`）与 FTS5 索引／检索辅助。 |
 | 显式数据保留与宿主级卸载清理 | 业务表绝不隐式过期；仅显式注册的保留目标由宿主内置定时清理器清理（归属插件停用或缺失时照常清理，支持持久化 `dao pause` / `dao resume` 与逐目标诊断）。借助确定性 `p_<publisher>_<name>__*` 前缀与无物理外键约束，即使插件 DLL 已被删除，宿主也能在单事务内原子清空其表、`_sys_kv` 与 `_sys_migrations`。 |
 
 ### 按归属独立分轨的数据迁移
@@ -56,4 +56,4 @@ CREATE TABLE _sys_migrations (
 
 ## 开放项与目标范围
 
-单库 SQLite 基线、统一的 `_sys_*` 宿主表（`_sys_migrations`、`_sys_kv`、`_sys_receipts`、`_sys_retention`、`_sys_plugin_catalog`、`_sys_access_*`）、移除的 `pipelines` 表持久化以及作用域化的 `PluginStorage` 均已落地于 [LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Framework storage](../../src/LazyTuiHub.Framework/Storage/)，`Rss`、`Articles`、`Calendar` 与 `Games` 均已切换至可读表前缀与独立迁移轨。
+单库 SQLite 基线、统一的 `_sys_*` 宿主表（`_sys_migrations`、`_sys_kv`、`_sys_receipts`、`_sys_retention`、`_sys_plugin_catalog`、`_sys_access_*`）、移除的 `pipelines` 表持久化以及作用域化的 `IPluginStorage` 契约与实现分布在 [SDK 存储契约](../../src/LazyTuiHub.Sdk/Storage/)、[LazyTuiHub.Dao](../../src/LazyTuiHub.Dao/) 与 [Framework storage](../../src/LazyTuiHub.Framework/Storage/)，`Rss`、`Articles`、`Calendar` 与 `Games` 均已切换至可读表前缀与独立迁移轨。
