@@ -35,7 +35,10 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private readonly HashSet<string> active = new(StringComparer.Ordinal);
     private readonly IConfiguration configuration;
     private readonly ResourceAccess access;
+    private readonly DeferredAuthorizationFlowService authorizationFlows = new();
     private readonly SqliteDatabase workspace;
+    private ResourceLinkTrie linkTrie = ResourceLinkTrie.Empty;
+    private (string ViewerPluginId, DeclaredResourceLinkSummary Link)[] activeLinkSummaries = [];
     public SchemaMigrator Migrator { get; }
     public PluginTaskRunner Tasks { get; }
     private readonly PluginSource[] sources;
@@ -140,12 +143,15 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         var dataDirectory = PluginDataDirectoryFor(spec.Id);
         try
         {
+            var spaceNode = ResourceNode.CreateSpacePluginRoot(spec.Id, access, authorizationFlows);
+            var globalNode = ResourceNode.CreateGlobalPluginRoot(spec.Id, access, authorizationFlows);
             var registration = new PluginRegistration(
                 spec.Id,
                 record.Settings,
                 configuration,
                 new SqlitePluginStorage(dataDirectory),
-                new PluginAccess(spec.Id, access),
+                spaceNode,
+                globalNode,
                 dataDirectory,
                 peerId => peers?.Contains(peerId) == true
             );
@@ -175,6 +181,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
 
     public void Activate(IServiceProvider services, IEndpointRouteBuilder? routes = null)
     {
+        authorizationFlows.Bind(services.GetService<IAuthorizationFlowService>());
         if (warnings.Count > 0 && services.GetService<ILogger<PluginRuntime>>() is { } logger)
         {
             foreach (var warning in warnings)
@@ -201,6 +208,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 );
             break;
         }
+        RebuildLinkIndex();
         foreach (var id in active)
         {
             foreach (var workflow in configured[id].Workflows)
@@ -292,17 +300,10 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             .Keys.ToHashSet(StringComparer.Ordinal);
         if (registration.Pages.Any(page => string.Equals(page.Id, "assets", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Plugin page id 'assets' is reserved.");
-        foreach (var page in registration.Pages)
-        {
-            if (page.RequiredReadResource is { } required)
-                ValidateOwnedResourceAccess(registration.Id, required, $"page '{page.Id}'");
-        }
-        foreach (var permission in registration.FilesystemBrowsePermissions)
-            ValidateOwnedResourceAccess(registration.Id, permission, "filesystem browse permission");
         foreach (var node in nodes.Descriptors)
         {
             if (node.DataAccess is { } dataAccess)
-                ValidateOwnedResourceAccess(registration.Id, dataAccess, $"node '{node.Type}'");
+                _ = ResourceUri.Canonical(dataAccess.ResolveUri(ResourceAccess.LocalSpace));
         }
         foreach (var link in registration.ResourceLinks)
             ResourceLinkResolver.ValidateDeclaredLink(registration.Id, link, pageIds);
@@ -314,17 +315,13 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             throw new InvalidOperationException($"Command already registered: {duplicate}.");
     }
 
-    private static void ValidateOwnedResourceAccess(
-        string ownerPluginId,
-        SpaceResourceAccess accessSpec,
-        string context
-    )
+    private void RebuildLinkIndex()
     {
-        if (!string.Equals(accessSpec.Plugin, ownerPluginId, StringComparison.Ordinal))
-            throw new InvalidOperationException(
-                $"Plugin '{ownerPluginId}' cannot declare {context} resource access for foreign plugin '{accessSpec.Plugin}'."
-            );
-        _ = ResourceUri.Canonical(accessSpec.UriFor(ResourceAccess.LocalSpace));
+        activeLinkSummaries = active
+            .Order(StringComparer.Ordinal)
+            .SelectMany(id => configured[id].ResourceLinks.Select(link => (id, ResourceLinkResolver.Summarize(link))))
+            .ToArray();
+        linkTrie = ResourceLinkResolver.BuildTrie(activeLinkSummaries);
     }
 
     private static PluginDeclaration Declaration(PluginRegistration registration, NodeRegistry nodes) =>
@@ -344,7 +341,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         )
         {
             Pages = registration.Pages.ToArray(),
-            ResourceLinks = registration.ResourceLinks.ToArray(),
+            ResourceLinks = registration.ResourceLinks.Select(ResourceLinkResolver.Summarize).ToArray(),
         };
 
     private static DeclaredPort DescribePort(PortDescriptor port) =>
@@ -366,8 +363,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     public IEnumerable<(string Owner, DeclaredPage Page)> ActivePages =>
         active.Order(StringComparer.Ordinal).SelectMany(id => configured[id].Pages.Select(page => (id, page)));
 
-    public IEnumerable<(string ViewerPluginId, DeclaredResourceLink Link)> ActiveResourceLinks =>
-        active.Order(StringComparer.Ordinal).SelectMany(id => configured[id].ResourceLinks.Select(link => (id, link)));
+    public IReadOnlyList<(string ViewerPluginId, DeclaredResourceLinkSummary Link)> ActiveResourceLinks =>
+        activeLinkSummaries;
 
     public bool TryResolveResourceLink(
         string uri,
@@ -376,7 +373,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     ) =>
         ResourceLinkResolver.TryResolve(
             uri,
-            ActiveResourceLinks.ToArray(),
+            linkTrie,
+            activeLinkSummaries,
             ActivePages.ToArray(),
             out parsed,
             out viewPath
@@ -392,14 +390,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         return false;
     }
 
-    public bool AllowsFilesystemBrowse(ResourceAccess resourceAccess) =>
-        !resourceAccess.IsExplicitlyDenied(ResourceUri.SystemControl("filesystem"), AccessMode.Read)
-        && active.Any(id =>
-            configured[id]
-                .FilesystemBrowsePermissions.Any(permission =>
-                    resourceAccess.Allows(permission.UriFor(resourceAccess.Space), permission.Mode)
-                )
-        );
+    internal IEnumerable<(string PluginId, PluginRegistration Registration, Assembly? Assembly)> ActiveRegistrations =>
+        active.Order(StringComparer.Ordinal).Select(id => (id, configured[id], pluginAssemblies.GetValueOrDefault(id)));
 
     public IReadOnlyList<IAuthProvider> ResolveActiveAuthProviders(IServiceProvider services)
     {
@@ -451,7 +443,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             return [];
         var clampedLimit = limitPerPlugin <= 0 ? DefaultSearchLimit : Math.Min(limitPerPlugin, MaxSearchLimit);
         var currentSpace = access.Space;
-        var activeLinks = ActiveResourceLinks.ToArray();
         var activePages = ActivePages.ToArray();
         var searchQuery = new PluginSearchQuery(trimmed, clampedLimit, this);
         var results = new List<(string PluginId, PluginSearchHit Hit, string TargetPath)>();
@@ -469,17 +460,16 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             {
                 continue;
             }
-            CollectResolvedSearchHits(id, hits, currentSpace, clampedLimit, activeLinks, activePages, results);
+            CollectResolvedSearchHits(id, hits, currentSpace, clampedLimit, activePages, results);
         }
         return results;
     }
 
-    private static void CollectResolvedSearchHits(
+    private void CollectResolvedSearchHits(
         string pluginId,
         IReadOnlyList<PluginSearchHit> hits,
         string currentSpace,
         int limit,
-        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLink Link)> activeLinks,
         IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
         List<(string PluginId, PluginSearchHit Hit, string TargetPath)> results
     )
@@ -494,7 +484,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             if (
                 !ResourceLinkResolver.TryResolve(
                     hit.ResourceUri,
-                    activeLinks,
+                    linkTrie,
+                    activeLinkSummaries,
                     activePages,
                     out var parsed,
                     out var targetPath

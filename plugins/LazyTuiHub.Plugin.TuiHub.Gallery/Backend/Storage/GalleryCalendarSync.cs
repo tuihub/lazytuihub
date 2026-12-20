@@ -15,7 +15,7 @@ internal static class GalleryCalendarSync
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void SyncDailyFootprint(
         IServiceProvider services,
-        string space,
+        ResourceNode itemsNode,
         IReadOnlyList<GalleryItemRecord> items
     )
     {
@@ -41,6 +41,7 @@ internal static class GalleryCalendarSync
             CalendarColor
         );
 
+        var itemsUri = itemsNode.ResolveUri();
         var drafts = new List<PluginCalendarEventDraft>(byDay.Length);
         foreach (var group in byDay)
         {
@@ -51,7 +52,6 @@ internal static class GalleryCalendarSync
             var artworks = group.Count() - screenshots;
             var summary = FormatSummary(screenshots, artworks);
             var titles = string.Join(", ", group.Select(item => item.Title).Take(5));
-            var itemsUri = ResourceUri.InSpace(PluginProject.Id, space, GalleryStore.Collection);
 
             drafts.Add(
                 new PluginCalendarEventDraft(

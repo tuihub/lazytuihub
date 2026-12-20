@@ -19,7 +19,7 @@ internal static class ArticleModule
                 [PortDescriptor.Stream<ArticleDraft>(StreamNodes.Input)],
                 [PortDescriptor.Stream<ArticleRecord>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, "articles", AccessMode.Write)
+                new(store.ArticlesNode, AccessMode.Write)
             ),
             (packet, _, _) =>
             {

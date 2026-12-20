@@ -4,7 +4,6 @@ public sealed record DeclaredPage(
     string Id,
     string Title,
     string? Icon = null,
-    SpaceResourceAccess? RequiredReadResource = null,
     int Order = 0,
     IReadOnlyDictionary<string, string>? LocalizedTitles = null
 );

@@ -42,30 +42,25 @@ public sealed class HelloPlugin : IApplicationPlugin
         var db = registration.AddSqliteDatabase([
             MigrationStep.Sql("20261220_01_init", "CREATE TABLE greetings (id TEXT PRIMARY KEY, message TEXT NOT NULL);"),
         ]);
-        registration.Services.AddSingleton(_ => new HelloStore(db, registration.Access));
-        registration.Pages.Add(
-            new DeclaredPage(
-                "hello",
-                "Hello",
-                RequiredReadResource: new SpaceResourceAccess(PluginProject.Id, "greetings", AccessMode.Read)
-            )
-        );
+        var greetings = registration.SpaceNode.Child("greetings");
+        registration.Services.AddSingleton(_ => new HelloStore(db, greetings));
+        registration.Pages.Add(new DeclaredPage("hello", "Hello"));
         registration.AddCapabilities<HelloCapabilities>("hello");
     }
 }
 
-public sealed class HelloStore(PluginSqliteDatabase db, IPluginAccess access)
+public sealed class HelloStore(PluginSqliteDatabase db, ResourceNode greetings)
 {
     public string ReadOrCreateGreeting()
     {
-        db.Transaction(access, "greetings", AccessMode.Write, (conn, tx) =>
+        db.Transaction(greetings, AccessMode.Write, (conn, tx) =>
         {
             using var write = conn.CreateCommand();
             write.Transaction = tx;
             write.CommandText = "INSERT OR IGNORE INTO greetings(id, message) VALUES ('default', 'Hello, world!');";
             write.ExecuteNonQuery();
         });
-        using var readConn = db.Open(access, "greetings", AccessMode.Read, "default");
+        using var readConn = db.Open(greetings.Child("default"), AccessMode.Read);
         using var read = readConn.CreateCommand();
         read.CommandText = "SELECT message FROM greetings WHERE id = 'default';";
         return (string)read.ExecuteScalar()!;

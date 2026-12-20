@@ -48,7 +48,7 @@ internal sealed class WorkerEndpoint(
                 "This worker does not accept assignments for the requested workspace space."
             );
         var data = workflows.Registry.DataAccess(request.NodeType);
-        IReadOnlyList<UriGrant> grants = data is null ? [] : [new(data.UriFor(space), data.Mode)];
+        IReadOnlyList<UriGrant> grants = data is null ? [] : [new(data.ResolveUri(space), data.Mode)];
         using var assignment = access.Enter(new(request.Instance, space, () => grants, AccessMode.All));
         return await application.ExecutePacketAsync(request, context.CancellationToken);
     }

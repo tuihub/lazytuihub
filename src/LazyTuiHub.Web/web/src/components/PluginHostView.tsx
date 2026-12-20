@@ -13,8 +13,9 @@ import { Button, Content, Heading, InlineAlert, ProgressCircle, Text } from '@re
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useEffect, useRef, useState } from 'react';
 import { useHostI18n } from '../i18n';
+import { sessionAllowsUri } from '../services/accessEval';
 import { combineSignals, formatHostError, hostFetch, hostFetchJson } from '../services/apiClient';
-import { resolvePageTitle } from '../services/controlApi';
+import { initiateAuthorizationFlow, resolvePageTitle } from '../services/controlApi';
 import { webEventStream } from '../services/eventStream';
 import { hostMediaPlayer } from '../services/mediaPlayer';
 import { appRouter, parseRoute, resolvePluginSubPath } from '../services/router';
@@ -86,9 +87,13 @@ function toPluginSessionSummary(session: SessionSummary): PluginSessionSummary {
     if (grant.canWrite) {
       modes.push('write');
     }
+    if (grant.canManage) {
+      modes.push('manage');
+    }
     return {
       resource: grant.uri,
       modes,
+      denied: grant.denied,
     };
   });
   return {
@@ -434,6 +439,15 @@ export function PluginHostView({
       api: {
         fetch: pluginFetch,
         fetchJson: pluginFetchJson,
+      },
+      access: {
+        allows: (uri, mode) => sessionAllowsUri(latestPropsRef.current.session, uri, mode),
+        initiateAuthorization: (request) => {
+          if (signal.aborted) {
+            return Promise.reject(new DOMException('Aborted', 'AbortError'));
+          }
+          return initiateAuthorizationFlow(request);
+        },
       },
       media: hostMediaPlayer.createPluginController(page.pluginId),
       notify: (notification) => {

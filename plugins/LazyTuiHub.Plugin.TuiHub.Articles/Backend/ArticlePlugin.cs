@@ -35,12 +35,13 @@ internal sealed class ArticlePlugin : IApplicationPlugin
                 """
             ),
         ]);
-        registration.Services.AddSingleton(_ => new ArticleStore(db, registration.Access));
+        var articlesNode = registration.SpaceNode.Child(ArticleStore.CollectionName);
+        registration.Services.AddSingleton(_ => new ArticleStore(db, articlesNode));
         registration.Services.AddSingleton<IArticleApi>(services => new ArticleApplication(
             services.GetRequiredService<ArticleStore>(),
             services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
             services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ArticleApplication>>(),
-            services.GetRequiredService<IResourceAccess>(),
+            articlesNode,
             services.GetService<IWebEventBroadcaster>()
         ));
         registration.DataTypes.Add("articles.article");
@@ -56,16 +57,23 @@ internal sealed class ArticlePlugin : IApplicationPlugin
                 ReaderPageId,
                 "Reader",
                 "book",
-                new(PluginProject.Id, ArticleStore.CollectionName, AccessMode.Read),
                 Order: 10,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "阅读" }
             )
         );
-        var articlesKey = ResourceUri.PluginKey(PluginProject.Id);
-        registration.ResourceLinks.Add(new(articlesKey, "articles/{id}", ReaderPageId, "/all/articles/{id}"));
-        registration.ResourceLinks.Add(new(articlesKey, "articles", ReaderPageId, "/all"));
-        registration.ResourceLinks.Add(new("tuihub.rss", "feeds/{id}", ReaderPageId, "/feeds/{id}"));
-        registration.ResourceLinks.Add(new("tuihub.rss", "feeds", ReaderPageId, ""));
+        registration.ResourceLinks.Add(new(articlesNode, ReaderPageId, "/all/articles/{id}", "{id}"));
+        registration.ResourceLinks.Add(new(articlesNode, ReaderPageId, "/all"));
+        registration.ResourceLinks.Add(
+            DeclaredResourceLink.ForPattern(
+                ResourceNodeScope.Space,
+                "tuihub.rss/feeds/{id}",
+                ReaderPageId,
+                "/feeds/{id}"
+            )
+        );
+        registration.ResourceLinks.Add(
+            DeclaredResourceLink.ForPattern(ResourceNodeScope.Space, "tuihub.rss/feeds", ReaderPageId, "")
+        );
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<ArticleServiceEndpoint>();
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(

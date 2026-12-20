@@ -2,9 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace LazyTuiHub.Sdk.Sqlite;
 
-public sealed class SqliteSpaceKvStore(SqliteKvStore store, IPluginAccess access)
+public sealed class SqliteSpaceKvStore(SqliteKvStore store, ResourceNode rootNode)
 {
-    public bool Allows(string resource, AccessMode mode) => access.Allows(resource, mode);
+    public bool Allows(string resource, AccessMode mode) => rootNode.Child(resource).Allows(mode);
 
     public void Put<T>(
         string collection,
@@ -15,8 +15,8 @@ public sealed class SqliteSpaceKvStore(SqliteKvStore store, IPluginAccess access
         string? resource = null
     )
     {
-        var space = access.CurrentSpace;
-        access.Require(resource ?? collection, AccessMode.Write);
+        var space = rootNode.CurrentSpace;
+        rootNode.Child(resource ?? collection).Require(AccessMode.Write);
         store.Put(collection, key, value, space, expiresAt, now);
     }
 
@@ -33,8 +33,8 @@ public sealed class SqliteSpaceKvStore(SqliteKvStore store, IPluginAccess access
         string? resource = null
     )
     {
-        var space = access.CurrentSpace;
-        access.Require(resource ?? collection, AccessMode.Read);
+        var space = rootNode.CurrentSpace;
+        rootNode.Child(resource ?? collection).Require(AccessMode.Read);
         return store.Get<T>(collection, key, space, includeExpired, now);
     }
 
@@ -48,22 +48,22 @@ public sealed class SqliteSpaceKvStore(SqliteKvStore store, IPluginAccess access
         string? resource = null
     )
     {
-        var space = access.CurrentSpace;
-        access.Require(resource ?? collection, AccessMode.Read);
+        var space = rootNode.CurrentSpace;
+        rootNode.Child(resource ?? collection).Require(AccessMode.Read);
         return store.List<T>(collection, space, keyPrefix, afterKey, limit, includeExpired, now);
     }
 
     public bool Keep(string collection, string key, string? resource = null)
     {
-        var space = access.CurrentSpace;
-        access.Require(resource ?? collection, AccessMode.Write);
+        var space = rootNode.CurrentSpace;
+        rootNode.Child(resource ?? collection).Require(AccessMode.Write);
         return store.Keep(collection, key, space);
     }
 
     public bool Delete(string collection, string key, string? resource = null)
     {
-        var space = access.CurrentSpace;
-        access.Require(resource ?? collection, AccessMode.Write);
+        var space = rootNode.CurrentSpace;
+        rootNode.Child(resource ?? collection).Require(AccessMode.Write);
         return store.Delete(collection, key, space);
     }
 

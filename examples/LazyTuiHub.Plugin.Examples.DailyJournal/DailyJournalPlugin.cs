@@ -47,14 +47,14 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
         registration.Services.AddSingleton(_ => new DailyJournalStore(
             db,
             kv,
-            registration.Access,
+            registration.SpaceNode,
             registration.Configuration,
             options,
             registration.PluginDataDirectory
         ));
         registration.Services.AddSingleton(services => new DailyJournalCollector(
             services,
-            registration.Access,
+            registration.SpaceNode,
             hasCalendarPeer,
             hasArticlesPeer
         ));
@@ -82,14 +82,13 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 PageId,
                 "Daily Journal",
                 "book",
-                new(PluginProject.Id, DailyJournalStore.EntriesCollection, AccessMode.Read),
                 Order: PageOrder,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "每日总结" }
             )
         );
-        var pluginKey = ResourceUri.PluginKey(PluginProject.Id);
-        registration.ResourceLinks.Add(new(pluginKey, "entries/{date}", PageId, "/entries/{date}"));
-        registration.ResourceLinks.Add(new(pluginKey, "entries", PageId, ""));
+        var entriesNode = registration.SpaceNode.Child(DailyJournalStore.EntriesCollection);
+        registration.ResourceLinks.Add(new(entriesNode, PageId, "/entries/{date}", "{date}"));
+        registration.ResourceLinks.Add(new(entriesNode, PageId, ""));
 
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(
@@ -112,7 +111,7 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 [PortDescriptor.Stream<string>(StreamNodes.Input)],
                 [PortDescriptor.Stream<JournalDraft>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, DailyJournalStore.EntriesCollection, AccessMode.Read)
+                new(store.EntriesNode, AccessMode.Read)
             ),
             async (packet, _, token) =>
             {
@@ -141,7 +140,7 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 [PortDescriptor.Stream<SummarizedJournalDraft>(StreamNodes.Input)],
                 [PortDescriptor.Stream<JournalEntry>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, DailyJournalStore.EntriesCollection, AccessMode.Write)
+                new(store.EntriesNode, AccessMode.Write)
             ),
             (packet, _, _) =>
             {

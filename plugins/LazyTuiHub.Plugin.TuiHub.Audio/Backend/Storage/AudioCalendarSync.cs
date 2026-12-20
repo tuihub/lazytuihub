@@ -15,7 +15,7 @@ internal static class AudioCalendarSync
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void RecordCompletedWork(
         IServiceProvider services,
-        string space,
+        ResourceNode worksNode,
         AudioWorkRecord work,
         DateTimeOffset finishedAt
     )
@@ -49,7 +49,7 @@ internal static class AudioCalendarSync
             StartDate: date,
             EndDate: date.AddDays(1),
             Description: string.Join(" · ", detailParts),
-            Uri: ResourceUri.InSpace(PluginProject.Id, space, AudioStore.Collection, work.Id),
+            Uri: worksNode.Child(work.Id).ResolveUri(),
             Categories: ["audio", work.Category]
         );
 

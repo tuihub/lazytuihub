@@ -12,7 +12,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Gallery;
 
 internal sealed partial class GalleryStore(
     PluginSqliteDatabase db,
-    IPluginAccess access,
+    ResourceNode spaceNode,
     GalleryThumbnailer thumbnailer,
     IEnumerable<IGalleryScanner> scanners,
     IEnumerable<IGalleryCatalog> catalogs,
@@ -38,6 +38,8 @@ internal sealed partial class GalleryStore(
         static (left, right) => right.CompareTo(left)
     );
 
+    private readonly ResourceNode itemsNode = spaceNode.Child(Collection);
+    private readonly ResourceNode originsNode = spaceNode.Child(OriginsCollection);
     private readonly IGalleryScanner[] registeredScanners = scanners.ToArray();
     private readonly IGalleryCatalog[] registeredCatalogs = catalogs.ToArray();
     private readonly GalleryAccountProvider[] registeredAccountProviders = accountProviders.ToArray();
@@ -45,20 +47,20 @@ internal sealed partial class GalleryStore(
         StringComparer.Ordinal
     );
 
-    public bool CanEdit => access.Allows(Collection, AccessMode.Read | AccessMode.Write);
+    public bool CanEdit => itemsNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    public bool CanManageOrigins => access.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
+    public bool CanManageOrigins => originsNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditItem(string itemId) => access.Allows(Collection, AccessMode.Read | AccessMode.Write, itemId);
+    public bool CanEditItem(string itemId) => itemsNode.Child(itemId).Allows(AccessMode.Read | AccessMode.Write);
 
-    public string ResourceUriForItem(string itemId) => access.ResourceUriFor(Collection, itemId);
+    public string ResourceUriForItem(string itemId) => itemsNode.Child(itemId).ResolveUri();
 
     public string ThumbnailFilePath(string sha256) => thumbnailer.ThumbnailPath(sha256);
 
     public GalleryInspection Inspect()
     {
         var items = LoadReadableItems();
-        var origins = CanManageOrigins || access.Allows(OriginsCollection, AccessMode.Read) ? LoadConnections() : [];
+        var origins = CanManageOrigins || originsNode.Allows(AccessMode.Read) ? LoadConnections() : [];
         var categories = items
             .Select(item => item.Category)
             .Where(value => !string.IsNullOrWhiteSpace(value))
@@ -344,12 +346,12 @@ internal sealed partial class GalleryStore(
     }
 
     private Dictionary<string, byte[]> GetAccountPalettes() =>
-        palettesByAccount.GetOrAdd(access.CurrentSpace, _ => LoadAccountPalettes());
+        palettesByAccount.GetOrAdd(itemsNode.CurrentSpace, _ => LoadAccountPalettes());
 
     private Dictionary<string, byte[]> LoadAccountPalettes()
     {
         var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(itemsNode);
         using var command = Command(
             connection,
             null,
@@ -369,17 +371,20 @@ internal sealed partial class GalleryStore(
         return map;
     }
 
-    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(access.CurrentSpace, out _);
+    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(itemsNode.CurrentSpace, out _);
 
     public GalleryItemRecord InspectItem(string itemId)
     {
-        using var connection = db.Open(access, Collection, AccessMode.Read, itemId);
-        return LoadSingleItem(connection, null, itemId) ?? throw new KeyNotFoundException("Gallery item not found.");
+        var itemNode = itemsNode.Child(itemId);
+        if (!itemNode.Allows(AccessMode.Read))
+            throw new KeyNotFoundException(ItemNotFoundMessage);
+        using var connection = db.OpenScoped(itemNode);
+        return LoadSingleItem(connection, null, itemId) ?? throw new KeyNotFoundException(ItemNotFoundMessage);
     }
 
     public MediaAssetLocation ResolveMediaAsset(string assetId)
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(itemsNode);
         using var command = Command(
             connection,
             null,
@@ -403,7 +408,8 @@ internal sealed partial class GalleryStore(
         var pathOrdinal = reader.GetOrdinal("active_path");
         var activePath = reader.IsDBNull(pathOrdinal) ? null : reader.GetString(pathOrdinal);
 
-        access.Require(Collection, AccessMode.Read, itemId);
+        if (!itemsNode.Child(itemId).Allows(AccessMode.Read))
+            throw new KeyNotFoundException("Gallery asset not found.");
         return new MediaAssetLocation(assetId, itemId, sha256, format, activePath);
     }
 
@@ -438,9 +444,9 @@ internal sealed partial class GalleryStore(
 
     private GalleryItemRecord[] LoadReadableItems()
     {
-        using var connection = db.OpenScoped(access);
-        var readableIds = access.ReadableChildrenJson(Collection);
-        var excludedIds = access.ExcludedChildrenJson(Collection);
+        using var connection = db.OpenScoped(itemsNode);
+        var readableIds = itemsNode.ReadableChildrenJson();
+        var excludedIds = itemsNode.ExcludedChildrenJson();
         var itemShells = new List<ItemRow>();
 
         using (
@@ -769,7 +775,7 @@ internal sealed partial class GalleryStore(
     private List<GalleryOriginRecord> LoadConnections()
     {
         var activeProviders = registeredAccountProviders.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(originsNode);
         using var command = Command(
             connection,
             null,
@@ -827,7 +833,7 @@ internal sealed partial class GalleryStore(
         try
         {
             var items = LoadReadableItems();
-            GalleryCalendarSync.SyncDailyFootprint(services, access.CurrentSpace, items);
+            GalleryCalendarSync.SyncDailyFootprint(services, itemsNode, items);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -1032,7 +1038,7 @@ internal sealed partial class GalleryStore(
         value?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", access.CurrentSpace, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", originsNode.CurrentSpace, provider, externalId);
 
     [SuppressMessage(
         "Security",
@@ -1049,7 +1055,7 @@ internal sealed partial class GalleryStore(
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.AddValue(AccountParam, access.CurrentSpace);
+        command.AddValue(AccountParam, itemsNode.CurrentSpace);
         foreach (var (name, value) in values)
             command.AddValue(name, value ?? DBNull.Value);
         return command;

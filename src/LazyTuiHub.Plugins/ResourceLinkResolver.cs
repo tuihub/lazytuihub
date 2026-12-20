@@ -6,40 +6,72 @@ namespace LazyTuiHub.Plugins;
 
 internal static class ResourceLinkResolver
 {
+    private const int SpacePageSegmentCount = 4;
+    private const int SpacePagePluginKeyIndex = 2;
+    private const int SpacePageIdIndex = 3;
+    private const int CaptureWrapperLength = 2;
+    private const int WildcardWrapperLength = 3;
+    private const int WildcardNameStartIndex = 2;
+    private const int MinCaptureTokenLength = 3;
+    private const int MinWildcardTokenLength = 4;
+
+    public static DeclaredResourceLinkSummary Summarize(DeclaredResourceLink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        return new(link.Scope, link.PathPattern, link.PageId, link.SubPathTemplate);
+    }
+
     public static void ValidateDeclaredLink(
         string ownerPluginId,
         DeclaredResourceLink link,
         IReadOnlySet<string> declaredPageIds
     )
     {
-        if (!ResourceUri.IsPluginKey(link.PluginKey))
-            throw new InvalidOperationException(
-                $"Plugin '{ownerPluginId}' declared an invalid resource link plugin key '{link.PluginKey}'."
-            );
+        ArgumentNullException.ThrowIfNull(link);
         if (!declaredPageIds.Contains(link.PageId))
             throw new InvalidOperationException(
                 $"Plugin '{ownerPluginId}' declared resource link targeting unknown page '{link.PageId}'."
             );
+
         if (
-            string.IsNullOrEmpty(link.ResourcePattern)
-            || link.ResourcePattern.StartsWith('/')
-            || link.ResourcePattern.EndsWith('/')
+            string.IsNullOrEmpty(link.PathPattern)
+            || link.PathPattern.StartsWith('/')
+            || link.PathPattern.EndsWith('/')
         )
             throw new InvalidOperationException(
-                $"Plugin '{ownerPluginId}' declared an invalid resource link pattern '{link.ResourcePattern}'."
+                $"Plugin '{ownerPluginId}' declared an invalid resource link pattern '{link.PathPattern}'."
             );
 
-        foreach (var segment in link.ResourcePattern.Split('/'))
+        var parts = link.PathPattern.Split('/');
+        if (
+            link.Scope == ResourceNodeScope.Space
+            && !string.Equals(parts[0], ResourceUri.CoreAuthority, StringComparison.Ordinal)
+            && !ResourceUri.IsPluginKey(parts[0])
+        )
+            throw new InvalidOperationException(
+                $"Plugin '{ownerPluginId}' declared an invalid space resource link prefix '{parts[0]}'."
+            );
+
+        for (var i = 0; i < parts.Length; i++)
         {
+            var segment = parts[i];
             if (segment.Length == 0)
                 throw new InvalidOperationException(
-                    $"Plugin '{ownerPluginId}' declared an empty segment in resource link pattern '{link.ResourcePattern}'."
+                    $"Plugin '{ownerPluginId}' declared an empty segment in resource link pattern '{link.PathPattern}'."
                 );
-            if (IsCaptureToken(segment))
+            if (TryParseWildcardToken(segment, out _))
+            {
+                if (i != parts.Length - 1)
+                    throw new InvalidOperationException(
+                        $"Plugin '{ownerPluginId}' declared wildcard segment '{segment}' before the end of '{link.PathPattern}'."
+                    );
+                continue;
+            }
+            if (TryParseCaptureToken(segment, out _))
                 continue;
             if (segment.IndexOfAny(['{', '}', '?', '#']) >= 0 || segment.Any(char.IsControl))
                 throw new InvalidOperationException(
-                    $"Plugin '{ownerPluginId}' declared an invalid literal segment '{segment}' in resource link pattern '{link.ResourcePattern}'."
+                    $"Plugin '{ownerPluginId}' declared an invalid literal segment '{segment}' in resource link pattern '{link.PathPattern}'."
                 );
         }
 
@@ -54,9 +86,23 @@ internal static class ResourceLinkResolver
             );
     }
 
+    public static ResourceLinkTrie BuildTrie(
+        IEnumerable<(string ViewerPluginId, DeclaredResourceLinkSummary Link)> activeLinks
+    )
+    {
+        var trie = new ResourceLinkTrie();
+        foreach (var (viewerPluginId, link) in activeLinks)
+        {
+            var segments = link.PathPattern.Length == 0 ? [] : link.PathPattern.Split('/');
+            trie.Add(link.Scope, segments, viewerPluginId, link.PageId, link.SubPathTemplate);
+        }
+        return trie;
+    }
+
     public static bool TryResolve(
         string uri,
-        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLink Link)> activeLinks,
+        ResourceLinkTrie trie,
+        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLinkSummary Link)> activeLinks,
         IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
         [NotNullWhen(true)] out ParsedResourceLink? parsed,
         [NotNullWhen(true)] out string? viewPath
@@ -67,7 +113,23 @@ internal static class ResourceLinkResolver
             return false;
 
         if (string.Equals(parsed.Authority, ResourceUri.CoreAuthority, StringComparison.Ordinal))
-            return TryResolveCore(parsed.PathSegments, out viewPath);
+        {
+            if (TryResolveCore(parsed.PathSegments, out viewPath))
+                return true;
+            if (
+                trie.TryMatch(
+                    ResourceNodeScope.Global,
+                    parsed.PathSegments,
+                    out var globalTarget,
+                    out var globalCaptures
+                )
+            )
+            {
+                viewPath = BuildViewPath(globalTarget, globalCaptures, parsed.QueryParameters);
+                return true;
+            }
+            return false;
+        }
 
         if (parsed.PathSegments.Count == 0)
         {
@@ -75,11 +137,59 @@ internal static class ResourceLinkResolver
             return true;
         }
 
-        var pluginKey = parsed.PathSegments[0];
-        if (parsed.PathSegments.Count == 1)
-            return TryResolvePluginRoot(pluginKey, activeLinks, activePages, out viewPath);
+        // O(1) bijection for framework-managed space page nodes:
+        // lazytuihub://<space>/core/pages/<pluginKey>/<pageId> -> /plugins/<pluginId>/<pageId>
+        if (TryResolveSpaceCorePage(parsed.PathSegments, activePages, out viewPath))
+            return true;
 
-        return TryResolvePluginResource(pluginKey, parsed, activeLinks, out viewPath);
+        if (trie.TryMatch(ResourceNodeScope.Space, parsed.PathSegments, out var spaceTarget, out var spaceCaptures))
+        {
+            viewPath = BuildViewPath(spaceTarget, spaceCaptures, parsed.QueryParameters);
+            return true;
+        }
+
+        if (parsed.PathSegments.Count == 1 && ResourceUri.IsPluginKey(parsed.PathSegments[0]))
+            return TryResolvePluginRoot(parsed.PathSegments[0], activeLinks, activePages, out viewPath);
+
+        return false;
+    }
+
+    public static bool TryResolve(
+        string uri,
+        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLinkSummary Link)> activeLinks,
+        IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
+        [NotNullWhen(true)] out ParsedResourceLink? parsed,
+        [NotNullWhen(true)] out string? viewPath
+    ) => TryResolve(uri, BuildTrie(activeLinks), activeLinks, activePages, out parsed, out viewPath);
+
+    private static bool TryResolveSpaceCorePage(
+        IReadOnlyList<string> segments,
+        IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
+        [NotNullWhen(true)] out string? viewPath
+    )
+    {
+        if (
+            segments.Count == SpacePageSegmentCount
+            && string.Equals(segments[0], ResourceUri.CoreAuthority, StringComparison.Ordinal)
+            && string.Equals(segments[1], "pages", StringComparison.Ordinal)
+            && ResourceUri.IsPluginKey(segments[SpacePagePluginKeyIndex])
+        )
+        {
+            var pluginId = ResourceUri.PluginIdFromKey(segments[SpacePagePluginKeyIndex]);
+            var pageId = segments[SpacePageIdIndex];
+            if (
+                activePages.Any(entry =>
+                    string.Equals(entry.OwnerPluginId, pluginId, StringComparison.Ordinal)
+                    && string.Equals(entry.Page.Id, pageId, StringComparison.Ordinal)
+                )
+            )
+            {
+                viewPath = $"/plugins/{pluginId}/{pageId}";
+                return true;
+            }
+        }
+        viewPath = null;
+        return false;
     }
 
     private static bool TryResolveCore(IReadOnlyList<string> segments, [NotNullWhen(true)] out string? viewPath)
@@ -97,7 +207,7 @@ internal static class ResourceLinkResolver
 
     private static bool TryResolvePluginRoot(
         string pluginKey,
-        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLink Link)> activeLinks,
+        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLinkSummary Link)> activeLinks,
         IReadOnlyList<(string OwnerPluginId, DeclaredPage Page)> activePages,
         [NotNullWhen(true)] out string? viewPath
     )
@@ -114,8 +224,13 @@ internal static class ResourceLinkResolver
             return true;
         }
 
+        var prefix = pluginKey + "/";
         var fallback = activeLinks.FirstOrDefault(entry =>
-            string.Equals(entry.Link.PluginKey, pluginKey, StringComparison.Ordinal)
+            entry.Link.Scope == ResourceNodeScope.Space
+            && (
+                string.Equals(entry.Link.PathPattern, pluginKey, StringComparison.Ordinal)
+                || entry.Link.PathPattern.StartsWith(prefix, StringComparison.Ordinal)
+            )
         );
         if (fallback.Link is not null)
         {
@@ -127,78 +242,14 @@ internal static class ResourceLinkResolver
         return false;
     }
 
-    private static bool TryResolvePluginResource(
-        string pluginKey,
-        ParsedResourceLink parsed,
-        IReadOnlyList<(string ViewerPluginId, DeclaredResourceLink Link)> activeLinks,
-        [NotNullWhen(true)] out string? viewPath
+    private static string BuildViewPath(
+        ResourceLinkTrie.CompiledTarget target,
+        IReadOnlyDictionary<string, string> captures,
+        IReadOnlyDictionary<string, string> queryParameters
     )
     {
-        var resourceSegments = parsed.PathSegments.Skip(1).ToArray();
-        string? bestViewer = null;
-        DeclaredResourceLink? bestLink = null;
-        Dictionary<string, string>? bestCaptures = null;
-        var bestLiterals = -1;
-
-        foreach (var (viewerPluginId, link) in activeLinks)
-        {
-            if (!string.Equals(link.PluginKey, pluginKey, StringComparison.Ordinal))
-                continue;
-            if (!TryMatchPattern(link.ResourcePattern, resourceSegments, out var captures, out var literalCount))
-                continue;
-            if (literalCount <= bestLiterals)
-                continue;
-            bestLiterals = literalCount;
-            bestViewer = viewerPluginId;
-            bestLink = link;
-            bestCaptures = captures;
-        }
-
-        if (bestViewer is null || bestLink is null || bestCaptures is null)
-        {
-            viewPath = null;
-            return false;
-        }
-
-        var suffix = ExpandSubPathTemplate(bestLink.SubPathTemplate, bestCaptures, parsed.QueryParameters);
-        viewPath = $"/plugins/{bestViewer}/{bestLink.PageId}{suffix}";
-        return true;
-    }
-
-    private static bool TryMatchPattern(
-        string pattern,
-        string[] resourceSegments,
-        [NotNullWhen(true)] out Dictionary<string, string>? captures,
-        out int literalCount
-    )
-    {
-        var patternSegments = pattern.Split('/');
-        if (patternSegments.Length != resourceSegments.Length)
-        {
-            captures = null;
-            literalCount = 0;
-            return false;
-        }
-
-        captures = new(StringComparer.Ordinal);
-        literalCount = 0;
-        for (var i = 0; i < patternSegments.Length; i++)
-        {
-            var token = patternSegments[i];
-            if (IsCaptureToken(token))
-            {
-                captures[token[1..^1]] = resourceSegments[i];
-                continue;
-            }
-            if (!string.Equals(token, resourceSegments[i], StringComparison.Ordinal))
-            {
-                captures = null;
-                literalCount = 0;
-                return false;
-            }
-            literalCount++;
-        }
-        return true;
+        var suffix = ExpandSubPathTemplate(target.SubPathTemplate, captures, queryParameters);
+        return $"/plugins/{target.ViewerPluginId}/{target.PageId}{suffix}";
     }
 
     private static string ExpandSubPathTemplate(
@@ -245,8 +296,16 @@ internal static class ResourceLinkResolver
                 break;
             }
             var key = pathTemplate[(open + 1)..close];
-            if (captures.TryGetValue(key, out var value))
+            if (key.StartsWith('*'))
+            {
+                var wildcardKey = key[1..];
+                if (captures.TryGetValue(wildcardKey, out var rest) && rest.Length > 0)
+                    builder.Append(string.Join('/', rest.Split('/').Select(Uri.EscapeDataString)));
+            }
+            else if (captures.TryGetValue(key, out var value))
+            {
                 builder.Append(Uri.EscapeDataString(value));
+            }
             index = close + 1;
         }
 
@@ -324,13 +383,45 @@ internal static class ResourceLinkResolver
         return true;
     }
 
-    private static bool IsCaptureToken(string segment)
+    internal static bool TryParseCaptureToken(string segment, out string name)
     {
-        if (segment.Length < 3 || segment[0] != '{' || segment[^1] != '}')
-            return false;
-        for (var i = 1; i < segment.Length - 1; i++)
+        if (
+            segment.Length >= MinCaptureTokenLength
+            && segment[0] == '{'
+            && segment[^1] == '}'
+            && IsIdentifier(segment.AsSpan(1, segment.Length - CaptureWrapperLength))
+        )
         {
-            var ch = segment[i];
+            name = segment[1..^1];
+            return true;
+        }
+        name = string.Empty;
+        return false;
+    }
+
+    internal static bool TryParseWildcardToken(string segment, out string name)
+    {
+        if (
+            segment.Length >= MinWildcardTokenLength
+            && segment[0] == '{'
+            && segment[1] == '*'
+            && segment[^1] == '}'
+            && IsIdentifier(segment.AsSpan(WildcardNameStartIndex, segment.Length - WildcardWrapperLength))
+        )
+        {
+            name = segment[WildcardNameStartIndex..^1];
+            return true;
+        }
+        name = string.Empty;
+        return false;
+    }
+
+    private static bool IsIdentifier(ReadOnlySpan<char> span)
+    {
+        if (span.IsEmpty)
+            return false;
+        foreach (var ch in span)
+        {
             if (ch is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_'))
                 return false;
         }

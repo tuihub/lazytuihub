@@ -26,8 +26,17 @@ public sealed class WebHostTests
     {
         public void Configure(PluginRegistration registration)
         {
+            var items = registration.SpaceNode.Child("items");
             registration.MapEndpoints = endpoints =>
+            {
                 endpoints.MapGet("/custom-ping", () => Results.Ok(new { message = "pong" }));
+                endpoints.MapPost("/protected-items/{id}", (string id) =>
+                {
+                    var node = items.Child(id);
+                    node.Require(AccessMode.Write);
+                    return Results.Ok(new { uri = node.ResolveUri() });
+                });
+            };
             registration.PermissionProviders.Add(_ => new TestReadOnlyPermissionProvider());
         }
     }
@@ -457,6 +466,10 @@ public sealed class WebHostTests
             );
             Assert.Equal(
                 HttpStatusCode.OK,
+                (await adminClient.GetAsync("/api/v1/filesystem:browse", Token)).StatusCode
+            );
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
                 (await readerClient.GetAsync("/api/v1/filesystem:browse", Token)).StatusCode
             );
 

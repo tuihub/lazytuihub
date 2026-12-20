@@ -22,7 +22,7 @@ public sealed class SqliteKvStore
         EnsureTable();
     }
 
-    public SqliteSpaceKvStore Scoped(IPluginAccess access) => new(this, access);
+    public SqliteSpaceKvStore Scoped(ResourceNode rootNode) => new(this, rootNode);
 
     public void Put<T>(
         string collection,

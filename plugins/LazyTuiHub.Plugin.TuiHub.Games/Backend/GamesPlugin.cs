@@ -15,7 +15,7 @@ internal sealed class GamesPlugin : IApplicationPlugin
         var db = registration.AddSqliteDatabase([schemaMigration], [observationsView]);
         registration.Services.AddSingleton(services => new GameLibrary(
             db,
-            registration.Access,
+            registration.SpaceNode,
             services.GetRequiredService<GameIdIndex>(),
             services.GetService<IWebEventBroadcaster>()
         ));
@@ -36,19 +36,16 @@ internal sealed class GamesPlugin : IApplicationPlugin
                 Group,
                 "Games",
                 "gamepad",
-                new(PluginProject.Id, Group, AccessMode.Read),
                 Order: 20,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "游戏库" }
             )
         );
-        var gamesKey = ResourceUri.PluginKey(PluginProject.Id);
-        registration.ResourceLinks.Add(new(gamesKey, "games/{id}", Group, "/all?game={id}"));
-        registration.ResourceLinks.Add(new(gamesKey, Group, Group, "/all"));
-        registration.ResourceLinks.Add(new(gamesKey, "connections/{id}", Group, "/connections/{id}"));
-        registration.ResourceLinks.Add(new(gamesKey, "connections", Group, "/sources"));
-        registration.FilesystemBrowsePermissions.Add(
-            new(PluginProject.Id, "connections", AccessMode.Read | AccessMode.Write)
-        );
+        var gamesNode = registration.SpaceNode.Child(Group);
+        var connectionsNode = registration.SpaceNode.Child(GameLibrary.ConnectionsResource);
+        registration.ResourceLinks.Add(new(gamesNode, Group, "/all?game={id}", "{id}"));
+        registration.ResourceLinks.Add(new(gamesNode, Group, "/all"));
+        registration.ResourceLinks.Add(new(connectionsNode, Group, "/connections/{id}", "{id}"));
+        registration.ResourceLinks.Add(new(connectionsNode, Group, "/sources"));
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<GamesServiceEndpoint>();
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(
@@ -74,14 +71,16 @@ internal sealed class GamesPlugin : IApplicationPlugin
                     [PortDescriptor.Stream<GameImport>(StreamNodes.Input)],
                     [PortDescriptor.Stream<GameEntry>(StreamNodes.Output)],
                     ExecutionResources.PrimaryWorkspace,
-                    new(PluginProject.Id, Group, AccessMode.Write)
+                    new(library.GamesNode, AccessMode.Write)
                 ),
                 (packet, _, _) =>
                 {
                     var entry = library.Import(packet.Value.Metadata, packet.Value.Target);
-                    var space = services.GetRequiredService<IResourceAccess>().Space;
                     return Task.FromResult(
-                        new DataPacket<GameEntry>(entry, new DataReference("games.game", entry.Id, space))
+                        new DataPacket<GameEntry>(
+                            entry,
+                            new DataReference("games.game", entry.Id, library.CurrentSpace)
+                        )
                     );
                 }
             );

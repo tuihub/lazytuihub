@@ -13,6 +13,8 @@ internal sealed class GalleryPlugin : IApplicationPlugin
     public void Configure(PluginRegistration registration)
     {
         var db = registration.AddSqliteDatabase([GallerySchema.Create()]);
+        var itemsNode = registration.SpaceNode.Child(GalleryStore.Collection);
+        var originsNode = registration.SpaceNode.Child(GalleryStore.OriginsCollection);
         registration.Services.AddSingleton(_ => new GalleryThumbnailer(registration.PluginDataDirectory));
         registration.Services.AddSingleton<IGalleryImageInspector>(services =>
             services.GetRequiredService<GalleryThumbnailer>()
@@ -37,7 +39,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
         );
         registration.Services.AddSingleton(services => new GalleryStore(
             db,
-            registration.Access,
+            registration.SpaceNode,
             services.GetRequiredService<GalleryThumbnailer>(),
             services.GetServices<IGalleryScanner>(),
             services.GetServices<IGalleryCatalog>(),
@@ -56,24 +58,19 @@ internal sealed class GalleryPlugin : IApplicationPlugin
                 Group,
                 "Gallery",
                 Group,
-                new(PluginProject.Id, GalleryStore.Collection, AccessMode.Read),
                 Order: 24,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "图库" }
             )
         );
-        var galleryKey = ResourceUri.PluginKey(PluginProject.Id);
-        registration.ResourceLinks.Add(new(galleryKey, "items/{id}", Group, "/all?item={id}"));
-        registration.ResourceLinks.Add(new(galleryKey, "items", Group, "/all"));
-        registration.ResourceLinks.Add(new(galleryKey, "origins/{id}", Group, "/all?origin={id}"));
-        registration.ResourceLinks.Add(new(galleryKey, "origins", Group, "/origins"));
-        registration.FilesystemBrowsePermissions.Add(
-            new(PluginProject.Id, GalleryStore.OriginsCollection, AccessMode.Read | AccessMode.Write)
-        );
+        registration.ResourceLinks.Add(new(itemsNode, Group, "/all?item={id}", "{id}"));
+        registration.ResourceLinks.Add(new(itemsNode, Group, "/all"));
+        registration.ResourceLinks.Add(new(originsNode, Group, "/all?origin={id}", "{id}"));
+        registration.ResourceLinks.Add(new(originsNode, Group, "/origins"));
         registration.Search = (services, query, _) =>
             ValueTask.FromResult(
                 services.GetRequiredService<GalleryStore>().SearchWorkspaceHits(query.Text, query.Limit)
             );
-        registration.RegisterNodes = RegisterGalleryImportNodes;
+        registration.RegisterNodes = (nodes, services) => RegisterGalleryImportNodes(nodes, services, itemsNode);
         registration.MapEndpoints = endpoints =>
         {
             endpoints.MapGrpcService<GalleryServiceEndpoint>();
@@ -81,7 +78,11 @@ internal sealed class GalleryPlugin : IApplicationPlugin
         };
     }
 
-    private static void RegisterGalleryImportNodes(INodeRegistration nodes, IServiceProvider services)
+    private static void RegisterGalleryImportNodes(
+        INodeRegistration nodes,
+        IServiceProvider services,
+        ResourceNode itemsNode
+    )
     {
         var store = services.GetRequiredService<GalleryStore>();
         StreamNodes.Transform<GalleryCatalogMetadata, GalleryImportPayload>(
@@ -102,16 +103,12 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             [PortDescriptor.Stream<GalleryImportPayload>(StreamNodes.Input)],
             [PortDescriptor.Stream<GalleryImportedEntry>(StreamNodes.Output)],
             ExecutionResources.PrimaryWorkspace,
-            new(PluginProject.Id, GalleryStore.Collection, AccessMode.Write)
+            new(itemsNode, AccessMode.Write)
         );
         nodes.RegisterOwned<GalleryImportPayload, GalleryImportedEntry>(storeDescriptor, (packet, _, _) =>
         {
             var entry = store.ImportCatalogEntry(packet.Value.Metadata, packet.Value.TargetItemId);
-            var reference = new DataReference(
-                "gallery.item",
-                entry.ItemId,
-                services.GetRequiredService<IResourceAccess>().Space
-            );
+            var reference = new DataReference("gallery.item", entry.ItemId, itemsNode.CurrentSpace);
             return Task.FromResult(new DataPacket<GalleryImportedEntry>(entry, reference));
         });
     }

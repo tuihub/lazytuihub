@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -11,14 +10,14 @@ internal sealed class PendingConnections : IDisposable
 
     public async Task<ConnectionAttempt> StartAsync(
         GameConnections connections,
-        IResourceAccess access,
+        string space,
         string provider,
         string personalToken,
         CancellationToken requestToken
     )
     {
         PruneExpired();
-        var entry = new PendingSignIn(access.Space, DateTimeOffset.UtcNow);
+        var entry = new PendingSignIn(space, DateTimeOffset.UtcNow);
         var browser = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         var task = entry.Start(connections, provider, personalToken, browser);
         _ = TrackCompletionAsync(entry, task);

@@ -17,6 +17,8 @@
     <InternalsVisibleTo Include="LazyTuiHub.Dao" />
     <InternalsVisibleTo Include="LazyTuiHub.Framework" />
     <InternalsVisibleTo Include="LazyTuiHub.Plugins" />
+    <InternalsVisibleTo Include="LazyTuiHub.Web" />
+    <InternalsVisibleTo Include="LazyTuiHub" />
     <InternalsVisibleTo Include="LazyTuiHub.Client" />
     <InternalsVisibleTo Include="LazyTuiHub.Tests" />
   </ItemGroup>

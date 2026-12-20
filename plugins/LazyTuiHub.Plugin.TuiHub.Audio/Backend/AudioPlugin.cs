@@ -13,9 +13,11 @@ internal sealed class AudioPlugin : IApplicationPlugin
 
     public void Configure(PluginRegistration registration)
     {
+        var worksNode = registration.SpaceNode.Child(AudioStore.Collection);
+        var originsNode = registration.SpaceNode.Child(AudioStore.OriginsCollection);
         RegisterDatabaseAndServices(registration);
-        RegisterWorkflowNodes(registration);
-        RegisterSurface(registration);
+        RegisterWorkflowNodes(registration, worksNode);
+        RegisterSurface(registration, worksNode, originsNode);
     }
 
     private static void RegisterDatabaseAndServices(PluginRegistration registration)
@@ -39,7 +41,7 @@ internal sealed class AudioPlugin : IApplicationPlugin
         );
         registration.Services.AddSingleton(sp => new AudioStore(
             db,
-            registration.Access,
+            registration.SpaceNode,
             sp.GetServices<IAudioScanner>(),
             sp.GetServices<IAudioCatalog>(),
             sp.GetServices<AudioAccountProvider>(),
@@ -52,30 +54,32 @@ internal sealed class AudioPlugin : IApplicationPlugin
         ));
     }
 
-    private static readonly NodeDescriptor StoreNodeDescriptor = new(
-        "audio.store",
-        Group,
-        [PortDescriptor.Stream<AudioImportPayload>(StreamNodes.Input)],
-        [PortDescriptor.Stream<AudioImportedEntry>(StreamNodes.Output)],
-        ExecutionResources.PrimaryWorkspace,
-        new(PluginProject.Id, AudioStore.Collection, AccessMode.Write)
-    );
+    private static void RegisterWorkflowNodes(PluginRegistration registration, ResourceNode worksNode) =>
+        registration.RegisterNodes = (nodes, services) => ConfigureAudioWorkflowNodes(nodes, services, worksNode);
 
-    private static void RegisterWorkflowNodes(PluginRegistration registration) =>
-        registration.RegisterNodes = ConfigureAudioWorkflowNodes;
-
-    private static void ConfigureAudioWorkflowNodes(INodeRegistration nodes, IServiceProvider services)
+    private static void ConfigureAudioWorkflowNodes(
+        INodeRegistration nodes,
+        IServiceProvider services,
+        ResourceNode worksNode
+    )
     {
         var store = services.GetRequiredService<AudioStore>();
-        var access = services.GetRequiredService<IResourceAccess>();
         StreamNodes.Transform<AudioCatalogMetadata, AudioImportPayload>(
             nodes,
             "audio.prepare-import",
             Group,
             static (packet, context, _) => WrapAudioImport(packet.Value, context.Run.Input)
         );
-        nodes.RegisterOwned<AudioImportPayload, AudioImportedEntry>(StoreNodeDescriptor, (packet, _, _) =>
-            CommitAudioImport(store, access, packet.Value)
+        var storeDescriptor = new NodeDescriptor(
+            "audio.store",
+            Group,
+            [PortDescriptor.Stream<AudioImportPayload>(StreamNodes.Input)],
+            [PortDescriptor.Stream<AudioImportedEntry>(StreamNodes.Output)],
+            ExecutionResources.PrimaryWorkspace,
+            new(worksNode, AccessMode.Write)
+        );
+        nodes.RegisterOwned<AudioImportPayload, AudioImportedEntry>(storeDescriptor, (packet, _, _) =>
+            CommitAudioImport(store, worksNode, packet.Value)
         );
     }
 
@@ -90,33 +94,32 @@ internal sealed class AudioPlugin : IApplicationPlugin
 
     private static Task<DataPacket<AudioImportedEntry>> CommitAudioImport(
         AudioStore store,
-        IResourceAccess access,
+        ResourceNode worksNode,
         AudioImportPayload payload
     )
     {
         var imported = store.ImportCatalogEntry(payload.Entry, payload.WorkId);
         return Task.FromResult(
-            new DataPacket<AudioImportedEntry>(imported, new DataReference("audio.work", imported.WorkId, access.Space))
+            new DataPacket<AudioImportedEntry>(
+                imported,
+                new DataReference("audio.work", imported.WorkId, worksNode.CurrentSpace)
+            )
         );
     }
 
-    private static void RegisterSurface(PluginRegistration registration)
+    private static void RegisterSurface(
+        PluginRegistration registration,
+        ResourceNode worksNode,
+        ResourceNode originsNode
+    )
     {
-        var readGrant = new SpaceResourceAccess(PluginProject.Id, AudioStore.Collection, AccessMode.Read);
-        var browseGrant = new SpaceResourceAccess(
-            PluginProject.Id,
-            AudioStore.OriginsCollection,
-            AccessMode.Read | AccessMode.Write
-        );
         var localized = new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "音频库" };
 
-        registration.FilesystemBrowsePermissions.Add(browseGrant);
-        registration.Pages.Add(new(Group, "Audio", Group, readGrant, Order: PageOrder, LocalizedTitles: localized));
-        var audioKey = ResourceUri.PluginKey(PluginProject.Id);
-        registration.ResourceLinks.Add(new(audioKey, "works/{id}", Group, "/all?work={id}"));
-        registration.ResourceLinks.Add(new(audioKey, "works", Group, "/all"));
-        registration.ResourceLinks.Add(new(audioKey, "origins/{id}", Group, "/origins"));
-        registration.ResourceLinks.Add(new(audioKey, "origins", Group, "/origins"));
+        registration.Pages.Add(new(Group, "Audio", Group, Order: PageOrder, LocalizedTitles: localized));
+        registration.ResourceLinks.Add(new(worksNode, Group, "/all?work={id}", "{id}"));
+        registration.ResourceLinks.Add(new(worksNode, Group, "/all"));
+        registration.ResourceLinks.Add(new(originsNode, Group, "/origins", "{id}"));
+        registration.ResourceLinks.Add(new(originsNode, Group, "/origins"));
         registration.AddCapabilities<AudioOperations>(Group);
         registration.MapEndpoints = MapAudioRoutes;
         registration.Search = HandleWorkspaceSearch;

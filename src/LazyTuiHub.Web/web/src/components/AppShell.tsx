@@ -28,16 +28,21 @@ import Plugin from '@react-spectrum/s2/icons/Plugin';
 import Search from '@react-spectrum/s2/icons/Search';
 import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { HostMessage, useHostI18n } from '../i18n';
+import {
+  notifyAuthorizationFlowError,
+  notifyAuthorizationFlowOutcome,
+} from '../services/accessEval';
 import { ApiError, formatHostError } from '../services/apiClient';
 import {
   bootstrapWorkspace,
+  initiateAuthorizationFlow,
   inspectWorkspaceStatus,
   resolvePageTitle,
 } from '../services/controlApi';
-import { openResourceUri } from '../services/deepLinks';
+import { buildSpacePageUri, openResourceUri } from '../services/deepLinks';
 import { webEventStream } from '../services/eventStream';
 import { hostMediaPlayer } from '../services/mediaPlayer';
 import { appRouter, parseRoute, pluginPageHref, useAppLocation } from '../services/router';
@@ -255,6 +260,20 @@ export function AppShell() {
     lastHrefBySectionRef.current = {};
     hostMediaPlayer.clear();
   }, [authToken, selectedSpace]);
+
+  const requestPageAccess = useMutation({
+    mutationFn: (resourceUri: string) =>
+      initiateAuthorizationFlow({
+        resourceUri,
+        mode: 'read',
+        reason: t('shell.requestPageAccessReason'),
+      }),
+    onSuccess: (flow) =>
+      notifyAuthorizationFlowOutcome(flow, t, () => {
+        void queryClient.invalidateQueries({ queryKey: ['bootstrap'] });
+      }),
+    onError: (error) => notifyAuthorizationFlowError(error, t, locale),
+  });
 
   // Redirect home route to first available plugin page or system view, and handle /open?uri=... deep-links.
   useEffect(() => {
@@ -741,6 +760,24 @@ export function AppShell() {
                     </Content>
                   </InlineAlert>
                   <div className={recoveryActions}>
+                    {bootstrap.accessEnabled &&
+                    bootstrap.activePluginIds.includes(route.pluginId) ? (
+                      <Button
+                        variant="secondary"
+                        isDisabled={requestPageAccess.isPending}
+                        onPress={() =>
+                          requestPageAccess.mutate(
+                            buildSpacePageUri(
+                              bootstrap.session.space,
+                              route.pluginId,
+                              route.pageId,
+                            ),
+                          )
+                        }
+                      >
+                        {t('authorization.requestAccessButton')}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="accent"
                       onPress={() => navigateTo(defaultRouteFor(bootstrap, locale))}

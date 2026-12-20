@@ -34,10 +34,11 @@ internal sealed partial class AudioStore
         string? gameTitle = null
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        var workNode = worksNode.Child(workId);
+        workNode.Require(AccessMode.Read | AccessMode.Write);
         ValidateWorkRating(rating);
 
-        var updated = db.TransactionScoped(access, (conn, tx) =>
+        var updated = db.TransactionScoped(workNode, (conn, tx) =>
         {
             var current = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
             var fields = new WorkEditFields(
@@ -90,14 +91,15 @@ internal sealed partial class AudioStore
         bool completed
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        var workNode = worksNode.Child(workId);
+        workNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(trackId);
 
         var clampedMs = Math.Max(0L, positionMs);
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-        var (work, record, becameCompleted) = db.TransactionScoped(access, (conn, tx) =>
+        var (work, record, becameCompleted) = db.TransactionScoped(workNode, (conn, tx) =>
         {
             var existingWork = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
             var prevCompleted = existingWork.Progress?.Completed == true;
@@ -142,14 +144,12 @@ internal sealed partial class AudioStore
     public AudioImportedEntry ImportCatalogEntry(AudioCatalogMetadata metadata, string? targetWorkId)
     {
         ArgumentNullException.ThrowIfNull(metadata);
-        if (!string.IsNullOrWhiteSpace(targetWorkId))
-            access.Require(Collection, AccessMode.Read | AccessMode.Write, targetWorkId);
-        else
-            access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        var targetNode = !string.IsNullOrWhiteSpace(targetWorkId) ? worksNode.Child(targetWorkId) : worksNode;
+        targetNode.Require(AccessMode.Read | AccessMode.Write);
 
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var resolved = db.TransactionScoped(access, (conn, tx) =>
+        var resolved = db.TransactionScoped(targetNode, (conn, tx) =>
         {
             var workId = targetWorkId;
             if (string.IsNullOrWhiteSpace(workId))
@@ -188,7 +188,7 @@ internal sealed partial class AudioStore
 
     public Task<AudioCatalogMetadata[]> SearchCatalogAsync(string providerId, string query, CancellationToken token)
     {
-        access.Require(Collection, AccessMode.Read);
+        worksNode.Require(AccessMode.Read);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
 
@@ -206,7 +206,7 @@ internal sealed partial class AudioStore
         CancellationToken token
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        worksNode.Child(workId).Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(externalId);
 
@@ -233,8 +233,7 @@ internal sealed partial class AudioStore
 
     public AudioWorkRecord UnlinkCatalog(string workId, string providerId, string? externalId = null)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
-        var updated = db.TransactionScoped(access, (conn, tx) =>
+        var updated = db.Transaction(worksNode.Child(workId), AccessMode.Read | AccessMode.Write, (conn, tx) =>
         {
             _ = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
             if (string.IsNullOrWhiteSpace(externalId))
@@ -267,7 +266,7 @@ internal sealed partial class AudioStore
 
     public async Task<(AudioWorkRecord Work, int LinkedCount)> FillWorkAsync(string workId, CancellationToken token)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        worksNode.Child(workId).Require(AccessMode.Read | AccessMode.Write);
         var current = InspectWork(workId);
         var linkedProviders = new HashSet<string>(
             current.CatalogLinks.Select(c => c.ProviderId),
@@ -327,7 +326,7 @@ internal sealed partial class AudioStore
         IReadOnlyList<string> trackIds
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        worksNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var trimmedName = name.Trim();
@@ -339,7 +338,7 @@ internal sealed partial class AudioStore
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-        var saved = db.TransactionScoped(access, (conn, tx) =>
+        var saved = db.TransactionScoped(worksNode, (conn, tx) =>
         {
             var id = string.IsNullOrWhiteSpace(playlistId) ? Guid.NewGuid().ToString("N") : playlistId.Trim();
             ExecuteNonQuery(
@@ -369,10 +368,10 @@ internal sealed partial class AudioStore
 
     public void RemovePlaylist(string playlistId)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        worksNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
 
-        var deleted = db.TransactionScoped(access, (conn, tx) =>
+        var deleted = db.TransactionScoped(worksNode, (conn, tx) =>
             ExecuteNonQuery(conn, tx, "DELETE FROM playlists WHERE account = $acct AND id = $pid", ("$pid", playlistId))
         );
         if (deleted == 0)

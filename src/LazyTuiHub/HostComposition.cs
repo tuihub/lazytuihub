@@ -89,7 +89,10 @@ internal static class HostComposition
                 ? new AccountAuthority(database, configuration, TimeProvider.System, accessEnabled: enabled)
                 : null;
             if (authority is not null)
+            {
                 services.AddSingleton(authority);
+                services.AddSingleton<IAuthorizationFlowService, AuthorizationFlowService>();
+            }
 
             var sessionHolder = new CliPrincipalHolder(authority, configuration, attachCliSession);
             if (sessionHolder.Session is not null)
@@ -116,6 +119,7 @@ internal static class HostComposition
             services.AddTransient(Operations.WorkspaceCapabilities.Create);
             services.AddTransient<PluginOperations>();
             services.AddTransient<WorkflowOperations>();
+            services.AddTransient<Operations.ResourceOperations>();
             services.AddSingleton(plugins.Workflows);
             services.AddSingleton<IWorkflowExecutor>(plugins.Workflows);
             return plugins;

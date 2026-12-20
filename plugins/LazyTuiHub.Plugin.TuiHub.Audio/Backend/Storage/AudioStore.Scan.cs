@@ -30,14 +30,14 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        worksNode.Require(AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
 
         var scanner = ResolveAudioScanner(scannerId);
         var scanned = await Task.Run(() => scanner.Scan(rootPath, token), token);
         var displayName = ResolveOriginLabel(label, scanned.RootPath);
         var timestamp = DateTimeOffset.UtcNow;
-        var summary = db.TransactionScoped(access, (conn, tx) =>
+        var summary = db.TransactionScoped(worksNode, (conn, tx) =>
             PersistAudioScan(conn, tx, scanned, displayName, timestamp)
         );
         PublishAudioChanged("scan");
@@ -51,8 +51,8 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        worksNode.Require(AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
 
         var provider = ResolveAccountProvider(providerId);
         if (provider.UsesToken && string.IsNullOrWhiteSpace(secret))
@@ -62,7 +62,7 @@ internal sealed partial class AudioStore
         var encrypted = provider.UsesToken ? Protector(provider.Id, identity.Id).Protect(secret) : string.Empty;
         var label = string.IsNullOrWhiteSpace(identity.Label) ? identity.Id : identity.Label;
 
-        var connId = db.TransactionScoped(access, (conn, tx) =>
+        var connId = db.TransactionScoped(originsNode, (conn, tx) =>
             SaveConnectionRow(
                 conn,
                 tx,
@@ -84,8 +84,8 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        worksNode.Require(AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
 
         var row = FetchConnectionRow(connectionId) ?? throw new KeyNotFoundException("Audio connection not found.");
         if (row.Local)
@@ -97,7 +97,7 @@ internal sealed partial class AudioStore
         var provider = ResolveAccountProvider(row.Provider);
         var secret = UnprotectConnectionSecret(row, provider);
         var remoteWorks = await provider.LibraryAsync(http, row.ExternalId, secret, token);
-        var syncedCount = db.TransactionScoped(access, (conn, tx) =>
+        var syncedCount = db.TransactionScoped(worksNode, (conn, tx) =>
             PersistAccountWorks(conn, tx, row, remoteWorks, DateTimeOffset.UtcNow)
         );
         PublishAudioChanged("sync_connection");
@@ -118,9 +118,8 @@ internal sealed partial class AudioStore
     public AudioOriginRecord DisconnectConnection(string connectionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-        var updatedRows = db.TransactionScoped(access, (conn, tx) =>
+        var updatedRows = db.Transaction(originsNode, AccessMode.Read | AccessMode.Write, (conn, tx) =>
             ExecuteNonQuery(
                 conn,
                 tx,
@@ -137,9 +136,8 @@ internal sealed partial class AudioStore
     public void RemoveOrigin(string originId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(originId);
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-        var removed = db.TransactionScoped(access, (conn, tx) =>
+        var removed = db.Transaction(originsNode, AccessMode.Read | AccessMode.Write, (conn, tx) =>
         {
             ExecuteNonQuery(
                 conn,
@@ -729,7 +727,7 @@ internal sealed partial class AudioStore
 
     private AudioConnectionRow? FetchConnectionRow(string connectionId)
     {
-        using var conn = db.OpenScoped(access);
+        using var conn = db.OpenScoped(originsNode);
         using var cmd = Cmd(
             conn,
             null,

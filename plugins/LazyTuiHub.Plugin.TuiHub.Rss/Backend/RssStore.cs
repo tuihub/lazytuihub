@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
-internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
+internal sealed class RssStore(PluginSqliteDatabase db, ResourceNode feedsNode)
 {
     internal const string CollectionName = "feeds";
     private const int SearchScanLimit = 500;
@@ -12,10 +12,12 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
     private const string FeedParameter = "$feed";
     private const string FeedTitleColumn = "feed_title";
 
+    private readonly ResourceNode feedsNode = feedsNode;
+
     public FeedRecord Subscribe(SubscribeFeed request, bool reuseUrl = false) =>
-        db.Transaction(access, CollectionName, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        db.Transaction(feedsNode, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
-            var account = access.CurrentSpace;
+            var account = feedsNode.CurrentSpace;
             var displayName = request.DisplayName;
             var existing = ReadRequest(connection, transaction, account, request.RequestId);
             if (existing is not null)
@@ -59,8 +61,9 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
 
     public FeedRecord Rename(string id, string title)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.Open(access, CollectionName, AccessMode.Read | AccessMode.Write, id);
+        var feedNode = feedsNode.Child(id);
+        var account = feedNode.CurrentSpace;
+        using var connection = db.Open(feedNode, AccessMode.Read | AccessMode.Write);
         using var command = connection.CreateCommand();
         command.CommandText =
             "UPDATE feeds SET display_name=$title WHERE account_id=$account AND id=$feed RETURNING url,display_name,feed_title";
@@ -78,8 +81,9 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
 
     public void Delete(string id)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.Open(access, CollectionName, AccessMode.Read | AccessMode.Write, id);
+        var feedNode = feedsNode.Child(id);
+        var account = feedNode.CurrentSpace;
+        using var connection = db.Open(feedNode, AccessMode.Read | AccessMode.Write);
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM feeds WHERE account_id=$account AND id=$feed";
         command.AddValue(AccountParameter, account);
@@ -90,21 +94,21 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
 
     public void CaptureTitle(string id, string title)
     {
-        if (string.IsNullOrWhiteSpace(title) || !access.Allows(CollectionName, AccessMode.Write, id))
+        if (string.IsNullOrWhiteSpace(title) || !feedsNode.Child(id).Allows(AccessMode.Write))
             return;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(feedsNode);
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE feeds SET feed_title=$title WHERE account_id=$account AND id=$feed";
         command.AddValue("$title", title.Trim());
-        command.AddValue(AccountParameter, access.CurrentSpace);
+        command.AddValue(AccountParameter, feedsNode.CurrentSpace);
         command.AddValue(FeedParameter, id);
         command.ExecuteNonQuery();
     }
 
     public IEnumerable<FeedRecord> ReadFeeds(FeedSelection selection)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.OpenScoped(access);
+        var account = feedsNode.CurrentSpace;
+        using var connection = db.OpenScoped(feedsNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, url, display_name, feed_title FROM feeds
@@ -114,8 +118,8 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
             ORDER BY id LIMIT $count
             """;
         command.AddValue(AccountParameter, account);
-        command.AddValue("$allowed", access.ReadableChildrenJson(CollectionName));
-        command.AddValue("$excluded", access.ExcludedChildrenJson(CollectionName));
+        command.AddValue("$allowed", feedsNode.ReadableChildrenJson());
+        command.AddValue("$excluded", feedsNode.ExcludedChildrenJson());
         command.AddValue(FeedParameter, selection.FeedId);
         command.AddValue("$after", selection.AfterId);
         command.AddValue("$count", selection.Count);
@@ -135,7 +139,7 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
     {
         var trimmed = query.Trim();
-        if (trimmed.Length == 0 || limit <= 0 || access.ReadableChildren(CollectionName) is { Length: 0 })
+        if (trimmed.Length == 0 || limit <= 0 || feedsNode.ReadScope().IsEmpty)
             return [];
         return ReadFeeds(new(Count: SearchScanLimit))
             .Where(feed =>
@@ -147,7 +151,7 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
             .Select(feed =>
             {
                 var label = ResolveFeedLabel(feed);
-                return new PluginSearchHit("feed", label, access.ResourceUriFor(CollectionName, feed.Id), feed.Url);
+                return new PluginSearchHit("feed", label, feedsNode.Child(feed.Id).ResolveUri(), feed.Url);
             })
             .ToArray();
     }
@@ -177,7 +181,7 @@ internal sealed class RssStore(PluginSqliteDatabase db, IPluginAccess access)
         if (!row.Read())
             return null;
         var id = row.GetString(0);
-        access.Require(CollectionName, AccessMode.Read, id);
+        feedsNode.Child(id).Require(AccessMode.Read);
         return new FeedRecord(id, url, row.GetString(1), account)
         {
             FeedTitle = row.GetString(row.GetOrdinal(FeedTitleColumn)),

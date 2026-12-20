@@ -17,8 +17,8 @@ export interface SpaceInfo {
 
 export interface WebResourceLinkSummary {
   viewerPluginId: string;
-  pluginKey: string;
-  resourcePattern: string;
+  scope: 'space' | 'global';
+  pathPattern: string;
   pageId: string;
   subPathTemplate: string;
 }
@@ -408,4 +408,35 @@ export interface FsBrowseResponse {
   parent: string | null;
   home: string | null;
   entries: FsEntry[];
+}
+
+export type AuthorizationFlowStatus = 'pending' | 'approved' | 'denied' | 'cancelled' | 'expired';
+
+export interface AuthorizationFlowInfo {
+  flowId: string;
+  status: AuthorizationFlowStatus;
+  resourceUri: string;
+  mode: string;
+  denied: boolean;
+  requesterPrincipalId: string;
+  requesterDisplayName: string;
+  targetSubject: string;
+  subjectKind: 'principal' | 'group';
+  reason: string | null;
+  resolutionNote: string | null;
+  externalUri: string | null;
+  createTime: string;
+  updateTime: string;
+  resolveTime: string | null;
+  resolver: string | null;
+}
+
+export interface InitiateAuthorizationFlowInput {
+  resourceUri: string;
+  mode: Exclude<AccessGrantMode, 'none'>;
+  targetSubject?: string;
+  subjectKind?: 'principal' | 'group';
+  denied?: boolean;
+  reason?: string;
+  metadata?: Readonly<Record<string, string>>;
 }

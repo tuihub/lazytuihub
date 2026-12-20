@@ -39,9 +39,9 @@ public sealed class DaoTests
         var dataDir = Path.Combine(workspace.DirectoryPath, "plugin-data", "lazytuihub.plugin.tests.kv");
         using var db = new SqlitePluginStorage(dataDir).OpenDatabase();
         var resourceAccess = new ResourceAccess(singleSpace: false);
-        var pluginAccess = new PluginAccess("lazytuihub.plugin.tests.kv", resourceAccess);
+        var rootNode = ResourceNode.CreateSpacePluginRoot("lazytuihub.plugin.tests.kv", resourceAccess);
         var kv = new SqliteKvStore(db);
-        var userKv = kv.Scoped(pluginAccess);
+        var userKv = kv.Scoped(rootNode);
         var now = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
 
         using (resourceAccess.Enter(new("u1", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
@@ -104,8 +104,11 @@ public sealed class DaoTests
         using var db = new SqlitePluginStorage(dataDir).OpenDatabase();
         var now = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
         var clock = new ManualClock(now);
-        var access = new PluginAccess("lazytuihub.plugin.tuihub.rss", new(singleSpace: true));
-        var details = new RssDetails(new SqliteKvStore(db).Scoped(access), TimeSpan.FromMinutes(1), clock);
+        var rssRoot = ResourceNode.CreateSpacePluginRoot(
+            "lazytuihub.plugin.tuihub.rss",
+            new ResourceAccess(singleSpace: true)
+        );
+        var details = new RssDetails(new SqliteKvStore(db).Scoped(rssRoot), TimeSpan.FromMinutes(1), clock);
 
         details.Capture(new HttpDocument(new("https://example.com/feed"), [1, 2, 3], new("rss.feed", "example")));
         var saved = Assert.Single(details.Read());
@@ -129,29 +132,29 @@ public sealed class DaoTests
 
         db.Migrate([MigrationStep.Sql("20261213_01_init", SqliteFtsIndex.CreateTableSql("search"))]);
         var resourceAccess = new ResourceAccess(singleSpace: false);
-        var access = new PluginAccess("lazytuihub.plugin.tests.fts", resourceAccess);
+        var docs = ResourceNode.CreateSpacePluginRoot("lazytuihub.plugin.tests.fts", resourceAccess).Child("docs");
         var fts = new SqliteFtsIndex(db, "search");
 
         using (resourceAccess.Enter(new("u1", "alice", () => [new(ResourceUri.SpaceRoot("alice"), AccessMode.All)])))
         {
             Assert.Throws<InvalidOperationException>(() =>
-                db.Transaction(access, "docs", AccessMode.Write, (connection, transaction) =>
+                db.Transaction(docs, AccessMode.Write, (connection, transaction) =>
                 {
-                    fts.Index(connection, transaction, access.CurrentSpace, "ghost", "rollback searchable");
+                    fts.Index(connection, transaction, docs.CurrentSpace, "ghost", "rollback searchable");
                     throw new InvalidOperationException("Abort transaction.");
                 })
             );
-            Assert.Empty(fts.Search("searchable", access.CurrentSpace));
+            Assert.Empty(fts.Search("searchable", docs.CurrentSpace));
 
-            db.Transaction(access, "docs", AccessMode.Write, (connection, transaction) =>
-                fts.Index(connection, transaction, access.CurrentSpace, "present", "committed searchable")
+            db.Transaction(docs, AccessMode.Write, (connection, transaction) =>
+                fts.Index(connection, transaction, docs.CurrentSpace, "present", "committed searchable")
             );
-            Assert.Equal("present", Assert.Single(fts.Search("searchable", access.CurrentSpace)));
+            Assert.Equal("present", Assert.Single(fts.Search("searchable", docs.CurrentSpace)));
         }
 
         using (resourceAccess.Enter(new("u2", "bob", () => [new(ResourceUri.SpaceRoot("bob"), AccessMode.All)])))
         {
-            Assert.Empty(fts.Search("searchable", access.CurrentSpace));
+            Assert.Empty(fts.Search("searchable", docs.CurrentSpace));
         }
     }
 

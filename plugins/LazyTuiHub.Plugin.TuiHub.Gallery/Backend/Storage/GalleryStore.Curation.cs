@@ -31,10 +31,11 @@ internal sealed partial class GalleryStore
         string? notes = null
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        var itemNode = itemsNode.Child(itemId);
+        itemNode.Require(AccessMode.Read | AccessMode.Write);
         ValidateOptionalRating(updateRating, rating);
 
-        var updated = db.TransactionScoped(access, (connection, transaction) =>
+        var updated = db.TransactionScoped(itemNode, (connection, transaction) =>
         {
             var current = LoadSingleItem(connection, transaction, itemId)
                 ?? throw new KeyNotFoundException(ItemNotFoundMessage);
@@ -74,13 +75,11 @@ internal sealed partial class GalleryStore
     public GalleryImportedEntry ImportCatalogEntry(GalleryCatalogMetadata metadata, string? targetItemId)
     {
         ArgumentNullException.ThrowIfNull(metadata);
-        if (!string.IsNullOrWhiteSpace(targetItemId))
-            access.Require(Collection, AccessMode.Read | AccessMode.Write, targetItemId);
-        else
-            access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        var targetNode = !string.IsNullOrWhiteSpace(targetItemId) ? itemsNode.Child(targetItemId) : itemsNode;
+        targetNode.Require(AccessMode.Read | AccessMode.Write);
 
         var now = DateTimeOffset.UtcNow;
-        var resolved = db.TransactionScoped(access, (connection, transaction) =>
+        var resolved = db.TransactionScoped(targetNode, (connection, transaction) =>
         {
             var itemId = targetItemId;
             if (string.IsNullOrWhiteSpace(itemId))
@@ -130,7 +129,7 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        access.Require(Collection, AccessMode.Read);
+        itemsNode.Require(AccessMode.Read);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
 
@@ -147,7 +146,7 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        itemsNode.Child(itemId).Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(externalId);
 
@@ -170,10 +169,11 @@ internal sealed partial class GalleryStore
 
     public GalleryItemRecord UnlinkCatalog(string itemId, string providerId)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        var itemNode = itemsNode.Child(itemId);
+        itemNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
 
-        var updated = db.TransactionScoped(access, (connection, transaction) =>
+        var updated = db.TransactionScoped(itemNode, (connection, transaction) =>
         {
             using var cmd = Command(
                 connection,
@@ -193,7 +193,7 @@ internal sealed partial class GalleryStore
 
     public async Task<(GalleryItemRecord Item, int LinkedCount)> FillItemAsync(string itemId, CancellationToken token)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        itemsNode.Child(itemId).Require(AccessMode.Read | AccessMode.Write);
         var current = InspectItem(itemId);
         var linkedProviders = new HashSet<string>(
             (current.CatalogLinks ?? []).Select(link => link.Provider),
@@ -264,9 +264,9 @@ internal sealed partial class GalleryStore
             );
 
         foreach (var id in distinctIds)
-            access.Require(Collection, AccessMode.Read | AccessMode.Write, id);
+            itemsNode.Child(id).Require(AccessMode.Read | AccessMode.Write);
 
-        var merged = db.TransactionScoped(access, (connection, transaction) =>
+        var merged = db.TransactionScoped(itemsNode, (connection, transaction) =>
         {
             var loaded = distinctIds
                 .Select(id =>
@@ -297,10 +297,10 @@ internal sealed partial class GalleryStore
 
     public IReadOnlyList<GalleryItemRecord> SplitItem(string itemId)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        itemsNode.Child(itemId).Require(AccessMode.Read | AccessMode.Write);
+        itemsNode.Require(AccessMode.Read | AccessMode.Write);
 
-        var splitItems = db.TransactionScoped(access, (connection, transaction) =>
+        var splitItems = db.TransactionScoped(itemsNode, (connection, transaction) =>
         {
             var source = LoadSingleItem(connection, transaction, itemId)
                 ?? throw new KeyNotFoundException(ItemNotFoundMessage);

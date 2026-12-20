@@ -21,8 +21,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
+        itemsNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
 
         var scanner = ResolveScanner(scannerId);
@@ -34,7 +34,7 @@ internal sealed partial class GalleryStore
         if (string.IsNullOrWhiteSpace(resolvedLabel))
             resolvedLabel = batch.RootPath;
 
-        var summary = db.TransactionScoped(access, (connection, transaction) =>
+        var summary = db.TransactionScoped(itemsNode, (connection, transaction) =>
             PersistScanBatch(connection, transaction, batch, resolvedLabel, now)
         );
         InvalidateAccountPalettes();
@@ -49,8 +49,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
+        itemsNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
 
         var provider = ResolveAccountProvider(providerId);
@@ -60,7 +60,7 @@ internal sealed partial class GalleryStore
         var identity = await provider.IdentifyAsync(http, secret, token);
         var encrypted = provider.UsesToken ? Protector(provider.Id, identity.Id).Protect(secret) : string.Empty;
 
-        var connectionId = db.TransactionScoped(access, (connection, transaction) =>
+        var connectionId = db.TransactionScoped(originsNode, (connection, transaction) =>
             UpsertConnection(
                 connection,
                 transaction,
@@ -83,8 +83,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
+        itemsNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
         var row = LoadConnectionRow(connectionId) ?? throw new KeyNotFoundException("Gallery connection not found.");
@@ -103,7 +103,7 @@ internal sealed partial class GalleryStore
 
         var remoteItems = await provider.LibraryAsync(http, row.ExternalId, secret, token);
         var now = DateTimeOffset.UtcNow;
-        var syncedCount = db.TransactionScoped(access, (connection, transaction) =>
+        var syncedCount = db.TransactionScoped(itemsNode, (connection, transaction) =>
             PersistAccountItems(connection, transaction, row, remoteItems, now)
         );
         NotifyChanged("sync_connection");
@@ -114,10 +114,10 @@ internal sealed partial class GalleryStore
 
     public GalleryOriginRecord DisconnectConnection(string connectionId)
     {
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
-        db.TransactionScoped(access, (connection, transaction) =>
+        db.TransactionScoped(originsNode, (connection, transaction) =>
         {
             using var cmd = Command(
                 connection,
@@ -135,10 +135,10 @@ internal sealed partial class GalleryStore
 
     public void RemoveOrigin(string originId)
     {
-        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        originsNode.Require(AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(originId);
 
-        db.TransactionScoped(access, (connection, transaction) =>
+        db.TransactionScoped(originsNode, (connection, transaction) =>
         {
             using (
                 var deleteObs = Command(
@@ -523,7 +523,7 @@ internal sealed partial class GalleryStore
 
     private ConnectionRow? LoadConnectionRow(string connectionId)
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(originsNode);
         using var command = Command(
             connection,
             null,
@@ -760,7 +760,7 @@ internal sealed partial class GalleryStore
     private Dictionary<string, GalleryCachedFile> LoadKnownObservations(string scannerId, string fullRoot)
     {
         var map = new Dictionary<string, GalleryCachedFile>(StringComparer.Ordinal);
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(originsNode);
         using var command = Command(
             connection,
             null,

@@ -77,7 +77,7 @@ internal sealed partial class CalendarApplication
             var calendarId = CalendarServicePaths.CreateCalendarEventParentCalendarId(request.Parent);
             var calendar = store.GetCalendar(calendarId);
             var size = PageTokens.PageSize(request.PageSize);
-            var scope = CalendarStore.CalendarUri(store.CurrentSpace, calendarId) + "/events";
+            var scope = store.CalendarsNode.Child(calendarId, "events").ResolveUri();
             var after = tokens.Decode(scope, request.PageToken, string.Empty);
             var rows = store.ListEvents(calendarId, after, (long)size + 1);
             var readOnly = !(store.CanManageCalendar(calendarId) && calendar.IsEditableByUser);

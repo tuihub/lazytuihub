@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Access;
 
-internal sealed class IdentityStore(SqliteDatabase database)
+internal sealed partial class IdentityStore(SqliteDatabase database)
 {
     public const string PrincipalSubjectKind = "principal";
     public const string GroupSubjectKind = "group";
@@ -22,41 +22,9 @@ internal sealed class IdentityStore(SqliteDatabase database)
 
     public static string Digest(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    public static string FormatMode(AccessMode mode)
-    {
-        if (mode == AccessMode.All)
-            return "all";
-        if (mode == AccessMode.ReadWrite)
-            return "read-write";
-        if (mode == AccessMode.Read)
-            return "read";
-        if (mode == AccessMode.Write)
-            return "write";
-        if (mode == AccessMode.Manage)
-            return "manage";
-        if (mode == AccessMode.None)
-            return "none";
-        var parts = new List<string>(capacity: 3);
-        if (mode.HasFlag(AccessMode.Read))
-            parts.Add("read");
-        if (mode.HasFlag(AccessMode.Write))
-            parts.Add("write");
-        if (mode.HasFlag(AccessMode.Manage))
-            parts.Add("manage");
-        return string.Join('-', parts);
-    }
+    public static string FormatMode(AccessMode mode) => AccessFormat.FormatMode(mode);
 
-    public static AccessMode ParseMode(string raw) =>
-        raw.Trim().ToUpperInvariant() switch
-        {
-            "READ" => AccessMode.Read,
-            "WRITE" => AccessMode.Write,
-            "READ-WRITE" or "READWRITE" => AccessMode.ReadWrite,
-            "MANAGE" => AccessMode.Manage,
-            "ALL" => AccessMode.All,
-            "NONE" => AccessMode.None,
-            _ => throw new ArgumentException("Choose read, write, read-write, manage, all, or none.", nameof(raw)),
-        };
+    public static AccessMode ParseMode(string raw) => AccessFormat.ParseMode(raw);
 
     public bool HasAnyPasswordUsers()
     {
@@ -224,6 +192,7 @@ internal sealed class IdentityStore(SqliteDatabase database)
             ResourceUri.SystemControl("spaces"),
             ResourceUri.SystemControl("devices"),
             ResourceUri.SystemControl("operations"),
+            ResourceUri.SystemControl("filesystem"),
         ];
         foreach (var uri in adminUris)
             WritePolicyRule(

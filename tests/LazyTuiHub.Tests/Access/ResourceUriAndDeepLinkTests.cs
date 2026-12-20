@@ -29,6 +29,18 @@ public sealed class ResourceUriAndDeepLinkTests
         Assert.Equal("lazytuihub://local", ResourceUri.SpaceRoot("local"));
         Assert.Equal("lazytuihub://archive-2/tuihub.games", ResourceUri.PluginInSpace(GamesPluginId, "archive-2"));
         Assert.Equal(
+            "lazytuihub://local/core/pages/tuihub.games/games",
+            ResourceUri.SpacePage("local", GamesPluginId, "games")
+        );
+        Assert.Equal(
+            "lazytuihub://core/plugins/tuihub.games/settings",
+            ResourceUri.GlobalPlugin(GamesPluginId, "settings")
+        );
+        Assert.Equal(
+            "lazytuihub://local/core/pages/tuihub.games/games",
+            ResourceUri.Canonical("lazytuihub://local/core/pages/tuihub.games/games")
+        );
+        Assert.Equal(
             "lazytuihub://local/tuihub.gallery/items/it-1",
             ResourceUri.InSpace(GalleryPluginId, "local", "items", "it-1")
         );
@@ -122,31 +134,25 @@ public sealed class ResourceUriAndDeepLinkTests
     }
 
     [Fact]
-    public async Task ValidateContributionsRejectsForeignPluginPrefixesOnPagesBrowseAndNodes()
+    public async Task SpaceCorePageBijectionAndInvalidLinkPatternsAreValidated()
     {
         using var workspace = new PluginWorkspace();
         using var http = new HttpClient();
-        var location = typeof(ForeignPagePlugin).Assembly.Location;
+        var location = typeof(InvalidWildcardLinkPlugin).Assembly.Location;
 
         PluginSpec[] specs =
         [
             new(
-                "lazytuihub.plugin.tests.foreign-page",
-                "ForeignPage",
+                "lazytuihub.plugin.tests.invalid-wildcard",
+                "InvalidWildcard",
                 location,
-                new(typeof(ForeignPagePlugin).FullName)
+                new(typeof(InvalidWildcardLinkPlugin).FullName)
             ),
             new(
-                "lazytuihub.plugin.tests.foreign-browse",
-                "ForeignBrowse",
+                "lazytuihub.plugin.tests.unknown-page-link",
+                "UnknownPageLink",
                 location,
-                new(typeof(ForeignBrowsePlugin).FullName)
-            ),
-            new(
-                "lazytuihub.plugin.tests.foreign-node",
-                "ForeignNode",
-                location,
-                new(typeof(ForeignNodePlugin).FullName)
+                new(typeof(UnknownPageLinkPlugin).FullName)
             ),
         ];
 
@@ -154,11 +160,18 @@ public sealed class ResourceUriAndDeepLinkTests
         var runtime = app.Services.GetRequiredService<PluginRuntime>();
         var views = runtime.List().ToDictionary(view => view.Saved.Spec.Id, StringComparer.Ordinal);
 
-        foreach (var spec in specs)
-        {
-            Assert.Equal("failed", views[spec.Id].Activation);
-            Assert.Contains("foreign plugin", views[spec.Id].Reason, StringComparison.OrdinalIgnoreCase);
-        }
+        Assert.Equal("failed", views["lazytuihub.plugin.tests.invalid-wildcard"].Activation);
+        Assert.Contains(
+            "wildcard",
+            views["lazytuihub.plugin.tests.invalid-wildcard"].Reason,
+            StringComparison.OrdinalIgnoreCase
+        );
+        Assert.Equal("failed", views["lazytuihub.plugin.tests.unknown-page-link"].Activation);
+        Assert.Contains(
+            "unknown page",
+            views["lazytuihub.plugin.tests.unknown-page-link"].Reason,
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     [Fact]
@@ -407,38 +420,22 @@ public sealed class ResourceUriAndDeepLinkTests
         }
     }
 
-    internal sealed class ForeignPagePlugin : IApplicationPlugin
+    internal sealed class InvalidWildcardLinkPlugin : IApplicationPlugin
     {
         public void Configure(PluginRegistration registration)
         {
-            registration.Pages.Add(new("main", "Foreign", "apps", new(GamesPluginId, "games", AccessMode.Read)));
+            registration.Pages.Add(new("main", "Invalid", "apps"));
+            registration.ResourceLinks.Add(
+                new(registration.SpaceNode.Child("items"), "main", "/{*rest}", "{*rest}/tail")
+            );
         }
     }
 
-    internal sealed class ForeignBrowsePlugin : IApplicationPlugin
+    internal sealed class UnknownPageLinkPlugin : IApplicationPlugin
     {
         public void Configure(PluginRegistration registration)
         {
-            registration.FilesystemBrowsePermissions.Add(new(GamesPluginId, "games", AccessMode.Write));
-        }
-    }
-
-    internal sealed class ForeignNodePlugin : IApplicationPlugin
-    {
-        public void Configure(PluginRegistration registration)
-        {
-            registration.RegisterNodes = (nodes, _) =>
-                nodes.RegisterOwned<string, string>(
-                    new(
-                        "tests.foreign.node",
-                        "tests",
-                        [PortDescriptor.Stream<string>(StreamNodes.Input)],
-                        [PortDescriptor.Stream<string>(StreamNodes.Output)],
-                        ExecutionResources.PrimaryWorkspace,
-                        new(GamesPluginId, "games", AccessMode.Write)
-                    ),
-                    (packet, _, _) => Task.FromResult(packet)
-                );
+            registration.ResourceLinks.Add(new(registration.SpaceNode.Child("items"), "missing", "/items"));
         }
     }
 }

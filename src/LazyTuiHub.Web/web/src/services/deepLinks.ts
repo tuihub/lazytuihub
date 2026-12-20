@@ -13,6 +13,7 @@ const MAX_URI_LENGTH = 2048;
 const SPACE_ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const PLUGIN_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
 const CAPTURE_TOKEN_RE = /^\{([a-zA-Z0-9_]+)\}$/;
+const WILDCARD_TOKEN_RE = /^\{\*([a-zA-Z0-9_]+)\}$/;
 const DISALLOWED_RFC3986_CHARS = new Set(['"', '<', '>', '\\', '^', '`', '{', '|', '}']);
 
 export interface ParsedLazyTuiHubUri {
@@ -28,6 +29,138 @@ export interface ResolvedResourceLink {
   readonly parsed: ParsedLazyTuiHubUri;
   readonly space: string | null;
   readonly viewHref: string;
+}
+
+interface TrieNode {
+  staticChildren: Map<string, TrieNode> | null;
+  paramChildren: Array<{ paramName: string; child: TrieNode }> | null;
+  wildcardTarget: { paramName: string; link: WebResourceLinkSummary } | null;
+  target: WebResourceLinkSummary | null;
+}
+
+interface CompiledLinkTrie {
+  spaceRoot: TrieNode;
+  globalRoot: TrieNode;
+}
+
+const compiledTrieCache = new WeakMap<readonly WebResourceLinkSummary[], CompiledLinkTrie>();
+
+function createTrieNode(): TrieNode {
+  return {
+    staticChildren: null,
+    paramChildren: null,
+    wildcardTarget: null,
+    target: null,
+  };
+}
+
+function insertLink(root: TrieNode, link: WebResourceLinkSummary): void {
+  const segments = link.pathPattern ? link.pathPattern.split('/') : [];
+  let current = root;
+  for (const token of segments) {
+    const wildcard = WILDCARD_TOKEN_RE.exec(token);
+    if (wildcard) {
+      if (!current.wildcardTarget) {
+        current.wildcardTarget = { paramName: wildcard[1], link };
+      }
+      return;
+    }
+    const capture = CAPTURE_TOKEN_RE.exec(token);
+    if (capture) {
+      const paramName = capture[1];
+      if (!current.paramChildren) {
+        current.paramChildren = [];
+      }
+      const existing = current.paramChildren.find((item) => item.paramName === paramName);
+      if (existing) {
+        current = existing.child;
+      } else {
+        const next = createTrieNode();
+        current.paramChildren.push({ paramName, child: next });
+        current = next;
+      }
+      continue;
+    }
+    if (!current.staticChildren) {
+      current.staticChildren = new Map();
+    }
+    let next = current.staticChildren.get(token);
+    if (!next) {
+      next = createTrieNode();
+      current.staticChildren.set(token, next);
+    }
+    current = next;
+  }
+  if (!current.target) {
+    current.target = link;
+  }
+}
+
+function getCompiledTrie(links: readonly WebResourceLinkSummary[]): CompiledLinkTrie {
+  const cached = compiledTrieCache.get(links);
+  if (cached) {
+    return cached;
+  }
+  const compiled: CompiledLinkTrie = {
+    spaceRoot: createTrieNode(),
+    globalRoot: createTrieNode(),
+  };
+  for (const link of links) {
+    insertLink(link.scope === 'global' ? compiled.globalRoot : compiled.spaceRoot, link);
+  }
+  compiledTrieCache.set(links, compiled);
+  return compiled;
+}
+
+function matchTrieNode(
+  node: TrieNode,
+  segments: readonly string[],
+  index: number,
+  captures: Record<string, string>,
+): WebResourceLinkSummary | null {
+  if (index === segments.length) {
+    if (node.target) {
+      return node.target;
+    }
+    if (node.wildcardTarget) {
+      captures[node.wildcardTarget.paramName] = '';
+      return node.wildcardTarget.link;
+    }
+    return null;
+  }
+
+  const segment = segments[index];
+  const staticChild = node.staticChildren?.get(segment);
+  if (staticChild) {
+    const hit = matchTrieNode(staticChild, segments, index + 1, captures);
+    if (hit) {
+      return hit;
+    }
+  }
+
+  if (node.paramChildren) {
+    for (const { paramName, child } of node.paramChildren) {
+      const hadPrev = Object.hasOwn(captures, paramName);
+      const prev = captures[paramName];
+      captures[paramName] = segment;
+      const hit = matchTrieNode(child, segments, index + 1, captures);
+      if (hit) {
+        return hit;
+      }
+      if (hadPrev) {
+        captures[paramName] = prev;
+      } else {
+        delete captures[paramName];
+      }
+    }
+  }
+
+  if (node.wildcardTarget) {
+    captures[node.wildcardTarget.paramName] = segments.slice(index).join('/');
+    return node.wildcardTarget.link;
+  }
+
+  return null;
 }
 
 function isSpaceId(value: string): boolean {
@@ -78,6 +211,13 @@ function encodeRfc3986Segment(value: string): string {
     /[!'()*]/g,
     (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
   );
+}
+
+export function buildSpacePageUri(space: string, pluginId: string, pageId: string): string {
+  const pluginKey = pluginId.startsWith(PLUGIN_ID_PREFIX)
+    ? pluginId.slice(PLUGIN_ID_PREFIX.length)
+    : pluginId;
+  return `${URI_PREFIX}${encodeRfc3986Segment(space)}/${CORE_AUTHORITY}/pages/${encodeRfc3986Segment(pluginKey)}/${encodeRfc3986Segment(pageId)}`;
 }
 
 export function parseLazyTuiHubUri(raw: string): ParsedLazyTuiHubUri | null {
@@ -136,7 +276,11 @@ export function parseLazyTuiHubUri(raw: string): ParsedLazyTuiHubUri | null {
     if (!isSpaceId(authority)) {
       return null;
     }
-    if (pathSegments.length >= 1 && !isPluginKey(pathSegments[0])) {
+    if (
+      pathSegments.length >= 1 &&
+      pathSegments[0] !== CORE_AUTHORITY &&
+      !isPluginKey(pathSegments[0])
+    ) {
       return null;
     }
   }
@@ -170,31 +314,6 @@ export function parseLazyTuiHubUri(raw: string): ParsedLazyTuiHubUri | null {
   };
 }
 
-function matchPattern(
-  pattern: string,
-  resourceSegments: readonly string[],
-): { captures: Record<string, string>; literalCount: number } | null {
-  const patternSegments = pattern.split('/');
-  if (patternSegments.length !== resourceSegments.length) {
-    return null;
-  }
-  const captures: Record<string, string> = {};
-  let literalCount = 0;
-  for (let i = 0; i < patternSegments.length; i++) {
-    const token = patternSegments[i];
-    const match = CAPTURE_TOKEN_RE.exec(token);
-    if (match) {
-      captures[match[1]] = resourceSegments[i];
-      continue;
-    }
-    if (token !== resourceSegments[i]) {
-      return null;
-    }
-    literalCount += 1;
-  }
-  return { captures, literalCount };
-}
-
 function expandSubPathTemplate(
   template: string,
   captures: Readonly<Record<string, string>>,
@@ -210,8 +329,15 @@ function expandSubPathTemplate(
   let expandedPath = '';
   if (pathTemplate) {
     const normalized = pathTemplate.startsWith('/') ? pathTemplate : `/${pathTemplate}`;
-    expandedPath = normalized.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key: string) =>
-      encodeRfc3986Segment(captures[key] ?? ''),
+    expandedPath = normalized.replace(
+      /\{(\*?)([a-zA-Z0-9_]+)\}/g,
+      (_, star: string, key: string) => {
+        const value = captures[key] ?? '';
+        if (star === '*') {
+          return value ? value.split('/').map(encodeRfc3986Segment).join('/') : '';
+        }
+        return encodeRfc3986Segment(value);
+      },
     );
   }
 
@@ -257,6 +383,8 @@ export function resolveResourceLink(
     return null;
   }
 
+  const trie = getCompiledTrie(bootstrap.resourceLinks);
+
   if (parsed.authority === CORE_AUTHORITY) {
     const [first, second] = parsed.pathSegments;
     if (
@@ -268,7 +396,21 @@ export function resolveResourceLink(
     if ((first === 'system' && second === 'operations') || first === 'devices') {
       return { parsed, space: null, viewHref: '/nodes' };
     }
-    return null;
+    const globalCaptures: Record<string, string> = {};
+    const globalHit = matchTrieNode(trie.globalRoot, parsed.pathSegments, 0, globalCaptures);
+    if (!globalHit) {
+      return null;
+    }
+    const suffix = expandSubPathTemplate(
+      globalHit.subPathTemplate,
+      globalCaptures,
+      parsed.queryParams,
+    );
+    return {
+      parsed,
+      space: null,
+      viewHref: `${pluginPageHref(globalHit.viewerPluginId, globalHit.pageId)}${suffix}`,
+    };
   }
 
   const space = parsed.authority;
@@ -276,8 +418,42 @@ export function resolveResourceLink(
     return { parsed, space, viewHref: '/' };
   }
 
-  const pluginKey = parsed.pathSegments[0];
-  if (parsed.pathSegments.length === 1) {
+  // O(1) bijection for framework-managed space page nodes:
+  // lazytuihub://<space>/core/pages/<pluginKey>/<pageId> -> /plugins/<pluginId>/<pageId>
+  if (
+    parsed.pathSegments.length === 4 &&
+    parsed.pathSegments[0] === CORE_AUTHORITY &&
+    parsed.pathSegments[1] === 'pages' &&
+    isPluginKey(parsed.pathSegments[2])
+  ) {
+    const pluginId = `${PLUGIN_ID_PREFIX}${parsed.pathSegments[2]}`;
+    const pageId = parsed.pathSegments[3];
+    const hasPage = bootstrap.pages.some(
+      (page) => page.pluginId === pluginId && page.id === pageId,
+    );
+    if (hasPage) {
+      return { parsed, space, viewHref: pluginPageHref(pluginId, pageId) };
+    }
+    return null;
+  }
+
+  const spaceCaptures: Record<string, string> = {};
+  const spaceHit = matchTrieNode(trie.spaceRoot, parsed.pathSegments, 0, spaceCaptures);
+  if (spaceHit) {
+    const suffix = expandSubPathTemplate(
+      spaceHit.subPathTemplate,
+      spaceCaptures,
+      parsed.queryParams,
+    );
+    return {
+      parsed,
+      space,
+      viewHref: `${pluginPageHref(spaceHit.viewerPluginId, spaceHit.pageId)}${suffix}`,
+    };
+  }
+
+  if (parsed.pathSegments.length === 1 && isPluginKey(parsed.pathSegments[0])) {
+    const pluginKey = parsed.pathSegments[0];
     const pluginId = `${PLUGIN_ID_PREFIX}${pluginKey}`;
     const ownedPages = bootstrap.pages
       .filter((page) => page.pluginId === pluginId)
@@ -289,7 +465,12 @@ export function resolveResourceLink(
         viewHref: pluginPageHref(ownedPages[0].pluginId, ownedPages[0].id),
       };
     }
-    const fallback = bootstrap.resourceLinks.find((link) => link.pluginKey === pluginKey);
+    const prefix = `${pluginKey}/`;
+    const fallback = bootstrap.resourceLinks.find(
+      (link) =>
+        link.scope === 'space' &&
+        (link.pathPattern === pluginKey || link.pathPattern.startsWith(prefix)),
+    );
     if (fallback) {
       return {
         parsed,
@@ -297,38 +478,9 @@ export function resolveResourceLink(
         viewHref: pluginPageHref(fallback.viewerPluginId, fallback.pageId),
       };
     }
-    return null;
   }
 
-  const resourceSegments = parsed.pathSegments.slice(1);
-  let bestLink: WebResourceLinkSummary | null = null;
-  let bestCaptures: Record<string, string> | null = null;
-  let bestLiterals = -1;
-
-  for (const link of bootstrap.resourceLinks) {
-    if (link.pluginKey !== pluginKey) {
-      continue;
-    }
-    const matched = matchPattern(link.resourcePattern, resourceSegments);
-    if (!matched || matched.literalCount <= bestLiterals) {
-      continue;
-    }
-    bestLiterals = matched.literalCount;
-    bestLink = link;
-    bestCaptures = matched.captures;
-  }
-
-  if (!bestLink || !bestCaptures) {
-    return null;
-  }
-
-  const suffix = expandSubPathTemplate(bestLink.subPathTemplate, bestCaptures, parsed.queryParams);
-  const baseHref = pluginPageHref(bestLink.viewerPluginId, bestLink.pageId);
-  return {
-    parsed,
-    space,
-    viewHref: `${baseHref}${suffix}`,
-  };
+  return null;
 }
 
 export function openResourceUri(

@@ -10,18 +10,18 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 internal sealed partial class GameLibrary
 {
     private const string SyncColumn = "synced";
-    private const string ConnectionsResource = "connections";
+    internal const string ConnectionsResource = "connections";
     private const string OriginId = "$origin";
     private const string EvidenceId = "$evidence";
 
-    public bool CanReadConnections => access.Allows(ConnectionsResource, AccessMode.Read);
-    public bool CanManageConnections => access.Allows(ConnectionsResource, AccessMode.Read | AccessMode.Write);
+    public bool CanReadConnections => originsNode.Allows(AccessMode.Read);
+    public bool CanManageConnections => originsNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    internal void RequireOrigins(AccessMode mode) => access.Require(ConnectionsResource, mode);
+    internal void RequireOrigins(AccessMode mode) => originsNode.Require(mode);
 
     public IReadOnlyList<GameOrigin> Origins()
     {
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read);
+        using var connection = db.Open(originsNode, AccessMode.Read);
         using var cmd = Command(connection, null);
         cmd.CommandText =
             "SELECT id,provider,external,label,local,connected,synced,revision FROM connections WHERE account=$account ORDER BY local,label";
@@ -45,7 +45,7 @@ internal sealed partial class GameLibrary
 
     internal GameOrigin Connect(string provider, PlatformIdentity identity, bool local, string credential)
     {
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read | AccessMode.Write);
+        using var connection = db.Open(originsNode, AccessMode.Read | AccessMode.Write);
         using var cmd = Command(
             connection,
             null,
@@ -79,7 +79,7 @@ internal sealed partial class GameLibrary
 
     internal string Credential(GameOrigin origin)
     {
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read | AccessMode.Write);
+        using var connection = db.Open(originsNode, AccessMode.Read | AccessMode.Write);
         using var cmd = Command(connection, null, (GameId, origin.Id), ("$revision", origin.Revision));
         cmd.CommandText =
             "SELECT credential FROM connections WHERE account=$account AND id=$id AND connected=1 AND revision=$revision";
@@ -89,7 +89,7 @@ internal sealed partial class GameLibrary
 
     public void Disconnect(string id)
     {
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Write);
+        using var connection = db.Open(originsNode, AccessMode.Write);
         using var cmd = Command(connection, null, (GameId, id));
         cmd.CommandText =
             "UPDATE connections SET connected=0,credential=NULL,revision=revision+1 WHERE account=$account AND id=$id";
@@ -106,7 +106,7 @@ internal sealed partial class GameLibrary
     )
     {
         RequireOrigins(AccessMode.Read | AccessMode.Write);
-        var count = db.Transaction(access, Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        var count = db.Transaction(gamesNode, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
             using var stamp = Command(
                 connection,
@@ -221,7 +221,7 @@ internal sealed partial class GameLibrary
     internal Dictionary<CatalogKey, string> SourceTitles(string origin)
     {
         var visible = List().ToDictionary(entry => entry.Id, entry => entry.Title, StringComparer.Ordinal);
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read);
+        using var connection = db.Open(originsNode, AccessMode.Read);
         using var command = Command(connection, null, (OriginId, origin));
         command.CommandText =
             "SELECT provider,external,game FROM observations WHERE account=$account AND origin=$origin AND present=1 ORDER BY provider,external,game";
@@ -240,7 +240,7 @@ internal sealed partial class GameLibrary
 
     private GameEntry MoveObservation(string origin, string evidence, string? target, string? title)
     {
-        var moved = db.Transaction(access, ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
+        var moved = db.Transaction(originsNode, AccessMode.Read | AccessMode.Write, (connection, tx) =>
         {
             using var previous = Command(connection, tx, (OriginId, origin), (EvidenceId, evidence));
             previous.CommandText =
@@ -270,12 +270,12 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(gamesNode);
         using var cmd = Command(
             connection,
             null,
-            ("$ids", access.ReadableChildrenJson(Collection)),
-            ("$excluded", access.ExcludedChildrenJson(Collection))
+            ("$ids", gamesNode.ReadableChildrenJson()),
+            ("$excluded", gamesNode.ExcludedChildrenJson())
         );
         cmd.CommandText = """
             SELECT h.origin,count(DISTINCT h.game)
@@ -325,7 +325,7 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, InventorySummary>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(originsNode);
         using var cmd = Command(connection, null, (OriginId, origin));
         cmd.CommandText = """
             SELECT h.game,count(DISTINCT CASE WHEN NOT h.local THEN h.origin END) AS accounts,count(DISTINCT h.physical) AS installs,
@@ -359,7 +359,7 @@ internal sealed partial class GameLibrary
         if (origin is not null)
             RequireOrigins(AccessMode.Read);
         var counts = InventorySummaries(origin);
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(gamesNode);
         var snapshots = new Dictionary<string, List<GameMetadata>>(StringComparer.Ordinal);
         using (var cmd = Command(connection, null))
         {

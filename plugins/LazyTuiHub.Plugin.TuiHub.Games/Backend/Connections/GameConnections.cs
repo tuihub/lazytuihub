@@ -8,7 +8,6 @@ internal sealed class GameConnections(
     IEnumerable<GameAccountProvider> platforms,
     HttpClient http,
     IDataProtectionProvider protection,
-    IResourceAccess access,
     IEnumerable<IInstallationScanner> scanners
 )
 {
@@ -73,7 +72,7 @@ internal sealed class GameConnections(
     }
 
     private IDataProtector Protector(string provider, string id) =>
-        protection.CreateProtector("LazyTuiHub.Games.Bindings", access.Space, provider, id);
+        protection.CreateProtector("LazyTuiHub.Games.Bindings", library.CurrentSpace, provider, id);
 
     private GameAccountProvider Provider(string id) =>
         Providers.FirstOrDefault(p => p.Id.Equals(id, StringComparison.Ordinal))

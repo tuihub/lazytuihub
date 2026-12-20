@@ -30,7 +30,8 @@ internal sealed class DailyJournalStore
     private readonly PluginSqliteDatabase db;
     private readonly SqliteKvStore kv;
     private readonly SqliteSpaceKvStore userKv;
-    private readonly IPluginAccess access;
+    private readonly ResourceNode entriesNode;
+    private readonly ResourceNode logsNode;
     private readonly SqliteFtsIndex searchIndex;
     private readonly IConfiguration configuration;
     private readonly DailyJournalOptions options;
@@ -39,7 +40,7 @@ internal sealed class DailyJournalStore
     public DailyJournalStore(
         PluginSqliteDatabase db,
         SqliteKvStore kv,
-        IPluginAccess access,
+        ResourceNode spaceNode,
         IConfiguration configuration,
         DailyJournalOptions options,
         string dataDirectory
@@ -47,13 +48,16 @@ internal sealed class DailyJournalStore
     {
         this.db = db;
         this.kv = kv;
-        userKv = kv.Scoped(access);
-        this.access = access;
+        userKv = kv.Scoped(spaceNode);
+        entriesNode = spaceNode.Child(EntriesCollection);
+        logsNode = spaceNode.Child(LogsCollection);
         searchIndex = new(db, SearchTable);
         this.configuration = configuration;
         this.options = options;
         this.dataDirectory = dataDirectory;
     }
+
+    public ResourceNode EntriesNode => entriesNode;
 
     public static MigrationStep InitialMigration()
     {
@@ -80,48 +84,43 @@ internal sealed class DailyJournalStore
 
     public JournalEntry Save(SummarizedJournalDraft draft)
     {
-        var space = access.CurrentSpace;
+        var entryNode = entriesNode.Child(draft.Date);
+        var space = entryNode.CurrentSpace;
         var updatedAt = DateTimeOffset.UtcNow;
         var activitiesJson = JsonSerializer.Serialize(draft.Activities, JsonOptions);
         var updatedText = updatedAt.ToString("O", CultureInfo.InvariantCulture);
         var searchText = BuildSearchText(draft);
 
-        db.Transaction(
-            access,
-            EntriesCollection,
-            AccessMode.Write,
-            (connection, transaction) =>
-            {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    INSERT INTO entries (
-                        account_id, entry_date, title, summary, model, used_llm, activities_json, updated_at
-                    )
-                    VALUES ($account, $date, $title, $summary, $model, $usedLlm, $activities, $updated)
-                    ON CONFLICT(account_id, entry_date) DO UPDATE SET
-                        title = excluded.title,
-                        summary = excluded.summary,
-                        model = excluded.model,
-                        used_llm = excluded.used_llm,
-                        activities_json = excluded.activities_json,
-                        updated_at = excluded.updated_at
-                    """;
-                command.AddValues(
-                    (AccountParam, space),
-                    (DateParam, draft.Date),
-                    ("$title", draft.Title),
-                    ("$summary", draft.Summary),
-                    ("$model", draft.Model),
-                    ("$usedLlm", draft.UsedLlm ? 1 : 0),
-                    ("$activities", activitiesJson),
-                    ("$updated", updatedText)
-                );
-                command.ExecuteNonQuery();
-                searchIndex.Index(connection, transaction, space, draft.Date, searchText);
-            },
-            itemId: draft.Date
-        );
+        db.Transaction(entryNode, AccessMode.Write, (connection, transaction) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO entries (
+                    account_id, entry_date, title, summary, model, used_llm, activities_json, updated_at
+                )
+                VALUES ($account, $date, $title, $summary, $model, $usedLlm, $activities, $updated)
+                ON CONFLICT(account_id, entry_date) DO UPDATE SET
+                    title = excluded.title,
+                    summary = excluded.summary,
+                    model = excluded.model,
+                    used_llm = excluded.used_llm,
+                    activities_json = excluded.activities_json,
+                    updated_at = excluded.updated_at
+                """;
+            command.AddValues(
+                (AccountParam, space),
+                (DateParam, draft.Date),
+                ("$title", draft.Title),
+                ("$summary", draft.Summary),
+                ("$model", draft.Model),
+                ("$usedLlm", draft.UsedLlm ? 1 : 0),
+                ("$activities", activitiesJson),
+                ("$updated", updatedText)
+            );
+            command.ExecuteNonQuery();
+            searchIndex.Index(connection, transaction, space, draft.Date, searchText);
+        });
 
         RecordLlmLog(draft, updatedAt);
         var entry = new JournalEntry(
@@ -132,7 +131,7 @@ internal sealed class DailyJournalStore
             draft.UsedLlm,
             draft.Activities,
             updatedAt,
-            access.ResourceUriFor(EntriesCollection, draft.Date)
+            entryNode.ResolveUri()
         );
         ExportMarkdown(space, entry);
         return entry;
@@ -141,25 +140,28 @@ internal sealed class DailyJournalStore
     public JournalEntry? GetVisible(string dateKey)
     {
         var normalized = DailyJournalDates.ParseOrToday(dateKey);
-        using var connection = db.Open(access, EntriesCollection, AccessMode.Read, normalized);
+        var entryNode = entriesNode.Child(normalized);
+        if (!entryNode.Allows(AccessMode.Read))
+            return null;
+        using var connection = db.OpenScoped(entryNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
             FROM entries
             WHERE account_id = $account AND entry_date = $date
             """;
-        command.AddValues((AccountParam, access.CurrentSpace), (DateParam, normalized));
+        command.AddValues((AccountParam, entryNode.CurrentSpace), (DateParam, normalized));
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadEntry(reader) : null;
     }
 
     public IReadOnlyList<JournalEntry> ListVisible()
     {
-        var scope = access.ReadScope(EntriesCollection);
+        var scope = entriesNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(entriesNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
@@ -170,9 +172,9 @@ internal sealed class DailyJournalStore
             ORDER BY entry_date DESC
             """;
         command.AddValues(
-            (AccountParam, access.CurrentSpace),
-            (AllowedParam, access.ReadableChildrenJson(EntriesCollection)),
-            (ExcludedParam, access.ExcludedChildrenJson(EntriesCollection))
+            (AccountParam, entriesNode.CurrentSpace),
+            (AllowedParam, entriesNode.ReadableChildrenJson()),
+            (ExcludedParam, entriesNode.ExcludedChildrenJson())
         );
         return ReadEntries(command);
     }
@@ -182,13 +184,13 @@ internal sealed class DailyJournalStore
         var trimmed = query.Trim();
         if (trimmed.Length == 0 || limit <= 0)
             return [];
-        var scope = access.ReadScope(EntriesCollection);
+        var scope = entriesNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
         var matchedDates = searchIndex.Search(
             BuildFtsQuery(trimmed),
-            access.CurrentSpace,
+            entriesNode.CurrentSpace,
             scope.IncludedIds,
             scope.ExcludedIds
         );
@@ -198,7 +200,7 @@ internal sealed class DailyJournalStore
             .Select(entry => new PluginSearchHit(
                 "journal",
                 entry.Title,
-                access.ResourceUriFor(EntriesCollection, entry.Date),
+                entriesNode.Child(entry.Date).ResolveUri(),
                 CreatePreview(entry.Summary)
             ))
             .ToArray();
@@ -206,7 +208,7 @@ internal sealed class DailyJournalStore
 
     public OpenRouterSettings ConfigureOpenRouter(string apiKey, string? model)
     {
-        access.Require(EntriesCollection, AccessMode.Write);
+        entriesNode.Require(AccessMode.Write);
         var trimmedKey = apiKey.Trim();
         var normalizedModel = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
         kv.Put(
@@ -235,8 +237,8 @@ internal sealed class DailyJournalStore
 
     public int PurgeExports()
     {
-        access.Require(EntriesCollection, AccessMode.Write);
-        var spaceDir = Path.Combine(dataDirectory, access.CurrentSpace);
+        entriesNode.Require(AccessMode.Write);
+        var spaceDir = Path.Combine(dataDirectory, entriesNode.CurrentSpace);
         if (!Directory.Exists(spaceDir))
             return 0;
 
@@ -251,7 +253,7 @@ internal sealed class DailyJournalStore
 
     private void RecordLlmLog(SummarizedJournalDraft draft, DateTimeOffset now)
     {
-        if (!userKv.Allows(LogsCollection, AccessMode.Write))
+        if (!logsNode.Allows(AccessMode.Write))
             return;
         userKv.DeleteExpired(LogsCollection, now);
         var key = $"{draft.Date}:{now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}";
@@ -307,7 +309,7 @@ internal sealed class DailyJournalStore
             return [];
 
         var batch = dates.Take(limit).ToArray();
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(entriesNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
@@ -316,13 +318,13 @@ internal sealed class DailyJournalStore
               AND entry_date IN (SELECT value FROM json_each($dates))
             ORDER BY entry_date DESC
             """;
-        command.AddValues((AccountParam, access.CurrentSpace), ("$dates", JsonSerializer.Serialize(batch)));
+        command.AddValues((AccountParam, entriesNode.CurrentSpace), ("$dates", JsonSerializer.Serialize(batch)));
         return ReadEntries(command);
     }
 
     private List<JournalEntry> SearchByLike(string query, int limit)
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(entriesNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
@@ -339,9 +341,9 @@ internal sealed class DailyJournalStore
             LIMIT $limit
             """;
         command.AddValues(
-            (AccountParam, access.CurrentSpace),
-            (AllowedParam, access.ReadableChildrenJson(EntriesCollection)),
-            (ExcludedParam, access.ExcludedChildrenJson(EntriesCollection)),
+            (AccountParam, entriesNode.CurrentSpace),
+            (AllowedParam, entriesNode.ReadableChildrenJson()),
+            (ExcludedParam, entriesNode.ExcludedChildrenJson()),
             ("$like", "%" + EscapeLike(query) + "%"),
             ("$limit", limit)
         );
@@ -367,16 +369,7 @@ internal sealed class DailyJournalStore
         var activitiesJson = reader.GetString(5);
         var updatedAt = reader.ReadUtc("updated_at");
         var activities = JsonSerializer.Deserialize<List<JournalActivityItem>>(activitiesJson, JsonOptions) ?? [];
-        return new(
-            date,
-            title,
-            summary,
-            model,
-            usedLlm,
-            activities,
-            updatedAt,
-            access.ResourceUriFor(EntriesCollection, date)
-        );
+        return new(date, title, summary, model, usedLlm, activities, updatedAt, entriesNode.Child(date).ResolveUri());
     }
 
     private static string BuildSearchText(SummarizedJournalDraft draft)

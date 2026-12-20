@@ -46,7 +46,7 @@ public sealed class PipelinePlanner(NodeRegistry registry, ExecutionSnapshot sna
     {
         var registration = registry.Get(node.Type);
         if (access is not null && registration.Descriptor.DataAccess is { } data)
-            access.Require(data.UriFor(access.Space), data.Mode);
+            access.Require(data.ResolveUri(access.Space), data.Mode);
         var runRequires =
             nodeRequirements is not null && nodeRequirements.TryGetValue(node.Id, out var extra) ? extra : [];
         var requirements = (node.Requires ?? [])

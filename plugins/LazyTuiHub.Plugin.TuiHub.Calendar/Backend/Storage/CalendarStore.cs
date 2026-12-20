@@ -7,7 +7,7 @@ using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 
-internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAccess access)
+internal sealed partial class CalendarStore(PluginSqliteDatabase db, ResourceNode spaceNode)
 {
     internal const string CalendarsResource = "calendars";
     internal const string ConnectionsResource = "connections";
@@ -25,17 +25,23 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
     private const string CalendarReadOnlyReason = "CALENDAR_READ_ONLY";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public string CurrentSpace => access.CurrentSpace;
-    public string CalendarCollectionUri => access.ResourceUriFor(CalendarsResource);
-    public string ConnectionsCollectionUri => access.ResourceUriFor(ConnectionsResource);
+    private readonly ResourceNode calendarsNode = spaceNode.Child(CalendarsResource);
+    private readonly ResourceNode connectionsNode = spaceNode.Child(ConnectionsResource);
 
-    public bool CanWriteCalendars() => access.Allows(CalendarsResource, AccessMode.Read | AccessMode.Write);
+    internal ResourceNode CalendarsNode => calendarsNode;
+    internal ResourceNode ConnectionsNode => connectionsNode;
+
+    public string CurrentSpace => calendarsNode.CurrentSpace;
+    public string CalendarCollectionUri => calendarsNode.ResolveUri();
+    public string ConnectionsCollectionUri => connectionsNode.ResolveUri();
+
+    public bool CanWriteCalendars() => calendarsNode.Allows(AccessMode.Read | AccessMode.Write);
 
     public bool CanManageCalendar(string calendarId) =>
-        access.Allows(CalendarsResource, AccessMode.Read | AccessMode.Write, calendarId);
+        calendarsNode.Child(calendarId).Allows(AccessMode.Read | AccessMode.Write);
 
     public bool CanManageConnection(string connectionId) =>
-        access.Allows(ConnectionsResource, AccessMode.Read | AccessMode.Write, connectionId);
+        connectionsNode.Child(connectionId).Allows(AccessMode.Read | AccessMode.Write);
 
     public CalendarRecord CreateLocalCalendar(
         string? calendarId,
@@ -55,65 +61,60 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
         if (string.IsNullOrEmpty(title))
             title = "Calendar";
 
-        return db.Transaction(
-            access,
-            CalendarsResource,
-            AccessMode.Read | AccessMode.Write,
-            (connection, transaction) =>
+        return db.Transaction(calendarsNode, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        {
+            var account = CurrentSpace;
+            if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
             {
-                var account = access.CurrentSpace;
-                if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
-                {
-                    if (
-                        existing.SourceKind != CalendarSourceKind.Local
-                        || !string.Equals(existing.UserTitleOverride, title, StringComparison.Ordinal)
-                        || !string.Equals(existing.Description, description, StringComparison.Ordinal)
-                        || !string.Equals(existing.Color, normalizedColor, StringComparison.Ordinal)
-                        || !string.Equals(existing.TimeZone, normalizedTz, StringComparison.Ordinal)
-                        || existing.Visible != visible
-                        || (
-                            !string.IsNullOrEmpty(normalizedId)
-                            && !string.Equals(existing.Id, normalizedId, StringComparison.Ordinal)
-                        )
+                if (
+                    existing.SourceKind != CalendarSourceKind.Local
+                    || !string.Equals(existing.UserTitleOverride, title, StringComparison.Ordinal)
+                    || !string.Equals(existing.Description, description, StringComparison.Ordinal)
+                    || !string.Equals(existing.Color, normalizedColor, StringComparison.Ordinal)
+                    || !string.Equals(existing.TimeZone, normalizedTz, StringComparison.Ordinal)
+                    || existing.Visible != visible
+                    || (
+                        !string.IsNullOrEmpty(normalizedId)
+                        && !string.Equals(existing.Id, normalizedId, StringComparison.Ordinal)
                     )
-                        throw CalendarException.InvalidArgument(
-                            "REQUEST_ID_REUSED",
-                            "The request ID was already used for a different calendar."
-                        );
-                    return existing;
-                }
-
-                var id = string.IsNullOrEmpty(normalizedId) ? Guid.NewGuid().ToString("D") : normalizedId;
-                var now = DateTimeOffset.UtcNow;
-                using var cmd = connection.CreateCommand();
-                cmd.Transaction = transaction;
-                cmd.CommandText = """
-                    INSERT INTO calendars (
-                        id, account_id, source_kind, upstream_title, user_title_override,
-                        localized_titles_json, description, color, time_zone, visible,
-                        request_id, created_utc, updated_utc
-                    ) VALUES (
-                        $id, $account, $kind, '', $title,
-                        '{}', $desc, $color, $tz, $visible,
-                        $request, $now, $now
-                    ) ON CONFLICT DO NOTHING
-                    """;
-                cmd.AddValue(IdParam, id);
-                cmd.AddValue(AccountParam, account);
-                cmd.AddValue("$kind", (int)CalendarSourceKind.Local);
-                cmd.AddValue("$title", title);
-                cmd.AddValue(DescParam, description);
-                cmd.AddValue(ColorParam, normalizedColor);
-                cmd.AddValue("$tz", normalizedTz);
-                cmd.AddValue("$visible", visible ? 1 : 0);
-                cmd.AddValue("$request", NullableText(normalizedRequestId));
-                cmd.AddValue(NowParam, FormatUtc(now));
-                if (cmd.ExecuteNonQuery() == 0)
-                    throw CalendarException.AlreadyExists("CALENDAR_EXISTS", "A calendar with that ID already exists.");
-
-                return ReadCalendarByIdCore(connection, transaction, account, id)!;
+                )
+                    throw CalendarException.InvalidArgument(
+                        "REQUEST_ID_REUSED",
+                        "The request ID was already used for a different calendar."
+                    );
+                return existing;
             }
-        );
+
+            var id = string.IsNullOrEmpty(normalizedId) ? Guid.NewGuid().ToString("D") : normalizedId;
+            var now = DateTimeOffset.UtcNow;
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = """
+                INSERT INTO calendars (
+                    id, account_id, source_kind, upstream_title, user_title_override,
+                    localized_titles_json, description, color, time_zone, visible,
+                    request_id, created_utc, updated_utc
+                ) VALUES (
+                    $id, $account, $kind, '', $title,
+                    '{}', $desc, $color, $tz, $visible,
+                    $request, $now, $now
+                ) ON CONFLICT DO NOTHING
+                """;
+            cmd.AddValue(IdParam, id);
+            cmd.AddValue(AccountParam, account);
+            cmd.AddValue("$kind", (int)CalendarSourceKind.Local);
+            cmd.AddValue("$title", title);
+            cmd.AddValue(DescParam, description);
+            cmd.AddValue(ColorParam, normalizedColor);
+            cmd.AddValue("$tz", normalizedTz);
+            cmd.AddValue("$visible", visible ? 1 : 0);
+            cmd.AddValue("$request", NullableText(normalizedRequestId));
+            cmd.AddValue(NowParam, FormatUtc(now));
+            if (cmd.ExecuteNonQuery() == 0)
+                throw CalendarException.AlreadyExists("CALENDAR_EXISTS", "A calendar with that ID already exists.");
+
+            return ReadCalendarByIdCore(connection, transaction, account, id)!;
+        });
     }
 
     public CalendarRecord SubscribeCalendar(
@@ -132,74 +133,69 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
         var titleOverride = displayName.Trim();
         var uriText = subscriptionUri.AbsoluteUri;
 
-        return db.Transaction(
-            access,
-            CalendarsResource,
-            AccessMode.Read | AccessMode.Write,
-            (connection, transaction) =>
+        return db.Transaction(calendarsNode, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        {
+            var account = CurrentSpace;
+            if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
             {
-                var account = access.CurrentSpace;
-                if (FindCalendarByRequestId(connection, transaction, account, normalizedRequestId) is { } existing)
-                {
-                    if (
-                        existing.SourceKind != CalendarSourceKind.Subscription
-                        || !string.Equals(existing.SubscriptionUri, uriText, StringComparison.Ordinal)
-                        || !string.Equals(existing.UserTitleOverride, titleOverride, StringComparison.Ordinal)
-                        || (
-                            !string.IsNullOrEmpty(normalizedId)
-                            && !string.Equals(existing.Id, normalizedId, StringComparison.Ordinal)
-                        )
+                if (
+                    existing.SourceKind != CalendarSourceKind.Subscription
+                    || !string.Equals(existing.SubscriptionUri, uriText, StringComparison.Ordinal)
+                    || !string.Equals(existing.UserTitleOverride, titleOverride, StringComparison.Ordinal)
+                    || (
+                        !string.IsNullOrEmpty(normalizedId)
+                        && !string.Equals(existing.Id, normalizedId, StringComparison.Ordinal)
                     )
-                        throw CalendarException.InvalidArgument(
-                            "REQUEST_ID_REUSED",
-                            "The request ID was already used for a different subscription."
-                        );
-                    return existing;
-                }
-
-                var id = string.IsNullOrEmpty(normalizedId) ? Guid.NewGuid().ToString("D") : normalizedId;
-                var now = DateTimeOffset.UtcNow;
-                using var cmd = connection.CreateCommand();
-                cmd.Transaction = transaction;
-                cmd.CommandText = """
-                    INSERT INTO calendars (
-                        id, account_id, source_kind, upstream_title, user_title_override,
-                        localized_titles_json, description, color, time_zone, visible,
-                        subscription_uri, request_id, created_utc, updated_utc
-                    ) VALUES (
-                        $id, $account, $kind, '', $title,
-                        '{}', '', $color, $tz, 1,
-                        $subUri, $request, $now, $now
-                    ) ON CONFLICT DO NOTHING
-                    """;
-                cmd.AddValue(IdParam, id);
-                cmd.AddValue(AccountParam, account);
-                cmd.AddValue("$kind", (int)CalendarSourceKind.Subscription);
-                cmd.AddValue("$title", titleOverride);
-                cmd.AddValue(ColorParam, normalizedColor);
-                cmd.AddValue("$tz", normalizedTz);
-                cmd.AddValue("$subUri", uriText);
-                cmd.AddValue("$request", NullableText(normalizedRequestId));
-                cmd.AddValue(NowParam, FormatUtc(now));
-                if (cmd.ExecuteNonQuery() == 0)
-                    throw CalendarException.AlreadyExists(
-                        "SUBSCRIPTION_EXISTS",
-                        "A subscription with that ID or URI already exists."
+                )
+                    throw CalendarException.InvalidArgument(
+                        "REQUEST_ID_REUSED",
+                        "The request ID was already used for a different subscription."
                     );
-
-                return ReadCalendarByIdCore(connection, transaction, account, id)!;
+                return existing;
             }
-        );
+
+            var id = string.IsNullOrEmpty(normalizedId) ? Guid.NewGuid().ToString("D") : normalizedId;
+            var now = DateTimeOffset.UtcNow;
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = """
+                INSERT INTO calendars (
+                    id, account_id, source_kind, upstream_title, user_title_override,
+                    localized_titles_json, description, color, time_zone, visible,
+                    subscription_uri, request_id, created_utc, updated_utc
+                ) VALUES (
+                    $id, $account, $kind, '', $title,
+                    '{}', '', $color, $tz, 1,
+                    $subUri, $request, $now, $now
+                ) ON CONFLICT DO NOTHING
+                """;
+            cmd.AddValue(IdParam, id);
+            cmd.AddValue(AccountParam, account);
+            cmd.AddValue("$kind", (int)CalendarSourceKind.Subscription);
+            cmd.AddValue("$title", titleOverride);
+            cmd.AddValue(ColorParam, normalizedColor);
+            cmd.AddValue("$tz", normalizedTz);
+            cmd.AddValue("$subUri", uriText);
+            cmd.AddValue("$request", NullableText(normalizedRequestId));
+            cmd.AddValue(NowParam, FormatUtc(now));
+            if (cmd.ExecuteNonQuery() == 0)
+                throw CalendarException.AlreadyExists(
+                    "SUBSCRIPTION_EXISTS",
+                    "A subscription with that ID or URI already exists."
+                );
+
+            return ReadCalendarByIdCore(connection, transaction, account, id)!;
+        });
     }
 
     public IReadOnlyList<CalendarRecord> ListCalendars(CalendarSelection selection)
     {
-        var account = access.CurrentSpace;
-        var scope = access.ReadScope(CalendarsResource);
+        var account = CurrentSpace;
+        var scope = calendarsNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(calendarsNode);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {CalendarSelectColumns}
@@ -233,12 +229,12 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
 
     public IReadOnlyList<CalendarRecord> ListSubscriptionCalendars(string? calendarId = null)
     {
-        var account = access.CurrentSpace;
-        var scope = access.ReadScope(CalendarsResource);
+        var account = CurrentSpace;
+        var scope = calendarsNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(calendarsNode);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {CalendarSelectColumns}
@@ -270,8 +266,11 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
 
     public CalendarRecord GetCalendar(string calendarId)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.Open(access, CalendarsResource, AccessMode.Read, calendarId);
+        var calendarNode = calendarsNode.Child(calendarId);
+        if (!calendarNode.Allows(AccessMode.Read))
+            throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+        var account = calendarNode.CurrentSpace;
+        using var connection = db.OpenScoped(calendarNode);
         return ReadCalendarByIdCore(connection, null, account, calendarId)
             ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
     }
@@ -285,13 +284,12 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
         bool? visible
     )
     {
-        var account = access.CurrentSpace;
+        var account = CurrentSpace;
         var normalizedColor = color is not null ? CalendarSemantics.NormalizeColor(color) : null;
         var normalizedTz = timeZone is not null ? CalendarSemantics.NormalizeTimeZoneId(timeZone) : null;
 
         return db.Transaction(
-            access,
-            CalendarsResource,
+            calendarsNode.Child(calendarId),
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
@@ -328,55 +326,47 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
                 cmd.ExecuteNonQuery();
 
                 return ReadCalendarByIdCore(connection, transaction, account, calendarId)!;
-            },
-            calendarId
+            }
         );
     }
 
     public void DeleteCalendar(string calendarId, bool force)
     {
-        var account = access.CurrentSpace;
-        db.Transaction(
-            access,
-            CalendarsResource,
-            AccessMode.Read | AccessMode.Write,
-            (connection, transaction) =>
+        var account = CurrentSpace;
+        db.Transaction(calendarsNode.Child(calendarId), AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        {
+            var existing = ReadCalendarByIdCore(connection, transaction, account, calendarId)
+                ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
+
+            if (!force && existing.EventCount > 0)
+                throw CalendarException.FailedPrecondition(
+                    "CALENDAR_NOT_EMPTY",
+                    "The calendar still contains events. Set force=true to delete the calendar and its events."
+                );
+
+            using (var delEvents = connection.CreateCommand())
             {
-                var existing = ReadCalendarByIdCore(connection, transaction, account, calendarId)
-                    ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
-
-                if (!force && existing.EventCount > 0)
-                    throw CalendarException.FailedPrecondition(
-                        "CALENDAR_NOT_EMPTY",
-                        "The calendar still contains events. Set force=true to delete the calendar and its events."
-                    );
-
-                using (var delEvents = connection.CreateCommand())
-                {
-                    delEvents.Transaction = transaction;
-                    delEvents.CommandText =
-                        "DELETE FROM events WHERE account_id = $account AND calendar_id = $calendarId";
-                    delEvents.AddValue(AccountParam, account);
-                    delEvents.AddValue(CalendarIdParam, calendarId);
-                    delEvents.ExecuteNonQuery();
-                }
-                using (var delCal = connection.CreateCommand())
-                {
-                    delCal.Transaction = transaction;
-                    delCal.CommandText = "DELETE FROM calendars WHERE account_id = $account AND id = $id";
-                    delCal.AddValue(AccountParam, account);
-                    delCal.AddValue(IdParam, calendarId);
-                    delCal.ExecuteNonQuery();
-                }
-            },
-            calendarId
-        );
+                delEvents.Transaction = transaction;
+                delEvents.CommandText = "DELETE FROM events WHERE account_id = $account AND calendar_id = $calendarId";
+                delEvents.AddValue(AccountParam, account);
+                delEvents.AddValue(CalendarIdParam, calendarId);
+                delEvents.ExecuteNonQuery();
+            }
+            using (var delCal = connection.CreateCommand())
+            {
+                delCal.Transaction = transaction;
+                delCal.CommandText = "DELETE FROM calendars WHERE account_id = $account AND id = $id";
+                delCal.AddValue(AccountParam, account);
+                delCal.AddValue(IdParam, calendarId);
+                delCal.ExecuteNonQuery();
+            }
+        });
     }
 
     public void RecordCalendarSyncError(string calendarId, string errorMessage)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.OpenScoped(access);
+        var account = CurrentSpace;
+        using var connection = db.OpenScoped(calendarsNode);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             UPDATE calendars
@@ -508,12 +498,6 @@ internal sealed partial class CalendarStore(PluginSqliteDatabase db, IPluginAcce
         var ordinal = reader.GetOrdinal(column);
         return reader.IsDBNull(ordinal) ? null : CalendarSemantics.ParseIsoDate(reader.GetString(ordinal));
     }
-
-    internal static string CalendarUri(string space, string calendarId) =>
-        ResourceUri.InSpace(PluginProject.Id, space, CalendarsResource, calendarId);
-
-    internal static string ConnectionUri(string space, string connectionId) =>
-        ResourceUri.InSpace(PluginProject.Id, space, ConnectionsResource, connectionId);
 
     private static object NullableText(string? value) => string.IsNullOrEmpty(value) ? DBNull.Value : value;
 

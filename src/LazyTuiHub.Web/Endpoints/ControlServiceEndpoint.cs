@@ -19,6 +19,7 @@ namespace LazyTuiHub.Web.Endpoints;
 internal sealed partial class ControlServiceEndpoint(
     IWebSessionInspector inspector,
     IAccountManagement accessManagement,
+    IAuthorizationFlowService authorizationFlows,
     ResourceAccess access,
     PluginRuntime plugins,
     WebAssetStore assets,
@@ -241,12 +242,7 @@ internal sealed partial class ControlServiceEndpoint(
 
     private BrowseFilesystemResponse BrowseFilesystemCore(BrowseFilesystemRequest request)
     {
-        var permitted =
-            (
-                access.Allows(ResourceUri.SystemControl(OperationsResource), AccessMode.Write)
-                && !access.IsExplicitlyDenied(ResourceUri.SystemControl("filesystem"), AccessMode.Read)
-            ) || plugins.AllowsFilesystemBrowse(access);
-        if (!permitted)
+        if (!access.Allows(ResourceUri.SystemControl("filesystem"), AccessMode.Read))
             throw new AccessDeniedException();
 
         var allowedRoots = ResolveAllowedBrowseRoots();
@@ -335,7 +331,7 @@ internal sealed partial class ControlServiceEndpoint(
     private IEnumerable<WebPageSummary> BuildOrderedPages(PluginView[] activeViews)
     {
         var pagesByPlugin = plugins
-            .ActivePages.Where(item => IsPagePermitted(access, item.Page))
+            .ActivePages.Where(item => IsPagePermitted(access, item.Owner, item.Page))
             .GroupBy(item => item.Owner, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
@@ -414,17 +410,8 @@ internal sealed partial class ControlServiceEndpoint(
         return false;
     }
 
-    private static bool IsPagePermitted(ResourceAccess access, DeclaredPage page)
-    {
-        if (page.RequiredReadResource is not { } required)
-            return true;
-        var uri = required.UriFor(access.Space);
-        if (access.Allows(uri, required.Mode))
-            return true;
-        if (required.Mode != AccessMode.Read)
-            return false;
-        return !access.ReadScope(uri).IsEmpty;
-    }
+    private static bool IsPagePermitted(ResourceAccess access, string ownerPluginId, DeclaredPage page) =>
+        access.Allows(ResourceUri.SpacePage(access.Space, ownerPluginId, page.Id), AccessMode.Read);
 
     private static async Task<PeerNodeStatus> ProbePeerAsync(IExecutionPeer peer, CancellationToken token)
     {

@@ -3,14 +3,21 @@ using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
-internal sealed class RssDetails(SqliteSpaceKvStore kv, TimeSpan? retention, TimeProvider clock)
+internal sealed class RssDetails(
+    SqliteSpaceKvStore kv,
+    TimeSpan? retention,
+    TimeProvider clock,
+    ResourceNode? detailsNode = null
+)
 {
     internal const string CollectionName = "fetch_details";
-    private const string ResourceName = "details";
+    internal const string ResourceName = "details";
+
+    private readonly ResourceNode? detailsNode = detailsNode;
 
     public void Capture(RssFetchObservation observation)
     {
-        if (!kv.Allows(ResourceName, AccessMode.Write))
+        if (!(detailsNode?.Allows(AccessMode.Write) ?? kv.Allows(ResourceName, AccessMode.Write)))
             return;
         var now = clock.GetUtcNow();
         if (retention is not null)

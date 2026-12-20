@@ -11,6 +11,59 @@ export interface HostNotification {
 export interface PluginSessionGrant {
   readonly resource: string;
   readonly modes?: readonly string[];
+  readonly denied?: boolean;
+}
+
+export type PluginAccessMode = 'read' | 'write' | 'read-write' | 'manage' | 'all';
+
+export type PluginAuthorizationFlowStatus =
+  | 'pending'
+  | 'approved'
+  | 'denied'
+  | 'cancelled'
+  | 'expired';
+
+export interface PluginAuthorizationRequest {
+  readonly resourceUri: string;
+  readonly mode: PluginAccessMode;
+  readonly targetSubject?: string;
+  readonly subjectKind?: 'principal' | 'group';
+  readonly denied?: boolean;
+  readonly reason?: string;
+  readonly metadata?: Readonly<Record<string, string>>;
+}
+
+export interface PluginAuthorizationFlow {
+  readonly flowId: string;
+  readonly status: PluginAuthorizationFlowStatus;
+  readonly resourceUri: string;
+  readonly mode: string;
+  readonly denied: boolean;
+  readonly requesterPrincipalId: string;
+  readonly requesterDisplayName: string;
+  readonly targetSubject: string;
+  readonly subjectKind: 'principal' | 'group';
+  readonly reason?: string | null;
+  readonly resolutionNote?: string | null;
+  readonly externalUri?: string | null;
+  readonly createTime: string;
+  readonly updateTime: string;
+  readonly resolveTime?: string | null;
+  readonly resolver?: string | null;
+}
+
+/**
+ * UI-level permission helper and asynchronous authorization flow bridge.
+ *
+ * - `allows` evaluates the current session's compiled grants (Explicit-Deny-Wins
+ *   and credential ceiling) for UI hints only; server endpoints remain authoritative.
+ * - `initiateAuthorization` delegates an authorization request to the active
+ *   permission provider and returns the resulting flow status so the plugin UI
+ *   can render its own feedback.
+ */
+export interface PluginAccessClient {
+  allows(uri: string, mode: PluginAccessMode): boolean;
+  initiateAuthorization(request: PluginAuthorizationRequest): Promise<PluginAuthorizationFlow>;
 }
 
 export interface PluginSessionSummary {
@@ -181,6 +234,7 @@ export interface PluginMountContext {
   readonly shortcuts: PluginShortcutRegistry;
   readonly events: PluginEventStream;
   readonly api: PluginApiClient;
+  readonly access: PluginAccessClient;
   readonly media: PluginMediaController;
   notify(notification: HostNotification): void;
   browseDirectory(initialPath?: string): Promise<string | null>;

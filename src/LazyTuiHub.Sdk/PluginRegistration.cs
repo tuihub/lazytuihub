@@ -13,7 +13,8 @@ public sealed class PluginRegistration : PluginServices
         JsonElement settings,
         IConfiguration configuration,
         IPluginStorage storage,
-        IPluginAccess access,
+        ResourceNode spaceNode,
+        ResourceNode globalNode,
         string pluginDataDirectory,
         Func<string, bool>? hasPeer = null
     )
@@ -22,7 +23,8 @@ public sealed class PluginRegistration : PluginServices
         Settings = settings;
         Configuration = configuration;
         Storage = storage;
-        Access = access;
+        SpaceNode = spaceNode;
+        GlobalNode = globalNode;
         PluginDataDirectory = pluginDataDirectory;
         this.hasPeer = hasPeer;
     }
@@ -30,7 +32,8 @@ public sealed class PluginRegistration : PluginServices
     public JsonElement Settings { get; }
     public IConfiguration Configuration { get; }
     public IPluginStorage Storage { get; }
-    public IPluginAccess Access { get; }
+    public ResourceNode SpaceNode { get; }
+    public ResourceNode GlobalNode { get; }
     public string PluginDataDirectory { get; }
 
     public bool HasPeer(string pluginId) => hasPeer?.Invoke(pluginId) == true;
@@ -40,7 +43,6 @@ public sealed class PluginRegistration : PluginServices
     public ICollection<PluginTask> Tasks { get; } = [];
     public ICollection<DeclaredPage> Pages { get; } = [];
     public ICollection<DeclaredResourceLink> ResourceLinks { get; } = [];
-    public ICollection<SpaceResourceAccess> FilesystemBrowsePermissions { get; } = [];
     public IList<Func<IServiceProvider, IAuthProvider>> AuthProviders { get; } = [];
     public IList<Func<IServiceProvider, IPermissionProvider>> PermissionProviders { get; } = [];
     public Action<INodeRegistration, IServiceProvider>? RegisterNodes { get; set; }

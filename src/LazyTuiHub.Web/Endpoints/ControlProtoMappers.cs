@@ -149,15 +149,78 @@ internal static class ControlProtoMappers
             Shared = space.IsShared,
         };
 
-    public static WebResourceLinkSummary ToWebResourceLinkSummary(string viewerPluginId, DeclaredResourceLink link) =>
+    public static WebResourceLinkSummary ToWebResourceLinkSummary(
+        string viewerPluginId,
+        DeclaredResourceLinkSummary link
+    ) =>
         new()
         {
             ViewerPluginId = viewerPluginId,
-            PluginKey = link.PluginKey,
-            ResourcePattern = link.ResourcePattern,
+            Scope = link.Scope == ResourceNodeScope.Global ? "global" : "space",
+            PathPattern = link.PathPattern,
             PageId = link.PageId,
             SubPathTemplate = link.SubPathTemplate,
         };
+
+    public static AuthorizationFlowInfo ToAuthorizationFlowInfo(AuthorizationFlowRecord flow) =>
+        new()
+        {
+            FlowId = flow.Id,
+            Status = AccessFormat.FormatFlowStatus(flow.Status),
+            ResourceUri = flow.ResourceUri,
+            Mode = AccessFormat.FormatMode(flow.Mode),
+            Denied = flow.IsDeny,
+            RequesterPrincipalId = flow.RequesterPrincipalId,
+            RequesterDisplayName = flow.RequesterDisplayName,
+            TargetSubject = flow.TargetSubject,
+            SubjectKind = flow.SubjectKind,
+            Reason = flow.Reason ?? string.Empty,
+            ResolutionNote = flow.ResolutionNote ?? string.Empty,
+            ExternalUri = flow.ExternalUrl ?? string.Empty,
+            CreateTime = ProtoTimestamp.FromDateTimeOffset(flow.CreatedAt),
+            UpdateTime = ProtoTimestamp.FromDateTimeOffset(flow.UpdatedAt),
+            ResolveTime = flow.ResolvedAt is { } resolved ? ProtoTimestamp.FromDateTimeOffset(resolved) : null,
+            Resolver = flow.ResolvedBy ?? string.Empty,
+        };
+
+    public static InspectResourceResponse ToInspectResourceResponse(ResourceDebugInspection inspection)
+    {
+        var matchedNode = inspection.MatchedNode is { } node
+            ? new ReflectedResourceNodeSummary
+            {
+                TemplatePath = node.TemplatePath,
+                Scope = FormatScope(node.Scope),
+                OwnerPluginId = node.OwnerPluginId ?? string.Empty,
+                SourceType = node.SourceType,
+                Member = node.MemberName,
+            }
+            : null;
+        var response = new InspectResourceResponse
+        {
+            CanonicalUri = inspection.CanonicalUri,
+            Authority = inspection.Authority,
+            Scope = FormatScope(inspection.Scope),
+            OwnerPluginId = inspection.OwnerPluginId ?? string.Empty,
+            MatchedNode = matchedNode,
+            EffectiveMode = AccessFormat.FormatMode(inspection.EffectiveMode),
+            ResolvedViewPath = inspection.ResolvedViewPath ?? string.Empty,
+        };
+        response.PathSegments.AddRange(inspection.PathSegments);
+        response.RemainingSegments.AddRange(inspection.RemainingSegments);
+        response.CoveringGrants.AddRange(
+            inspection.CoveringGrants.Select(grant => new ResourceDebugGrantInfo
+            {
+                Uri = grant.Uri,
+                AllowMode = AccessFormat.FormatMode(grant.Allow),
+                DenyMode = AccessFormat.FormatMode(grant.Deny),
+            })
+        );
+        response.RelatedCapabilityGroups.AddRange(inspection.RelatedCapabilityGroups);
+        return response;
+    }
+
+    private static string FormatScope(ResourceNodeScope scope) =>
+        scope == ResourceNodeScope.Global ? "global" : "space";
 
     public static ManagedApiKeyInfo ToManagedApiKeyInfo(ManagedApiKeyRecord key) =>
         new()

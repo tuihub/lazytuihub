@@ -36,7 +36,7 @@ internal sealed class CalendarPlugin : IApplicationPlugin
                 UseProxy = !worker,
             });
 
-        registration.Services.AddSingleton(_ => new CalendarStore(db, registration.Access));
+        registration.Services.AddSingleton(_ => new CalendarStore(db, registration.SpaceNode));
         registration.Services.AddSingleton<CalDavClient>();
         registration.Services.AddSingleton<CalDavSyncService>();
         registration.Services.AddSingleton(services => new CalendarOperationsRunner(
@@ -82,24 +82,23 @@ internal sealed class CalendarPlugin : IApplicationPlugin
                 CalendarPageId,
                 "Calendar",
                 CalendarPageId,
-                new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Read),
                 Order: 30,
                 LocalizedTitles: new Dictionary<string, string>(StringComparer.Ordinal) { ["zh-CN"] = "日历" }
             )
         );
-        var calendarKey = ResourceUri.PluginKey(PluginProject.Id);
+        var calendarsNode = registration.SpaceNode.Child(CalendarStore.CalendarsResource);
         registration.ResourceLinks.Add(
             new(
-                calendarKey,
-                "calendars/{calendar}/events/{event}",
+                calendarsNode,
                 CalendarPageId,
-                "?event=calendars/{calendar}/events/{event}&date={?date}"
+                "?event=calendars/{calendar}/events/{event}&date={?date}",
+                "{calendar}/events/{event}"
             )
         );
         registration.ResourceLinks.Add(
-            new(calendarKey, "calendars/{calendar}", CalendarPageId, "?calendar=calendars/{calendar}")
+            new(calendarsNode, CalendarPageId, "?calendar=calendars/{calendar}", "{calendar}")
         );
-        registration.ResourceLinks.Add(new(calendarKey, "calendars", CalendarPageId, ""));
+        registration.ResourceLinks.Add(new(calendarsNode, CalendarPageId, ""));
 
         registration.AddCapabilities<CalendarOperations>(CalendarPageId);
         registration.MapEndpoints = endpoints => endpoints.MapGrpcService<CalendarServiceEndpoint>();

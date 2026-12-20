@@ -13,10 +13,11 @@ internal sealed class ArticleApplication(
     ArticleStore store,
     IDataProtectionProvider protection,
     ILogger<ArticleApplication> logger,
-    IResourceAccess access,
+    ResourceNode articlesNode,
     IWebEventBroadcaster? broadcaster = null
 ) : IArticleApi
 {
+    private readonly ResourceNode articlesNode = articlesNode;
     private readonly PageTokens tokens = new(protection);
 
     public Task<SummarizeArticlesResponse> SummarizeArticlesAsync(
@@ -50,7 +51,7 @@ internal sealed class ArticleApplication(
             cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
             var filter = ArticleFilter.Parse(request.Filter);
-            var scope = $"{access.Space}:articles:{request.Filter}";
+            var scope = $"{articlesNode.CurrentSpace}:articles:{request.Filter}";
             var cursor = tokens.Decode(scope, request.PageToken, "").Split('|', 2);
             var sequence = cursor[0].Length > 0 ? long.Parse(cursor[0], CultureInfo.InvariantCulture) : long.MaxValue;
             var articles = store
@@ -111,10 +112,7 @@ internal sealed class ArticleApplication(
             Uri = record.Article.Url,
             Content = record.Article.Content,
             Read = record.IsRead,
-            CanChangeReadState = access.Allows(
-                ResourceUri.InSpace(PluginProject.Id, access.Space, "articles", record.Id),
-                AccessMode.Write
-            ),
+            CanChangeReadState = articlesNode.Child(record.Id).Allows(AccessMode.Write),
             PublishTime = record.Article.PublishedAt is { } published ? Timestamp.FromDateTimeOffset(published) : null,
         };
 }

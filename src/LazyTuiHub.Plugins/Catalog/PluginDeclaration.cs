@@ -10,7 +10,7 @@ public sealed record PluginDeclaration(
 )
 {
     public IReadOnlyList<DeclaredPage> Pages { get; init; } = [];
-    public IReadOnlyList<DeclaredResourceLink> ResourceLinks { get; init; } = [];
+    public IReadOnlyList<DeclaredResourceLinkSummary> ResourceLinks { get; init; } = [];
 
     public static PluginDeclaration Empty { get; } = new([], [], [], []);
 }

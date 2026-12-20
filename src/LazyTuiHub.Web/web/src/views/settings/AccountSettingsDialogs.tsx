@@ -65,34 +65,11 @@ const previewBox = style({
   wordBreak: 'break-all',
 });
 
-type GrantPresetKey =
-  | 'articles'
-  | 'rss'
-  | 'games'
-  | 'games-connections'
-  | 'calendar'
-  | 'calendar-connections'
-  | 'gallery'
-  | 'gallery-origins'
-  | 'audio'
-  | 'audio-origins'
-  | 'custom';
+const PLUGIN_ID_PREFIX = 'lazytuihub.plugin.';
 
-const GRANT_PRESETS: Record<
-  Exclude<GrantPresetKey, 'custom'>,
-  { pluginKey: string; collection: string }
-> = {
-  articles: { pluginKey: 'tuihub.articles', collection: 'articles' },
-  rss: { pluginKey: 'tuihub.rss', collection: 'feeds' },
-  games: { pluginKey: 'tuihub.games', collection: 'games' },
-  'games-connections': { pluginKey: 'tuihub.games', collection: 'connections' },
-  calendar: { pluginKey: 'tuihub.calendar', collection: 'calendars' },
-  'calendar-connections': { pluginKey: 'tuihub.calendar', collection: 'connections' },
-  gallery: { pluginKey: 'tuihub.gallery', collection: 'items' },
-  'gallery-origins': { pluginKey: 'tuihub.gallery', collection: 'origins' },
-  audio: { pluginKey: 'tuihub.audio', collection: 'works' },
-  'audio-origins': { pluginKey: 'tuihub.audio', collection: 'origins' },
-};
+function toPluginKey(pluginId: string): string {
+  return pluginId.startsWith(PLUGIN_ID_PREFIX) ? pluginId.slice(PLUGIN_ID_PREFIX.length) : pluginId;
+}
 
 export function CreateSpaceDialog({
   accessEnabled,
@@ -400,6 +377,7 @@ export function AssignDeviceDialog({
 
 export function GrantAccessDialog({
   spaceId,
+  activePluginIds,
   canManageSpaceGrants,
   supportsGroups,
   ownedDevices,
@@ -408,6 +386,7 @@ export function GrantAccessDialog({
   onSuccess,
 }: {
   spaceId: string;
+  activePluginIds: readonly string[];
   canManageSpaceGrants: boolean;
   supportsGroups: boolean;
   ownedDevices: readonly string[];
@@ -416,6 +395,14 @@ export function GrantAccessDialog({
   onSuccess: () => void;
 }) {
   const { locale, t } = useHostI18n();
+  const pluginKeys = useMemo(
+    () =>
+      activePluginIds
+        .map(toPluginKey)
+        .filter((key) => key.includes('.'))
+        .sort((a, b) => a.localeCompare(b)),
+    [activePluginIds],
+  );
   const initialScope: 'space' | 'plugin' | 'device' | 'custom' = canManageSpaceGrants
     ? 'plugin'
     : ownedDevices.length > 0
@@ -425,10 +412,9 @@ export function GrantAccessDialog({
   const [subjectKind, setSubjectKind] = useState<'principal' | 'group'>('principal');
   const [denied, setDenied] = useState(false);
   const [username, setUsername] = useState(users[0]?.username ?? '');
-  const [preset, setPreset] = useState<GrantPresetKey>('articles');
-  const [pluginKey, setPluginKey] = useState(GRANT_PRESETS.articles.pluginKey);
-  const [collection, setCollection] = useState(GRANT_PRESETS.articles.collection);
-  const [itemId, setItemId] = useState('');
+  const [selectedPlugin, setSelectedPlugin] = useState<string>(pluginKeys[0] ?? 'custom');
+  const [customPluginKey, setCustomPluginKey] = useState('');
+  const [subpath, setSubpath] = useState('');
   const [deviceId, setDeviceId] = useState(ownedDevices[0] ?? '');
   const [customUri, setCustomUri] = useState('');
   const [mode, setMode] = useState<Exclude<AccessGrantMode, 'none'>>('read');
@@ -445,15 +431,20 @@ export function GrantAccessDialog({
       const dev = deviceId.trim();
       return dev ? `lazytuihub://core/devices/${encodeURIComponent(dev)}/jobs` : '';
     }
-    const plug = pluginKey.trim().replace(/^lazytuihub\.plugin\./, '');
-    const col = collection.trim();
-    if (!plug || !col) {
+    const rawPlug = selectedPlugin === 'custom' ? customPluginKey : selectedPlugin;
+    const plug = toPluginKey(rawPlug.trim());
+    if (!plug) {
       return '';
     }
-    const base = `lazytuihub://${encodeURIComponent(spaceId)}/${encodeURIComponent(plug)}/${encodeURIComponent(col)}`;
-    const item = itemId.trim();
-    return item ? `${base}/${encodeURIComponent(item)}` : base;
-  }, [spaceId, collection, customUri, deviceId, itemId, pluginKey, scope]);
+    const base = `lazytuihub://${encodeURIComponent(spaceId)}/${encodeURIComponent(plug)}`;
+    const segments = subpath
+      .split('/')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    return segments.length > 0
+      ? `${base}/${segments.map((part) => encodeURIComponent(part)).join('/')}`
+      : base;
+  }, [spaceId, customPluginKey, customUri, deviceId, scope, selectedPlugin, subpath]);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -582,89 +573,37 @@ export function GrantAccessDialog({
               <>
                 <Picker
                   label={t('settings.access.grantPluginLabel')}
-                  selectedKey={preset}
+                  selectedKey={selectedPlugin}
                   onSelectionChange={(key) => {
-                    if (typeof key !== 'string') {
-                      return;
-                    }
-                    const next = key as GrantPresetKey;
-                    setPreset(next);
-                    if (next !== 'custom') {
-                      setPluginKey(GRANT_PRESETS[next].pluginKey);
-                      setCollection(GRANT_PRESETS[next].collection);
+                    if (typeof key === 'string') {
+                      setSelectedPlugin(key);
                     }
                   }}
                   styles={style({ width: 'full' })}
                 >
-                  <PickerItem id="articles" textValue={t('settings.access.presetArticles')}>
-                    {t('settings.access.presetArticles')}
-                  </PickerItem>
-                  <PickerItem id="rss" textValue={t('settings.access.presetRss')}>
-                    {t('settings.access.presetRss')}
-                  </PickerItem>
-                  <PickerItem id="games" textValue={t('settings.access.presetGames')}>
-                    {t('settings.access.presetGames')}
-                  </PickerItem>
-                  <PickerItem
-                    id="games-connections"
-                    textValue={t('settings.access.presetGamesConn')}
-                  >
-                    {t('settings.access.presetGamesConn')}
-                  </PickerItem>
-                  <PickerItem id="calendar" textValue={t('settings.access.presetCalendar')}>
-                    {t('settings.access.presetCalendar')}
-                  </PickerItem>
-                  <PickerItem
-                    id="calendar-connections"
-                    textValue={t('settings.access.presetCalendarConn')}
-                  >
-                    {t('settings.access.presetCalendarConn')}
-                  </PickerItem>
-                  <PickerItem id="gallery" textValue={t('settings.access.presetGallery')}>
-                    {t('settings.access.presetGallery')}
-                  </PickerItem>
-                  <PickerItem
-                    id="gallery-origins"
-                    textValue={t('settings.access.presetGalleryOrigins')}
-                  >
-                    {t('settings.access.presetGalleryOrigins')}
-                  </PickerItem>
-                  <PickerItem id="audio" textValue={t('settings.access.presetAudio')}>
-                    {t('settings.access.presetAudio')}
-                  </PickerItem>
-                  <PickerItem
-                    id="audio-origins"
-                    textValue={t('settings.access.presetAudioOrigins')}
-                  >
-                    {t('settings.access.presetAudioOrigins')}
-                  </PickerItem>
+                  {pluginKeys.map((key) => (
+                    <PickerItem key={key} id={key} textValue={key}>
+                      {key}
+                    </PickerItem>
+                  ))}
                   <PickerItem id="custom" textValue={t('settings.access.presetCustom')}>
                     {t('settings.access.presetCustom')}
                   </PickerItem>
                 </Picker>
-                {preset === 'custom' ? (
-                  <>
-                    <TextField
-                      label={t('settings.access.grantPluginIdLabel')}
-                      isRequired
-                      value={pluginKey}
-                      onChange={setPluginKey}
-                      styles={style({ width: 'full' })}
-                    />
-                    <TextField
-                      label={t('settings.access.grantCollectionLabel')}
-                      isRequired
-                      value={collection}
-                      onChange={setCollection}
-                      styles={style({ width: 'full' })}
-                    />
-                  </>
+                {selectedPlugin === 'custom' ? (
+                  <TextField
+                    label={t('settings.access.grantPluginIdLabel')}
+                    isRequired
+                    value={customPluginKey}
+                    onChange={setCustomPluginKey}
+                    styles={style({ width: 'full' })}
+                  />
                 ) : null}
                 <TextField
-                  label={t('settings.access.grantItemOptionalLabel')}
-                  placeholder={t('settings.access.grantItemOptionalPlaceholder')}
-                  value={itemId}
-                  onChange={setItemId}
+                  label={t('settings.access.grantSubpathOptionalLabel')}
+                  placeholder={t('settings.access.grantSubpathOptionalPlaceholder')}
+                  value={subpath}
+                  onChange={setSubpath}
                   styles={style({ width: 'full' })}
                 />
               </>

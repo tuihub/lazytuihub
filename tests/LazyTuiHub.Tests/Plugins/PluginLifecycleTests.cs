@@ -162,10 +162,12 @@ public sealed class PluginLifecycleTests
         using var db = new SqlitePluginStorage(dataDir).OpenDatabase();
         db.Migrate([MigrationStep.Sql("20261213_01_init", "CREATE TABLE example (id TEXT PRIMARY KEY)")]);
         var kv = new SqliteKvStore(db);
-        var access = new PluginAccess("lazytuihub.plugin.tests.tx", new(singleSpace: true));
+        var example = ResourceNode
+            .CreateSpacePluginRoot("lazytuihub.plugin.tests.tx", new ResourceAccess(singleSpace: true))
+            .Child("example");
 
         Assert.Throws<InvalidOperationException>(() =>
-            db.Transaction(access, "example", AccessMode.Write, (connection, transaction) =>
+            db.Transaction(example, AccessMode.Write, (connection, transaction) =>
             {
                 using var write = connection.CreateCommand();
                 write.Transaction = transaction;
@@ -380,6 +382,6 @@ public sealed class PluginLifecycleTests
     private sealed class ReservedAssetsPagePlugin : IApplicationPlugin
     {
         public void Configure(PluginRegistration registration) =>
-            registration.Pages.Add(new("assets", "Reserved", "box", null, 0));
+            registration.Pages.Add(new("assets", "Reserved", "box", 0));
     }
 }

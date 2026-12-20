@@ -35,4 +35,41 @@ internal sealed class LocalPermissionProvider(IdentityStore store) : IPermission
             return [];
         return [new(ResourceUri.SpaceRoot(targetSpace), AccessMode.All), new(ResourceUri.CoreRoot, AccessMode.All)];
     }
+
+    public ValueTask<AuthorizationFlowRecord> InitiateAuthorizationAsync(
+        AuthenticatedSubject actor,
+        AuthorizationRequest request,
+        AccessRequestEnvironment environment,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Mode == AccessMode.None)
+            throw new ArgumentException("Authorization mode must not be none.", nameof(request));
+        var canonical = ResourceUri.Canonical(request.ResourceUri);
+        var now = environment.TimestampUtc;
+        return ValueTask.FromResult(
+            new AuthorizationFlowRecord(
+                Id: Guid.NewGuid().ToString("N"),
+                Status: AuthorizationFlowStatus.Approved,
+                ResourceUri: canonical,
+                Mode: request.Mode,
+                IsDeny: request.IsDeny,
+                RequesterPrincipalId: actor.PrincipalId,
+                RequesterDisplayName: actor.DisplayName,
+                TargetSubject: string.IsNullOrWhiteSpace(request.TargetSubject)
+                    ? actor.Username
+                    : request.TargetSubject.Trim(),
+                SubjectKind: GrantControlPolicy.NormalizeSubjectKind(request.SubjectKind),
+                Reason: request.Reason,
+                ResolutionNote: "Approved automatically in local workspace mode.",
+                ExternalUrl: null,
+                CreatedAt: now,
+                UpdatedAt: now,
+                ResolvedAt: now,
+                ResolvedBy: ProviderId
+            )
+        );
+    }
 }

@@ -47,6 +47,33 @@ public static class HostMigrations
             """
         ),
         MigrationStep.Code("20261215_01_identity_spaces", ApplyIdentitySpacesMigration),
+        MigrationStep.Sql(
+            "20261220_01_authorization_flows",
+            """
+            CREATE TABLE IF NOT EXISTS _sys_access_auth_flows (
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                uri TEXT NOT NULL,
+                mode INTEGER NOT NULL,
+                is_deny INTEGER NOT NULL,
+                requester_principal_id TEXT NOT NULL,
+                requester_display_name TEXT NOT NULL,
+                target_subject TEXT NOT NULL,
+                subject_kind TEXT NOT NULL,
+                reason TEXT,
+                resolution_note TEXT,
+                external_url TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                resolved_at INTEGER,
+                resolved_by TEXT
+            );
+            CREATE INDEX IF NOT EXISTS ix_sys_access_auth_flows_status_updated
+                ON _sys_access_auth_flows (status, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS ix_sys_access_auth_flows_requester
+                ON _sys_access_auth_flows (requester_principal_id, updated_at DESC);
+            """
+        ),
     ];
 
     private static void ApplyIdentitySpacesMigration(DbConnection connection, DbTransaction transaction)

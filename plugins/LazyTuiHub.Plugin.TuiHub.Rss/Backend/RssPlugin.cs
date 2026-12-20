@@ -50,10 +50,12 @@ internal sealed class RssPlugin : IApplicationPlugin
                 """
             ),
         ]);
-        var kv = new SqliteKvStore(db).Scoped(registration.Access);
+        var feedsNode = registration.SpaceNode.Child(RssStore.CollectionName);
+        var detailsNode = registration.SpaceNode.Child(RssDetails.ResourceName);
+        var kv = new SqliteKvStore(db).Scoped(registration.SpaceNode);
 
-        registration.Services.AddSingleton(_ => new RssStore(db, registration.Access));
-        registration.Services.AddSingleton(_ => new RssDetails(kv, retention, TimeProvider.System));
+        registration.Services.AddSingleton(_ => new RssStore(db, feedsNode));
+        registration.Services.AddSingleton(_ => new RssDetails(kv, retention, TimeProvider.System, detailsNode));
         registration.Services.AddSingleton(services => new RssOperations(
             services.GetRequiredService<IWorkflowExecutor>(),
             interval
@@ -63,7 +65,7 @@ internal sealed class RssPlugin : IApplicationPlugin
             services.GetRequiredService<RssStore>(),
             services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
             services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RssApplication>>(),
-            services.GetRequiredService<IResourceAccess>(),
+            feedsNode,
             services.GetService<IWebEventBroadcaster>()
         ));
         registration.Services.AddSingleton(services => new FeedSubscriptions(

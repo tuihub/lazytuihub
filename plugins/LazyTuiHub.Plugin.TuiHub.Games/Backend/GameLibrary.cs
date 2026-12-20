@@ -7,13 +7,20 @@ namespace LazyTuiHub.Plugin.TuiHub.Games;
 
 internal sealed partial class GameLibrary(
     PluginSqliteDatabase db,
-    IPluginAccess access,
+    ResourceNode spaceNode,
     GameIdIndex index,
     IWebEventBroadcaster? broadcaster = null
 ) : IGameReferenceLookup
 {
     private const string Collection = GamesPlugin.Group;
     private const string GameId = "$id";
+
+    private readonly ResourceNode gamesNode = spaceNode.Child(Collection);
+    private readonly ResourceNode originsNode = spaceNode.Child(ConnectionsResource);
+
+    internal ResourceNode GamesNode => gamesNode;
+    internal ResourceNode OriginsNode => originsNode;
+    public string CurrentSpace => gamesNode.CurrentSpace;
 
     internal static (MigrationStep Versioned, RepeatableMigration View) Schema()
     {
@@ -73,17 +80,17 @@ internal sealed partial class GameLibrary(
         return (versioned, view);
     }
 
-    public bool CanAddGames => access.Allows(Collection, AccessMode.Read | AccessMode.Write);
+    public bool CanAddGames => gamesNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditGame(string id) => access.Allows(Collection, AccessMode.Read | AccessMode.Write, id);
+    public bool CanEditGame(string id) => gamesNode.Child(id).Allows(AccessMode.Read | AccessMode.Write);
 
     public (string Id, string Title)? FindBySource(string provider, string externalId)
     {
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(externalId))
             return null;
-        if (!access.Allows(Collection, AccessMode.Read))
+        if (!gamesNode.Allows(AccessMode.Read))
             return null;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(gamesNode);
         using var command = Command(connection, null, ("$provider", provider.Trim()), ("$ext", externalId.Trim()));
         command.CommandText = """
             SELECT l.id, l.title, l.categories
@@ -106,12 +113,14 @@ internal sealed partial class GameLibrary(
         if (!reader.Read())
             return null;
         var entry = ReadEntry(reader);
-        return access.Allows(Collection, AccessMode.Read, entry.Id) ? (entry.Id, entry.Title) : null;
+        return gamesNode.Child(entry.Id).Allows(AccessMode.Read) ? (entry.Id, entry.Title) : null;
     }
 
     public GameEntry Add(string title)
     {
-        var entry = db.TransactionScoped(access, (connection, transaction) => Insert(connection, transaction, title));
+        var entry = db.TransactionScoped(gamesNode, (connection, transaction) =>
+            Insert(connection, transaction, title)
+        );
         NotifyChanged("add");
         return entry;
     }
@@ -120,7 +129,7 @@ internal sealed partial class GameLibrary(
     {
         if (string.IsNullOrWhiteSpace(metadata.Provider) || string.IsNullOrWhiteSpace(metadata.ExternalId))
             throw new ArgumentException("Source metadata needs a provider and an external ID.", nameof(metadata));
-        var entry = db.TransactionScoped(access, (connection, transaction) =>
+        var entry = db.TransactionScoped(gamesNode, (connection, transaction) =>
         {
             var id = target ?? FindSingleBinding(connection, transaction, metadata);
             var saved = id is null
@@ -147,7 +156,7 @@ internal sealed partial class GameLibrary(
 
     private string? FindSingleBinding(DbConnection connection, DbTransaction transaction, GameMetadata metadata)
     {
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        gamesNode.Require(AccessMode.Read | AccessMode.Write);
         using var command = Command(
             connection,
             transaction,
@@ -170,12 +179,12 @@ internal sealed partial class GameLibrary(
 
     public IReadOnlyList<GameEntry> List()
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(gamesNode);
         using var command = Command(
             connection,
             null,
-            ("$ids", access.ReadableChildrenJson(Collection)),
-            ("$excluded", access.ExcludedChildrenJson(Collection))
+            ("$ids", gamesNode.ReadableChildrenJson()),
+            ("$excluded", gamesNode.ExcludedChildrenJson())
         );
         command.CommandText = """
             SELECT id,title,categories FROM library WHERE account=$account
@@ -192,9 +201,12 @@ internal sealed partial class GameLibrary(
 
     public GameDetails Show(string id)
     {
-        using var connection = db.OpenScoped(access);
+        var gameNode = gamesNode.Child(id);
+        if (!gameNode.Allows(AccessMode.Read))
+            throw new KeyNotFoundException("The game does not exist.");
+        using var connection = db.OpenScoped(gameNode);
         using var transaction = connection.BeginTransaction();
-        var entry = Get(connection, transaction, id, AccessMode.Read);
+        var entry = ReadGame(connection, transaction, id);
         using var sourcesCommand = Command(connection, transaction, (GameId, id));
         sourcesCommand.CommandText =
             "SELECT metadata FROM sources WHERE account=$account AND game=$id ORDER BY provider,external_id";
@@ -213,7 +225,7 @@ internal sealed partial class GameLibrary(
     {
         if (title is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        var updated = db.TransactionScoped(access, (connection, transaction) =>
+        var updated = db.TransactionScoped(gamesNode, (connection, transaction) =>
         {
             var entry = Get(connection, transaction, id, AccessMode.Write);
             var categories = entry.Categories.ToHashSet(StringComparer.Ordinal);
@@ -251,7 +263,7 @@ internal sealed partial class GameLibrary(
     {
         if (string.IsNullOrWhiteSpace(session.Device) || session.Duration < TimeSpan.Zero)
             throw new ArgumentException("A play session needs a device and a nonnegative duration.", nameof(session));
-        db.TransactionScoped(access, (connection, transaction) =>
+        db.TransactionScoped(gamesNode, (connection, transaction) =>
         {
             _ = Get(connection, transaction, id, AccessMode.Write);
             using var command = Command(
@@ -272,7 +284,7 @@ internal sealed partial class GameLibrary(
     private GameEntry Insert(DbConnection connection, DbTransaction transaction, string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        gamesNode.Require(AccessMode.Read | AccessMode.Write);
         var id = Guid.NewGuid().ToString("N");
         using var command = Command(connection, transaction, (GameId, id), ("$title", title));
         command.CommandText = "INSERT INTO library(account,id,title) VALUES ($account,$id,$title)";
@@ -282,14 +294,28 @@ internal sealed partial class GameLibrary(
 
     private GameEntry Get(DbConnection connection, DbTransaction transaction, string id, AccessMode mode)
     {
-        Require(id, AccessMode.Read | mode);
+        var gameNode = gamesNode.Child(id);
+        if (mode == AccessMode.Read)
+        {
+            if (!gameNode.Allows(AccessMode.Read))
+                throw new KeyNotFoundException("The game does not exist.");
+        }
+        else
+        {
+            gameNode.Require(AccessMode.Read | mode);
+        }
+        return ReadGame(connection, transaction, id);
+    }
+
+    private GameEntry ReadGame(DbConnection connection, DbTransaction transaction, string id)
+    {
         using var command = Command(connection, transaction, (GameId, id));
         command.CommandText = "SELECT id,title,categories FROM library WHERE account=$account AND id=$id";
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadEntry(reader) : throw new KeyNotFoundException("The game does not exist.");
     }
 
-    private void Require(string id, AccessMode mode) => access.Require(Collection, mode, id);
+    private void Require(string id, AccessMode mode) => gamesNode.Child(id).Require(mode);
 
     private static GameEntry ReadEntry(DbDataReader reader) =>
         new(
@@ -315,7 +341,7 @@ internal sealed partial class GameLibrary(
     {
         var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.AddValue("$account", access.CurrentSpace);
+        command.AddValue("$account", CurrentSpace);
         foreach (var (name, value) in values)
             command.AddValue(name, value);
         return command;

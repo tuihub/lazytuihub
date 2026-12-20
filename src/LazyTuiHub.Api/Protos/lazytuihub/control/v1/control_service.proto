@@ -103,6 +103,39 @@ service ControlService {
     };
   }
 
+  // Initiates an asynchronous authorization flow for a canonical resource URI,
+  // delegated to the active permission provider.
+  rpc InitiateAuthorizationFlow(InitiateAuthorizationFlowRequest) returns (InitiateAuthorizationFlowResponse) {
+    option (google.api.http) = {
+      post: "/v1/authorizations:initiateAuthorizationFlow"
+      body: "*"
+    };
+  }
+
+  // Queries in-flight and historical authorization flows visible to the caller.
+  rpc QueryAuthorizationFlows(QueryAuthorizationFlowsRequest) returns (QueryAuthorizationFlowsResponse) {
+    option (google.api.http) = {
+      get: "/v1/authorizations:queryAuthorizationFlows"
+    };
+  }
+
+  // Approves, denies, or cancels a pending authorization flow.
+  rpc ResolveAuthorizationFlow(ResolveAuthorizationFlowRequest) returns (ResolveAuthorizationFlowResponse) {
+    option (google.api.http) = {
+      post: "/v1/authorizations:resolveAuthorizationFlow"
+      body: "*"
+    };
+  }
+
+  // Inspects a LazyTuiHub resource URI for developer diagnostics, returning
+  // reflected owning node metadata, effective permissions, covering grants,
+  // resolved deep-link path, and related capability groups.
+  rpc InspectResource(InspectResourceRequest) returns (InspectResourceResponse) {
+    option (google.api.http) = {
+      get: "/v1/resources:inspectResource"
+    };
+  }
+
   // Probes configured worker peers and returns the primary coordinator's and
   // peers' resources and exported packet operations.
   rpc InspectCluster(InspectClusterRequest) returns (InspectClusterResponse) {
@@ -263,12 +296,12 @@ message WebResourceLinkSummary {
   // Output only. Identifier of the active plugin whose page renders matching
   // resource URIs.
   string viewer_plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Compact plugin key segment matched in
-  // `lazytuihub://<space>/<pluginKey>/...`.
-  string plugin_key = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Relative resource path pattern such as `games/{id}` or
-  // `calendars/{calendar}/events/{event}`.
-  string resource_pattern = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resource scope: `space` (`lazytuihub://<space>/...`) or
+  // `global` (`lazytuihub://core/...`).
+  string scope = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Full path pattern after authority such as
+  // `tuihub.games/games/{id}` or `plugins/tuihub.games/config`.
+  string path_pattern = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Target page identifier owned by `viewer_plugin_id`.
   string page_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Relative sub-path or query template appended to
@@ -1221,4 +1254,163 @@ message FilesystemEntry {
   string display_name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Full filesystem path of the directory.
   string path = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Summary of an in-flight or historical authorization flow managed by the
+// active permission provider.
+message AuthorizationFlowInfo {
+  // Output only. Stable authorization flow identifier.
+  string flow_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Current flow status: `pending`, `approved`, `denied`,
+  // `cancelled`, or `expired`.
+  string status = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Canonical LazyTuiHub resource URI targeted by this flow.
+  string resource_uri = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Requested permission mode (`read`, `write`, `read-write`,
+  // `manage`, or `all`).
+  string mode = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether the flow targets an explicit deny rule.
+  bool denied = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Principal identifier that initiated this flow.
+  string requester_principal_id = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Display name of the requester.
+  string requester_display_name = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Target user or group identifier receiving the rule.
+  string target_subject = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Target subject category: `principal` or `group`.
+  string subject_kind = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional human-readable rationale provided by the requester.
+  string reason = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional decision note recorded when resolved.
+  string resolution_note = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Optional external approval URI provided by third-party
+  // permission providers.
+  string external_uri = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Time when this flow was initiated.
+  google.protobuf.Timestamp create_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Time when this flow was last updated.
+  google.protobuf.Timestamp update_time = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Time when this flow reached a terminal status, if resolved.
+  google.protobuf.Timestamp resolve_time = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Actor or provider identifier that resolved this flow.
+  string resolver = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InitiateAuthorizationFlow.
+message InitiateAuthorizationFlowRequest {
+  // Required. Canonical LazyTuiHub resource URI to request or delegate access
+  // for.
+  string resource_uri = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Requested permission mode (`read`, `write`, `read-write`,
+  // `manage`, or `all`).
+  string mode = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Target user or group identifier. Omit to request access for the
+  // current caller.
+  string target_subject = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Target subject category: `principal` (default) or `group`.
+  string subject_kind = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. When true, requests an explicit deny rule instead of allow.
+  bool denied = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Human-readable justification shown to approvers.
+  string reason = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Provider-specific key-value context passed to the active
+  // permission provider.
+  map<string, string> metadata = 7 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for InitiateAuthorizationFlow.
+message InitiateAuthorizationFlowResponse {
+  // Output only. Resulting authorization flow record and status.
+  AuthorizationFlowInfo flow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for QueryAuthorizationFlows.
+message QueryAuthorizationFlowsRequest {
+  // Optional. Filter by status: `pending`, `approved`, `denied`, `cancelled`,
+  // or `expired`.
+  string status = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Filter to flows whose target URI is covered by this prefix URI.
+  string resource_uri_prefix = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. When true, returns only pending flows the caller can approve.
+  bool approver_pending_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Optional. Maximum number of flows to return.
+  int32 limit = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for QueryAuthorizationFlows.
+message QueryAuthorizationFlowsResponse {
+  // Output only. Matching authorization flows ordered by update time descending.
+  repeated AuthorizationFlowInfo flows = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ResolveAuthorizationFlow.
+message ResolveAuthorizationFlowRequest {
+  // Required. Identifier of the pending authorization flow to resolve.
+  string flow_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Required. Resolution action: `approve`, `deny`, or `cancel`.
+  string action = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional. Human-readable note explaining the decision.
+  string note = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response for ResolveAuthorizationFlow.
+message ResolveAuthorizationFlowResponse {
+  // Output only. Updated authorization flow record after applying the decision.
+  AuthorizationFlowInfo flow = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Reflected owning resource node metadata discovered in developer diagnostics.
+message ReflectedResourceNodeSummary {
+  // Output only. Template path after the authority segment.
+  string template_path = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Scope: `space` or `global`.
+  string scope = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier, if owned by a plugin.
+  string owner_plugin_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. CLR type declaring or holding the reflected node.
+  string source_type = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Field, property, or link identifier holding the reflected node.
+  string member = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Grant rule that covers an inspected resource URI.
+message ResourceDebugGrantInfo {
+  // Output only. Grant rule resource URI.
+  string uri = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective allowed modes on this rule.
+  string allow_mode = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective denied modes on this rule.
+  string deny_mode = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for InspectResource.
+message InspectResourceRequest {
+  // Required. Canonical or deep-link LazyTuiHub URI to inspect.
+  string uri = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response for InspectResource.
+message InspectResourceResponse {
+  // Output only. Canonical RFC 3986 resource URI without query or fragment.
+  string canonical_uri = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Authority segment (`core` or workspace space identifier).
+  string authority = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Decoded path segments after authority.
+  repeated string path_segments = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Scope: `space` or `global`.
+  string scope = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Owning plugin identifier if resolved from a plugin subtree.
+  string owner_plugin_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Nearest reflected `ResourceNode` covering this URI, if found.
+  ReflectedResourceNodeSummary matched_node = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Unmatched trailing segments below `matched_node`.
+  repeated string remaining_segments = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Effective permission mode for the caller on this URI.
+  string effective_mode = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Active grant rules covering this URI.
+  repeated ResourceDebugGrantInfo covering_grants = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Resolved Web UI view path for this URI, if any.
+  string resolved_view_path = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Interactive capability groups belonging to `owner_plugin_id`.
+  repeated string related_capability_groups = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

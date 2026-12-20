@@ -804,6 +804,7 @@ export function AccountSettingsTab({ bootstrap }: AccountSettingsTabProps) {
         {activeDialog === 'grant' ? (
           <GrantAccessDialog
             spaceId={session.space}
+            activePluginIds={bootstrap.activePluginIds}
             canManageSpaceGrants={Boolean(access?.canManageSpaceGrants)}
             supportsGroups={access?.permissionProviderId === 'group-policy'}
             ownedDevices={access?.ownedDevices ?? []}

@@ -4,79 +4,69 @@ namespace LazyTuiHub.Sdk.Sqlite;
 
 public static class SqliteAccessExtensions
 {
-    public static SqliteConnection Open(
-        this PluginSqliteDatabase database,
-        IPluginAccess access,
-        string collection,
-        AccessMode mode,
-        string? itemId = null
-    )
+    public static SqliteConnection Open(this PluginSqliteDatabase database, ResourceNode node, AccessMode mode)
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        access.Require(collection, mode, itemId);
+        ArgumentNullException.ThrowIfNull(node);
+        node.Require(mode);
         return database.Open();
     }
 
-    public static SqliteConnection OpenScoped(this PluginSqliteDatabase database, IPluginAccess access)
+    public static SqliteConnection OpenScoped(this PluginSqliteDatabase database, ResourceNode node)
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        _ = access.CurrentSpace;
+        ArgumentNullException.ThrowIfNull(node);
+        _ = node.CurrentSpace;
         return database.Open();
     }
 
     public static T Transaction<T>(
         this PluginSqliteDatabase database,
-        IPluginAccess access,
-        string collection,
+        ResourceNode node,
         AccessMode mode,
-        Func<SqliteConnection, SqliteTransaction, T> work,
-        string? itemId = null
+        Func<SqliteConnection, SqliteTransaction, T> work
     )
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        access.Require(collection, mode, itemId);
+        ArgumentNullException.ThrowIfNull(node);
+        node.Require(mode);
         return database.Transaction(work);
     }
 
     public static void Transaction(
         this PluginSqliteDatabase database,
-        IPluginAccess access,
-        string collection,
+        ResourceNode node,
         AccessMode mode,
-        Action<SqliteConnection, SqliteTransaction> work,
-        string? itemId = null
+        Action<SqliteConnection, SqliteTransaction> work
     )
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        access.Require(collection, mode, itemId);
+        ArgumentNullException.ThrowIfNull(node);
+        node.Require(mode);
         database.Transaction(work);
     }
 
     public static T TransactionScoped<T>(
         this PluginSqliteDatabase database,
-        IPluginAccess access,
+        ResourceNode node,
         Func<SqliteConnection, SqliteTransaction, T> work
     )
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        _ = access.CurrentSpace;
+        ArgumentNullException.ThrowIfNull(node);
+        _ = node.CurrentSpace;
         return database.Transaction(work);
     }
 
     public static void TransactionScoped(
         this PluginSqliteDatabase database,
-        IPluginAccess access,
+        ResourceNode node,
         Action<SqliteConnection, SqliteTransaction> work
     )
     {
         ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(access);
-        _ = access.CurrentSpace;
+        ArgumentNullException.ThrowIfNull(node);
+        _ = node.CurrentSpace;
         database.Transaction(work);
     }
 }

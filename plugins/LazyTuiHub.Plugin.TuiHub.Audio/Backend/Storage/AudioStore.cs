@@ -11,7 +11,7 @@ namespace LazyTuiHub.Plugin.TuiHub.Audio;
 
 internal sealed partial class AudioStore(
     PluginSqliteDatabase db,
-    IPluginAccess access,
+    ResourceNode spaceNode,
     IEnumerable<IAudioScanner> scanners,
     IEnumerable<IAudioCatalog> catalogs,
     IEnumerable<AudioAccountProvider> accountProviders,
@@ -30,6 +30,8 @@ internal sealed partial class AudioStore(
     private const string TitleCol = "title";
     private const string WorkIdCol = "work_id";
 
+    private readonly ResourceNode worksNode = spaceNode.Child(Collection);
+    private readonly ResourceNode originsNode = spaceNode.Child(OriginsCollection);
     private readonly IAudioScanner[] scannerList = scanners.ToArray();
     private readonly IAudioCatalog[] catalogList = catalogs
         .OrderBy(c => c.ProviderId, StringComparer.Ordinal)
@@ -40,19 +42,18 @@ internal sealed partial class AudioStore(
 
     public IReadOnlyList<IAudioCatalog> Catalogs => catalogList;
 
-    public bool CanEditLibrary => access.Allows(Collection, AccessMode.Read | AccessMode.Write);
+    public bool CanEditLibrary => worksNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    public bool CanManageAudioOrigins => access.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
+    public bool CanManageAudioOrigins => originsNode.Allows(AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditWork(string workId) => access.Allows(Collection, AccessMode.Read | AccessMode.Write, workId);
+    public bool CanEditWork(string workId) => worksNode.Child(workId).Allows(AccessMode.Read | AccessMode.Write);
 
-    public string ResourceUriForWork(string workId) => access.ResourceUriFor(Collection, workId);
+    public string ResourceUriForWork(string workId) => worksNode.Child(workId).ResolveUri();
 
     public AudioInspection InspectLibrary()
     {
         var works = FetchReadableWorks();
-        var origins =
-            CanManageAudioOrigins || access.Allows(OriginsCollection, AccessMode.Read) ? FetchConnections() : [];
+        var origins = CanManageAudioOrigins || originsNode.Allows(AccessMode.Read) ? FetchConnections() : [];
         var playlists = FetchPlaylists();
 
         var categories = works
@@ -152,8 +153,11 @@ internal sealed partial class AudioStore(
 
     public AudioWorkRecord InspectWork(string workId)
     {
-        using var conn = db.Open(access, Collection, AccessMode.Read, workId);
-        return LoadSingleWork(conn, null, workId) ?? throw new KeyNotFoundException("Audio work not found.");
+        var workNode = worksNode.Child(workId);
+        if (!workNode.Allows(AccessMode.Read))
+            throw new KeyNotFoundException(WorkNotFoundMessage);
+        using var conn = db.OpenScoped(workNode);
+        return LoadSingleWork(conn, null, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
     }
 
     public (AudioAttachmentRecord Attachment, ScriptParser.ParsedScript Script) ReadScriptAttachment(
@@ -169,7 +173,7 @@ internal sealed partial class AudioStore(
 
     public TrackMediaLocation ResolveTrackMedia(string trackId)
     {
-        using var conn = db.OpenScoped(access);
+        using var conn = db.OpenScoped(worksNode);
         using var cmd = Cmd(
             conn,
             null,
@@ -183,13 +187,17 @@ internal sealed partial class AudioStore(
         var workId = reader.GetString(reader.GetOrdinal(WorkIdCol));
         var format = reader.GetString(reader.GetOrdinal("format"));
         var path = reader.GetString(reader.GetOrdinal("file_path"));
-        access.Require(Collection, AccessMode.Read, workId);
+        if (!worksNode.Child(workId).Allows(AccessMode.Read))
+            throw new KeyNotFoundException("Audio track not found.");
         return new TrackMediaLocation(trackId, workId, format, path);
     }
 
     public CoverMediaLocation ResolveWorkCover(string workId)
     {
-        using var conn = db.Open(access, Collection, AccessMode.Read, workId);
+        var workNode = worksNode.Child(workId);
+        if (!workNode.Allows(AccessMode.Read))
+            throw new KeyNotFoundException("Cover image not found.");
+        using var conn = db.OpenScoped(workNode);
         using var cmd = Cmd(
             conn,
             null,
@@ -204,7 +212,7 @@ internal sealed partial class AudioStore(
 
     public AttachmentMediaLocation ResolveAttachmentFile(string attachmentId)
     {
-        using var conn = db.OpenScoped(access);
+        using var conn = db.OpenScoped(worksNode);
         using var cmd = Cmd(
             conn,
             null,
@@ -220,7 +228,8 @@ internal sealed partial class AudioStore(
             throw new KeyNotFoundException("Audio attachment not found.");
 
         var attachment = ReadAttachmentRow(reader);
-        access.Require(Collection, AccessMode.Read, attachment.WorkId);
+        if (!worksNode.Child(attachment.WorkId).Allows(AccessMode.Read))
+            throw new KeyNotFoundException("Audio attachment not found.");
         return new AttachmentMediaLocation(attachment);
     }
 
@@ -337,9 +346,9 @@ internal sealed partial class AudioStore(
 
     private AudioWorkRecord[] FetchReadableWorks()
     {
-        using var conn = db.OpenScoped(access);
-        var readableIds = access.ReadableChildrenJson(Collection);
-        var excludedIds = access.ExcludedChildrenJson(Collection);
+        using var conn = db.OpenScoped(worksNode);
+        var readableIds = worksNode.ReadableChildrenJson();
+        var excludedIds = worksNode.ExcludedChildrenJson();
         var shells = new List<WorkShell>();
         using (
             var cmd = Cmd(
@@ -829,6 +838,7 @@ internal sealed partial class AudioStore(
     {
         var activeProviders = accountProviderList.ToDictionary(p => p.Id, StringComparer.Ordinal);
         return ReadRows(
+            originsNode,
             """
             SELECT c.id, c.provider, c.external_id, c.local, c.root_path, c.label, c.credential, c.last_synced,
                    (SELECT COUNT(*) FROM observations o WHERE o.account = c.account AND o.connection_id = c.id AND o.present = 1) AS work_count
@@ -865,6 +875,7 @@ internal sealed partial class AudioStore(
 
     private List<AudioPlaylistRecord> FetchPlaylists() =>
         ReadRows(
+            worksNode,
             "SELECT id, name, description, track_ids, updated_at FROM playlists WHERE account = $acct ORDER BY name",
             reader => new AudioPlaylistRecord(
                 Id: reader.GetString(reader.GetOrdinal("id")),
@@ -875,9 +886,9 @@ internal sealed partial class AudioStore(
             )
         );
 
-    private List<T> ReadRows<T>(string sql, Func<DbDataReader, T> map)
+    private List<T> ReadRows<T>(ResourceNode scopeNode, string sql, Func<DbDataReader, T> map)
     {
-        using var conn = db.OpenScoped(access);
+        using var conn = db.OpenScoped(scopeNode);
         using var cmd = Cmd(conn, null, sql);
         using var reader = cmd.ExecuteReader();
         var items = new List<T>();
@@ -895,7 +906,7 @@ internal sealed partial class AudioStore(
             return;
         try
         {
-            AudioCalendarSync.RecordCompletedWork(services, access.CurrentSpace, work, finishedAt);
+            AudioCalendarSync.RecordCompletedWork(services, worksNode, work, finishedAt);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -975,7 +986,7 @@ internal sealed partial class AudioStore(
         DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Audio.Bindings", access.CurrentSpace, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Audio.Bindings", originsNode.CurrentSpace, provider, externalId);
 
     [SuppressMessage(
         "Security",
@@ -992,7 +1003,7 @@ internal sealed partial class AudioStore(
         var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
-        cmd.AddValue(AccountKey, access.CurrentSpace);
+        cmd.AddValue(AccountKey, worksNode.CurrentSpace);
         cmd.AddValues(values);
         return cmd;
     }

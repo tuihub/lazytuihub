@@ -418,9 +418,16 @@ internal sealed class AccountAuthority
                 "Direct resource grants are disabled by the active permission provider."
             );
 
-        var normalizedKind = NormalizeSubjectKind(subjectKind);
+        var normalizedKind = GrantControlPolicy.NormalizeSubjectKind(subjectKind);
         var canonical = ResourceUri.Canonical(uri.Trim());
-        if (!TryResolveGrantControl(canonical, out var controlUri, out var controlMode, out var scopedAccount))
+        if (
+            !GrantControlPolicy.TryResolveControl(
+                canonical,
+                out var controlUri,
+                out var controlMode,
+                out var scopedAccount
+            )
+        )
             throw new AccessDeniedException();
         if (!CanControlGrant(actor, controlUri, controlMode, scopedAccount, authContext))
             throw new AccessDeniedException();
@@ -699,7 +706,14 @@ internal sealed class AccountAuthority
         var results = new List<IssuedGrantRecord>();
         foreach (var rule in store.ListAllPolicyRules())
         {
-            if (!TryResolveGrantControl(rule.Uri, out var controlUri, out var controlMode, out var scopedSpace))
+            if (
+                !GrantControlPolicy.TryResolveControl(
+                    rule.Uri,
+                    out var controlUri,
+                    out var controlMode,
+                    out var scopedSpace
+                )
+            )
                 continue;
             if (scopedSpace is not null && !string.Equals(scopedSpace, actor.Space, StringComparison.Ordinal))
                 continue;
@@ -804,42 +818,80 @@ internal sealed class AccountAuthority
             );
     }
 
-    private static bool TryResolveGrantControl(
-        string uri,
-        out string controlUri,
-        out AccessMode controlMode,
-        out string? scopedSpace
+    public ValueTask<AuthorizationFlowRecord> InitiateAuthorizationAsync(
+        AccessPrincipal actor,
+        AuthorizationRequest request,
+        AuthenticatedContext? authContext = null,
+        CancellationToken cancellationToken = default
     )
     {
-        scopedSpace = null;
-        controlMode = AccessMode.Manage;
-        string[] segments;
-        try
+        var (subject, env) = ResolveActorContext(actor, authContext);
+        return activePermissionProvider.InitiateAuthorizationAsync(subject, request, env, cancellationToken);
+    }
+
+    public ValueTask<IReadOnlyList<AuthorizationFlowRecord>> ListAuthorizationFlowsAsync(
+        AccessPrincipal actor,
+        AuthorizationFlowQuery query,
+        AuthenticatedContext? authContext = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var (subject, env) = ResolveActorContext(actor, authContext);
+        return activePermissionProvider.ListAuthorizationFlowsAsync(subject, query, env, cancellationToken);
+    }
+
+    public ValueTask<AuthorizationFlowRecord?> GetAuthorizationFlowAsync(
+        AccessPrincipal actor,
+        string flowId,
+        AuthenticatedContext? authContext = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var (subject, env) = ResolveActorContext(actor, authContext);
+        return activePermissionProvider.GetAuthorizationFlowAsync(subject, flowId, env, cancellationToken);
+    }
+
+    public ValueTask<AuthorizationFlowRecord> ResolveAuthorizationFlowAsync(
+        AccessPrincipal actor,
+        string flowId,
+        AuthorizationDecision decision,
+        AuthenticatedContext? authContext = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var (subject, env) = ResolveActorContext(actor, authContext);
+        return activePermissionProvider.ResolveAuthorizationFlowAsync(
+            subject,
+            flowId,
+            decision,
+            env,
+            cancellationToken
+        );
+    }
+
+    private (AuthenticatedSubject Subject, AccessRequestEnvironment Environment) ResolveActorContext(
+        AccessPrincipal actor,
+        AuthenticatedContext? authContext
+    )
+    {
+        var env = authContext?.Environment
+            ?? new AccessRequestEnvironment(IPAddress.Loopback, clock.GetUtcNow(), IsHttps: AccessEnabled);
+        if (!AccessEnabled)
         {
-            segments = ResourceUri.Segments(uri);
+            return (
+                new AuthenticatedSubject(
+                    actor.User,
+                    actor.User,
+                    actor.DisplayName ?? "Local",
+                    PrincipalKind.User,
+                    actor.MaxMode,
+                    DefaultSpace: actor.Space
+                ),
+                env
+            );
         }
-        catch (ArgumentException)
-        {
-            controlUri = string.Empty;
-            return false;
-        }
-        switch (segments)
-        {
-            case [var space, ..] when ResourceUri.IsSpaceId(space):
-                controlUri = ResourceUri.SpaceRoot(space);
-                scopedSpace = space;
-                return true;
-            case [ResourceUri.CoreAuthority, "devices", var device, ..]:
-                controlUri = ResourceUri.DeviceRoot(device);
-                return true;
-            case [ResourceUri.CoreAuthority, "system", ..]:
-                controlUri = UsersUri;
-                controlMode = AccessMode.Write;
-                return true;
-            default:
-                controlUri = string.Empty;
-                return false;
-        }
+        var subject = ResolveSubjectForGrantCheck(actor, authContext) ?? throw new AccessRequiredException();
+        return (subject, env);
     }
 
     private static ClientAuthDescriptor ResolvePrimaryClientDescriptor(IReadOnlyList<IAuthProvider> providers)
@@ -854,14 +906,6 @@ internal sealed class AccountAuthority
             ? providers[0].GetClientDescriptor()
             : new(ClientAuthDescriptor.NoneMode, LocalAuthProvider.ProviderId, "Local Space");
     }
-
-    private static string NormalizeSubjectKind(string subjectKind) =>
-        subjectKind.Trim().ToUpperInvariant() switch
-        {
-            "" or "PRINCIPAL" or "USER" => IdentityStore.PrincipalSubjectKind,
-            "GROUP" => IdentityStore.GroupSubjectKind,
-            _ => throw new ArgumentException("Subject kind must be 'principal' or 'group'.", nameof(subjectKind)),
-        };
 
     private static string GenerateSpaceId(string displayName)
     {

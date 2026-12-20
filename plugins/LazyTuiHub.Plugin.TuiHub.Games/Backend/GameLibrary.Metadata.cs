@@ -19,7 +19,7 @@ internal sealed partial class GameLibrary
 
     public void SetField(string id, string field, string? value)
     {
-        db.TransactionScoped(access, (connection, tx) =>
+        db.TransactionScoped(gamesNode, (connection, tx) =>
         {
             _ = Get(connection, tx, id, AccessMode.Write);
             SaveField(connection, tx, id, field, value);
@@ -36,7 +36,7 @@ internal sealed partial class GameLibrary
     {
         if (title is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        db.TransactionScoped(access, (connection, tx) =>
+        db.TransactionScoped(gamesNode, (connection, tx) =>
         {
             var current = Get(connection, tx, id, AccessMode.Write);
             if (title is not null || categories is not null)
@@ -83,7 +83,7 @@ internal sealed partial class GameLibrary
 
     public void Unlink(string id, string provider, string external)
     {
-        db.TransactionScoped(access, (connection, tx) =>
+        db.TransactionScoped(gamesNode, (connection, tx) =>
         {
             _ = Get(connection, tx, id, AccessMode.Write);
             using var cmd = Command(connection, tx, (GameId, id), ("$provider", provider), ("$external", external));
@@ -97,7 +97,7 @@ internal sealed partial class GameLibrary
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
     {
         var trimmed = query.Trim();
-        if (trimmed.Length == 0 || limit <= 0 || access.ReadableChildren(Collection) is { Length: 0 })
+        if (trimmed.Length == 0 || limit <= 0 || gamesNode.ReadableChildren() is { Length: 0 })
             return [];
         return Shelf()
             .Where(item => MatchesGameQuery(item, trimmed))
@@ -128,6 +128,6 @@ internal sealed partial class GameLibrary
         if (item.Categories.Length > 0)
             parts.Add(string.Join(", ", item.Categories));
         var subtitle = parts.Count > 0 ? string.Join(" · ", parts) : item.Summary;
-        return new("game", item.Title, access.ResourceUriFor(Collection, item.Id), subtitle);
+        return new("game", item.Title, gamesNode.Child(item.Id).ResolveUri(), subtitle);
     }
 }

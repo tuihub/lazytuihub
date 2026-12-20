@@ -9,8 +9,6 @@ LazyTuiHub 默认按 `PluginId` 为每个插件分配隔离的数据存储，不
 - `registration.PluginDataDirectory`：本地文件目录（位于 `{workspace}/plugin-data/<PluginId>`）。
 - `registration.Access`：当前数据空间与资源权限上下文（`IPluginAccess`）。
 
-> 以上对象均按插件独立创建，不会自动注册到全局依赖注入容器；请在 `Configure` 中显式传入你自己的存储服务。
-
 ## SQL
 
 本节以 `LazyTuiHub.Sdk` 同包内置的 `LazyTuiHub.Sdk.Sqlite` 工具为主线演示。如果你希望使用 Dapper、linq2db、EF Core 等自有方案，可直接从 `registration.Storage` 读取隔离路径或连接信息自行建连，或直接对 `db.Open()` 返回的标准 `SqliteConnection` 接管，无需绑定 SDK 的迁移或查询工具。

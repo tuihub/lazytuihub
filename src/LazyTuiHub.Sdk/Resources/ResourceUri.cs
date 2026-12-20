@@ -24,6 +24,15 @@ public static class ResourceUri
     public static string InSpace(string plugin, string space, params string[] path) =>
         Create([ValidateSpaceId(space), PluginKey(plugin), .. path]);
 
+    public static string SpaceCore(string space, params string[] path) =>
+        Create([ValidateSpaceId(space), CoreAuthority, .. path]);
+
+    public static string SpacePage(string space, string plugin, string pageId) =>
+        Create(ValidateSpaceId(space), CoreAuthority, "pages", PluginKey(plugin), pageId);
+
+    public static string GlobalPlugin(string plugin, params string[] path) =>
+        Create([CoreAuthority, "plugins", PluginKey(plugin), .. path]);
+
     public static string DeviceRoot(string device) => Create(CoreAuthority, "devices", device);
 
     public static string DeviceJobs(string device) => Create(CoreAuthority, "devices", device, "jobs");
@@ -290,9 +299,13 @@ public static class ResourceUri
                 $"Resource URI authority '{authority}' must be '{CoreAuthority}' or a valid space ID.",
                 nameof(segments)
             );
-        if (segments.Length >= 2 && !IsPluginKey(segments[1]))
+        if (
+            segments.Length >= 2
+            && !string.Equals(segments[1], CoreAuthority, StringComparison.Ordinal)
+            && !IsPluginKey(segments[1])
+        )
             throw new ArgumentException(
-                $"Resource URI plugin segment '{segments[1]}' must be a valid plugin key.",
+                $"Resource URI segment '{segments[1]}' must be '{CoreAuthority}' or a valid plugin key.",
                 nameof(segments)
             );
     }
@@ -384,8 +397,10 @@ public static class ResourceUri
 
     private static bool IsHexDigit(char ch) => ch is (>= '0' and <= '9') or (>= 'A' and <= 'F') or (>= 'a' and <= 'f');
 
-    private static string Encode(string segment) =>
+    internal static string ValidateSegment(string segment, string paramName) =>
         segment is "" or "." or ".." || segment.Any(char.IsControl)
-            ? throw new ArgumentException("Provide a nonempty resource identifier.", nameof(segment))
-            : Uri.EscapeDataString(segment);
+            ? throw new ArgumentException("Provide a nonempty resource identifier.", paramName)
+            : segment;
+
+    private static string Encode(string segment) => Uri.EscapeDataString(ValidateSegment(segment, nameof(segment)));
 }

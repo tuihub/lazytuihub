@@ -3,7 +3,6 @@ using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Games.V1;
 using LazyTuiHub.Api.Hosting;
-using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +13,6 @@ internal sealed class GamesServiceEndpoint(
     GameConnections connections,
     GameCuration curation,
     IEnumerable<SqliteGameProvider> catalogs,
-    IResourceAccess access,
     PendingConnections pending,
     IDataProtectionProvider protection,
     ILogger<GamesServiceEndpoint> logger
@@ -184,7 +182,7 @@ internal sealed class GamesServiceEndpoint(
                     return response;
                 }
 
-                var scope = $"{access.Space}:games:catalog:{request.Provider}:{request.Query}";
+                var scope = $"{library.CurrentSpace}:games:catalog:{request.Provider}:{request.Query}";
                 var offsetText = tokens.Decode(scope, request.PageToken, "0");
                 if (!int.TryParse(offsetText, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
                     throw RpcErrors.Create(
@@ -234,7 +232,7 @@ internal sealed class GamesServiceEndpoint(
                     throw RpcErrors.Create(StatusCode.InvalidArgument, "MISSING_PROVIDER", "A provider is required.");
                 var result = await pending.StartAsync(
                     connections,
-                    access,
+                    library.CurrentSpace,
                     request.Provider,
                     request.PersonalToken ?? string.Empty,
                     context.CancellationToken
@@ -263,7 +261,7 @@ internal sealed class GamesServiceEndpoint(
                         "pendingConnections",
                         "INVALID_PENDING_CONNECTION_NAME"
                     );
-                    var status = pending.GetStatus(pendingId, access.Space);
+                    var status = pending.GetStatus(pendingId, library.CurrentSpace);
                     return new InspectPendingConnectionResponse
                     {
                         Status = status.Status,

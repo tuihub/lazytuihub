@@ -7,7 +7,7 @@ using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Articles;
 
-internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access)
+internal sealed class ArticleStore(PluginSqliteDatabase db, ResourceNode articlesNode)
 {
     internal const string CollectionName = "articles";
     internal const string SearchTableName = "articles_search";
@@ -39,12 +39,15 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
         ORDER BY julianday(published_at) DESC, sequence DESC LIMIT $count
         """;
 
+    private readonly ResourceNode articlesNode = articlesNode;
     private readonly SqliteFtsIndex search = new(db, SearchTableName);
 
+    internal ResourceNode ArticlesNode => articlesNode;
+
     public ArticleRecord Save(ArticleDraft article) =>
-        db.Transaction(access, CollectionName, AccessMode.Write, (connection, transaction) =>
+        db.Transaction(articlesNode, AccessMode.Write, (connection, transaction) =>
         {
-            var account = access.CurrentSpace;
+            var account = articlesNode.CurrentSpace;
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
@@ -86,9 +89,9 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     private void BindFilter(DbCommand command, ArticleQuery query)
     {
-        command.AddValue(AccountParameter, access.CurrentSpace);
-        command.AddValue("$allowed", access.ReadableChildrenJson(CollectionName));
-        command.AddValue("$excluded", access.ExcludedChildrenJson(CollectionName));
+        command.AddValue(AccountParameter, articlesNode.CurrentSpace);
+        command.AddValue("$allowed", articlesNode.ReadableChildrenJson());
+        command.AddValue("$excluded", articlesNode.ExcludedChildrenJson());
         command.AddValue(SourceParameter, query.Source);
         command.AddValue("$read", query.Read);
         command.AddValue(
@@ -100,7 +103,7 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     public IEnumerable<(string Source, int Articles, int Unread)> SourceCounts()
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(articlesNode);
         using var command = connection.CreateCommand();
         command.CommandText = SourceCountsSql;
         BindFilter(command, new ArticleQuery());
@@ -115,7 +118,7 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     public int Count(ArticleQuery query)
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(articlesNode);
         using var command = connection.CreateCommand();
         command.CommandText = CountSql;
         BindFilter(command, query);
@@ -124,7 +127,7 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     public IEnumerable<ArticleRecord> ReadArticles(ArticleQuery query)
     {
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(articlesNode);
         using var command = connection.CreateCommand();
         command.CommandText = ReadArticlesSql;
         BindFilter(command, query);
@@ -138,13 +141,11 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     public ArticleRecord GetArticle(string id, bool? markRead = null)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.Open(
-            access,
-            CollectionName,
-            markRead.HasValue ? AccessMode.Read | AccessMode.Write : AccessMode.Read,
-            id
-        );
+        var articleNode = articlesNode.Child(id);
+        if (!articleNode.Allows(AccessMode.Read))
+            throw new KeyNotFoundException("The article does not exist.");
+        var account = articleNode.CurrentSpace;
+        using var connection = markRead.HasValue ? db.Open(articleNode, AccessMode.Write) : db.OpenScoped(articleNode);
         using var command = connection.CreateCommand();
         if (markRead.HasValue)
         {
@@ -167,8 +168,10 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
 
     public IReadOnlyList<string> Search(string query)
     {
-        var scope = access.ReadScope(CollectionName);
-        return scope.IsEmpty ? [] : search.Search(query, access.CurrentSpace, scope.IncludedIds, scope.ExcludedIds);
+        var scope = articlesNode.ReadScope();
+        return scope.IsEmpty
+            ? []
+            : search.Search(query, articlesNode.CurrentSpace, scope.IncludedIds, scope.ExcludedIds);
     }
 
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
@@ -176,11 +179,11 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
         var trimmed = query.Trim();
         if (trimmed.Length == 0 || limit <= 0)
             return [];
-        var scope = access.ReadScope(CollectionName);
+        var scope = articlesNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(articlesNode);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, title, source
@@ -199,9 +202,9 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
                      julianday(published_at) DESC, sequence DESC
             LIMIT $limit
             """;
-        command.AddValue(AccountParameter, access.CurrentSpace);
-        command.AddValue("$allowed", access.ReadableChildrenJson(CollectionName));
-        command.AddValue("$excluded", access.ExcludedChildrenJson(CollectionName));
+        command.AddValue(AccountParameter, articlesNode.CurrentSpace);
+        command.AddValue("$allowed", articlesNode.ReadableChildrenJson());
+        command.AddValue("$excluded", articlesNode.ExcludedChildrenJson());
         command.AddValue("$like", "%" + EscapeLike(trimmed) + "%");
         command.AddValue("$fts", "\"" + trimmed.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"*");
         command.AddValue("$limit", limit);
@@ -216,7 +219,7 @@ internal sealed class ArticleStore(PluginSqliteDatabase db, IPluginAccess access
                 new(
                     "article",
                     title,
-                    access.ResourceUriFor(CollectionName, id),
+                    articlesNode.Child(id).ResolveUri(),
                     string.IsNullOrWhiteSpace(source) ? null : source
                 )
             );

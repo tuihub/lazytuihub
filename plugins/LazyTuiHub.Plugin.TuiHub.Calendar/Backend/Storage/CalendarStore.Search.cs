@@ -9,7 +9,7 @@ internal sealed partial class CalendarStore
     public IReadOnlyList<PluginSearchHit> SearchWorkspaceHits(string query, int limit)
     {
         var trimmed = query.Trim();
-        if (trimmed.Length == 0 || limit <= 0 || access.ReadableChildren(CalendarsResource) is { Length: 0 })
+        if (trimmed.Length == 0 || limit <= 0 || calendarsNode.ReadableChildren() is { Length: 0 })
             return [];
 
         var calendars = ListCalendars(new(Count: SearchCalendarScanLimit));
@@ -50,14 +50,8 @@ internal sealed partial class CalendarStore
             var calTitle = ResolveCalendarTitle(cal);
             var dateKey = ResolveAnchorDateKey(item);
             var target =
-                ResourceUri.InSpace(
-                    PluginProject.Id,
-                    access.CurrentSpace,
-                    CalendarsResource,
-                    item.CalendarId,
-                    "events",
-                    item.Id
-                ) + $"?date={Uri.EscapeDataString(dateKey)}";
+                calendarsNode.Child(item.CalendarId, "events", item.Id).ResolveUri()
+                + $"?date={Uri.EscapeDataString(dateKey)}";
             var subtitleParts = new List<string> { dateKey };
             if (!string.IsNullOrWhiteSpace(calTitle))
                 subtitleParts.Add(calTitle);
@@ -88,7 +82,7 @@ internal sealed partial class CalendarStore
                 new(
                     "calendar",
                     title,
-                    access.ResourceUriFor(CalendarsResource, cal.Id),
+                    calendarsNode.Child(cal.Id).ResolveUri(),
                     string.IsNullOrWhiteSpace(cal.Description) ? null : cal.Description
                 )
             );

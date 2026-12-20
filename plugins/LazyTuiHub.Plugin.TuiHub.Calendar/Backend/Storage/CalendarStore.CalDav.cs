@@ -21,10 +21,10 @@ internal sealed partial class CalendarStore
         string protectedSecret
     )
     {
-        var account = access.CurrentSpace;
+        var account = CurrentSpace;
         var now = DateTimeOffset.UtcNow;
 
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read | AccessMode.Write);
+        using var connection = db.Open(connectionsNode, AccessMode.Read | AccessMode.Write);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO caldav_connections (
@@ -53,12 +53,12 @@ internal sealed partial class CalendarStore
 
     public IReadOnlyList<CalDavConnectionRecord> ListCalDavConnections(string afterId = "", long count = long.MaxValue)
     {
-        var account = access.CurrentSpace;
-        var scope = access.ReadScope(ConnectionsResource);
+        var account = CurrentSpace;
+        var scope = connectionsNode.ReadScope();
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(connectionsNode);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {CalDavConnectionSelectColumns}
@@ -90,8 +90,11 @@ internal sealed partial class CalendarStore
 
     public CalDavConnectionRecord GetCalDavConnection(string connectionId)
     {
-        var account = access.CurrentSpace;
-        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read, connectionId);
+        var connectionNode = connectionsNode.Child(connectionId);
+        if (!connectionNode.Allows(AccessMode.Read))
+            throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
+        var account = connectionNode.CurrentSpace;
+        using var connection = db.OpenScoped(connectionNode);
         return ReadCalDavConnectionByIdCore(connection, null, account, connectionId)
             ?? throw CalendarException.NotFound(CalDavConnectionNotFoundReason, CalDavConnectionNotFoundMessage);
     }
@@ -99,70 +102,65 @@ internal sealed partial class CalendarStore
     public CalendarRecord UpsertCalDavCalendar(string connectionId, CalDavDiscoveredCalendar discovered)
     {
         var normalizedColor = CalendarSemantics.NormalizeColor(discovered.Color);
-        return db.Transaction(
-            access,
-            CalendarsResource,
-            AccessMode.Read | AccessMode.Write,
-            (connection, transaction) =>
+        return db.Transaction(calendarsNode, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        {
+            var account = CurrentSpace;
+            var existing = FindCalDavCalendar(connection, transaction, account, connectionId, discovered.RemoteUri);
+            var now = DateTimeOffset.UtcNow;
+
+            if (existing is not null)
             {
-                var account = access.CurrentSpace;
-                var existing = FindCalDavCalendar(connection, transaction, account, connectionId, discovered.RemoteUri);
-                var now = DateTimeOffset.UtcNow;
-
-                if (existing is not null)
-                {
-                    using var update = connection.CreateCommand();
-                    update.Transaction = transaction;
-                    update.CommandText = """
-                        UPDATE calendars
-                        SET upstream_title = $upstreamTitle,
-                            description = CASE WHEN description = '' THEN $desc ELSE description END,
-                            color = CASE WHEN color = '' THEN $color ELSE color END,
-                            remote_writable = $writable,
-                            updated_utc = $now
-                        WHERE account_id = $account AND id = $id
-                        """;
-                    update.AddValue(UpstreamTitleParam, discovered.DisplayName);
-                    update.AddValue(DescParam, discovered.Description);
-                    update.AddValue(ColorParam, normalizedColor);
-                    update.AddValue(WritableParam, discovered.Writable ? 1 : 0);
-                    update.AddValue(NowParam, FormatUtc(now));
-                    update.AddValue(AccountParam, account);
-                    update.AddValue(IdParam, existing.Id);
-                    update.ExecuteNonQuery();
-                    return ReadCalendarByIdCore(connection, transaction, account, existing.Id)!;
-                }
-
-                var id = Guid.NewGuid().ToString("D");
-                using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
-                    INSERT INTO calendars (
-                        id, account_id, source_kind, upstream_title, user_title_override,
-                        localized_titles_json, description, color, time_zone, visible,
-                        caldav_connection_id, remote_uri, remote_ctag, remote_writable,
-                        created_utc, updated_utc
-                    ) VALUES (
-                        $id, $account, $kind, $upstreamTitle, '',
-                        '{}', $desc, $color, 'UTC', 1,
-                        $connId, $remoteUri, '', $writable,
-                        $now, $now
-                    )
+                using var update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText = """
+                    UPDATE calendars
+                    SET upstream_title = $upstreamTitle,
+                        description = CASE WHEN description = '' THEN $desc ELSE description END,
+                        color = CASE WHEN color = '' THEN $color ELSE color END,
+                        remote_writable = $writable,
+                        updated_utc = $now
+                    WHERE account_id = $account AND id = $id
                     """;
-                insert.AddValue(IdParam, id);
-                insert.AddValue(AccountParam, account);
-                insert.AddValue("$kind", (int)CalendarSourceKind.Caldav);
-                insert.AddValue(UpstreamTitleParam, discovered.DisplayName);
-                insert.AddValue(DescParam, discovered.Description);
-                insert.AddValue(ColorParam, normalizedColor);
-                insert.AddValue(ConnIdParam, connectionId);
-                insert.AddValue("$remoteUri", discovered.RemoteUri);
-                insert.AddValue(WritableParam, discovered.Writable ? 1 : 0);
-                insert.AddValue(NowParam, FormatUtc(now));
-                insert.ExecuteNonQuery();
-                return ReadCalendarByIdCore(connection, transaction, account, id)!;
+                update.AddValue(UpstreamTitleParam, discovered.DisplayName);
+                update.AddValue(DescParam, discovered.Description);
+                update.AddValue(ColorParam, normalizedColor);
+                update.AddValue(WritableParam, discovered.Writable ? 1 : 0);
+                update.AddValue(NowParam, FormatUtc(now));
+                update.AddValue(AccountParam, account);
+                update.AddValue(IdParam, existing.Id);
+                update.ExecuteNonQuery();
+                return ReadCalendarByIdCore(connection, transaction, account, existing.Id)!;
             }
-        );
+
+            var id = Guid.NewGuid().ToString("D");
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO calendars (
+                    id, account_id, source_kind, upstream_title, user_title_override,
+                    localized_titles_json, description, color, time_zone, visible,
+                    caldav_connection_id, remote_uri, remote_ctag, remote_writable,
+                    created_utc, updated_utc
+                ) VALUES (
+                    $id, $account, $kind, $upstreamTitle, '',
+                    '{}', $desc, $color, 'UTC', 1,
+                    $connId, $remoteUri, '', $writable,
+                    $now, $now
+                )
+                """;
+            insert.AddValue(IdParam, id);
+            insert.AddValue(AccountParam, account);
+            insert.AddValue("$kind", (int)CalendarSourceKind.Caldav);
+            insert.AddValue(UpstreamTitleParam, discovered.DisplayName);
+            insert.AddValue(DescParam, discovered.Description);
+            insert.AddValue(ColorParam, normalizedColor);
+            insert.AddValue(ConnIdParam, connectionId);
+            insert.AddValue("$remoteUri", discovered.RemoteUri);
+            insert.AddValue(WritableParam, discovered.Writable ? 1 : 0);
+            insert.AddValue(NowParam, FormatUtc(now));
+            insert.ExecuteNonQuery();
+            return ReadCalendarByIdCore(connection, transaction, account, id)!;
+        });
     }
 
     public (int Upserted, int Removed) ApplyCalDavCalendarSnapshot(
@@ -182,12 +180,11 @@ internal sealed partial class CalendarStore
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
 
         return db.Transaction(
-            access,
-            CalendarsResource,
+            calendarsNode.Child(calendarId),
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = access.CurrentSpace;
+                var account = CurrentSpace;
                 if (ReadCalendarByIdCore(connection, transaction, account, calendarId) is null)
                     throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
 
@@ -252,8 +249,7 @@ internal sealed partial class CalendarStore
                 );
 
                 return (prepared.Length, removed);
-            },
-            calendarId
+            }
         );
     }
 
@@ -327,10 +323,10 @@ internal sealed partial class CalendarStore
         bool writable
     )
     {
-        var account = access.CurrentSpace;
+        var account = CurrentSpace;
         var normalizedColor = CalendarSemantics.NormalizeColor(color);
         var now = DateTimeOffset.UtcNow;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(calendarsNode);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             UPDATE calendars
@@ -355,9 +351,9 @@ internal sealed partial class CalendarStore
 
     public void RecordCalDavConnectionSync(string connectionId, string errorMessage)
     {
-        var account = access.CurrentSpace;
+        var account = CurrentSpace;
         var now = DateTimeOffset.UtcNow;
-        using var connection = db.OpenScoped(access);
+        using var connection = db.OpenScoped(connectionsNode);
         using var cmd = connection.CreateCommand();
         if (string.IsNullOrEmpty(errorMessage))
         {
@@ -387,10 +383,9 @@ internal sealed partial class CalendarStore
         bool deleteCalendars
     )
     {
-        var account = access.CurrentSpace;
+        var account = CurrentSpace;
         return db.Transaction(
-            access,
-            ConnectionsResource,
+            connectionsNode.Child(connectionId),
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
@@ -416,7 +411,7 @@ internal sealed partial class CalendarStore
                 if (deleteCalendars)
                 {
                     foreach (var calendarId in attachedIds)
-                        access.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, calendarId);
+                        calendarsNode.Child(calendarId).Require(AccessMode.Read | AccessMode.Write);
                     if (attachedIds.Count > 0)
                     {
                         using (var delEvents = connection.CreateCommand())
@@ -472,8 +467,7 @@ internal sealed partial class CalendarStore
                 }
 
                 return (deletedCount, preservedCount);
-            },
-            connectionId
+            }
         );
     }
 

@@ -58,7 +58,7 @@ internal static class AccessHosting
             return;
         }
         using (access.Enter(principal!))
-            await next(context);
+            await ExecuteNextHandlingAccessExceptionsAsync(context, next);
     }
 
     private static bool IsPublicEndpoint(HttpRequest request, out bool noStore)
@@ -143,9 +143,25 @@ internal static class AccessHosting
                     return;
                 }
                 using (access.Enter(principal!))
-                    await next(context);
+                    await ExecuteNextHandlingAccessExceptionsAsync(context, next);
             }
         );
+    }
+
+    private static async Task ExecuteNextHandlingAccessExceptionsAsync(HttpContext context, RequestDelegate next)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (AccessRequiredException) when (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        }
+        catch (AccessDeniedException) when (!context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        }
     }
 
     internal static AccessRequestEnvironment BuildEnvironment(HttpContext context, TimeProvider clock)

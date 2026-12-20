@@ -14,14 +14,14 @@ internal sealed class RssApplication(
     RssStore store,
     IDataProtectionProvider protection,
     ILogger<RssApplication> logger,
-    IResourceAccess access,
+    ResourceNode feedsNode,
     IWebEventBroadcaster? broadcaster = null
 ) : IRssApi
 {
-    private const string FeedCollection = "feeds";
     private const int RequestUuidVersion = 4;
     private const int MinimumRequestUuidVariant = 8;
     private const int MaximumRequestUuidVariant = 11;
+    private readonly ResourceNode feedsNode = feedsNode;
     private readonly PageTokens tokens = new(protection);
 
     public Task<Feed> CreateFeedAsync(CreateFeedRequest request, CancellationToken cancellationToken = default) =>
@@ -64,7 +64,7 @@ internal sealed class RssApplication(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var size = PageTokens.PageSize(request.PageSize);
-            var scope = ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection);
+            var scope = feedsNode.ResolveUri();
             var after = tokens.Decode(scope, request.PageToken, string.Empty);
             var feeds = store.ReadFeeds(new FeedSelection(AfterId: after, Count: (long)size + 1)).ToArray();
             var response = new ListFeedsResponse();
@@ -82,13 +82,7 @@ internal sealed class RssApplication(
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(
-                new CheckFeedAccessResponse
-                {
-                    CanSubscribe = access.Allows(
-                        ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection),
-                        AccessMode.Read | AccessMode.Write
-                    ),
-                }
+                new CheckFeedAccessResponse { CanSubscribe = feedsNode.Allows(AccessMode.Read | AccessMode.Write) }
             );
         });
 
@@ -135,7 +129,7 @@ internal sealed class RssApplication(
         RunAsync(async () =>
         {
             var id = RssServicePaths.FeedId(request.Name);
-            access.Require(ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection, id), AccessMode.Write);
+            feedsNode.Child(id).Require(AccessMode.Write);
             FindFeed(id);
             return new RefreshFeedResponse
             {
@@ -170,10 +164,7 @@ internal sealed class RssApplication(
             Name = $"feeds/{feed.Id}",
             Uri = feed.Url,
             DisplayName = feed.ResolvedTitle,
-            CanManage = access.Allows(
-                ResourceUri.InSpace(PluginProject.Id, access.Space, FeedCollection, feed.Id),
-                AccessMode.Read | AccessMode.Write
-            ),
+            CanManage = feedsNode.Child(feed.Id).Allows(AccessMode.Read | AccessMode.Write),
         };
 
     private Task<T> RunAsync<T>(Func<Task<T>> run) => ApiErrors.RunAsync(run, logger, error => error switch

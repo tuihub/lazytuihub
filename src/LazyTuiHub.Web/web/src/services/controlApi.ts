@@ -2,6 +2,8 @@ import type {
   AccessGrantMode,
   AccessManagementResponse,
   AuthClientMode,
+  AuthorizationFlowInfo,
+  AuthorizationFlowStatus,
   BootstrapResponse,
   CapabilitiesResponse,
   CapabilityAction,
@@ -11,6 +13,7 @@ import type {
   CapabilityParameterKind,
   ClientAuthDescriptorInfo,
   FsBrowseResponse,
+  InitiateAuthorizationFlowInput,
   IssuedApiKeyResponse,
   IssuedGrantInfo,
   ManagedApiKeyInfo,
@@ -278,8 +281,8 @@ function normalizeResourceLink(
 ): WebResourceLinkSummary {
   return {
     viewerPluginId: raw?.viewerPluginId ?? '',
-    pluginKey: raw?.pluginKey ?? '',
-    resourcePattern: raw?.resourcePattern ?? '',
+    scope: raw?.scope === 'global' ? 'global' : 'space',
+    pathPattern: raw?.pathPattern ?? '',
     pageId: raw?.pageId ?? '',
     subPathTemplate: raw?.subPathTemplate ?? '',
   };
@@ -968,4 +971,56 @@ export async function configurePluginSettings(
     pluginId: raw?.pluginId || pluginId,
     restartRequired: Boolean(raw?.restartRequired),
   };
+}
+
+function normalizeAuthorizationFlow(
+  raw: Partial<AuthorizationFlowInfo> | undefined,
+): AuthorizationFlowInfo {
+  const rawStatus = raw?.status;
+  const status: AuthorizationFlowStatus =
+    rawStatus === 'approved' ||
+    rawStatus === 'denied' ||
+    rawStatus === 'cancelled' ||
+    rawStatus === 'expired'
+      ? rawStatus
+      : 'pending';
+  return {
+    flowId: raw?.flowId ?? '',
+    status,
+    resourceUri: raw?.resourceUri ?? '',
+    mode: raw?.mode ?? '',
+    denied: Boolean(raw?.denied),
+    requesterPrincipalId: raw?.requesterPrincipalId ?? '',
+    requesterDisplayName: raw?.requesterDisplayName ?? '',
+    targetSubject: raw?.targetSubject ?? '',
+    subjectKind: raw?.subjectKind === 'group' ? 'group' : 'principal',
+    reason: raw?.reason || null,
+    resolutionNote: raw?.resolutionNote || null,
+    externalUri: raw?.externalUri || null,
+    createTime: raw?.createTime ?? '',
+    updateTime: raw?.updateTime ?? '',
+    resolveTime: raw?.resolveTime || null,
+    resolver: raw?.resolver || null,
+  };
+}
+
+export async function initiateAuthorizationFlow(
+  input: InitiateAuthorizationFlowInput,
+): Promise<AuthorizationFlowInfo> {
+  const raw = await hostFetchJson<{ flow?: Partial<AuthorizationFlowInfo> }>(
+    '/api/v1/authorizations:initiateAuthorizationFlow',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        resourceUri: input.resourceUri,
+        mode: input.mode,
+        targetSubject: input.targetSubject?.trim() || undefined,
+        subjectKind: input.subjectKind ?? 'principal',
+        denied: Boolean(input.denied),
+        reason: input.reason?.trim() || undefined,
+        metadata: input.metadata,
+      }),
+    },
+  );
+  return normalizeAuthorizationFlow(raw?.flow);
 }

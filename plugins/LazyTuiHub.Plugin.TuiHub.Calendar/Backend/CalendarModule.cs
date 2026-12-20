@@ -39,7 +39,7 @@ internal static class CalendarModule
                 [PortDescriptor.Stream<HttpDocument>(StreamNodes.Input)],
                 [PortDescriptor.Stream<SubscriptionApplyResult>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
+                new(store.CalendarsNode, AccessMode.Write)
             ),
             (packet, _, _) =>
             {
@@ -67,7 +67,7 @@ internal static class CalendarModule
                 [PortDescriptor.Stream<PluginCalendarUpsertBatch>(StreamNodes.Input)],
                 [PortDescriptor.Stream<CalendarSyncResult>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
+                new(store.CalendarsNode, AccessMode.Write)
             ),
             (packet, _, _) =>
             {
@@ -84,7 +84,7 @@ internal static class CalendarModule
                 [PortDescriptor.Stream<PluginCalendarDeleteBatch>(StreamNodes.Input)],
                 [PortDescriptor.Stream<int>(StreamNodes.Output)],
                 ExecutionResources.PrimaryWorkspace,
-                new(PluginProject.Id, CalendarStore.CalendarsResource, AccessMode.Write)
+                new(store.CalendarsNode, AccessMode.Write)
             ),
             (packet, _, _) =>
             {

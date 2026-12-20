@@ -18,11 +18,15 @@ import Folder from '@react-spectrum/s2/icons/Folder';
 import Home from '@react-spectrum/s2/icons/Home';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useHostI18n } from '../i18n';
-import { formatHostError } from '../services/apiClient';
-import { browseFilesystem } from '../services/controlApi';
+import {
+  notifyAuthorizationFlowError,
+  notifyAuthorizationFlowOutcome,
+} from '../services/accessEval';
+import { ApiError, formatHostError } from '../services/apiClient';
+import { browseFilesystem, initiateAuthorizationFlow } from '../services/controlApi';
 import { useShellStore } from '../state/shellStore';
 
 const bodyStack = style({
@@ -139,6 +143,21 @@ function DirectoryBrowserContent({
     retry: false,
   });
 
+  const isForbidden = fsQuery.error instanceof ApiError && fsQuery.error.status === 403;
+  const requestFsAccess = useMutation({
+    mutationFn: () =>
+      initiateAuthorizationFlow({
+        resourceUri: 'lazytuihub://core/system/filesystem',
+        mode: 'read',
+        reason: t('directoryBrowser.requestAccessReason'),
+      }),
+    onSuccess: (flow) =>
+      notifyAuthorizationFlowOutcome(flow, t, () => {
+        void fsQuery.refetch();
+      }),
+    onError: (error) => notifyAuthorizationFlowError(error, t, locale),
+  });
+
   useEffect(() => {
     if (fsQuery.data) {
       setInputPath(fsQuery.data.path ?? '');
@@ -229,6 +248,18 @@ function DirectoryBrowserContent({
                 {formatHostError(fsQuery.error, t, t('directoryBrowser.errorFallback'), locale)}
               </Content>
             </InlineAlert>
+          ) : null}
+
+          {isForbidden ? (
+            <div>
+              <Button
+                variant="accent"
+                isDisabled={requestFsAccess.isPending}
+                onPress={() => requestFsAccess.mutate()}
+              >
+                {t('authorization.requestAccessButton')}
+              </Button>
+            </div>
           ) : null}
 
           <div className={listBox} role="listbox" aria-label={t('directoryBrowser.listAria')}>

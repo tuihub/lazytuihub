@@ -7,14 +7,14 @@ Declarative resource URI route registered by an active Web UI plugin.
 - **`pageId`**: `string`, readOnly
 
   Output only. Target page identifier owned by `viewer_plugin_id`.
-- **`pluginKey`**: `string`, readOnly
+- **`pathPattern`**: `string`, readOnly
 
-  Output only. Compact plugin key segment matched in
-  `lazytuihub://<space>/<pluginKey>/...`.
-- **`resourcePattern`**: `string`, readOnly
+  Output only. Full path pattern after authority such as
+  `tuihub.games/games/{id}` or `plugins/tuihub.games/config`.
+- **`scope`**: `string`, readOnly
 
-  Output only. Relative resource path pattern such as `games/{id}` or
-  `calendars/{calendar}/events/{event}`.
+  Output only. Resource scope: `space` (`lazytuihub://<space>/...`) or
+  `global` (`lazytuihub://core/...`).
 - **`subPathTemplate`**: `string`, readOnly
 
   Output only. Relative sub-path or query template appended to
@@ -29,8 +29,8 @@ Declarative resource URI route registered by an active Web UI plugin.
 ```json
 {
   "viewerPluginId": "",
-  "pluginKey": "",
-  "resourcePattern": "",
+  "scope": "",
+  "pathPattern": "",
   "pageId": "",
   "subPathTemplate": ""
 }

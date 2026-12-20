@@ -6,5 +6,5 @@ public sealed record NodeDescriptor(
     IReadOnlyList<PortDescriptor> Inputs,
     IReadOnlyList<PortDescriptor> Outputs,
     string? RequiredResource = null,
-    SpaceResourceAccess? DataAccess = null
+    NodeDataAccess? DataAccess = null
 );

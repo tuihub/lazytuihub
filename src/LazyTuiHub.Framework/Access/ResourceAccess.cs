@@ -74,8 +74,6 @@ public sealed class ResourceAccess(bool singleSpace, Func<AccessPrincipal?>? ses
         var permissions = principal.Permissions(uri, principal.Grants());
         if ((permissions & mode) == mode)
             return;
-        if (!permissions.HasFlag(AccessMode.Read))
-            throw new KeyNotFoundException("The requested resource does not exist.");
         throw new AccessDeniedException();
     }
 
