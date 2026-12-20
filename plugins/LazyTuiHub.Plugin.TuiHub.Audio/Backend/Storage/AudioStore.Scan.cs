@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 
@@ -29,14 +30,16 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
         var scanner = ResolveAudioScanner(scannerId);
         var scanned = await Task.Run(() => scanner.Scan(rootPath, token), token);
         var displayName = ResolveOriginLabel(label, scanned.RootPath);
         var timestamp = DateTimeOffset.UtcNow;
-        var summary = db.TransactionScoped((conn, tx) => PersistAudioScan(conn, tx, scanned, displayName, timestamp));
+        var summary = db.TransactionScoped(access, (conn, tx) =>
+            PersistAudioScan(conn, tx, scanned, displayName, timestamp)
+        );
         PublishAudioChanged("scan");
         return summary;
     }
@@ -48,8 +51,8 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
         var provider = ResolveAccountProvider(providerId);
         if (provider.UsesToken && string.IsNullOrWhiteSpace(secret))
@@ -59,19 +62,18 @@ internal sealed partial class AudioStore
         var encrypted = provider.UsesToken ? Protector(provider.Id, identity.Id).Protect(secret) : string.Empty;
         var label = string.IsNullOrWhiteSpace(identity.Label) ? identity.Id : identity.Label;
 
-        var connId = db.TransactionScoped(
-            (conn, tx) =>
-                SaveConnectionRow(
-                    conn,
-                    tx,
-                    provider.Id,
-                    identity.Id,
-                    local: false,
-                    rootPath: string.Empty,
-                    label: label,
-                    credential: encrypted,
-                    syncedAt: null
-                )
+        var connId = db.TransactionScoped(access, (conn, tx) =>
+            SaveConnectionRow(
+                conn,
+                tx,
+                provider.Id,
+                identity.Id,
+                local: false,
+                rootPath: string.Empty,
+                label: label,
+                credential: encrypted,
+                syncedAt: null
+            )
         );
         return await SyncConnectionAsync(connId, token);
     }
@@ -82,8 +84,8 @@ internal sealed partial class AudioStore
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
         var row = FetchConnectionRow(connectionId) ?? throw new KeyNotFoundException("Audio connection not found.");
         if (row.Local)
@@ -95,8 +97,8 @@ internal sealed partial class AudioStore
         var provider = ResolveAccountProvider(row.Provider);
         var secret = UnprotectConnectionSecret(row, provider);
         var remoteWorks = await provider.LibraryAsync(http, row.ExternalId, secret, token);
-        var syncedCount = db.TransactionScoped(
-            (conn, tx) => PersistAccountWorks(conn, tx, row, remoteWorks, DateTimeOffset.UtcNow)
+        var syncedCount = db.TransactionScoped(access, (conn, tx) =>
+            PersistAccountWorks(conn, tx, row, remoteWorks, DateTimeOffset.UtcNow)
         );
         PublishAudioChanged("sync_connection");
         var refreshed = FetchConnections().Single(c => string.Equals(c.Id, connectionId, StringComparison.Ordinal));
@@ -116,16 +118,15 @@ internal sealed partial class AudioStore
     public AudioOriginRecord DisconnectConnection(string connectionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-        var updatedRows = db.TransactionScoped(
-            (conn, tx) =>
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"UPDATE {connTbl} SET credential = '' WHERE account = {AccountKey} AND id = {ConnKey}",
-                    (ConnKey, connectionId)
-                )
+        var updatedRows = db.TransactionScoped(access, (conn, tx) =>
+            ExecuteNonQuery(
+                conn,
+                tx,
+                "UPDATE connections SET credential = '' WHERE account = $acct AND id = $cid",
+                (ConnKey, connectionId)
+            )
         );
         if (updatedRows == 0)
             throw new KeyNotFoundException("Audio connection not found.");
@@ -136,25 +137,23 @@ internal sealed partial class AudioStore
     public void RemoveOrigin(string originId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(originId);
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-        var removed = db.TransactionScoped(
-            (conn, tx) =>
-            {
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"DELETE FROM {obsTbl} WHERE account = {AccountKey} AND connection_id = {ConnKey}",
-                    (ConnKey, originId)
-                );
-                return ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"DELETE FROM {connTbl} WHERE account = {AccountKey} AND id = {ConnKey}",
-                    (ConnKey, originId)
-                );
-            }
-        );
+        var removed = db.TransactionScoped(access, (conn, tx) =>
+        {
+            ExecuteNonQuery(
+                conn,
+                tx,
+                "DELETE FROM observations WHERE account = $acct AND connection_id = $cid",
+                (ConnKey, originId)
+            );
+            return ExecuteNonQuery(
+                conn,
+                tx,
+                "DELETE FROM connections WHERE account = $acct AND id = $cid",
+                (ConnKey, originId)
+            );
+        });
 
         if (removed == 0)
             throw new KeyNotFoundException("Audio folder origin does not exist.");
@@ -217,7 +216,7 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"UPDATE {obsTbl} SET present = 0 WHERE account = {AccountKey} AND connection_id = {ConnKey}",
+            "UPDATE observations SET present = 0 WHERE account = $acct AND connection_id = $cid",
             (ConnKey, connId)
         );
 
@@ -277,7 +276,7 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"UPDATE {obsTbl} SET present = 0 WHERE account = {AccountKey} AND connection_id = {ConnKey}",
+            "UPDATE observations SET present = 0 WHERE account = $acct AND connection_id = $cid",
             (ConnKey, row.Id)
         );
 
@@ -311,7 +310,7 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"UPDATE {connTbl} SET last_synced = $synced WHERE account = {AccountKey} AND id = {ConnKey}",
+            "UPDATE connections SET last_synced = $synced WHERE account = $acct AND id = $cid",
             ("$synced", createdIso),
             (ConnKey, row.Id)
         );
@@ -334,7 +333,7 @@ internal sealed partial class AudioStore
             var byRoot = Cmd(
                 conn,
                 tx,
-                $"SELECT work_id FROM {obsTbl} WHERE account = {AccountKey} AND local = 1 AND root_path = $root LIMIT 1",
+                "SELECT work_id FROM observations WHERE account = $acct AND local = 1 AND root_path = $root LIMIT 1",
                 (RootParam, work.RootPath)
             )
         )
@@ -355,7 +354,7 @@ internal sealed partial class AudioStore
             using var byFp = Cmd(
                 conn,
                 tx,
-                $"SELECT id FROM {worksTbl} WHERE account = {AccountKey} AND fingerprint = $fp LIMIT 1",
+                "SELECT id FROM works WHERE account = $acct AND fingerprint = $fp LIMIT 1",
                 ("$fp", fingerprint)
             );
             if (byFp.ExecuteScalar() is string existingFp)
@@ -375,7 +374,7 @@ internal sealed partial class AudioStore
         using var cmd = Cmd(
             conn,
             tx,
-            $"SELECT work_id FROM {obsTbl} WHERE account = {AccountKey} AND connection_id = {ConnKey} AND evidence_key = $ev LIMIT 1",
+            "SELECT work_id FROM observations WHERE account = $acct AND connection_id = $cid AND evidence_key = $ev LIMIT 1",
             (ConnKey, connectionId),
             ("$ev", evidenceKey)
         );
@@ -393,7 +392,7 @@ internal sealed partial class AudioStore
             var fromSources = Cmd(
                 conn,
                 tx,
-                $"SELECT work_id FROM {sourcesTbl} WHERE account = {AccountKey} AND provider_id = {ProvKey} AND external_id = {ExtKey} LIMIT 1",
+                "SELECT work_id FROM sources WHERE account = $acct AND provider_id = $prov AND external_id = $ext LIMIT 1",
                 (ProvKey, provider),
                 (ExtKey, externalId)
             )
@@ -406,7 +405,7 @@ internal sealed partial class AudioStore
         using var fromObs = Cmd(
             conn,
             tx,
-            $"SELECT work_id FROM {obsTbl} WHERE account = {AccountKey} AND provider = {ProvKey} AND external_id = {ExtKey} LIMIT 1",
+            "SELECT work_id FROM observations WHERE account = $acct AND provider = $prov AND external_id = $ext LIMIT 1",
             (ProvKey, provider),
             (ExtKey, externalId)
         );
@@ -425,13 +424,13 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            INSERT INTO {worksTbl}(
+            """
+            INSERT INTO works(
                 account, id, fingerprint, category, title, alt_title, release_code, circle, composer,
                 voice_actors, release_date, tags, game_id, game_title, preferred_variant, cover_path, created_at
             )
             VALUES (
-                {AccountKey}, $id, $fp, $cat, $title, $alt, $code, $circle, $composer,
+                $acct, $id, $fp, $cat, $title, $alt, $code, $circle, $composer,
                 $vas, $rdate, $tags, $gid, $gtitle, $pref, $cover, $created
             )
             """,
@@ -466,8 +465,8 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            UPDATE {worksTbl}
+            """
+            UPDATE works
             SET fingerprint = CASE WHEN $fp <> '' THEN $fp ELSE fingerprint END,
                 category = CASE WHEN category = '' OR category = 'Audio' THEN CASE WHEN $cat <> '' THEN $cat ELSE category END ELSE category END,
                 alt_title = CASE WHEN alt_title = '' THEN $alt ELSE alt_title END,
@@ -479,7 +478,7 @@ internal sealed partial class AudioStore
                 game_title = CASE WHEN game_title = '' THEN $gtitle ELSE game_title END,
                 cover_path = CASE WHEN $cover <> '' THEN $cover ELSE cover_path END,
                 preferred_variant = CASE WHEN preferred_variant = '' OR preferred_variant = 'default' THEN $pref ELSE preferred_variant END
-            WHERE account = {AccountKey} AND id = {WorkKey}
+            WHERE account = $acct AND id = $work
             """,
             ("$fp", fingerprint),
             ("$cat", work.Category),
@@ -510,13 +509,13 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            INSERT INTO {worksTbl}(
+            """
+            INSERT INTO works(
                 account, id, fingerprint, category, title, alt_title, release_code, circle, composer,
                 voice_actors, release_date, tags, game_id, game_title, preferred_variant, cover_path, created_at
             )
             VALUES (
-                {AccountKey}, $id, '', $cat, $title, $alt, $code, $circle, $composer,
+                $acct, $id, '', $cat, $title, $alt, $code, $circle, $composer,
                 '[]', $rdate, $tags, '', '', 'default', '', $created
             )
             """,
@@ -544,14 +543,14 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            UPDATE {worksTbl}
+            """
+            UPDATE works
             SET alt_title = CASE WHEN alt_title = '' THEN $alt ELSE alt_title END,
                 release_code = CASE WHEN release_code = '' THEN $code ELSE release_code END,
                 circle = CASE WHEN circle = '' THEN $circle ELSE circle END,
                 composer = CASE WHEN composer = '' THEN $composer ELSE composer END,
                 release_date = CASE WHEN release_date = '' THEN $rdate ELSE release_date END
-            WHERE account = {AccountKey} AND id = {WorkKey}
+            WHERE account = $acct AND id = $work
             """,
             ("$alt", remote.AltTitle ?? string.Empty),
             (CodeParam, remote.ReleaseCode ?? string.Empty),
@@ -578,11 +577,11 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            INSERT INTO {obsTbl}(
+            """
+            INSERT INTO observations(
                 account, connection_id, evidence_key, work_id, local, provider, external_id, root_path, status, present
             )
-            VALUES ({AccountKey}, {ConnKey}, $ev, {WorkKey}, $local, {ProvKey}, {ExtKey}, $root, $status, 1)
+            VALUES ($acct, $cid, $ev, $work, $local, $prov, $ext, $root, $status, 1)
             ON CONFLICT(account, connection_id, evidence_key) DO UPDATE SET
                 work_id = excluded.work_id,
                 provider = excluded.provider,
@@ -604,16 +603,11 @@ internal sealed partial class AudioStore
 
     private void ClearWorkChildren(SqliteConnection conn, SqliteTransaction tx, string workId)
     {
+        ExecuteNonQuery(conn, tx, "DELETE FROM tracks WHERE account = $acct AND work_id = $work", (WorkKey, workId));
         ExecuteNonQuery(
             conn,
             tx,
-            $"DELETE FROM {tracksTbl} WHERE account = {AccountKey} AND work_id = {WorkKey}",
-            (WorkKey, workId)
-        );
-        ExecuteNonQuery(
-            conn,
-            tx,
-            $"DELETE FROM {attachTbl} WHERE account = {AccountKey} AND work_id = {WorkKey}",
+            "DELETE FROM attachments WHERE account = $acct AND work_id = $work",
             (WorkKey, workId)
         );
     }
@@ -635,9 +629,9 @@ internal sealed partial class AudioStore
             ExecuteNonQuery(
                 conn,
                 tx,
-                $"""
-                INSERT INTO {attachTbl}(account, id, work_id, kind, title, format, track_id, size_bytes, file_path)
-                VALUES ({AccountKey}, $id, {WorkKey}, $kind, $title, $format, '', $size, $path)
+                """
+                INSERT INTO attachments(account, id, work_id, kind, title, format, track_id, size_bytes, file_path)
+                VALUES ($acct, $id, $work, $kind, $title, $format, '', $size, $path)
                 """,
                 ("$id", attId),
                 (WorkKey, workId),
@@ -676,14 +670,14 @@ internal sealed partial class AudioStore
             ExecuteNonQuery(
                 conn,
                 tx,
-                $"""
-                INSERT INTO {tracksTbl}(
+                """
+                INSERT INTO tracks(
                     account, id, work_id, variant_key, disc_number, track_number, title, artist,
                     format, bitrate_kbps, sample_rate_hz, lossless, duration_ms, is_cue_virtual,
                     start_offset_ms, end_offset_ms, file_path, script_attachment_id
                 )
                 VALUES (
-                    {AccountKey}, $id, {WorkKey}, $variant, $disc, $num, $title, $artist,
+                    $acct, $id, $work, $variant, $disc, $num, $title, $artist,
                     $format, $bitrate, $sampleRate, $lossless, $duration, $isCue,
                     $startMs, $endMs, $path, $scriptId
                 )
@@ -713,7 +707,7 @@ internal sealed partial class AudioStore
                 ExecuteNonQuery(
                     conn,
                     tx,
-                    $"UPDATE {attachTbl} SET track_id = $tid WHERE account = {AccountKey} AND id = $aid AND track_id = ''",
+                    "UPDATE attachments SET track_id = $tid WHERE account = $acct AND id = $aid AND track_id = ''",
                     ("$tid", trackId),
                     ("$aid", scriptId)
                 );
@@ -727,7 +721,7 @@ internal sealed partial class AudioStore
         using var countCmd = Cmd(
             conn,
             tx,
-            $"SELECT COUNT(*) FROM {obsTbl} WHERE account = {AccountKey} AND connection_id = {ConnKey} AND present = 1",
+            "SELECT COUNT(*) FROM observations WHERE account = $acct AND connection_id = $cid AND present = 1",
             (ConnKey, connectionId)
         );
         return Convert.ToInt32(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -735,11 +729,11 @@ internal sealed partial class AudioStore
 
     private AudioConnectionRow? FetchConnectionRow(string connectionId)
     {
-        using var conn = db.OpenScoped();
+        using var conn = db.OpenScoped(access);
         using var cmd = Cmd(
             conn,
             null,
-            $"SELECT id, provider, external_id, local, root_path, label, credential FROM {connTbl} WHERE account = {AccountKey} AND id = {ConnKey}",
+            "SELECT id, provider, external_id, local, root_path, label, credential FROM connections WHERE account = $acct AND id = $cid",
             (ConnKey, connectionId)
         );
         using var reader = cmd.ExecuteReader();
@@ -775,7 +769,7 @@ internal sealed partial class AudioStore
             var find = Cmd(
                 conn,
                 tx,
-                $"SELECT id FROM {connTbl} WHERE account = {AccountKey} AND provider = {ProvKey} AND external_id = {ExtKey}",
+                "SELECT id FROM connections WHERE account = $acct AND provider = $prov AND external_id = $ext",
                 (ProvKey, provider),
                 (ExtKey, externalId)
             )
@@ -786,13 +780,13 @@ internal sealed partial class AudioStore
                 ExecuteNonQuery(
                     conn,
                     tx,
-                    $"""
-                    UPDATE {connTbl}
+                    """
+                    UPDATE connections
                     SET label = $label,
                         root_path = $root,
                         credential = CASE WHEN $cred <> '' THEN $cred ELSE credential END,
                         last_synced = COALESCE($synced, last_synced)
-                    WHERE account = {AccountKey} AND id = $id
+                    WHERE account = $acct AND id = $id
                     """,
                     ("$label", label),
                     (RootParam, rootPath),
@@ -808,9 +802,9 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            INSERT INTO {connTbl}(account, id, provider, external_id, local, root_path, label, credential, last_synced)
-            VALUES ({AccountKey}, $id, {ProvKey}, {ExtKey}, $local, $root, $label, $cred, $synced)
+            """
+            INSERT INTO connections(account, id, provider, external_id, local, root_path, label, credential, last_synced)
+            VALUES ($acct, $id, $prov, $ext, $local, $root, $label, $cred, $synced)
             """,
             ("$id", id),
             (ProvKey, provider),

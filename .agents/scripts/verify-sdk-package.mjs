@@ -30,6 +30,8 @@ const pluginCsproj = `<Project Sdk="Microsoft.NET.Sdk">
 `;
 
 const pluginSource = `using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ${pluginAssembly};
 
@@ -37,6 +39,10 @@ public sealed class HelloPlugin : IApplicationPlugin
 {
     public void Configure(PluginRegistration registration)
     {
+        var db = registration.AddSqliteDatabase([
+            MigrationStep.Sql("20261220_01_init", "CREATE TABLE greetings (id TEXT PRIMARY KEY, message TEXT NOT NULL);"),
+        ]);
+        registration.Services.AddSingleton(_ => new HelloStore(db, registration.Access));
         registration.Pages.Add(
             new DeclaredPage(
                 "hello",
@@ -48,10 +54,28 @@ public sealed class HelloPlugin : IApplicationPlugin
     }
 }
 
-public sealed class HelloCapabilities
+public sealed class HelloStore(PluginSqliteDatabase db, IPluginAccess access)
+{
+    public string ReadOrCreateGreeting()
+    {
+        db.Transaction(access, "greetings", AccessMode.Write, (conn, tx) =>
+        {
+            using var write = conn.CreateCommand();
+            write.Transaction = tx;
+            write.CommandText = "INSERT OR IGNORE INTO greetings(id, message) VALUES ('default', 'Hello, world!');";
+            write.ExecuteNonQuery();
+        });
+        using var readConn = db.Open(access, "greetings", AccessMode.Read, "default");
+        using var read = readConn.CreateCommand();
+        read.CommandText = "SELECT message FROM greetings WHERE id = 'default';";
+        return (string)read.ExecuteScalar()!;
+    }
+}
+
+public sealed class HelloCapabilities(HelloStore store)
 {
     [Capability("Return a greeting message.")]
-    public GreetingResult Greet() => new("Hello, world!");
+    public GreetingResult Greet() => new(store.ReadOrCreateGreeting());
 }
 
 public sealed record GreetingResult(string Message);
@@ -306,7 +330,12 @@ async function main() {
       `Unexpected CLI greeting payload: ${stdout}`,
     );
 
-    console.log('SDK NuGet E2E verification passed: {"message":"Hello, world!"}');
+    const pluginDbPath = join(hostDir, 'workspace', 'plugin-data', pluginId, 'data.db');
+    await readFile(pluginDbPath);
+
+    console.log(
+      'SDK NuGet E2E verification passed: {"message":"Hello, world!"} + isolated data.db',
+    );
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }

@@ -11,8 +11,7 @@ internal static class WorkspaceCapabilities
     private const string AccessGroup = "access";
     private const string PluginsGroup = "plugins";
     private const string WorkflowGroup = "workflow";
-    private const string DaoGroup = "dao";
-    public static IReadOnlyList<string> Groups { get; } = [AccessGroup, PluginsGroup, WorkflowGroup, DaoGroup];
+    public static IReadOnlyList<string> Groups { get; } = [AccessGroup, PluginsGroup, WorkflowGroup];
 
     public static CapabilityCatalog Create(IServiceProvider services)
     {
@@ -28,7 +27,6 @@ internal static class WorkspaceCapabilities
         var groups = plugins.Capabilities.ToList();
         groups.Add(CapabilityGroup.For(PluginsGroup, services.GetRequiredService<PluginOperations>, Manage));
         groups.Add(CapabilityGroup.For(WorkflowGroup, services.GetRequiredService<WorkflowOperations>, Manage));
-        groups.Add(CapabilityGroup.For(DaoGroup, () => new DaoOperations(plugins), Manage));
         if (authority is { AccessEnabled: true } && session is not null)
             groups.Add(CapabilityGroup.For(AccessGroup, () => new AccessOperations(authority, session)));
         return new(groups, plugins.UnavailableGroup);

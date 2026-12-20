@@ -1,8 +1,8 @@
+using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Sdk;
 
@@ -15,9 +15,9 @@ public sealed partial class MigrationStep
     private static partial Regex MigrationIdPattern();
 
     private readonly string? sql;
-    private readonly Action<SqliteConnection, SqliteTransaction>? action;
+    private readonly Action<DbConnection, DbTransaction>? action;
 
-    private MigrationStep(string id, string checksum, string? sql, Action<SqliteConnection, SqliteTransaction>? action)
+    private MigrationStep(string id, string checksum, string? sql, Action<DbConnection, DbTransaction>? action)
     {
         Id = id;
         Checksum = checksum;
@@ -36,7 +36,7 @@ public sealed partial class MigrationStep
         return new(id, ComputeChecksum(sql), sql, null);
     }
 
-    public static MigrationStep Code(string id, Action<SqliteConnection, SqliteTransaction> apply)
+    public static MigrationStep Code(string id, Action<DbConnection, DbTransaction> apply)
     {
         ValidateId(id, nameof(id));
         ArgumentNullException.ThrowIfNull(apply);
@@ -53,7 +53,7 @@ public sealed partial class MigrationStep
         "S2077:Formatting SQL queries is security-sensitive",
         Justification = "Migration SQL is code-owned schema DDL/DML, not untrusted runtime input."
     )]
-    internal void Execute(SqliteConnection connection, SqliteTransaction transaction)
+    internal void Execute(DbConnection connection, DbTransaction transaction)
     {
         if (sql is not null)
         {

@@ -1,11 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Sdk;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -18,6 +20,10 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private const string Blocked = "blocked";
     private const int DefaultSearchLimit = 8;
     private const int MaxSearchLimit = 25;
+
+    [GeneratedRegex(@"\A[a-z0-9._-]+\z", RegexOptions.NonBacktracking)]
+    private static partial Regex PluginIdPattern();
+
     private readonly PluginCatalog catalog;
     private readonly Dictionary<string, CapabilityGroup> capabilities = new(StringComparer.Ordinal);
     private readonly IReadOnlyCollection<string> hostGroups;
@@ -30,10 +36,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     private readonly IConfiguration configuration;
     private readonly ResourceAccess access;
     private readonly SqliteDatabase workspace;
-    private readonly bool hadExistingMigrationsAtStartup;
-    private bool preMigrateBackupTaken;
     public SchemaMigrator Migrator { get; }
-    public RetentionRuntime Retention { get; }
     public PluginTaskRunner Tasks { get; }
     private readonly PluginSource[] sources;
     private readonly string primaryDirectory;
@@ -48,25 +51,16 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         IConfiguration configuration,
         string directory,
         ResourceAccess? resourceAccess = null,
-        IReadOnlyCollection<string>? hostGroups = null,
-        HostMigrationState? hostMigrationState = null
+        IReadOnlyCollection<string>? hostGroups = null
     )
-        : this(
-            database,
-            configuration,
-            [new PluginSource(directory, Optional: false)],
-            resourceAccess,
-            hostGroups,
-            hostMigrationState
-        ) { }
+        : this(database, configuration, [new PluginSource(directory, Optional: false)], resourceAccess, hostGroups) { }
 
     public PluginRuntime(
         SqliteDatabase database,
         IConfiguration configuration,
         IReadOnlyList<PluginSource> sources,
         ResourceAccess? resourceAccess = null,
-        IReadOnlyCollection<string>? hostGroups = null,
-        HostMigrationState? hostMigrationState = null
+        IReadOnlyCollection<string>? hostGroups = null
     )
     {
         if (sources.Count == 0)
@@ -79,11 +73,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         primaryDirectory = this.sources[0].Directory;
         workspace = database;
         Migrator = new(database);
-        var migrationState = hostMigrationState ?? HostMigrations.Apply(database, Migrator);
-        hadExistingMigrationsAtStartup = migrationState.HadExistingMigrations;
-        preMigrateBackupTaken = migrationState.BackupTaken;
+        HostMigrations.Apply(database, Migrator);
         catalog = new(database);
-        Retention = new(database);
         access = resourceAccess ?? new(singleSpace: true);
         Workflows = new(RetainedOwner, access);
         Tasks = new(this);
@@ -100,7 +91,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         services.AddSingleton(access);
         services.AddSingleton<IResourceAccess>(access);
         services.AddSingleton<IPluginAvailability>(this);
-        services.AddSingleton<IRetentionCleanup>(Retention);
         foreach (var item in discovered)
         {
             pluginPaths[item.Spec.Id] = item.AssemblyPath;
@@ -112,8 +102,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             observations.Add(record.Spec.Id, new(record, "missing", "inactive", "No current entry declaration."));
 
         var candidates = new List<PluginSpec>();
-        var prefixes = new Dictionary<string, string>(StringComparer.Ordinal);
-        PluginSpec? maintenance = null;
         foreach (var item in discovered)
         {
             var spec = item.Spec;
@@ -123,15 +111,8 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 Observe(spec.Id, "missing", "inactive", $"Missing assembly: {path}");
                 continue;
             }
-            if (!TryClaimTablePrefix(spec.Id, prefixes, out var collisionReason))
-            {
-                Observe(spec.Id, Present, Blocked, collisionReason);
-                continue;
-            }
             if (observations[spec.Id].Saved.Enabled || spec.Required)
                 candidates.Add(spec);
-            else if (IsMaintenanceTarget(spec.Id))
-                maintenance = spec;
             else
                 Observe(spec.Id, Present, "disabled", null);
         }
@@ -141,41 +122,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             (spec, peers) => ConfigurePlugin(spec, services, peers),
             (spec, reason) => Observe(spec.Id, Present, Blocked, reason)
         );
-        if (maintenance is not null)
-        {
-            var problems = maintenance
-                .Problems(id => configured.ContainsKey(id) ? observations[id].Saved.Spec : null)
-                .ToArray();
-            if (problems.Length > 0)
-                Observe(maintenance.Id, Present, Blocked, string.Join(Environment.NewLine, problems));
-            else
-                ConfigurePlugin(maintenance, services, configured.Keys.ToHashSet(StringComparer.Ordinal));
-        }
-    }
-
-    private static bool TryClaimTablePrefix(
-        string pluginId,
-        Dictionary<string, string> prefixes,
-        [NotNullWhen(false)] out string? reason
-    )
-    {
-        try
-        {
-            var prefix = DaoIdentifiers.TablePrefix(pluginId);
-            if (prefixes.TryGetValue(prefix, out var owner))
-            {
-                reason = $"DAO table prefix '{prefix}' collides with plugin '{owner}'.";
-                return false;
-            }
-            prefixes.Add(prefix, pluginId);
-            reason = null;
-            return true;
-        }
-        catch (ArgumentException error)
-        {
-            reason = error.Message;
-            return false;
-        }
     }
 
     private IReadOnlyList<DiscoveredPlugin> ReadManifest()
@@ -191,14 +137,16 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     {
         var record = observations[spec.Id].Saved;
         var path = pluginPaths[spec.Id];
+        var dataDirectory = PluginDataDirectoryFor(spec.Id);
         try
         {
             var registration = new PluginRegistration(
                 spec.Id,
                 record.Settings,
                 configuration,
-                new PluginStorage(workspace, spec.Id, access),
-                Path.Combine(workspace.DirectoryPath, "plugin-data", spec.Id),
+                new SqlitePluginStorage(dataDirectory),
+                new PluginAccess(spec.Id, access),
+                dataDirectory,
                 peerId => peers?.Contains(peerId) == true
             );
             var assembly = assemblies.LoadAssembly(path);
@@ -212,6 +160,11 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             configured.Add(spec.Id, registration);
             Observe(spec.Id, Present, "configured", null);
             return true;
+        }
+        catch (SchemaCompatibilityException error)
+        {
+            Observe(spec.Id, Present, Blocked, error.Message);
+            return false;
         }
         catch (Exception error)
         {
@@ -230,7 +183,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         if (services.GetService<ExecutionTopology>() is { } topology)
             Workflows.PlaceOn(topology);
         var pending = configured.Keys.ToHashSet(StringComparer.Ordinal);
-        EnsurePreMigrateBackup(pending);
         while (pending.Count > 0)
         {
             if (ActivateReady(services, routes, pending))
@@ -253,25 +205,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         {
             foreach (var workflow in configured[id].Workflows)
                 Workflows.Register(workflow, replace: false, defaultPluginId: id);
-        }
-    }
-
-    private void EnsurePreMigrateBackup(HashSet<string> pending)
-    {
-        if (preMigrateBackupTaken || !hadExistingMigrationsAtStartup)
-            return;
-        foreach (var id in pending)
-        {
-            var saved = observations[id].Saved;
-            if (!saved.Enabled && !saved.Spec.Required)
-                continue;
-            var registration = configured[id];
-            if (Migrator.HasPending(id, registration.Migrations.ToArray(), registration.RepeatableMigrations.ToArray()))
-            {
-                workspace.BackupTo(workspace.PreMigrateBackupPath);
-                preMigrateBackupTaken = true;
-                return;
-            }
         }
     }
 
@@ -305,11 +238,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             Observe(id, Present, Blocked, $"Required plugins failed activation: {string.Join(", ", missing)}");
             return true;
         }
-        if (!observations[id].Saved.Enabled && !observations[id].Saved.Spec.Required)
-        {
-            Observe(id, Present, "maintenance", null);
-            return true;
-        }
         try
         {
             ActivatePlugin(registration, services, routes);
@@ -332,7 +260,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
     )
     {
         var id = registration.Id;
-        Migrator.Migrate(id, registration.Migrations.ToArray(), registration.RepeatableMigrations.ToArray());
         var nodes = new NodeRegistry();
         registration.RegisterNodes?.Invoke(nodes.Registration, services);
         var endpoints = routes is null ? null : new PluginEndpoints(routes, id);
@@ -345,7 +272,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             )
             .ToArray();
         Workflows.Register(id, nodes);
-        Retention.Observe(registration);
         catalog.Declare(id, Declaration(registration, nodes));
         endpoints?.Commit();
         foreach (var group in groups)
@@ -380,8 +306,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
         }
         foreach (var link in registration.ResourceLinks)
             ResourceLinkResolver.ValidateDeclaredLink(registration.Id, link, pageIds);
-        foreach (var collection in registration.Retentions)
-            DaoIdentifiers.ValidateLogicalName(collection, nameof(registration));
         var duplicate = capabilities
             .Keys.Concat(hostGroups)
             .Intersect(commands, StringComparer.Ordinal)
@@ -416,9 +340,7 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
                 .ToArray(),
             registration.DataTypes.ToArray(),
             registration.CapabilityTargets.Keys.ToArray(),
-            registration.Tasks.Select(task => new DeclaredTask(task.Id, task.Workflows.ToArray())).ToArray(),
-            registration.Hooks.Cleanup is not null,
-            registration.Hooks.Uninstall is not null
+            registration.Tasks.Select(task => new DeclaredTask(task.Id, task.Workflows.ToArray())).ToArray()
         )
         {
             Pages = registration.Pages.ToArray(),
@@ -613,6 +535,44 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
 
     public void SetSettings(string id, JsonElement settings) => catalog.SetSettings(id, settings);
 
+    public bool RemoveData(string id)
+    {
+        var directory = PluginDataDirectoryFor(id);
+        if (!Directory.Exists(directory))
+            return false;
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(directory, recursive: true);
+        return true;
+    }
+
+    public bool RemoveMetadata(string id)
+    {
+        ValidatePluginId(id);
+        var removed = catalog.Remove(id);
+        observations.Remove(id);
+        return removed;
+    }
+
+    public string PluginDataDirectoryFor(string id)
+    {
+        ValidatePluginId(id);
+        var root = Path.GetFullPath(Path.Combine(workspace.DirectoryPath, "plugin-data"));
+        var target = Path.GetFullPath(Path.Combine(root, id));
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        if (!target.StartsWith(prefix, StringComparison.Ordinal))
+            throw new ArgumentException($"Plugin ID '{id}' resolves outside the plugin-data root.", nameof(id));
+        return target;
+    }
+
+    private static void ValidatePluginId(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id is "." or ".." || !PluginIdPattern().IsMatch(id))
+            throw new ArgumentException(
+                $"Plugin ID '{id}' must contain only lowercase ASCII letters, digits, '.', '-', or '_'.",
+                nameof(id)
+            );
+    }
+
     public string UnavailableGroup(string name)
     {
         var owner = List().FirstOrDefault(p => p.Saved.Declaration.Commands.Contains(name, StringComparer.Ordinal));
@@ -620,61 +580,6 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
             ? $"Unknown operation group '{name}'."
             : $"Group '{name}' is unavailable; plugin '{owner.Saved.Spec.Id}': {owner.Reason}";
     }
-
-    public async Task InvokeHookAsync(string id, string operation, IServiceProvider services, CancellationToken token)
-    {
-        if (string.Equals(operation, "uninstall", StringComparison.Ordinal))
-        {
-            await InvokeUninstallAsync(id, services, token);
-            return;
-        }
-        if (!string.Equals(operation, "cleanup", StringComparison.Ordinal))
-            throw new ArgumentException("Choose cleanup or uninstall.", nameof(operation));
-
-        if (
-            !configured.TryGetValue(id, out var registration)
-            || (
-                !active.Contains(id)
-                && !string.Equals(observations[id].Activation, "maintenance", StringComparison.Ordinal)
-            )
-        )
-            throw new InvalidOperationException($"Plugin '{id}' has no available implementation for its hook.");
-        if (registration.Hooks.Cleanup is null)
-            throw new InvalidOperationException($"Plugin '{id}' does not provide a cleanup hook.");
-        await registration.Hooks.Cleanup(services, token);
-    }
-
-    private async Task InvokeUninstallAsync(string id, IServiceProvider services, CancellationToken token)
-    {
-        if (!observations.TryGetValue(id, out var view))
-            throw new KeyNotFoundException($"Unknown plugin '{id}'.");
-        if (view.Saved.Spec.Required)
-            throw new InvalidOperationException($"Core plugin '{id}' cannot be uninstalled.");
-
-        var isExecutable =
-            configured.TryGetValue(id, out var registration)
-            && (active.Contains(id) || string.Equals(view.Activation, "maintenance", StringComparison.Ordinal));
-        if (isExecutable)
-        {
-            if (registration!.Hooks.Uninstall is { } customHook)
-                await customHook(services, token);
-        }
-        else if (
-            view.Saved.Declaration.HasUninstall && string.Equals(view.Availability, Present, StringComparison.Ordinal)
-        )
-        {
-            throw new InvalidOperationException(
-                $"Plugin '{id}' declares a custom uninstall hook and must be active or in maintenance mode to uninstall."
-            );
-        }
-
-        Migrator.PurgeOwner(id);
-    }
-
-    private bool IsMaintenanceTarget(string id) =>
-        string.Equals(configuration["command"], "plugins", StringComparison.Ordinal)
-        && configuration["action"] is "cleanup" or "uninstall"
-        && string.Equals(configuration["plugin"], id, StringComparison.Ordinal);
 
     private string? RetainedOwner(string type) =>
         catalog
@@ -689,6 +594,11 @@ public sealed partial class PluginRuntime : IDisposable, IPluginAvailability
 
     public void Dispose()
     {
+        foreach (var registration in configured.Values)
+        {
+            foreach (var disposable in registration.Disposables)
+                disposable.Dispose();
+        }
         assemblies.Dispose();
         workspace.Dispose();
     }

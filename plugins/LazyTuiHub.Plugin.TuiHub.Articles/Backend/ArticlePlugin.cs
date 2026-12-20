@@ -1,5 +1,6 @@
 using LazyTuiHub.Plugin.TuiHub.Articles.Api;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,15 +12,12 @@ internal sealed class ArticlePlugin : IApplicationPlugin
 
     public void Configure(PluginRegistration registration)
     {
-        var db = registration.Storage.Db;
-        var articlesTable = db.Table(ArticleStore.CollectionName);
-        var bySourceIndex = db.Index(ArticleStore.CollectionName, "by_source");
-        var searchSql = ISqliteFtsIndex.CreateTableSql(PluginProject.Id, ArticleStore.SearchTableName);
-        registration.Migrations.Add(
+        var searchSql = SqliteFtsIndex.CreateTableSql(ArticleStore.SearchTableName);
+        var db = registration.AddSqliteDatabase([
             MigrationStep.Sql(
                 "20261213_01_articles",
                 $"""
-                CREATE TABLE {articlesTable} (
+                CREATE TABLE articles (
                     sequence INTEGER PRIMARY KEY,
                     id TEXT UNIQUE NOT NULL,
                     account_id TEXT NOT NULL,
@@ -32,12 +30,12 @@ internal sealed class ArticlePlugin : IApplicationPlugin
                     is_read INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(account_id, source, entry_id)
                 );
-                CREATE INDEX {bySourceIndex} ON {articlesTable}(account_id, source, sequence);
+                CREATE INDEX idx_articles_by_source ON articles(account_id, source, sequence);
                 {searchSql};
                 """
-            )
-        );
-        registration.Services.AddSingleton(_ => new ArticleStore(db));
+            ),
+        ]);
+        registration.Services.AddSingleton(_ => new ArticleStore(db, registration.Access));
         registration.Services.AddSingleton<IArticleApi>(services => new ArticleApplication(
             services.GetRequiredService<ArticleStore>(),
             services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 
@@ -20,8 +21,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
 
         var scanner = ResolveScanner(scannerId);
@@ -33,8 +34,8 @@ internal sealed partial class GalleryStore
         if (string.IsNullOrWhiteSpace(resolvedLabel))
             resolvedLabel = batch.RootPath;
 
-        var summary = db.TransactionScoped(
-            (connection, transaction) => PersistScanBatch(connection, transaction, batch, resolvedLabel, now)
+        var summary = db.TransactionScoped(access, (connection, transaction) =>
+            PersistScanBatch(connection, transaction, batch, resolvedLabel, now)
         );
         InvalidateAccountPalettes();
         NotifyChanged("scan");
@@ -48,8 +49,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
 
         var provider = ResolveAccountProvider(providerId);
@@ -59,19 +60,18 @@ internal sealed partial class GalleryStore
         var identity = await provider.IdentifyAsync(http, secret, token);
         var encrypted = provider.UsesToken ? Protector(provider.Id, identity.Id).Protect(secret) : string.Empty;
 
-        var connectionId = db.TransactionScoped(
-            (connection, transaction) =>
-                UpsertConnection(
-                    connection,
-                    transaction,
-                    provider.Id,
-                    identity.Id,
-                    local: false,
-                    rootPath: string.Empty,
-                    label: string.IsNullOrWhiteSpace(identity.Label) ? identity.Id : identity.Label,
-                    credential: encrypted,
-                    syncedAt: null
-                )
+        var connectionId = db.TransactionScoped(access, (connection, transaction) =>
+            UpsertConnection(
+                connection,
+                transaction,
+                provider.Id,
+                identity.Id,
+                local: false,
+                rootPath: string.Empty,
+                label: string.IsNullOrWhiteSpace(identity.Label) ? identity.Id : identity.Label,
+                credential: encrypted,
+                syncedAt: null
+            )
         );
 
         var (syncedConn, count) = await SyncConnectionAsync(connectionId, token);
@@ -83,8 +83,8 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
         var row = LoadConnectionRow(connectionId) ?? throw new KeyNotFoundException("Gallery connection not found.");
@@ -103,8 +103,8 @@ internal sealed partial class GalleryStore
 
         var remoteItems = await provider.LibraryAsync(http, row.ExternalId, secret, token);
         var now = DateTimeOffset.UtcNow;
-        var syncedCount = db.TransactionScoped(
-            (connection, transaction) => PersistAccountItems(connection, transaction, row, remoteItems, now)
+        var syncedCount = db.TransactionScoped(access, (connection, transaction) =>
+            PersistAccountItems(connection, transaction, row, remoteItems, now)
         );
         NotifyChanged("sync_connection");
         TrySyncCalendarFootprint();
@@ -114,22 +114,20 @@ internal sealed partial class GalleryStore
 
     public GalleryOriginRecord DisconnectConnection(string connectionId)
     {
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
-        db.TransactionScoped(
-            (connection, transaction) =>
-            {
-                using var cmd = Command(
-                    connection,
-                    transaction,
-                    $"UPDATE {connectionsTable} SET credential = '' WHERE account = {AccountParam} AND id = {ConnectionIdParam}",
-                    (ConnectionIdParam, connectionId)
-                );
-                if (cmd.ExecuteNonQuery() == 0)
-                    throw new KeyNotFoundException("Gallery connection not found.");
-            }
-        );
+        db.TransactionScoped(access, (connection, transaction) =>
+        {
+            using var cmd = Command(
+                connection,
+                transaction,
+                "UPDATE connections SET credential = '' WHERE account = $account AND id = $connectionId",
+                (ConnectionIdParam, connectionId)
+            );
+            if (cmd.ExecuteNonQuery() == 0)
+                throw new KeyNotFoundException("Gallery connection not found.");
+        });
 
         NotifyChanged("disconnect_connection");
         return LoadConnections().Single(c => string.Equals(c.Id, connectionId, StringComparison.Ordinal));
@@ -137,32 +135,30 @@ internal sealed partial class GalleryStore
 
     public void RemoveOrigin(string originId)
     {
-        db.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
+        access.Require(OriginsCollection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(originId);
 
-        db.TransactionScoped(
-            (connection, transaction) =>
-            {
-                using (
-                    var deleteObs = Command(
-                        connection,
-                        transaction,
-                        $"DELETE FROM {observationsTable} WHERE account = {AccountParam} AND connection_id = {ConnectionIdParam}",
-                        (ConnectionIdParam, originId)
-                    )
-                )
-                    deleteObs.ExecuteNonQuery();
-
-                using var deleteConn = Command(
+        db.TransactionScoped(access, (connection, transaction) =>
+        {
+            using (
+                var deleteObs = Command(
                     connection,
                     transaction,
-                    $"DELETE FROM {connectionsTable} WHERE account = {AccountParam} AND id = {ConnectionIdParam}",
+                    "DELETE FROM observations WHERE account = $account AND connection_id = $connectionId",
                     (ConnectionIdParam, originId)
-                );
-                if (deleteConn.ExecuteNonQuery() == 0)
-                    throw new KeyNotFoundException("Gallery folder origin does not exist.");
-            }
-        );
+                )
+            )
+                deleteObs.ExecuteNonQuery();
+
+            using var deleteConn = Command(
+                connection,
+                transaction,
+                "DELETE FROM connections WHERE account = $account AND id = $connectionId",
+                (ConnectionIdParam, originId)
+            );
+            if (deleteConn.ExecuteNonQuery() == 0)
+                throw new KeyNotFoundException("Gallery folder origin does not exist.");
+        });
 
         NotifyChanged("remove_origin");
     }
@@ -207,7 +203,7 @@ internal sealed partial class GalleryStore
             var markAbsent = Command(
                 connection,
                 transaction,
-                $"UPDATE {observationsTable} SET present = 0 WHERE account = {AccountParam} AND connection_id = {ConnectionIdParam}",
+                "UPDATE observations SET present = 0 WHERE account = $account AND connection_id = $connectionId",
                 (ConnectionIdParam, connectionId)
             )
         )
@@ -321,7 +317,7 @@ internal sealed partial class GalleryStore
             var markAbsent = Command(
                 connection,
                 transaction,
-                $"UPDATE {observationsTable} SET present = 0 WHERE account = {AccountParam} AND connection_id = {ConnectionIdParam}",
+                "UPDATE observations SET present = 0 WHERE account = $account AND connection_id = $connectionId",
                 (ConnectionIdParam, connRow.Id)
             )
         )
@@ -378,7 +374,7 @@ internal sealed partial class GalleryStore
         using var updateSync = Command(
             connection,
             transaction,
-            $"UPDATE {connectionsTable} SET last_synced = $synced WHERE account = {AccountParam} AND id = {ConnectionIdParam}",
+            "UPDATE connections SET last_synced = $synced WHERE account = $account AND id = $connectionId",
             ("$synced", syncedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
             (ConnectionIdParam, connRow.Id)
         );
@@ -434,9 +430,9 @@ internal sealed partial class GalleryStore
             var byEvidence = Command(
                 connection,
                 transaction,
-                $"""
-                SELECT item_id FROM {observationsTable}
-                WHERE account = {AccountParam} AND connection_id = {ConnectionIdParam} AND evidence_key = $evidence
+                """
+                SELECT item_id FROM observations
+                WHERE account = $account AND connection_id = $connectionId AND evidence_key = $evidence
                 LIMIT 1
                 """,
                 (ConnectionIdParam, connRow.Id),
@@ -461,7 +457,7 @@ internal sealed partial class GalleryStore
             var fromAssets = Command(
                 connection,
                 transaction,
-                $"SELECT item_id FROM {assetsTable} WHERE account = {AccountParam} AND md5 = $md5 LIMIT 1",
+                "SELECT item_id FROM assets WHERE account = $account AND md5 = $md5 LIMIT 1",
                 ("$md5", md5)
             )
         )
@@ -473,7 +469,7 @@ internal sealed partial class GalleryStore
         using var fromObs = Command(
             connection,
             transaction,
-            $"SELECT item_id FROM {observationsTable} WHERE account = {AccountParam} AND content_md5 = $md5 LIMIT 1",
+            "SELECT item_id FROM observations WHERE account = $account AND content_md5 = $md5 LIMIT 1",
             ("$md5", md5)
         );
         return fromObs.ExecuteScalar() as string;
@@ -491,9 +487,9 @@ internal sealed partial class GalleryStore
             var fromSources = Command(
                 connection,
                 transaction,
-                $"""
-                SELECT item_id FROM {sourcesTable}
-                WHERE account = {AccountParam} AND provider = {ProviderParam} AND external_id = {ExternalIdParam}
+                """
+                SELECT item_id FROM sources
+                WHERE account = $account AND provider = $provider AND external_id = $externalId
                 LIMIT 1
                 """,
                 (ProviderParam, provider),
@@ -505,15 +501,20 @@ internal sealed partial class GalleryStore
                 return sourceItem;
         }
 
-        var localFilter = includeLocalObservations ? string.Empty : " AND asset_id = ''";
         using var fromObs = Command(
             connection,
             transaction,
-            $"""
-            SELECT item_id FROM {observationsTable}
-            WHERE account = {AccountParam} AND provider = {ProviderParam} AND external_id = {ExternalIdParam}{localFilter}
-            LIMIT 1
-            """,
+            includeLocalObservations
+                ? """
+                SELECT item_id FROM observations
+                WHERE account = $account AND provider = $provider AND external_id = $externalId
+                LIMIT 1
+                """
+                : """
+                SELECT item_id FROM observations
+                WHERE account = $account AND provider = $provider AND external_id = $externalId AND asset_id = ''
+                LIMIT 1
+                """,
             (ProviderParam, provider),
             (ExternalIdParam, externalId)
         );
@@ -522,14 +523,14 @@ internal sealed partial class GalleryStore
 
     private ConnectionRow? LoadConnectionRow(string connectionId)
     {
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = Command(
             connection,
             null,
-            $"""
+            """
             SELECT id, provider, external_id, local, root_path, label, credential
-            FROM {connectionsTable}
-            WHERE account = {AccountParam} AND id = {ConnectionIdParam}
+            FROM connections
+            WHERE account = $account AND id = $connectionId
             """,
             (ConnectionIdParam, connectionId)
         );
@@ -564,9 +565,9 @@ internal sealed partial class GalleryStore
             var find = Command(
                 connection,
                 transaction,
-                $"""
-                SELECT id FROM {connectionsTable}
-                WHERE account = {AccountParam} AND provider = {ProviderParam} AND external_id = {ExternalIdParam}
+                """
+                SELECT id FROM connections
+                WHERE account = $account AND provider = $provider AND external_id = $externalId
                 """,
                 (ProviderParam, provider),
                 (ExternalIdParam, externalId)
@@ -578,13 +579,13 @@ internal sealed partial class GalleryStore
                 using var update = Command(
                     connection,
                     transaction,
-                    $"""
-                    UPDATE {connectionsTable}
+                    """
+                    UPDATE connections
                     SET label = $label,
                         root_path = $root,
                         credential = CASE WHEN $cred <> '' THEN $cred ELSE credential END,
                         last_synced = COALESCE($synced, last_synced)
-                    WHERE account = {AccountParam} AND id = $id
+                    WHERE account = $account AND id = $id
                     """,
                     ("$label", label),
                     ("$root", rootPath),
@@ -601,11 +602,11 @@ internal sealed partial class GalleryStore
         using var insert = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {connectionsTable}(
+            """
+            INSERT INTO connections(
                 account, id, provider, external_id, local, root_path, label, credential, last_synced
             )
-            VALUES ({AccountParam}, $id, {ProviderParam}, {ExternalIdParam}, $local, $root, $label, $cred, $synced)
+            VALUES ($account, $id, $provider, $externalId, $local, $root, $label, $cred, $synced)
             """,
             ("$id", newId),
             (ProviderParam, provider),
@@ -632,7 +633,7 @@ internal sealed partial class GalleryStore
             using var command = Command(
                 connection,
                 transaction,
-                $"SELECT id, item_id FROM {assetsTable} WHERE account = {AccountParam} AND sha256 = $sha",
+                "SELECT id, item_id FROM assets WHERE account = $account AND sha256 = $sha",
                 ("$sha", hash)
             );
             using var reader = command.ExecuteReader();
@@ -662,14 +663,14 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {itemsTable}(
+            """
+            INSERT INTO items(
                 account, id, category, title, creator, source_uri, game_id, game_title,
                 external_hint, tags, captured_at, created_at
             )
             VALUES (
-                {AccountParam}, $id, $category, $title, $creator, $sourceUri, $gameId, $gameTitle,
-                $hint, $tags, {CapturedParam}, $created
+                $account, $id, $category, $title, $creator, $sourceUri, $gameId, $gameTitle,
+                $hint, $tags, $captured, $created
             )
             """,
             ("$id", id),
@@ -708,7 +709,7 @@ internal sealed partial class GalleryStore
             using var readTags = Command(
                 connection,
                 transaction,
-                $"SELECT tags FROM {itemsTable} WHERE account = {AccountParam} AND id = {ItemIdParam}",
+                "SELECT tags FROM items WHERE account = $account AND id = $itemId",
                 (ItemIdParam, itemId)
             );
             var existingJson = readTags.ExecuteScalar() as string ?? "[]";
@@ -719,8 +720,8 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            UPDATE {itemsTable}
+            """
+            UPDATE items
             SET category = CASE WHEN category = '' OR category = 'Artwork' THEN CASE WHEN $category <> '' THEN $category ELSE category END ELSE category END,
                 creator = CASE WHEN creator = '' THEN $creator ELSE creator END,
                 source_uri = CASE WHEN source_uri = '' THEN $sourceUri ELSE source_uri END,
@@ -728,8 +729,8 @@ internal sealed partial class GalleryStore
                 game_title = CASE WHEN game_title = '' THEN $gameTitle ELSE game_title END,
                 external_hint = CASE WHEN external_hint = '' THEN $hint ELSE external_hint END,
                 tags = CASE WHEN $hasTags = 1 THEN $tags ELSE tags END,
-                captured_at = COALESCE(captured_at, {CapturedParam})
-            WHERE account = {AccountParam} AND id = {ItemIdParam}
+                captured_at = COALESCE(captured_at, $captured)
+            WHERE account = $account AND id = $itemId
             """,
             ("$category", category),
             ("$creator", creator),
@@ -750,7 +751,7 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"SELECT COALESCE(MAX(page_index) + 1, 0) FROM {assetsTable} WHERE account = {AccountParam} AND item_id = {ItemIdParam}",
+            "SELECT COALESCE(MAX(page_index) + 1, 0) FROM assets WHERE account = $account AND item_id = $itemId",
             (ItemIdParam, itemId)
         );
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -759,20 +760,20 @@ internal sealed partial class GalleryStore
     private Dictionary<string, GalleryCachedFile> LoadKnownObservations(string scannerId, string fullRoot)
     {
         var map = new Dictionary<string, GalleryCachedFile>(StringComparer.Ordinal);
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = Command(
             connection,
             null,
-            $"""
+            """
             SELECT o.path, o.file_size, o.mtime_unix,
                    a.sha256, a.md5, a.width, a.height, a.aspect_bucket, a.format,
                    a.size_bytes, a.dominant_color, a.spatial_palette
-            FROM {observationsTable} o
-            JOIN {connectionsTable} c ON c.account = o.account AND c.id = o.connection_id
-            JOIN {assetsTable} a ON a.account = o.account AND a.id = o.asset_id
-            WHERE o.account = {AccountParam}
+            FROM observations o
+            JOIN connections c ON c.account = o.account AND c.id = o.connection_id
+            JOIN assets a ON a.account = o.account AND a.id = o.asset_id
+            WHERE o.account = $account
               AND c.local = 1
-              AND c.provider = {ProviderParam}
+              AND c.provider = $provider
               AND c.root_path = $root
               AND a.spatial_palette IS NOT NULL
               AND a.md5 <> ''
@@ -819,14 +820,14 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {assetsTable}(
+            """
+            INSERT INTO assets(
                 account, id, item_id, page_index, sha256, md5, width, height, aspect_bucket,
                 format, size_bytes, dominant_color, spatial_palette, caption, captured_at
             )
             VALUES (
-                {AccountParam}, $id, {ItemIdParam}, $pageIndex, $sha, $md5, $width, $height, $aspect,
-                $format, $size, $color, $palette, $caption, {CapturedParam}
+                $account, $id, $itemId, $pageIndex, $sha, $md5, $width, $height, $aspect,
+                $format, $size, $color, $palette, $caption, $captured
             )
             """,
             ("$id", assetId),
@@ -858,14 +859,14 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            UPDATE {assetsTable}
+            """
+            UPDATE assets
             SET md5 = CASE WHEN md5 = '' THEN $md5 ELSE md5 END,
                 caption = CASE WHEN caption = '' AND $caption <> '' THEN $caption ELSE caption END,
-                captured_at = COALESCE(captured_at, {CapturedParam}),
+                captured_at = COALESCE(captured_at, $captured),
                 spatial_palette = COALESCE(spatial_palette, $palette),
                 dominant_color = CASE WHEN dominant_color = '#2E3440' THEN $color ELSE dominant_color END
-            WHERE account = {AccountParam} AND id = $assetId
+            WHERE account = $account AND id = $assetId
             """,
             ("$md5", NormalizeHash(page.Image.Md5)),
             ("$caption", page.Caption),
@@ -891,13 +892,13 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {observationsTable}(
+            """
+            INSERT INTO observations(
                 account, connection_id, evidence_key, item_id, asset_id, provider, external_id,
                 content_md5, device, path, file_size, mtime_unix, status, present
             )
             VALUES (
-                {AccountParam}, {ConnectionIdParam}, $path, {ItemIdParam}, $assetId, {ProviderParam}, {ExternalIdParam},
+                $account, $connectionId, $path, $itemId, $assetId, $provider, $externalId,
                 $md5, $device, $path, $fileSize, $mtime, 'local', 1
             )
             ON CONFLICT(account, connection_id, evidence_key) DO UPDATE SET
@@ -938,13 +939,13 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {observationsTable}(
+            """
+            INSERT INTO observations(
                 account, connection_id, evidence_key, item_id, asset_id, provider, external_id,
                 content_md5, device, path, file_size, mtime_unix, status, present
             )
             VALUES (
-                {AccountParam}, {ConnectionIdParam}, $evidence, {ItemIdParam}, '', {ProviderParam}, {ExternalIdParam},
+                $account, $connectionId, $evidence, $itemId, '', $provider, $externalId,
                 $md5, '', $sourceUri, 0, 0, $status, 1
             )
             ON CONFLICT(account, connection_id, evidence_key) DO UPDATE SET
@@ -977,7 +978,7 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"SELECT COUNT(*) FROM {observationsTable} WHERE account = {AccountParam} AND connection_id = {ConnectionIdParam} AND present = 1",
+            "SELECT COUNT(*) FROM observations WHERE account = $account AND connection_id = $connectionId AND present = 1",
             (ConnectionIdParam, connectionId)
         );
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);

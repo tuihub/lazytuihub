@@ -1,9 +1,8 @@
 using System.Net;
-using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Plugins;
 using LazyTuiHub.Sdk;
-using Microsoft.Data.Sqlite;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -71,7 +70,7 @@ public sealed class PluginLifecycleTests
     }
 
     [Fact]
-    public async Task HooksAreExplicitAndDisabledMaintenanceDoesNotActivateCapabilities()
+    public async Task DisablingPluginStopsActivationAndTasksLosslessly()
     {
         using var workspace = new PluginWorkspace();
         var spec = new PluginSpec(
@@ -85,15 +84,6 @@ public sealed class PluginLifecycleTests
         {
             var runtime = app.Services.GetRequiredService<PluginRuntime>();
             var state = app.Services.GetRequiredService<ProbeState>();
-            Assert.Equal(0, state.Cleanups);
-            Assert.Equal(0, state.Uninstalls);
-            await runtime.InvokeHookAsync(
-                "lazytuihub.plugin.tests.probe",
-                "cleanup",
-                app.Services,
-                TestContext.Current.CancellationToken
-            );
-            Assert.Equal(1, state.Cleanups);
             Assert.Equal("active", Assert.Single(runtime.List()).Activation);
             runtime.SetEnabled("lazytuihub.plugin.tests.probe", false);
             Assert.Single(runtime.Workflows.Registry.Descriptors);
@@ -107,53 +97,15 @@ public sealed class PluginLifecycleTests
                 Assert.Single(await runtime.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
             );
         }
-        await using (var disabled = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: [spec]))
-        {
-            var runtime = disabled.Services.GetRequiredService<PluginRuntime>();
-            Assert.Null(disabled.Services.GetService<ProbeState>());
-            Assert.Empty(runtime.Workflows.Registry.Descriptors);
-            Assert.Equal(
-                "unavailable",
-                Assert.Single(await runtime.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
-            );
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                runtime.InvokeHookAsync(
-                    "lazytuihub.plugin.tests.probe",
-                    "cleanup",
-                    disabled.Services,
-                    TestContext.Current.CancellationToken
-                )
-            );
-        }
-        await using var maintenance = PluginTestHost.Create(
-            workspace.Database,
-            http,
-            workspace.Plugins,
-            new()
-            {
-                ["command"] = "plugins",
-                ["action"] = "uninstall",
-                ["plugin"] = "lazytuihub.plugin.tests.probe",
-            },
-            specs: [spec]
-        );
-        var manager = maintenance.Services.GetRequiredService<PluginRuntime>();
-        Assert.Equal("maintenance", Assert.Single(manager.List()).Activation);
-        Assert.Empty(manager.Workflows.Registry.Descriptors);
+        await using var disabled = PluginTestHost.Create(workspace.Database, http, workspace.Plugins, specs: [spec]);
+        var disabledRuntime = disabled.Services.GetRequiredService<PluginRuntime>();
+        Assert.Null(disabled.Services.GetService<ProbeState>());
+        Assert.Empty(disabledRuntime.Workflows.Registry.Descriptors);
+        Assert.Equal("disabled", Assert.Single(disabledRuntime.List()).Activation);
         Assert.Equal(
             "unavailable",
-            Assert.Single(await manager.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
+            Assert.Single(await disabledRuntime.Tasks.ListAsync(TestContext.Current.CancellationToken)).State
         );
-        var maintainedState = maintenance.Services.GetRequiredService<ProbeState>();
-        Assert.Equal(0, maintainedState.Cleanups);
-        Assert.Equal(0, maintainedState.Uninstalls);
-        await manager.InvokeHookAsync(
-            "lazytuihub.plugin.tests.probe",
-            "uninstall",
-            maintenance.Services,
-            TestContext.Current.CancellationToken
-        );
-        Assert.Equal(1, maintainedState.Uninstalls);
     }
 
     [Fact]
@@ -203,31 +155,29 @@ public sealed class PluginLifecycleTests
     }
 
     [Fact]
-    public void PluginDbTransactionRollsBackDataAndReceiptsTogether()
+    public void PluginSqliteTransactionRollsBackDataAndKvTogether()
     {
         using var workspace = new PluginWorkspace();
-        using var source = new SqliteDatabase(workspace.Database);
-        const string owner = "lazytuihub.plugin.tests.tx";
-        var table = DaoIdentifiers.Table(owner, "example");
-        new SchemaMigrator(source).Migrate(
-            owner,
-            [MigrationStep.Sql("20261213_01_init", $"CREATE TABLE {table} (id TEXT PRIMARY KEY)")]
-        );
-        var db = new PluginDb(source, owner, new(singleSpace: true));
+        var dataDir = Path.Combine(workspace.DirectoryPath, "plugin-data", "lazytuihub.plugin.tests.tx");
+        using var db = new SqlitePluginStorage(dataDir).OpenDatabase();
+        db.Migrate([MigrationStep.Sql("20261213_01_init", "CREATE TABLE example (id TEXT PRIMARY KEY)")]);
+        var kv = new SqliteKvStore(db);
+        var access = new PluginAccess("lazytuihub.plugin.tests.tx", new(singleSpace: true));
+
         Assert.Throws<InvalidOperationException>(() =>
-            db.Transaction("example", AccessMode.Write, (connection, transaction) =>
+            db.Transaction(access, "example", AccessMode.Write, (connection, transaction) =>
             {
                 using var write = connection.CreateCommand();
                 write.Transaction = transaction;
-                write.CommandText = $"INSERT INTO {table} VALUES ('entry')";
+                write.CommandText = "INSERT INTO example VALUES ('entry')";
                 write.ExecuteNonQuery();
-                db.WriteReceipt(connection, transaction, "example.create", "req-1", "entry", "hash-1");
+                kv.Put(connection, transaction, "meta", "entry", "hash-1");
                 throw new InvalidOperationException("Deliberate failure.");
             })
         );
-        using var check = source.Open();
+        using var check = db.Open();
         using var query = check.CreateCommand();
-        query.CommandText = $"SELECT (SELECT count(*) FROM {table}) + (SELECT count(*) FROM _sys_receipts)";
+        query.CommandText = "SELECT (SELECT count(*) FROM example) + (SELECT count(*) FROM _kv)";
         Assert.Equal(0L, query.ExecuteScalar());
     }
 
@@ -367,8 +317,6 @@ public sealed class PluginLifecycleTests
 
     private sealed class ProbeState
     {
-        public int Cleanups { get; set; }
-        public int Uninstalls { get; set; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -380,18 +328,6 @@ public sealed class PluginLifecycleTests
             registration.Services.AddSingleton<ProbeState>();
             registration.RegisterNodes = (nodes, _) =>
                 nodes.Register(new("probe.node", "probe", [], []), (_, _) => Task.CompletedTask);
-            registration.Hooks = new(
-                (services, _) =>
-                {
-                    services.GetRequiredService<ProbeState>().Cleanups++;
-                    return Task.CompletedTask;
-                },
-                (services, _) =>
-                {
-                    services.GetRequiredService<ProbeState>().Uninstalls++;
-                    return Task.CompletedTask;
-                }
-            );
             registration.Tasks.Add(new("probe.task", [], async (services, token) =>
                 {
                     var state = services.GetRequiredService<ProbeState>();

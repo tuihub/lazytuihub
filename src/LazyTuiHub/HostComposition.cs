@@ -61,7 +61,7 @@ internal static class HostComposition
         PluginRuntime? plugins = null;
         try
         {
-            var hostMigrationState = HostMigrations.Apply(database, new SchemaMigrator(database));
+            HostMigrations.Apply(database, new SchemaMigrator(database));
             var keys = new DirectoryInfo(Path.Combine(database.DirectoryPath, "keys"));
             services.AddDataProtection().PersistKeysToFileSystem(keys).SetApplicationName("LazyTuiHub");
             services.AddSingleton(TimeProvider.System);
@@ -101,8 +101,7 @@ internal static class HostComposition
                 configuration,
                 PluginSources(configuration, database),
                 new ResourceAccess(singleSpace: !enabled, sessionPrincipal: sessionHolder.GetPrincipal),
-                Operations.WorkspaceCapabilities.Groups,
-                hostMigrationState
+                Operations.WorkspaceCapabilities.Groups
             );
             plugins.Configure(services);
             services.AddSingleton(provider => new MediaTicketService(
@@ -118,7 +117,6 @@ internal static class HostComposition
             services.AddTransient<PluginOperations>();
             services.AddTransient<WorkflowOperations>();
             services.AddSingleton(plugins.Workflows);
-            services.AddSingleton(plugins.Retention);
             services.AddSingleton<IWorkflowExecutor>(plugins.Workflows);
             return plugins;
         }

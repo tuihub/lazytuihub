@@ -6,13 +6,11 @@ public sealed record PluginDeclaration(
     IReadOnlyList<DeclaredNode> Nodes,
     IReadOnlyList<string> DataTypes,
     IReadOnlyList<string> Commands,
-    IReadOnlyList<DeclaredTask> Tasks,
-    bool HasCleanup,
-    bool HasUninstall
+    IReadOnlyList<DeclaredTask> Tasks
 )
 {
     public IReadOnlyList<DeclaredPage> Pages { get; init; } = [];
     public IReadOnlyList<DeclaredResourceLink> ResourceLinks { get; init; } = [];
 
-    public static PluginDeclaration Empty { get; } = new([], [], [], [], false, false);
+    public static PluginDeclaration Empty { get; } = new([], [], [], []);
 }

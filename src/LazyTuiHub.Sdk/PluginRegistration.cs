@@ -13,6 +13,7 @@ public sealed class PluginRegistration : PluginServices
         JsonElement settings,
         IConfiguration configuration,
         IPluginStorage storage,
+        IPluginAccess access,
         string pluginDataDirectory,
         Func<string, bool>? hasPeer = null
     )
@@ -21,6 +22,7 @@ public sealed class PluginRegistration : PluginServices
         Settings = settings;
         Configuration = configuration;
         Storage = storage;
+        Access = access;
         PluginDataDirectory = pluginDataDirectory;
         this.hasPeer = hasPeer;
     }
@@ -28,13 +30,11 @@ public sealed class PluginRegistration : PluginServices
     public JsonElement Settings { get; }
     public IConfiguration Configuration { get; }
     public IPluginStorage Storage { get; }
+    public IPluginAccess Access { get; }
     public string PluginDataDirectory { get; }
 
     public bool HasPeer(string pluginId) => hasPeer?.Invoke(pluginId) == true;
 
-    public IList<MigrationStep> Migrations { get; } = [];
-    public IList<RepeatableMigration> RepeatableMigrations { get; } = [];
-    public ISet<string> Retentions { get; } = new HashSet<string>(StringComparer.Ordinal);
     public ICollection<string> DataTypes { get; } = [];
     public ICollection<PipelineDefinition> Workflows { get; } = [];
     public ICollection<PluginTask> Tasks { get; } = [];
@@ -51,5 +51,12 @@ public sealed class PluginRegistration : PluginServices
         CancellationToken,
         ValueTask<IReadOnlyList<PluginSearchHit>>
     >? Search { get; set; }
-    public PluginHooks Hooks { get; set; } = new();
+
+    internal List<IDisposable> Disposables { get; } = [];
+
+    public void RegisterDisposable(IDisposable disposable)
+    {
+        ArgumentNullException.ThrowIfNull(disposable);
+        Disposables.Add(disposable);
+    }
 }

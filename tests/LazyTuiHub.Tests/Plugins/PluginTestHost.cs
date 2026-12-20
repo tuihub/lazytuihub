@@ -50,7 +50,6 @@ internal static class PluginTestHost
                 plugins.Configure(builder.Services, specs);
             builder.Services.AddSingleton(_ => plugins);
             builder.Services.AddSingleton(plugins.Workflows);
-            builder.Services.AddSingleton(plugins.Retention);
             builder.Services.AddSingleton<IWorkflowExecutor>(plugins.Workflows);
             configure?.Invoke(builder.Services);
             var app = builder.Build();

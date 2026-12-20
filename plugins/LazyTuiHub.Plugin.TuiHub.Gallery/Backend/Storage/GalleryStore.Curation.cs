@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Gallery;
@@ -30,43 +31,41 @@ internal sealed partial class GalleryStore
         string? notes = null
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
         ValidateOptionalRating(updateRating, rating);
 
-        var updated = db.TransactionScoped(
-            (connection, transaction) =>
-            {
-                var current = LoadSingleItem(connection, transaction, itemId)
-                    ?? throw new KeyNotFoundException(ItemNotFoundMessage);
-                var fields = new ItemEditFields(
-                    Title: string.IsNullOrWhiteSpace(title) ? current.Title : title.Trim(),
-                    Category: string.IsNullOrWhiteSpace(category) ? current.Category : category.Trim(),
-                    Creator: creator is null ? current.Creator : creator.Trim(),
-                    SourceUri: sourceUri is null ? current.SourceUri : sourceUri.Trim(),
-                    GameId: updateGameLink ? (gameId ?? string.Empty).Trim() : current.GameId,
-                    GameTitle: updateGameLink ? (gameTitle ?? string.Empty).Trim() : current.GameTitle,
-                    Tags: updateTags ? NormalizeTags(tags) : current.Tags,
-                    Favorite: updateFavorite ? favorite : current.Favorite,
-                    Rating: updateRating ? rating : current.Rating,
-                    Notes: updateNotes ? (notes ?? string.Empty).Trim() : current.Notes
-                );
-                UpdateItemMetadataRow(connection, transaction, itemId, fields);
-                PersistFieldOverrides(
-                    connection,
-                    transaction,
-                    itemId,
-                    title,
-                    category,
-                    creator,
-                    sourceUri,
-                    updateGameLink,
-                    fields,
-                    updateTags,
-                    updateNotes
-                );
-                return LoadSingleItem(connection, transaction, itemId)!;
-            }
-        );
+        var updated = db.TransactionScoped(access, (connection, transaction) =>
+        {
+            var current = LoadSingleItem(connection, transaction, itemId)
+                ?? throw new KeyNotFoundException(ItemNotFoundMessage);
+            var fields = new ItemEditFields(
+                Title: string.IsNullOrWhiteSpace(title) ? current.Title : title.Trim(),
+                Category: string.IsNullOrWhiteSpace(category) ? current.Category : category.Trim(),
+                Creator: creator is null ? current.Creator : creator.Trim(),
+                SourceUri: sourceUri is null ? current.SourceUri : sourceUri.Trim(),
+                GameId: updateGameLink ? (gameId ?? string.Empty).Trim() : current.GameId,
+                GameTitle: updateGameLink ? (gameTitle ?? string.Empty).Trim() : current.GameTitle,
+                Tags: updateTags ? NormalizeTags(tags) : current.Tags,
+                Favorite: updateFavorite ? favorite : current.Favorite,
+                Rating: updateRating ? rating : current.Rating,
+                Notes: updateNotes ? (notes ?? string.Empty).Trim() : current.Notes
+            );
+            UpdateItemMetadataRow(connection, transaction, itemId, fields);
+            PersistFieldOverrides(
+                connection,
+                transaction,
+                itemId,
+                title,
+                category,
+                creator,
+                sourceUri,
+                updateGameLink,
+                fields,
+                updateTags,
+                updateNotes
+            );
+            return LoadSingleItem(connection, transaction, itemId)!;
+        });
 
         NotifyChanged("edit");
         return updated;
@@ -76,52 +75,50 @@ internal sealed partial class GalleryStore
     {
         ArgumentNullException.ThrowIfNull(metadata);
         if (!string.IsNullOrWhiteSpace(targetItemId))
-            db.Require(Collection, AccessMode.Read | AccessMode.Write, targetItemId);
+            access.Require(Collection, AccessMode.Read | AccessMode.Write, targetItemId);
         else
-            db.Require(Collection, AccessMode.Read | AccessMode.Write);
+            access.Require(Collection, AccessMode.Read | AccessMode.Write);
 
         var now = DateTimeOffset.UtcNow;
-        var resolved = db.TransactionScoped(
-            (connection, transaction) =>
+        var resolved = db.TransactionScoped(access, (connection, transaction) =>
+        {
+            var itemId = targetItemId;
+            if (string.IsNullOrWhiteSpace(itemId))
             {
-                var itemId = targetItemId;
-                if (string.IsNullOrWhiteSpace(itemId))
+                itemId = LookupItemByExternalKey(connection, transaction, metadata.ProviderId, metadata.ExternalId)
+                    ?? (
+                        !string.IsNullOrWhiteSpace(metadata.ContentMd5)
+                            ? LookupItemByMd5(connection, transaction, NormalizeHash(metadata.ContentMd5))
+                            : null
+                    );
+                if (itemId is null)
                 {
-                    itemId = LookupItemByExternalKey(connection, transaction, metadata.ProviderId, metadata.ExternalId)
-                        ?? (
-                            !string.IsNullOrWhiteSpace(metadata.ContentMd5)
-                                ? LookupItemByMd5(connection, transaction, NormalizeHash(metadata.ContentMd5))
-                                : null
-                        );
-                    if (itemId is null)
-                    {
-                        itemId = InsertItem(
-                            connection,
-                            transaction,
-                            metadata.Category ?? GalleryScanner.DefaultCategory,
-                            string.IsNullOrWhiteSpace(metadata.Title)
-                                ? $"{metadata.ProviderId} #{metadata.ExternalId}"
-                                : metadata.Title,
-                            metadata.Creator ?? string.Empty,
-                            metadata.SourceUri,
-                            gameId: string.Empty,
-                            gameTitle: string.Empty,
-                            externalHint: FormatExternalHint(metadata.ProviderId, metadata.ExternalId),
-                            tags: metadata.Tags ?? [],
-                            capturedAt: metadata.CapturedAt,
-                            createdAt: now
-                        );
-                    }
+                    itemId = InsertItem(
+                        connection,
+                        transaction,
+                        metadata.Category ?? GalleryScanner.DefaultCategory,
+                        string.IsNullOrWhiteSpace(metadata.Title)
+                            ? $"{metadata.ProviderId} #{metadata.ExternalId}"
+                            : metadata.Title,
+                        metadata.Creator ?? string.Empty,
+                        metadata.SourceUri,
+                        gameId: string.Empty,
+                        gameTitle: string.Empty,
+                        externalHint: FormatExternalHint(metadata.ProviderId, metadata.ExternalId),
+                        tags: metadata.Tags ?? [],
+                        capturedAt: metadata.CapturedAt,
+                        createdAt: now
+                    );
                 }
-                else if (LoadSingleItem(connection, transaction, itemId) is null)
-                {
-                    throw new KeyNotFoundException(ItemNotFoundMessage);
-                }
-
-                UpsertCatalogSource(connection, transaction, itemId, metadata, now);
-                return LoadSingleItem(connection, transaction, itemId)!;
             }
-        );
+            else if (LoadSingleItem(connection, transaction, itemId) is null)
+            {
+                throw new KeyNotFoundException(ItemNotFoundMessage);
+            }
+
+            UpsertCatalogSource(connection, transaction, itemId, metadata, now);
+            return LoadSingleItem(connection, transaction, itemId)!;
+        });
 
         NotifyChanged("import_catalog");
         return new GalleryImportedEntry(resolved.Id, resolved.Title);
@@ -133,7 +130,7 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        db.Require(Collection, AccessMode.Read);
+        access.Require(Collection, AccessMode.Read);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
 
@@ -150,7 +147,7 @@ internal sealed partial class GalleryStore
         CancellationToken token
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(externalId);
 
@@ -173,24 +170,22 @@ internal sealed partial class GalleryStore
 
     public GalleryItemRecord UnlinkCatalog(string itemId, string providerId)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
 
-        var updated = db.TransactionScoped(
-            (connection, transaction) =>
-            {
-                using var cmd = Command(
-                    connection,
-                    transaction,
-                    $"DELETE FROM {sourcesTable} WHERE account = {AccountParam} AND item_id = {ItemIdParam} AND provider = {ProviderParam}",
-                    (ItemIdParam, itemId),
-                    (ProviderParam, providerId.Trim())
-                );
-                cmd.ExecuteNonQuery();
-                return LoadSingleItem(connection, transaction, itemId)
-                    ?? throw new KeyNotFoundException(ItemNotFoundMessage);
-            }
-        );
+        var updated = db.TransactionScoped(access, (connection, transaction) =>
+        {
+            using var cmd = Command(
+                connection,
+                transaction,
+                "DELETE FROM sources WHERE account = $account AND item_id = $itemId AND provider = $provider",
+                (ItemIdParam, itemId),
+                (ProviderParam, providerId.Trim())
+            );
+            cmd.ExecuteNonQuery();
+            return LoadSingleItem(connection, transaction, itemId)
+                ?? throw new KeyNotFoundException(ItemNotFoundMessage);
+        });
 
         NotifyChanged("unlink_catalog");
         return updated;
@@ -198,7 +193,7 @@ internal sealed partial class GalleryStore
 
     public async Task<(GalleryItemRecord Item, int LinkedCount)> FillItemAsync(string itemId, CancellationToken token)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
         var current = InspectItem(itemId);
         var linkedProviders = new HashSet<string>(
             (current.CatalogLinks ?? []).Select(link => link.Provider),
@@ -269,39 +264,32 @@ internal sealed partial class GalleryStore
             );
 
         foreach (var id in distinctIds)
-            db.Require(Collection, AccessMode.Read | AccessMode.Write, id);
+            access.Require(Collection, AccessMode.Read | AccessMode.Write, id);
 
-        var merged = db.TransactionScoped(
-            (connection, transaction) =>
-            {
-                var loaded = distinctIds
-                    .Select(id =>
-                        LoadSingleItem(connection, transaction, id)
-                        ?? throw new KeyNotFoundException($"Gallery item '{id}' does not exist.")
-                    )
-                    .ToArray();
+        var merged = db.TransactionScoped(access, (connection, transaction) =>
+        {
+            var loaded = distinctIds
+                .Select(id =>
+                    LoadSingleItem(connection, transaction, id)
+                    ?? throw new KeyNotFoundException($"Gallery item '{id}' does not exist.")
+                )
+                .ToArray();
 
-                var primary = loaded[0];
-                ReindexAssetsIntoItem(
+            var primary = loaded[0];
+            ReindexAssetsIntoItem(connection, transaction, primary.Id, loaded.SelectMany(item => item.Pages).ToArray());
+            var mergedFields = MergeGroupFields(loaded, title);
+            UpdateItemMetadataRow(connection, transaction, primary.Id, mergedFields);
+            if (!string.IsNullOrWhiteSpace(title))
+                UpsertOverride(
                     connection,
                     transaction,
                     primary.Id,
-                    loaded.SelectMany(item => item.Pages).ToArray()
+                    "title",
+                    JsonSerializer.Serialize(mergedFields.Title)
                 );
-                var mergedFields = MergeGroupFields(loaded, title);
-                UpdateItemMetadataRow(connection, transaction, primary.Id, mergedFields);
-                if (!string.IsNullOrWhiteSpace(title))
-                    UpsertOverride(
-                        connection,
-                        transaction,
-                        primary.Id,
-                        "title",
-                        JsonSerializer.Serialize(mergedFields.Title)
-                    );
-                AbsorbChildItems(connection, transaction, primary.Id, loaded.Skip(1));
-                return LoadSingleItem(connection, transaction, primary.Id)!;
-            }
-        );
+            AbsorbChildItems(connection, transaction, primary.Id, loaded.Skip(1));
+            return LoadSingleItem(connection, transaction, primary.Id)!;
+        });
 
         NotifyChanged("group");
         return merged;
@@ -309,33 +297,31 @@ internal sealed partial class GalleryStore
 
     public IReadOnlyList<GalleryItemRecord> SplitItem(string itemId)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, itemId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
 
-        var splitItems = db.TransactionScoped(
-            (connection, transaction) =>
+        var splitItems = db.TransactionScoped(access, (connection, transaction) =>
+        {
+            var source = LoadSingleItem(connection, transaction, itemId)
+                ?? throw new KeyNotFoundException(ItemNotFoundMessage);
+            if (source.Pages.Count < 2)
+                throw new InvalidOperationException("Only multi-page items with at least two pages can be split.");
+
+            var resultIds = new List<string>(source.Pages.Count) { source.Id };
+            var createdIso = source.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+            var tagsJson = JsonSerializer.Serialize(source.Tags);
+
+            MoveAssetToItem(connection, transaction, source.Pages[0].Id, source.Id, 0);
+            for (var index = 1; index < source.Pages.Count; index++)
             {
-                var source = LoadSingleItem(connection, transaction, itemId)
-                    ?? throw new KeyNotFoundException(ItemNotFoundMessage);
-                if (source.Pages.Count < 2)
-                    throw new InvalidOperationException("Only multi-page items with at least two pages can be split.");
-
-                var resultIds = new List<string>(source.Pages.Count) { source.Id };
-                var createdIso = source.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-                var tagsJson = JsonSerializer.Serialize(source.Tags);
-
-                MoveAssetToItem(connection, transaction, source.Pages[0].Id, source.Id, 0);
-                for (var index = 1; index < source.Pages.Count; index++)
-                {
-                    var page = source.Pages[index];
-                    var newId = InsertSplitPageItem(connection, transaction, source, page, index, tagsJson, createdIso);
-                    MoveAssetToItem(connection, transaction, page.Id, newId, 0);
-                    resultIds.Add(newId);
-                }
-
-                return resultIds.Select(id => LoadSingleItem(connection, transaction, id)!).ToArray();
+                var page = source.Pages[index];
+                var newId = InsertSplitPageItem(connection, transaction, source, page, index, tagsJson, createdIso);
+                MoveAssetToItem(connection, transaction, page.Id, newId, 0);
+                resultIds.Add(newId);
             }
-        );
+
+            return resultIds.Select(id => LoadSingleItem(connection, transaction, id)!).ToArray();
+        });
 
         NotifyChanged("split");
         return splitItems;
@@ -382,9 +368,9 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {sourcesTable}(account, item_id, provider, external_id, metadata_json, imported_at)
-            VALUES ({AccountParam}, {ItemIdParam}, {ProviderParam}, {ExternalIdParam}, $json, $imported)
+            """
+            INSERT INTO sources(account, item_id, provider, external_id, metadata_json, imported_at)
+            VALUES ($account, $itemId, $provider, $externalId, $json, $imported)
             ON CONFLICT(account, item_id, provider) DO UPDATE SET
                 external_id = excluded.external_id,
                 metadata_json = excluded.metadata_json,
@@ -446,9 +432,9 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {overridesTable}(account, item_id, field, value_json)
-            VALUES ({AccountParam}, {ItemIdParam}, $field, $value)
+            """
+            INSERT INTO overrides(account, item_id, field, value_json)
+            VALUES ($account, $itemId, $field, $value)
             ON CONFLICT(account, item_id, field) DO UPDATE SET value_json = excluded.value_json
             """,
             (ItemIdParam, itemId),
@@ -468,8 +454,8 @@ internal sealed partial class GalleryStore
         using var command = Command(
             connection,
             transaction,
-            $"""
-            UPDATE {itemsTable}
+            """
+            UPDATE items
             SET title = $title,
                 category = $category,
                 creator = $creator,
@@ -480,7 +466,7 @@ internal sealed partial class GalleryStore
                 favorite = $favorite,
                 rating = $rating,
                 notes = $notes
-            WHERE account = {AccountParam} AND id = {ItemIdParam}
+            WHERE account = $account AND id = $itemId
             """,
             ("$title", fields.Title),
             ("$category", fields.Category),
@@ -520,7 +506,7 @@ internal sealed partial class GalleryStore
             var updateAsset = Command(
                 connection,
                 transaction,
-                $"UPDATE {assetsTable} SET item_id = {ItemIdParam}, page_index = $pageIndex WHERE account = {AccountParam} AND id = $assetId",
+                "UPDATE assets SET item_id = $itemId, page_index = $pageIndex WHERE account = $account AND id = $assetId",
                 (ItemIdParam, targetItemId),
                 ("$pageIndex", pageIndex),
                 ("$assetId", assetId)
@@ -531,7 +517,7 @@ internal sealed partial class GalleryStore
         using var updateObs = Command(
             connection,
             transaction,
-            $"UPDATE {observationsTable} SET item_id = {ItemIdParam} WHERE account = {AccountParam} AND asset_id = $assetId",
+            "UPDATE observations SET item_id = $itemId WHERE account = $account AND asset_id = $assetId",
             (ItemIdParam, targetItemId),
             ("$assetId", assetId)
         );
@@ -551,7 +537,7 @@ internal sealed partial class GalleryStore
                 var moveObs = Command(
                     connection,
                     transaction,
-                    $"UPDATE {observationsTable} SET item_id = $primaryId WHERE account = {AccountParam} AND item_id = {ItemIdParam}",
+                    "UPDATE observations SET item_id = $primaryId WHERE account = $account AND item_id = $itemId",
                     ("$primaryId", primaryItemId),
                     (ItemIdParam, absorbedId)
                 )
@@ -562,7 +548,7 @@ internal sealed partial class GalleryStore
                 var moveSources = Command(
                     connection,
                     transaction,
-                    $"UPDATE OR IGNORE {sourcesTable} SET item_id = $primaryId WHERE account = {AccountParam} AND item_id = {ItemIdParam}",
+                    "UPDATE OR IGNORE sources SET item_id = $primaryId WHERE account = $account AND item_id = $itemId",
                     ("$primaryId", primaryItemId),
                     (ItemIdParam, absorbedId)
                 )
@@ -573,7 +559,7 @@ internal sealed partial class GalleryStore
                 var deleteSources = Command(
                     connection,
                     transaction,
-                    $"DELETE FROM {sourcesTable} WHERE account = {AccountParam} AND item_id = {ItemIdParam}",
+                    "DELETE FROM sources WHERE account = $account AND item_id = $itemId",
                     (ItemIdParam, absorbedId)
                 )
             )
@@ -583,7 +569,7 @@ internal sealed partial class GalleryStore
                 var deleteOverrides = Command(
                     connection,
                     transaction,
-                    $"DELETE FROM {overridesTable} WHERE account = {AccountParam} AND item_id = {ItemIdParam}",
+                    "DELETE FROM overrides WHERE account = $account AND item_id = $itemId",
                     (ItemIdParam, absorbedId)
                 )
             )
@@ -592,7 +578,7 @@ internal sealed partial class GalleryStore
             using var deleteItem = Command(
                 connection,
                 transaction,
-                $"DELETE FROM {itemsTable} WHERE account = {AccountParam} AND id = {ItemIdParam}",
+                "DELETE FROM items WHERE account = $account AND id = $itemId",
                 (ItemIdParam, absorbedId)
             );
             deleteItem.ExecuteNonQuery();
@@ -617,14 +603,14 @@ internal sealed partial class GalleryStore
         using var insertItem = Command(
             connection,
             transaction,
-            $"""
-            INSERT INTO {itemsTable}(
+            """
+            INSERT INTO items(
                 account, id, category, title, creator, source_uri, game_id, game_title,
                 external_hint, tags, favorite, rating, notes, captured_at, created_at
             )
             VALUES (
-                {AccountParam}, $id, $category, $title, $creator, $sourceUri, $gameId, $gameTitle,
-                $hint, $tags, $favorite, $rating, $notes, {CapturedParam}, $created
+                $account, $id, $category, $title, $creator, $sourceUri, $gameId, $gameTitle,
+                $hint, $tags, $favorite, $rating, $notes, $captured, $created
             )
             """,
             ("$id", newId),

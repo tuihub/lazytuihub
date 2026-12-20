@@ -171,45 +171,20 @@ service ControlService {
     };
   }
 
-  // Invokes an explicit plugin lifecycle hook such as `cleanup` or `uninstall`.
-  rpc InvokePluginHook(InvokePluginHookRequest) returns (InvokePluginHookResponse) {
+  // Removes a plugin's isolated stored data without modifying plugin binaries,
+  // enabled state, or saved catalog metadata.
+  rpc RemovePluginData(RemovePluginDataRequest) returns (RemovePluginDataResponse) {
     option (google.api.http) = {
-      post: "/v1/{plugin=plugins/*}:invokePluginHook"
+      post: "/v1/{plugin=plugins/*}:removePluginData"
       body: "*"
     };
   }
 
-  // Returns workspace schema migration tracks and registered KV retention
-  // targets.
-  rpc InspectDao(InspectDaoRequest) returns (InspectDaoResponse) {
+  // Removes a plugin's saved host catalog metadata without modifying plugin
+  // binaries or stored data.
+  rpc RemovePluginMetadata(RemovePluginMetadataRequest) returns (RemovePluginMetadataResponse) {
     option (google.api.http) = {
-      get: "/v1/dao:inspect"
-    };
-  }
-
-  // Runs cleanup immediately across all enabled delegated retention targets and
-  // returns their updated state.
-  rpc CleanDaoRetention(CleanDaoRetentionRequest) returns (CleanDaoRetentionResponse) {
-    option (google.api.http) = {
-      post: "/v1/dao:cleanDaoRetention"
-      body: "*"
-    };
-  }
-
-  // Pauses automatic retention cleanup for one explicitly delegated plugin
-  // table and returns the updated retention list.
-  rpc PauseDaoRetention(PauseDaoRetentionRequest) returns (PauseDaoRetentionResponse) {
-    option (google.api.http) = {
-      post: "/v1/dao:pauseDaoRetention"
-      body: "*"
-    };
-  }
-
-  // Resumes automatic retention cleanup for one explicitly delegated plugin
-  // table and returns the updated retention list.
-  rpc ResumeDaoRetention(ResumeDaoRetentionRequest) returns (ResumeDaoRetentionResponse) {
-    option (google.api.http) = {
-      post: "/v1/dao:resumeDaoRetention"
+      post: "/v1/{plugin=plugins/*}:removePluginMetadata"
       body: "*"
     };
   }
@@ -760,12 +735,8 @@ message PluginDeclaration {
   repeated string commands = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Background or scheduled tasks declared by this plugin.
   repeated DeclaredTaskSummary tasks = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the plugin provides a `cleanup` lifecycle hook.
-  bool has_cleanup = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the plugin provides an `uninstall` lifecycle hook.
-  bool has_uninstall = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Output only. Web UI pages declared by this plugin.
-  repeated DeclaredPageSummary pages = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated DeclaredPageSummary pages = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Workflow node summary persisted in a plugin declaration.
@@ -867,110 +838,32 @@ message ConfigurePluginSettingsResponse {
   bool restart_required = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Request for InvokePluginHook.
-message InvokePluginHookRequest {
+// Request for RemovePluginData.
+message RemovePluginDataRequest {
   // Required. Plugin resource path in the form `plugins/{plugin}`.
   string plugin = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Lifecycle hook name to invoke, either `cleanup` or `uninstall`.
-  string hook = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
-// Response for InvokePluginHook.
-message InvokePluginHookResponse {
-  // Output only. Identifier of the plugin whose hook ran.
+// Response for RemovePluginData.
+message RemovePluginDataResponse {
+  // Output only. Identifier of the plugin whose data storage was targeted.
   string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Lifecycle hook name that was invoked.
-  string hook = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether the lifecycle hook completed successfully.
-  bool completed = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether any stored plugin data existed and was removed.
+  bool removed = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Request for InspectDao.
-message InspectDaoRequest {}
-
-// Response for InspectDao.
-message InspectDaoResponse {
-  // Output only. Notice describing the scope of shared retention cleanup.
-  string cleanup_notice = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Applied schema migration tracks in the workspace database.
-  repeated SchemaMigrationTrackInfo migrations = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Registered retention targets managed by the retention runtime.
-  repeated RetentionTargetView retention = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+// Request for RemovePluginMetadata.
+message RemovePluginMetadataRequest {
+  // Required. Plugin resource path in the form `plugins/{plugin}`.
+  string plugin = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
-// Summary of applied schema migrations for the host or a plugin owner.
-message SchemaMigrationTrackInfo {
-  // Output only. Migration track owner identifier (`host` or plugin ID).
-  string owner_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Total number of applied migrations recorded for this owner.
-  int32 applied_count = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Highest applied migration identifier on this track.
-  string latest_migration_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Timestamp of the most recently applied migration, if any.
-  google.protobuf.Timestamp last_apply_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Persisted state of one explicitly registered retention target.
-message RetentionRecordInfo {
-  // Output only. Plugin identifier owning the retention collection.
-  string owner = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Logical KV collection name within the owner scope.
-  string collection = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Whether automatic cleanup is enabled for this target.
-  bool enabled = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Timestamp of the most recent cleanup run, if any.
-  google.protobuf.Timestamp last_clean_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Number of expired records deleted during the last cleanup.
-  int32 last_deleted_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Error recorded during the last cleanup attempt, if any.
-  string last_error = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Combined persisted state and live status of a registered retention target.
-message RetentionTargetView {
-  // Output only. Persisted retention target record.
-  RetentionRecordInfo saved = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Live retention state such as `ready`, `paused`, or `failed`.
-  string state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Output only. Diagnostic explanation when cleanup failed, if any.
-  string reason = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Request for CleanDaoRetention.
-message CleanDaoRetentionRequest {}
-
-// Response for CleanDaoRetention.
-message CleanDaoRetentionResponse {
-  // Output only. Updated state of all registered retention targets.
-  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Request for PauseDaoRetention.
-message PauseDaoRetentionRequest {
-  // Required. Plugin identifier owning the registered retention target.
-  string owner = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Logical KV collection name within the owner scope.
-  string collection = 2 [(google.api.field_behavior) = REQUIRED];
-}
-
-// Response for PauseDaoRetention.
-message PauseDaoRetentionResponse {
-  // Output only. Updated state of all registered retention targets.
-  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Request for ResumeDaoRetention.
-message ResumeDaoRetentionRequest {
-  // Required. Plugin identifier owning the registered retention target.
-  string owner = 1 [(google.api.field_behavior) = REQUIRED];
-  // Required. Logical KV collection name within the owner scope.
-  string collection = 2 [(google.api.field_behavior) = REQUIRED];
-}
-
-// Response for ResumeDaoRetention.
-message ResumeDaoRetentionResponse {
-  // Output only. Updated state of all registered retention targets.
-  repeated RetentionTargetView retention = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+// Response for RemovePluginMetadata.
+message RemovePluginMetadataResponse {
+  // Output only. Identifier of the plugin whose catalog metadata was targeted.
+  string plugin_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Output only. Whether a saved metadata entry existed and was removed.
+  bool removed = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for InspectCapabilities.

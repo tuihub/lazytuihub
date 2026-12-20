@@ -3,23 +3,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Audio;
 
-[SuppressMessage(
-    "Security",
-    "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Statements interpolate only validated DAO table names from IPluginDb. All values use parameters."
-)]
-[SuppressMessage(
-    "Major Code Smell",
-    "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "IPluginDb emits validated ASCII table names and commands bind all runtime values."
-)]
 internal sealed partial class AudioStore(
-    IPluginDb db,
+    PluginSqliteDatabase db,
+    IPluginAccess access,
     IEnumerable<IAudioScanner> scanners,
     IEnumerable<IAudioCatalog> catalogs,
     IEnumerable<AudioAccountProvider> accountProviders,
@@ -38,15 +30,6 @@ internal sealed partial class AudioStore(
     private const string TitleCol = "title";
     private const string WorkIdCol = "work_id";
 
-    private readonly string connTbl = db.Table("connections");
-    private readonly string worksTbl = db.Table("works");
-    private readonly string obsTbl = db.Table("observations");
-    private readonly string tracksTbl = db.Table("tracks");
-    private readonly string attachTbl = db.Table("attachments");
-    private readonly string sourcesTbl = db.Table("sources");
-    private readonly string overridesTbl = db.Table("overrides");
-    private readonly string progressTbl = db.Table("progress");
-    private readonly string playlistsTbl = db.Table("playlists");
     private readonly IAudioScanner[] scannerList = scanners.ToArray();
     private readonly IAudioCatalog[] catalogList = catalogs
         .OrderBy(c => c.ProviderId, StringComparer.Ordinal)
@@ -57,18 +40,19 @@ internal sealed partial class AudioStore(
 
     public IReadOnlyList<IAudioCatalog> Catalogs => catalogList;
 
-    public bool CanEditLibrary => db.Allows(Collection, AccessMode.Read | AccessMode.Write);
+    public bool CanEditLibrary => access.Allows(Collection, AccessMode.Read | AccessMode.Write);
 
-    public bool CanManageAudioOrigins => db.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
+    public bool CanManageAudioOrigins => access.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditWork(string workId) => db.Allows(Collection, AccessMode.Read | AccessMode.Write, workId);
+    public bool CanEditWork(string workId) => access.Allows(Collection, AccessMode.Read | AccessMode.Write, workId);
 
-    public string ResourceUriForWork(string workId) => db.ResourceUriFor(Collection, workId);
+    public string ResourceUriForWork(string workId) => access.ResourceUriFor(Collection, workId);
 
     public AudioInspection InspectLibrary()
     {
         var works = FetchReadableWorks();
-        var origins = CanManageAudioOrigins || db.Allows(OriginsCollection, AccessMode.Read) ? FetchConnections() : [];
+        var origins =
+            CanManageAudioOrigins || access.Allows(OriginsCollection, AccessMode.Read) ? FetchConnections() : [];
         var playlists = FetchPlaylists();
 
         var categories = works
@@ -168,8 +152,7 @@ internal sealed partial class AudioStore(
 
     public AudioWorkRecord InspectWork(string workId)
     {
-        db.Require(Collection, AccessMode.Read, workId);
-        using var conn = db.OpenScoped();
+        using var conn = db.Open(access, Collection, AccessMode.Read, workId);
         return LoadSingleWork(conn, null, workId) ?? throw new KeyNotFoundException("Audio work not found.");
     }
 
@@ -186,11 +169,11 @@ internal sealed partial class AudioStore(
 
     public TrackMediaLocation ResolveTrackMedia(string trackId)
     {
-        using var conn = db.OpenScoped();
+        using var conn = db.OpenScoped(access);
         using var cmd = Cmd(
             conn,
             null,
-            $"SELECT id, work_id, format, file_path FROM {tracksTbl} WHERE account = {AccountKey} AND id = $tid",
+            "SELECT id, work_id, format, file_path FROM tracks WHERE account = $acct AND id = $tid",
             ("$tid", trackId)
         );
         using var reader = cmd.ExecuteReader();
@@ -200,18 +183,17 @@ internal sealed partial class AudioStore(
         var workId = reader.GetString(reader.GetOrdinal(WorkIdCol));
         var format = reader.GetString(reader.GetOrdinal("format"));
         var path = reader.GetString(reader.GetOrdinal("file_path"));
-        db.Require(Collection, AccessMode.Read, workId);
+        access.Require(Collection, AccessMode.Read, workId);
         return new TrackMediaLocation(trackId, workId, format, path);
     }
 
     public CoverMediaLocation ResolveWorkCover(string workId)
     {
-        db.Require(Collection, AccessMode.Read, workId);
-        using var conn = db.OpenScoped();
+        using var conn = db.Open(access, Collection, AccessMode.Read, workId);
         using var cmd = Cmd(
             conn,
             null,
-            $"SELECT cover_path FROM {worksTbl} WHERE account = {AccountKey} AND id = {WorkKey}",
+            "SELECT cover_path FROM works WHERE account = $acct AND id = $work",
             (WorkKey, workId)
         );
         var coverPath = cmd.ExecuteScalar() as string;
@@ -222,14 +204,14 @@ internal sealed partial class AudioStore(
 
     public AttachmentMediaLocation ResolveAttachmentFile(string attachmentId)
     {
-        using var conn = db.OpenScoped();
+        using var conn = db.OpenScoped(access);
         using var cmd = Cmd(
             conn,
             null,
-            $"""
+            """
             SELECT id, work_id, kind, title, format, track_id, size_bytes, file_path
-            FROM {attachTbl}
-            WHERE account = {AccountKey} AND id = $aid
+            FROM attachments
+            WHERE account = $acct AND id = $aid
             """,
             ("$aid", attachmentId)
         );
@@ -238,7 +220,7 @@ internal sealed partial class AudioStore(
             throw new KeyNotFoundException("Audio attachment not found.");
 
         var attachment = ReadAttachmentRow(reader);
-        db.Require(Collection, AccessMode.Read, attachment.WorkId);
+        access.Require(Collection, AccessMode.Read, attachment.WorkId);
         return new AttachmentMediaLocation(attachment);
     }
 
@@ -355,20 +337,20 @@ internal sealed partial class AudioStore(
 
     private AudioWorkRecord[] FetchReadableWorks()
     {
-        using var conn = db.OpenScoped();
-        var readableIds = db.ReadableChildrenJson(Collection);
-        var excludedIds = db.ExcludedChildrenJson(Collection);
+        using var conn = db.OpenScoped(access);
+        var readableIds = access.ReadableChildrenJson(Collection);
+        var excludedIds = access.ExcludedChildrenJson(Collection);
         var shells = new List<WorkShell>();
         using (
             var cmd = Cmd(
                 conn,
                 null,
-                $"""
+                """
                 SELECT id, category, title, alt_title, release_code, circle, composer,
                        voice_actors, release_date, tags, game_id, game_title,
                        favorite, rating, preferred_variant, notes, cover_path, created_at
-                FROM {worksTbl}
-                WHERE account = {AccountKey}
+                FROM works
+                WHERE account = $acct
                   AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids)))
                   AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
                 """,
@@ -414,12 +396,12 @@ internal sealed partial class AudioStore(
             var cmd = Cmd(
                 conn,
                 tx,
-                $"""
+                """
                 SELECT id, category, title, alt_title, release_code, circle, composer,
                        voice_actors, release_date, tags, game_id, game_title,
                        favorite, rating, preferred_variant, notes, cover_path, created_at
-                FROM {worksTbl}
-                WHERE account = {AccountKey} AND id = {WorkKey}
+                FROM works
+                WHERE account = $acct AND id = $work
                 """,
                 (WorkKey, workId)
             )
@@ -585,16 +567,32 @@ internal sealed partial class AudioStore(
     )
     {
         var map = new Dictionary<string, List<AudioWorkObservationRecord>>(StringComparer.Ordinal);
-        var filter = workId is null ? string.Empty : $" AND o.work_id = {WorkKey}";
-        var sql = $"""
-            SELECT o.connection_id, o.work_id, o.local, o.provider, o.external_id,
-                   o.root_path, o.status, o.present, COALESCE(c.label, o.provider) AS conn_label
-            FROM {obsTbl} o
-            LEFT JOIN {connTbl} c ON c.account = o.account AND c.id = o.connection_id
-            WHERE o.account = {AccountKey}{filter}
-            ORDER BY o.present DESC, o.local DESC, o.root_path, o.external_id
-            """;
-        using var cmd = workId is null ? Cmd(conn, tx, sql) : Cmd(conn, tx, sql, (WorkKey, workId));
+        using var cmd = workId is null
+            ? Cmd(
+                conn,
+                tx,
+                """
+                SELECT o.connection_id, o.work_id, o.local, o.provider, o.external_id,
+                       o.root_path, o.status, o.present, COALESCE(c.label, o.provider) AS conn_label
+                FROM observations o
+                LEFT JOIN connections c ON c.account = o.account AND c.id = o.connection_id
+                WHERE o.account = $acct
+                ORDER BY o.present DESC, o.local DESC, o.root_path, o.external_id
+                """
+            )
+            : Cmd(
+                conn,
+                tx,
+                """
+                SELECT o.connection_id, o.work_id, o.local, o.provider, o.external_id,
+                       o.root_path, o.status, o.present, COALESCE(c.label, o.provider) AS conn_label
+                FROM observations o
+                LEFT JOIN connections c ON c.account = o.account AND c.id = o.connection_id
+                WHERE o.account = $acct AND o.work_id = $work
+                ORDER BY o.present DESC, o.local DESC, o.root_path, o.external_id
+                """,
+                (WorkKey, workId)
+            );
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -626,20 +624,21 @@ internal sealed partial class AudioStore(
         string? workId = null
     )
     {
-        var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-        var filter = workId is null ? string.Empty : $" AND work_id = {WorkKey}";
-        var sql = $"SELECT work_id, field, value_json FROM {overridesTbl} WHERE account = {AccountKey}{filter}";
+        var sql = workId is null
+            ? "SELECT work_id, field, value_json FROM overrides WHERE account = $acct"
+            : "SELECT work_id, field, value_json FROM overrides WHERE account = $acct AND work_id = $work";
         using var cmd = workId is null ? Cmd(conn, tx, sql) : Cmd(conn, tx, sql, (WorkKey, workId));
         using var reader = cmd.ExecuteReader();
+        var workOrd = reader.GetOrdinal(WorkIdCol);
+        var fieldOrd = reader.GetOrdinal("field");
+        var valueOrd = reader.GetOrdinal("value_json");
+        var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         while (reader.Read())
         {
-            var wid = reader.GetString(reader.GetOrdinal(WorkIdCol));
+            var wid = reader.GetString(workOrd);
             if (!map.TryGetValue(wid, out var dict))
-            {
-                dict = new Dictionary<string, string>(StringComparer.Ordinal);
-                map[wid] = dict;
-            }
-            dict[reader.GetString(reader.GetOrdinal("field"))] = reader.GetString(reader.GetOrdinal("value_json"));
+                map[wid] = dict = new(StringComparer.Ordinal);
+            dict[reader.GetString(fieldOrd)] = reader.GetString(valueOrd);
         }
         return map;
     }
@@ -650,12 +649,12 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"""
+            """
             SELECT id, work_id, variant_key, disc_number, track_number, title, artist, format,
                    bitrate_kbps, sample_rate_hz, lossless, duration_ms, is_cue_virtual,
                    start_offset_ms, end_offset_ms, file_path, script_attachment_id
-            FROM {tracksTbl}
-            WHERE account = {AccountKey} AND work_id = {WorkKey}
+            FROM tracks
+            WHERE account = $acct AND work_id = $work
             ORDER BY variant_key, disc_number, track_number, start_offset_ms
             """,
             (WorkKey, workId)
@@ -672,12 +671,12 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"""
+            """
             SELECT id, work_id, variant_key, disc_number, track_number, title, artist, format,
                    bitrate_kbps, sample_rate_hz, lossless, duration_ms, is_cue_virtual,
                    start_offset_ms, end_offset_ms, file_path, script_attachment_id
-            FROM {tracksTbl}
-            WHERE account = {AccountKey}
+            FROM tracks
+            WHERE account = $acct
             ORDER BY work_id, variant_key, disc_number, track_number, start_offset_ms
             """
         );
@@ -705,10 +704,10 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"""
+            """
             SELECT id, work_id, kind, title, format, track_id, size_bytes, file_path
-            FROM {attachTbl}
-            WHERE account = {AccountKey} AND work_id = {WorkKey}
+            FROM attachments
+            WHERE account = $acct AND work_id = $work
             ORDER BY kind, title
             """,
             (WorkKey, workId)
@@ -728,10 +727,10 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"""
+            """
             SELECT id, work_id, kind, title, format, track_id, size_bytes, file_path
-            FROM {attachTbl}
-            WHERE account = {AccountKey}
+            FROM attachments
+            WHERE account = $acct
             ORDER BY work_id, kind, title
             """
         );
@@ -755,7 +754,7 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"SELECT metadata FROM {sourcesTbl} WHERE account = {AccountKey} AND work_id = {WorkKey} ORDER BY imported_at, provider_id",
+            "SELECT metadata FROM sources WHERE account = $acct AND work_id = $work ORDER BY imported_at, provider_id",
             (WorkKey, workId)
         );
         using var reader = cmd.ExecuteReader();
@@ -775,7 +774,7 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"SELECT work_id, metadata FROM {sourcesTbl} WHERE account = {AccountKey} ORDER BY work_id, imported_at, provider_id"
+            "SELECT work_id, metadata FROM sources WHERE account = $acct ORDER BY work_id, imported_at, provider_id"
         );
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -798,10 +797,10 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"""
+            """
             SELECT work_id, track_id, variant_key, position_ms, completed, last_played_at
-            FROM {progressTbl}
-            WHERE account = {AccountKey} AND work_id = {WorkKey}
+            FROM progress
+            WHERE account = $acct AND work_id = $work
             """,
             (WorkKey, workId)
         );
@@ -815,7 +814,7 @@ internal sealed partial class AudioStore(
         using var cmd = Cmd(
             conn,
             tx,
-            $"SELECT work_id, track_id, variant_key, position_ms, completed, last_played_at FROM {progressTbl} WHERE account = {AccountKey}"
+            "SELECT work_id, track_id, variant_key, position_ms, completed, last_played_at FROM progress WHERE account = $acct"
         );
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -830,11 +829,11 @@ internal sealed partial class AudioStore(
     {
         var activeProviders = accountProviderList.ToDictionary(p => p.Id, StringComparer.Ordinal);
         return ReadRows(
-            $"""
+            """
             SELECT c.id, c.provider, c.external_id, c.local, c.root_path, c.label, c.credential, c.last_synced,
-                   (SELECT COUNT(*) FROM {obsTbl} o WHERE o.account = c.account AND o.connection_id = c.id AND o.present = 1) AS work_count
-            FROM {connTbl} c
-            WHERE c.account = {AccountKey}
+                   (SELECT COUNT(*) FROM observations o WHERE o.account = c.account AND o.connection_id = c.id AND o.present = 1) AS work_count
+            FROM connections c
+            WHERE c.account = $acct
             ORDER BY c.local DESC, c.label, c.root_path
             """,
             reader =>
@@ -866,7 +865,7 @@ internal sealed partial class AudioStore(
 
     private List<AudioPlaylistRecord> FetchPlaylists() =>
         ReadRows(
-            $"SELECT id, name, description, track_ids, updated_at FROM {playlistsTbl} WHERE account = {AccountKey} ORDER BY name",
+            "SELECT id, name, description, track_ids, updated_at FROM playlists WHERE account = $acct ORDER BY name",
             reader => new AudioPlaylistRecord(
                 Id: reader.GetString(reader.GetOrdinal("id")),
                 Name: reader.GetString(reader.GetOrdinal("name")),
@@ -878,7 +877,7 @@ internal sealed partial class AudioStore(
 
     private List<T> ReadRows<T>(string sql, Func<DbDataReader, T> map)
     {
-        using var conn = db.OpenScoped();
+        using var conn = db.OpenScoped(access);
         using var cmd = Cmd(conn, null, sql);
         using var reader = cmd.ExecuteReader();
         var items = new List<T>();
@@ -896,7 +895,7 @@ internal sealed partial class AudioStore(
             return;
         try
         {
-            AudioCalendarSync.RecordCompletedWork(services, db.CurrentSpace, work, finishedAt);
+            AudioCalendarSync.RecordCompletedWork(services, access.CurrentSpace, work, finishedAt);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -976,8 +975,13 @@ internal sealed partial class AudioStore(
         DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Audio.Bindings", db.CurrentSpace, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Audio.Bindings", access.CurrentSpace, provider, externalId);
 
+    [SuppressMessage(
+        "Security",
+        "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Callers pass static SQL literals and bind all runtime values as parameters."
+    )]
     private SqliteCommand Cmd(
         SqliteConnection conn,
         SqliteTransaction? tx,
@@ -988,9 +992,8 @@ internal sealed partial class AudioStore(
         var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
-        cmd.AddValue(AccountKey, db.CurrentSpace);
-        foreach (var (name, value) in values)
-            cmd.AddValue(name, value ?? DBNull.Value);
+        cmd.AddValue(AccountKey, access.CurrentSpace);
+        cmd.AddValues(values);
         return cmd;
     }
 

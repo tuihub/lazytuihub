@@ -12,7 +12,7 @@ namespace LazyTuiHub.Plugin.Examples.DailyJournal;
 
 internal sealed class DailyJournalCollector(
     IServiceProvider services,
-    IPluginDb db,
+    IPluginAccess access,
     bool hasCalendarPeer,
     bool hasArticlesPeer
 )
@@ -28,7 +28,7 @@ internal sealed class DailyJournalCollector(
         var date = DailyJournalDates.ParseExact(dateKey);
         var dayStartUtc = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         var dayEndUtc = dayStartUtc.AddDays(1);
-        var space = db.CurrentSpace;
+        var space = access.CurrentSpace;
         var activities = new List<JournalActivityItem>();
 
         if (hasCalendarPeer)

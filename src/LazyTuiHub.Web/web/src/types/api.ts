@@ -356,8 +356,6 @@ export interface PluginDeclaration {
   dataTypes: string[];
   commands: string[];
   tasks: unknown[];
-  hasCleanup: boolean;
-  hasUninstall: boolean;
   pages: unknown[];
 }
 
@@ -398,40 +396,6 @@ export interface PluginToggleResponse {
 export interface PluginSettingsResponse {
   pluginId: string;
   restartRequired: boolean;
-}
-
-export interface PluginHookResponse {
-  pluginId: string;
-  hook: string;
-  completed: boolean;
-}
-
-export interface SchemaMigrationTrack {
-  ownerId: string;
-  appliedCount: number;
-  latestMigrationId: string;
-  lastApplyTime: string | null;
-}
-
-export interface RetentionRecord {
-  owner: string;
-  collection: string;
-  enabled: boolean;
-  lastCleanTime: string | null;
-  lastDeletedCount: number;
-  lastError: string | null;
-}
-
-export interface RetentionView {
-  saved: RetentionRecord;
-  state: string;
-  reason: string | null;
-}
-
-export interface DaoResponse {
-  cleanupNotice: string;
-  migrations: SchemaMigrationTrack[];
-  retention: RetentionView[];
 }
 
 export interface FsEntry {

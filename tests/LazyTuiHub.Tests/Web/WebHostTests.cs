@@ -302,24 +302,37 @@ public sealed class WebHostTests
             Assert.True(enableJson.GetProperty("enabled").GetBoolean());
             Assert.True(enableJson.GetProperty("restartRequired").GetBoolean());
 
-            var dao = await http.GetFromJsonAsync<JsonElement>("/api/v1/dao:inspect", Token);
-            Assert.NotEmpty(dao.GetProperty("migrations").EnumerateArray());
-            using var cleanResp = await http.PostAsJsonAsync("/api/v1/dao:cleanDaoRetention", new { }, Token);
-            Assert.Equal(HttpStatusCode.OK, cleanResp.StatusCode);
-
             var caps = await http.GetFromJsonAsync<JsonElement>("/api/v1/capabilities:inspect", Token);
             Assert.Contains(caps.GetProperty("groups").EnumerateArray(), group =>
-                group.GetProperty("group").GetString() == "dao"
+                group.GetProperty("group").GetString() == "plugins"
             );
             using var capExec = await http.PostAsJsonAsync(
                 "/api/v1/capabilities:invokeCapability",
-                new { group = "dao", action = "list" },
+                new { group = "plugins", action = "list" },
                 Token
             );
             Assert.Equal(HttpStatusCode.OK, capExec.StatusCode);
             var capResult = await capExec.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.True(capResult.GetProperty("ok").GetBoolean());
             Assert.False(string.IsNullOrWhiteSpace(capResult.GetProperty("resultJson").GetString()));
+
+            using var removeDataResp = await http.PostAsJsonAsync(
+                "/api/v1/plugins/lazytuihub.plugin.tests.nonexistent:removePluginData",
+                new { },
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, removeDataResp.StatusCode);
+            var removeDataJson = await removeDataResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.False(removeDataJson.GetProperty("removed").GetBoolean());
+
+            using var removeMetaResp = await http.PostAsJsonAsync(
+                "/api/v1/plugins/lazytuihub.plugin.tests.nonexistent:removePluginMetadata",
+                new { },
+                Token
+            );
+            Assert.Equal(HttpStatusCode.OK, removeMetaResp.StatusCode);
+            var removeMetaJson = await removeMetaResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.False(removeMetaJson.GetProperty("removed").GetBoolean());
 
             var fs = await http.GetFromJsonAsync<JsonElement>(
                 $"/api/v1/filesystem:browse?path={Uri.EscapeDataString(browseDir)}",

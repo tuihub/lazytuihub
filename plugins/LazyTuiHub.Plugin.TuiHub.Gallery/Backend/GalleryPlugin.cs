@@ -1,4 +1,5 @@
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +12,7 @@ internal sealed class GalleryPlugin : IApplicationPlugin
 
     public void Configure(PluginRegistration registration)
     {
-        registration.Migrations.Add(GallerySchema.Create(registration.Storage.Db));
+        var db = registration.AddSqliteDatabase([GallerySchema.Create()]);
         registration.Services.AddSingleton(_ => new GalleryThumbnailer(registration.PluginDataDirectory));
         registration.Services.AddSingleton<IGalleryImageInspector>(services =>
             services.GetRequiredService<GalleryThumbnailer>()
@@ -35,7 +36,8 @@ internal sealed class GalleryPlugin : IApplicationPlugin
             )
         );
         registration.Services.AddSingleton(services => new GalleryStore(
-            registration.Storage.Db,
+            db,
+            registration.Access,
             services.GetRequiredService<GalleryThumbnailer>(),
             services.GetServices<IGalleryScanner>(),
             services.GetServices<IGalleryCatalog>(),

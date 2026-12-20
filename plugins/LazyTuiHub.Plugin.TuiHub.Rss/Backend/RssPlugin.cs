@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Plugin.TuiHub.Rss.Api;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,12 +23,20 @@ internal sealed class RssPlugin : IApplicationPlugin
         if (interval <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(registration), "Refresh interval must be positive.");
 
-        var feedsTable = registration.Storage.Db.Table(RssStore.CollectionName);
-        registration.Migrations.Add(
+        var retention =
+            registration.Settings.ValueKind == JsonValueKind.Object
+            && registration.Settings.TryGetProperty("detailRetention", out var duration)
+            && duration.ValueKind != JsonValueKind.Null
+                ? TimeSpan.Parse(duration.GetString()!, CultureInfo.InvariantCulture)
+                : (TimeSpan?)null;
+        if (retention is { } configured && configured <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(registration), "Detail retention must be positive.");
+
+        var db = registration.AddSqliteDatabase([
             MigrationStep.Sql(
                 "20261213_01_feeds",
-                $"""
-                CREATE TABLE {feedsTable} (
+                """
+                CREATE TABLE feeds (
                     id TEXT NOT NULL,
                     account_id TEXT NOT NULL,
                     url TEXT NOT NULL,
@@ -39,24 +48,12 @@ internal sealed class RssPlugin : IApplicationPlugin
                     UNIQUE(account_id, request_id)
                 );
                 """
-            )
-        );
-        registration.Retentions.Add(RssDetails.CollectionName);
+            ),
+        ]);
+        var kv = new SqliteKvStore(db).Scoped(registration.Access);
 
-        var retention =
-            registration.Settings.TryGetProperty("detailRetention", out var duration)
-            && duration.ValueKind != JsonValueKind.Null
-                ? TimeSpan.Parse(duration.GetString()!, CultureInfo.InvariantCulture)
-                : (TimeSpan?)null;
-        if (retention is { } configured && configured <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(registration), "Detail retention must be positive.");
-
-        registration.Services.AddSingleton(_ => new RssStore(registration.Storage.Db));
-        registration.Services.AddSingleton(_ => new RssDetails(
-            registration.Storage.UserKv,
-            retention,
-            TimeProvider.System
-        ));
+        registration.Services.AddSingleton(_ => new RssStore(db, registration.Access));
+        registration.Services.AddSingleton(_ => new RssDetails(kv, retention, TimeProvider.System));
         registration.Services.AddSingleton(services => new RssOperations(
             services.GetRequiredService<IWorkflowExecutor>(),
             interval

@@ -2,7 +2,6 @@ using System.Text.Json;
 using Grpc.Core;
 using LazyTuiHub.Api;
 using LazyTuiHub.Api.Control.V1;
-using LazyTuiHub.Dao;
 using LazyTuiHub.Framework;
 using LazyTuiHub.Interaction;
 using LazyTuiHub.Plugins;
@@ -262,11 +261,7 @@ internal static class ControlProtoMappers
             protoSpec.CompatiblePlugins.AddRange(spec.CompatibleWith.Select(ToPluginDependency));
 
         var declaration = view.Saved.Declaration;
-        var protoDeclaration = new ProtoPluginDeclaration
-        {
-            HasCleanup = declaration.HasCleanup,
-            HasUninstall = declaration.HasUninstall,
-        };
+        var protoDeclaration = new ProtoPluginDeclaration();
         protoDeclaration.Nodes.AddRange(declaration.Nodes.Select(ToDeclaredNodeSummary));
         protoDeclaration.DataTypes.AddRange(declaration.DataTypes);
         protoDeclaration.Commands.AddRange(declaration.Commands);
@@ -325,33 +320,6 @@ internal static class ControlProtoMappers
         result.Workflows.AddRange(task.Declaration.Workflows);
         return result;
     }
-
-    public static SchemaMigrationTrackInfo ToSchemaMigrationTrackInfo(MigrationTrackSummary track) =>
-        new()
-        {
-            OwnerId = track.OwnerId,
-            AppliedCount = track.AppliedCount,
-            LatestMigrationId = track.LatestMigrationId,
-            LastApplyTime = track.LastAppliedAt is { } applied ? ProtoTimestamp.FromDateTimeOffset(applied) : null,
-        };
-
-    public static RetentionTargetView ToRetentionTargetView(RetentionView view) =>
-        new()
-        {
-            Saved = new RetentionRecordInfo
-            {
-                Owner = view.Saved.Owner,
-                Collection = view.Saved.Collection,
-                Enabled = view.Saved.Enabled,
-                LastCleanTime = view.Saved.LastCleaned is { } cleaned
-                    ? ProtoTimestamp.FromDateTimeOffset(cleaned)
-                    : null,
-                LastDeletedCount = view.Saved.LastDeleted,
-                LastError = view.Saved.LastError ?? string.Empty,
-            },
-            State = view.State,
-            Reason = view.Reason ?? string.Empty,
-        };
 
     public static CapabilityActionInfo ToCapabilityAction(Capability capability)
     {

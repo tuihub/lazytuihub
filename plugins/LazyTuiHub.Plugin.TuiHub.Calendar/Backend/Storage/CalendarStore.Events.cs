@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using LazyTuiHub.Api.Calendar.V1;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Calendar;
 
@@ -29,11 +30,12 @@ internal sealed partial class CalendarStore
         var prepared = PrepareDraft(draft);
 
         return db.Transaction(
+            access,
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentSpace;
+                var account = access.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
@@ -80,15 +82,15 @@ internal sealed partial class CalendarStore
         long count = long.MaxValue
     )
     {
-        var account = db.CurrentSpace;
-        using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
+        var account = access.CurrentSpace;
+        using var connection = db.Open(access, CalendarsResource, AccessMode.Read, calendarId);
         if (ReadCalendarByIdCore(connection, null, account, calendarId) is null)
             throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
 
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {EventSelectColumns}
-            FROM {eventsTable}
+            FROM events
             WHERE account_id = $account AND calendar_id = $calendarId AND id > $after
             ORDER BY id
             LIMIT $count
@@ -104,12 +106,12 @@ internal sealed partial class CalendarStore
     {
         if (calendarIds.Count == 0)
             return [];
-        var account = db.CurrentSpace;
-        using var connection = db.OpenScoped();
+        var account = access.CurrentSpace;
+        using var connection = db.OpenScoped(access);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
             SELECT {EventSelectColumns}
-            FROM {eventsTable}
+            FROM events
             WHERE account_id = $account
               AND calendar_id IN (SELECT value FROM json_each($calendarIds))
             ORDER BY calendar_id, id
@@ -121,8 +123,8 @@ internal sealed partial class CalendarStore
 
     public CalendarEventRecord GetEvent(string calendarId, string eventId)
     {
-        var account = db.CurrentSpace;
-        using var connection = db.Open(CalendarsResource, AccessMode.Read, calendarId);
+        var account = access.CurrentSpace;
+        using var connection = db.Open(access, CalendarsResource, AccessMode.Read, calendarId);
         return ReadEventByIdCore(connection, null, account, calendarId, eventId)
             ?? throw CalendarException.NotFound("EVENT_NOT_FOUND", "The calendar event does not exist.");
     }
@@ -138,11 +140,12 @@ internal sealed partial class CalendarStore
     {
         var prepared = PrepareDraft(updatedDraft);
         return db.Transaction(
+            access,
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentSpace;
+                var account = access.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (!allowReadOnlyCalendar && !calendar.IsEditableByUser)
@@ -177,8 +180,9 @@ internal sealed partial class CalendarStore
 
     public void DeleteEvent(string calendarId, string eventId, bool allowReadOnlyCalendar = false)
     {
-        var account = db.CurrentSpace;
+        var account = access.CurrentSpace;
         db.Transaction(
+            access,
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
@@ -194,7 +198,7 @@ internal sealed partial class CalendarStore
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
                 cmd.CommandText =
-                    $"DELETE FROM {eventsTable} WHERE account_id = $account AND calendar_id = $calendarId AND id = $id";
+                    "DELETE FROM events WHERE account_id = $account AND calendar_id = $calendarId AND id = $id";
                 cmd.AddValue(AccountParam, account);
                 cmd.AddValue(CalendarIdParam, calendarId);
                 cmd.AddValue(IdParam, eventId);
@@ -213,11 +217,12 @@ internal sealed partial class CalendarStore
     {
         var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
         return db.Transaction(
+            access,
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentSpace;
+                var account = access.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (calendar.SourceKind != CalendarSourceKind.Local)
@@ -245,11 +250,12 @@ internal sealed partial class CalendarStore
     {
         var preparedEvents = parsed.Events.Select(PrepareIcsDraft).ToArray();
         return db.Transaction(
+            access,
             CalendarsResource,
             AccessMode.Read | AccessMode.Write,
             (connection, transaction) =>
             {
-                var account = db.CurrentSpace;
+                var account = access.CurrentSpace;
                 var calendar = ReadCalendarByIdCore(connection, transaction, account, calendarId)
                     ?? throw CalendarException.NotFound(CalendarNotFoundReason, CalendarNotFoundMessage);
                 if (calendar.SourceKind != CalendarSourceKind.Subscription)
@@ -270,8 +276,8 @@ internal sealed partial class CalendarStore
                 using (var updateCal = connection.CreateCommand())
                 {
                     updateCal.Transaction = transaction;
-                    updateCal.CommandText = $"""
-                        UPDATE {calendarsTable}
+                    updateCal.CommandText = """
+                        UPDATE calendars
                         SET upstream_title = $upstreamTitle,
                             description = $desc,
                             last_sync_utc = $now,
@@ -311,16 +317,20 @@ internal sealed partial class CalendarStore
             JsonOptions
         );
 
-        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
-            EnsurePluginCalendarCore(
-                connection,
-                transaction,
-                db.CurrentSpace,
-                spec,
-                normalizedTz,
-                normalizedColor,
-                localizedJson
-            )
+        return db.Transaction(
+            access,
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
+                EnsurePluginCalendarCore(
+                    connection,
+                    transaction,
+                    access.CurrentSpace,
+                    spec,
+                    normalizedTz,
+                    normalizedColor,
+                    localizedJson
+                )
         );
     }
 
@@ -335,43 +345,48 @@ internal sealed partial class CalendarStore
         );
         var preparedEvents = batch.Events.Select(PrepareDraft).ToArray();
 
-        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
-        {
-            var account = db.CurrentSpace;
-            var calendar = EnsurePluginCalendarCore(
-                connection,
-                transaction,
-                account,
-                batch.Calendar,
-                normalizedTz,
-                normalizedColor,
-                localizedJson
-            );
-            var (imported, updated, removed) = ReconcileEventsByUidCore(
-                connection,
-                transaction,
-                account,
-                calendar.Id,
-                preparedEvents,
-                pruneMissing: batch.PruneMissingEvents
-            );
-            var now = DateTimeOffset.UtcNow;
-            using (var touch = connection.CreateCommand())
+        return db.Transaction(
+            access,
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
             {
-                touch.Transaction = transaction;
-                touch.CommandText = $"""
-                    UPDATE {calendarsTable}
-                    SET last_sync_utc = $now, last_sync_error = '', updated_utc = $now
-                    WHERE account_id = $account AND id = $id
-                    """;
-                touch.AddValue(NowParam, FormatUtc(now));
-                touch.AddValue(AccountParam, account);
-                touch.AddValue(IdParam, calendar.Id);
-                touch.ExecuteNonQuery();
-            }
+                var account = access.CurrentSpace;
+                var calendar = EnsurePluginCalendarCore(
+                    connection,
+                    transaction,
+                    account,
+                    batch.Calendar,
+                    normalizedTz,
+                    normalizedColor,
+                    localizedJson
+                );
+                var (imported, updated, removed) = ReconcileEventsByUidCore(
+                    connection,
+                    transaction,
+                    account,
+                    calendar.Id,
+                    preparedEvents,
+                    pruneMissing: batch.PruneMissingEvents
+                );
+                var now = DateTimeOffset.UtcNow;
+                using (var touch = connection.CreateCommand())
+                {
+                    touch.Transaction = transaction;
+                    touch.CommandText = """
+                        UPDATE calendars
+                        SET last_sync_utc = $now, last_sync_error = '', updated_utc = $now
+                        WHERE account_id = $account AND id = $id
+                        """;
+                    touch.AddValue(NowParam, FormatUtc(now));
+                    touch.AddValue(AccountParam, account);
+                    touch.AddValue(IdParam, calendar.Id);
+                    touch.ExecuteNonQuery();
+                }
 
-            return new CalendarSyncResult(calendar.Id, imported + updated, removed);
-        });
+                return new CalendarSyncResult(calendar.Id, imported + updated, removed);
+            }
+        );
     }
 
     public int DeletePluginEvents(PluginCalendarDeleteBatch batch)
@@ -390,27 +405,32 @@ internal sealed partial class CalendarStore
         if (uids.Length == 0)
             return 0;
 
-        return db.Transaction(CalendarsResource, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
-        {
-            var account = db.CurrentSpace;
-            var calendar = FindPluginCalendar(connection, transaction, account, pluginId, calendarKey);
-            if (calendar is null)
-                return 0;
+        return db.Transaction(
+            access,
+            CalendarsResource,
+            AccessMode.Read | AccessMode.Write,
+            (connection, transaction) =>
+            {
+                var account = access.CurrentSpace;
+                var calendar = FindPluginCalendar(connection, transaction, account, pluginId, calendarKey);
+                if (calendar is null)
+                    return 0;
 
-            db.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, calendar.Id);
-            using var cmd = connection.CreateCommand();
-            cmd.Transaction = transaction;
-            cmd.CommandText = $"""
-                DELETE FROM {eventsTable}
-                WHERE account_id = $account
-                  AND calendar_id = $calendarId
-                  AND ical_uid IN (SELECT value FROM json_each($uids))
-                """;
-            cmd.AddValue(AccountParam, account);
-            cmd.AddValue(CalendarIdParam, calendar.Id);
-            cmd.AddValue("$uids", JsonSerializer.Serialize(uids));
-            return cmd.ExecuteNonQuery();
-        });
+                access.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, calendar.Id);
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText = """
+                    DELETE FROM events
+                    WHERE account_id = $account
+                      AND calendar_id = $calendarId
+                      AND ical_uid IN (SELECT value FROM json_each($uids))
+                    """;
+                cmd.AddValue(AccountParam, account);
+                cmd.AddValue(CalendarIdParam, calendar.Id);
+                cmd.AddValue("$uids", JsonSerializer.Serialize(uids));
+                return cmd.ExecuteNonQuery();
+            }
+        );
     }
 
     private CalendarRecord EnsurePluginCalendarCore(
@@ -430,11 +450,11 @@ internal sealed partial class CalendarStore
 
         if (FindPluginCalendar(connection, transaction, account, pluginId, calendarKey) is { } existing)
         {
-            db.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, existing.Id);
+            access.Require(CalendarsResource, AccessMode.Read | AccessMode.Write, existing.Id);
             using var update = connection.CreateCommand();
             update.Transaction = transaction;
-            update.CommandText = $"""
-                UPDATE {calendarsTable}
+            update.CommandText = """
+                UPDATE calendars
                 SET upstream_title = $upstreamTitle,
                     localized_titles_json = $localized,
                     description = CASE WHEN description = '' THEN $desc ELSE description END,
@@ -456,8 +476,8 @@ internal sealed partial class CalendarStore
         var id = Guid.NewGuid().ToString("D");
         using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
-        insert.CommandText = $"""
-            INSERT INTO {calendarsTable} (
+        insert.CommandText = """
+            INSERT INTO calendars (
                 id, account_id, source_kind, upstream_title, user_title_override,
                 localized_titles_json, description, color, time_zone, visible,
                 owner_plugin_id, external_calendar_key, created_utc, updated_utc
@@ -482,7 +502,7 @@ internal sealed partial class CalendarStore
         return ReadCalendarByIdCore(connection, transaction, account, id)!;
     }
 
-    private CalendarRecord? FindPluginCalendar(
+    private static CalendarRecord? FindPluginCalendar(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -494,7 +514,7 @@ internal sealed partial class CalendarStore
         cmd.Transaction = transaction;
         cmd.CommandText = $"""
             SELECT {CalendarSelectColumns}
-            FROM {calendarsTable} c
+            FROM calendars c
             WHERE c.account_id = $account AND c.owner_plugin_id = $pluginId AND c.external_calendar_key = $calendarKey
             """;
         cmd.AddValue(AccountParam, account);
@@ -504,7 +524,7 @@ internal sealed partial class CalendarStore
         return reader.Read() ? ReadCalendarRow(reader) : null;
     }
 
-    private (int Imported, int Updated, int Removed) ReconcileEventsByUidCore(
+    private static (int Imported, int Updated, int Removed) ReconcileEventsByUidCore(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -549,7 +569,7 @@ internal sealed partial class CalendarStore
         return (imported, updated, removed);
     }
 
-    private Dictionary<(string IcalUid, string RecurrenceId), string> LoadEventKeysByUid(
+    private static Dictionary<(string IcalUid, string RecurrenceId), string> LoadEventKeysByUid(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -560,7 +580,7 @@ internal sealed partial class CalendarStore
         using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandText =
-            $"SELECT id, ical_uid, recurrence_id FROM {eventsTable} WHERE account_id = $account AND calendar_id = $calendarId";
+            "SELECT id, ical_uid, recurrence_id FROM events WHERE account_id = $account AND calendar_id = $calendarId";
         cmd.AddValue(AccountParam, account);
         cmd.AddValue(CalendarIdParam, calendarId);
         using var reader = cmd.ExecuteReader();
@@ -569,7 +589,7 @@ internal sealed partial class CalendarStore
         return map;
     }
 
-    private int DeleteEventIdsCore(
+    private static int DeleteEventIdsCore(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -581,8 +601,8 @@ internal sealed partial class CalendarStore
             return 0;
         using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = $"""
-            DELETE FROM {eventsTable}
+        cmd.CommandText = """
+            DELETE FROM events
             WHERE account_id = $account
               AND calendar_id = $calendarId
               AND id IN (SELECT value FROM json_each($ids))
@@ -593,7 +613,7 @@ internal sealed partial class CalendarStore
         return cmd.ExecuteNonQuery();
     }
 
-    private CalendarEventRecord InsertEventCore(
+    private static CalendarEventRecord InsertEventCore(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -608,8 +628,8 @@ internal sealed partial class CalendarStore
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = $"""
-            INSERT INTO {eventsTable} (
+        cmd.CommandText = """
+            INSERT INTO events (
                 id, account_id, calendar_id, ical_uid, recurrence_id, summary, description,
                 location, uri, all_day, approximate, start_utc, end_utc, start_date, end_date, time_zone,
                 recurrence_rule, exception_times_json, confirmation, categories_json, priority,
@@ -644,7 +664,7 @@ internal sealed partial class CalendarStore
         return ReadEventByIdCore(connection, transaction, account, calendarId, eventId)!;
     }
 
-    private void UpdateEventRow(
+    private static void UpdateEventRow(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -658,8 +678,8 @@ internal sealed partial class CalendarStore
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
-        cmd.CommandText = $"""
-            UPDATE {eventsTable}
+        cmd.CommandText = """
+            UPDATE events
             SET ical_uid = $uid,
                 recurrence_id = $recId,
                 summary = $summary,
@@ -715,7 +735,7 @@ internal sealed partial class CalendarStore
         cmd.AddValue("$priority", draft.Priority);
     }
 
-    private CalendarEventRecord? ReadEventByIdCore(
+    private static CalendarEventRecord? ReadEventByIdCore(
         DbConnection connection,
         DbTransaction? transaction,
         string account,
@@ -727,7 +747,7 @@ internal sealed partial class CalendarStore
         cmd.Transaction = transaction;
         cmd.CommandText = $"""
             SELECT {EventSelectColumns}
-            FROM {eventsTable}
+            FROM events
             WHERE account_id = $account AND calendar_id = $calendarId AND id = $id
             """;
         cmd.AddValue(AccountParam, account);
@@ -737,7 +757,7 @@ internal sealed partial class CalendarStore
         return reader.Read() ? ReadEventRow(reader) : null;
     }
 
-    private CalendarEventRecord? FindEventByRequestId(
+    private static CalendarEventRecord? FindEventByRequestId(
         DbConnection connection,
         DbTransaction transaction,
         string account,
@@ -751,7 +771,7 @@ internal sealed partial class CalendarStore
         cmd.Transaction = transaction;
         cmd.CommandText = $"""
             SELECT {EventSelectColumns}
-            FROM {eventsTable}
+            FROM events
             WHERE account_id = $account AND calendar_id = $calendarId AND request_id = $request
             """;
         cmd.AddValue(AccountParam, account);

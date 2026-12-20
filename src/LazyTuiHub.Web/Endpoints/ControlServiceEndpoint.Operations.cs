@@ -181,54 +181,8 @@ internal sealed partial class ControlServiceEndpoint
             )
         );
 
-    public override Task<InvokePluginHookResponse> InvokePluginHook(
-        InvokePluginHookRequest request,
-        ServerCallContext context
-    ) =>
-        ApiErrors.RunAsync(
-            async () =>
-            {
-                RequireOperationsWrite();
-                var id = ParsePluginId(request.Plugin);
-                if (string.IsNullOrWhiteSpace(request.Hook))
-                    throw RpcErrors.Create(
-                        StatusCode.InvalidArgument,
-                        "INVALID_HOOK",
-                        "A lifecycle hook name is required."
-                    );
-                await plugins.InvokeHookAsync(id, request.Hook, services, context.CancellationToken);
-                broadcaster.Publish("host", PluginsChangedEvent, new { pluginId = id, hook = request.Hook });
-                return new InvokePluginHookResponse
-                {
-                    PluginId = id,
-                    Hook = request.Hook,
-                    Completed = true,
-                };
-            },
-            logger
-        );
-
-    public override Task<InspectDaoResponse> InspectDao(InspectDaoRequest request, ServerCallContext context) =>
-        Task.FromResult(
-            ApiErrors.Run(
-                () =>
-                {
-                    RequireOperationsWrite();
-                    var response = new InspectDaoResponse { CleanupNotice = RetentionRuntime.CleanupNotice };
-                    response.Migrations.AddRange(
-                        plugins.Migrator.InspectTracks().Select(ControlProtoMappers.ToSchemaMigrationTrackInfo)
-                    );
-                    response.Retention.AddRange(
-                        plugins.Retention.List().Select(ControlProtoMappers.ToRetentionTargetView)
-                    );
-                    return response;
-                },
-                logger
-            )
-        );
-
-    public override Task<CleanDaoRetentionResponse> CleanDaoRetention(
-        CleanDaoRetentionRequest request,
+    public override Task<RemovePluginDataResponse> RemovePluginData(
+        RemovePluginDataRequest request,
         ServerCallContext context
     ) =>
         Task.FromResult(
@@ -236,61 +190,32 @@ internal sealed partial class ControlServiceEndpoint
                 () =>
                 {
                     RequireOperationsWrite();
-                    var retention = plugins.Retention.Clean(DateTimeOffset.UtcNow, context.CancellationToken);
-                    broadcaster.Publish("host", "dao.changed", new { action = "clean" });
-                    var response = new CleanDaoRetentionResponse();
-                    response.Retention.AddRange(retention.Select(ControlProtoMappers.ToRetentionTargetView));
-                    return response;
+                    var id = ParsePluginId(request.Plugin);
+                    var removed = plugins.RemoveData(id);
+                    broadcaster.Publish("host", PluginsChangedEvent, new { pluginId = id, dataRemoved = removed });
+                    return new RemovePluginDataResponse { PluginId = id, Removed = removed };
                 },
                 logger
             )
         );
 
-    public override Task<PauseDaoRetentionResponse> PauseDaoRetention(
-        PauseDaoRetentionRequest request,
+    public override Task<RemovePluginMetadataResponse> RemovePluginMetadata(
+        RemovePluginMetadataRequest request,
         ServerCallContext context
     ) =>
         Task.FromResult(
             ApiErrors.Run(
                 () =>
                 {
-                    var response = new PauseDaoRetentionResponse();
-                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Collection, enabled: false));
-                    return response;
+                    RequireOperationsWrite();
+                    var id = ParsePluginId(request.Plugin);
+                    var removed = plugins.RemoveMetadata(id);
+                    broadcaster.Publish("host", PluginsChangedEvent, new { pluginId = id, metadataRemoved = removed });
+                    return new RemovePluginMetadataResponse { PluginId = id, Removed = removed };
                 },
                 logger
             )
         );
-
-    public override Task<ResumeDaoRetentionResponse> ResumeDaoRetention(
-        ResumeDaoRetentionRequest request,
-        ServerCallContext context
-    ) =>
-        Task.FromResult(
-            ApiErrors.Run(
-                () =>
-                {
-                    var response = new ResumeDaoRetentionResponse();
-                    response.Retention.AddRange(ToggleRetention(request.Owner, request.Collection, enabled: true));
-                    return response;
-                },
-                logger
-            )
-        );
-
-    private IEnumerable<RetentionTargetView> ToggleRetention(string owner, string collection, bool enabled)
-    {
-        RequireOperationsWrite();
-        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(collection))
-            throw RpcErrors.Create(
-                StatusCode.InvalidArgument,
-                "INVALID_RETENTION_TARGET",
-                "Both owner and collection are required."
-            );
-        plugins.Retention.SetEnabled(owner, collection, enabled);
-        broadcaster.Publish("host", "dao.changed", new { action = enabled ? "resume" : "pause" });
-        return plugins.Retention.List().Select(ControlProtoMappers.ToRetentionTargetView);
-    }
 
     private static string ParseWorkflowName(string name) =>
         ApiErrors.ParseResourceId(name, "workflows", "INVALID_WORKFLOW_NAME");

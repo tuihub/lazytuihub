@@ -10,7 +10,6 @@ import type {
   CapabilityParameter,
   CapabilityParameterKind,
   ClientAuthDescriptorInfo,
-  DaoResponse,
   FsBrowseResponse,
   IssuedApiKeyResponse,
   IssuedGrantInfo,
@@ -19,14 +18,11 @@ import type {
   ManagedUserInfo,
   NodesResponse,
   PeerNodeStatus,
-  PluginHookResponse,
   PluginSettingsResponse,
   PluginsResponse,
   PluginTaskView,
   PluginToggleResponse,
   PluginView,
-  RetentionView,
-  SchemaMigrationTrack,
   SpaceInfo,
   WebPageSummary,
   WebResourceLinkSummary,
@@ -219,35 +215,6 @@ function normalizeWorkflowOverview(raw: RawWorkflowOverview | undefined): Workfl
       reason: problem.reason ?? '',
     })),
     plan: normalizeWorkflowPlan(raw?.plan),
-  };
-}
-
-interface RawRetentionTargetView {
-  saved?: {
-    owner?: string;
-    collection?: string;
-    enabled?: boolean;
-    lastCleanTime?: string;
-    lastDeletedCount?: number;
-    lastError?: string;
-  };
-  state?: string;
-  reason?: string;
-}
-
-function normalizeRetentionView(raw: RawRetentionTargetView | undefined): RetentionView {
-  const saved = raw?.saved;
-  return {
-    saved: {
-      owner: saved?.owner ?? '',
-      collection: saved?.collection ?? '',
-      enabled: Boolean(saved?.enabled),
-      lastCleanTime: saved?.lastCleanTime || null,
-      lastDeletedCount: Number(saved?.lastDeletedCount ?? 0),
-      lastError: saved?.lastError || null,
-    },
-    state: raw?.state ?? '',
-    reason: raw?.reason || null,
   };
 }
 
@@ -905,8 +872,6 @@ export async function inspectPluginCatalog(): Promise<PluginsResponse> {
           dataTypes?: string[];
           commands?: string[];
           tasks?: unknown[];
-          hasCleanup?: boolean;
-          hasUninstall?: boolean;
           pages?: unknown[];
         };
       };
@@ -945,8 +910,6 @@ export async function inspectPluginCatalog(): Promise<PluginsResponse> {
           dataTypes: normalizeStringArray(decl?.dataTypes),
           commands: normalizeStringArray(decl?.commands),
           tasks: Array.isArray(decl?.tasks) ? decl.tasks : [],
-          hasCleanup: Boolean(decl?.hasCleanup),
-          hasUninstall: Boolean(decl?.hasUninstall),
           pages: Array.isArray(decl?.pages) ? decl.pages : [],
         },
       },
@@ -1005,88 +968,4 @@ export async function configurePluginSettings(
     pluginId: raw?.pluginId || pluginId,
     restartRequired: Boolean(raw?.restartRequired),
   };
-}
-
-export async function invokePluginHook(
-  pluginId: string,
-  hook: 'cleanup' | 'uninstall',
-): Promise<PluginHookResponse> {
-  const raw = await hostFetchJson<Partial<PluginHookResponse>>(
-    `/api/v1/plugins/${encodeURIComponent(pluginId)}:invokePluginHook`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ hook }),
-    },
-  );
-  return {
-    pluginId: raw?.pluginId || pluginId,
-    hook: raw?.hook || hook,
-    completed: Boolean(raw?.completed),
-  };
-}
-
-export async function inspectDao(): Promise<DaoResponse> {
-  interface RawDao {
-    cleanupNotice?: string;
-    migrations?: Array<{
-      ownerId?: string;
-      appliedCount?: number;
-      latestMigrationId?: string;
-      lastApplyTime?: string;
-    }>;
-    retention?: RawRetentionTargetView[];
-  }
-
-  const raw = await hostFetchJson<RawDao>('/api/v1/dao:inspect');
-  const migrations: SchemaMigrationTrack[] = (raw?.migrations ?? []).map((track) => ({
-    ownerId: track.ownerId ?? '',
-    appliedCount: Number(track.appliedCount ?? 0),
-    latestMigrationId: track.latestMigrationId ?? '',
-    lastApplyTime: track.lastApplyTime || null,
-  }));
-
-  return {
-    cleanupNotice: raw?.cleanupNotice ?? '',
-    migrations,
-    retention: (raw?.retention ?? []).map(normalizeRetentionView),
-  };
-}
-
-export async function cleanDaoRetention(): Promise<RetentionView[]> {
-  const raw = await hostFetchJson<{ retention?: RawRetentionTargetView[] }>(
-    '/api/v1/dao:cleanDaoRetention',
-    {
-      method: 'POST',
-      body: '{}',
-    },
-  );
-  return (raw?.retention ?? []).map(normalizeRetentionView);
-}
-
-export async function pauseDaoRetention(
-  owner: string,
-  collection: string,
-): Promise<RetentionView[]> {
-  const raw = await hostFetchJson<{ retention?: RawRetentionTargetView[] }>(
-    '/api/v1/dao:pauseDaoRetention',
-    {
-      method: 'POST',
-      body: JSON.stringify({ owner, collection }),
-    },
-  );
-  return (raw?.retention ?? []).map(normalizeRetentionView);
-}
-
-export async function resumeDaoRetention(
-  owner: string,
-  collection: string,
-): Promise<RetentionView[]> {
-  const raw = await hostFetchJson<{ retention?: RawRetentionTargetView[] }>(
-    '/api/v1/dao:resumeDaoRetention',
-    {
-      method: 'POST',
-      body: JSON.stringify({ owner, collection }),
-    },
-  );
-  return (raw?.retention ?? []).map(normalizeRetentionView);
 }

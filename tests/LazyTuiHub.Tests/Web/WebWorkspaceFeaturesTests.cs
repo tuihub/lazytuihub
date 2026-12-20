@@ -247,15 +247,17 @@ public sealed class WebWorkspaceFeaturesTests
 
     private static async Task VerifyCapabilityWorkflowTracesAsync(HttpClient http, string feedName)
     {
-        using var daoResp = await http.PostAsJsonAsync(
+        using var pluginsResp = await http.PostAsJsonAsync(
             "/api/v1/capabilities:invokeCapability",
-            new { group = "dao", action = "list" },
+            new { group = "plugins", action = "list" },
             Token
         );
-        Assert.Equal(HttpStatusCode.OK, daoResp.StatusCode);
-        var daoResult = await daoResp.Content.ReadFromJsonAsync<JsonElement>(Token);
-        Assert.True(daoResult.GetProperty("ok").GetBoolean());
-        Assert.False(daoResult.TryGetProperty("workflowTraces", out var daoTraces) && daoTraces.GetArrayLength() > 0);
+        Assert.Equal(HttpStatusCode.OK, pluginsResp.StatusCode);
+        var pluginsResult = await pluginsResp.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.True(pluginsResult.GetProperty("ok").GetBoolean());
+        Assert.False(
+            pluginsResult.TryGetProperty("workflowTraces", out var pluginTraces) && pluginTraces.GetArrayLength() > 0
+        );
 
         using var refreshResp = await http.PostAsJsonAsync(
             "/api/v1/capabilities:invokeCapability",

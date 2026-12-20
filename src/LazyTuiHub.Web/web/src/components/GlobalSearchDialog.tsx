@@ -196,14 +196,6 @@ function GlobalSearchContent({
               subtitle: '/settings/plugins',
               targetPath: '/settings/plugins',
             },
-            {
-              id: 'nav:settings:storage',
-              section: 'navigation' as const,
-              categoryLabel: t('globalSearch.category.navigation'),
-              title: t('globalSearch.settingsStorage'),
-              subtitle: '/settings/storage',
-              targetPath: '/settings/storage',
-            },
           ]
         : []),
     ];

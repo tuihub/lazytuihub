@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -33,8 +34,8 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
         var hasCalendarPeer = registration.HasPeer(PluginProject.Calendar);
         var hasArticlesPeer = registration.HasPeer(PluginProject.Articles);
 
-        registration.Migrations.Add(DailyJournalStore.InitialMigration(registration.Storage.Db));
-        registration.Retentions.Add(DailyJournalStore.LogsCollection);
+        var db = registration.AddSqliteDatabase([DailyJournalStore.InitialMigration()]);
+        var kv = new SqliteKvStore(db);
 
         registration.Services.AddSingleton(options);
         registration.Services.AddKeyedSingleton<HttpMessageHandler>(PluginProject.Id, (_, _) => new HttpClientHandler
@@ -44,14 +45,16 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
                 UseProxy = !worker,
             });
         registration.Services.AddSingleton(_ => new DailyJournalStore(
-            registration.Storage,
+            db,
+            kv,
+            registration.Access,
             registration.Configuration,
             options,
             registration.PluginDataDirectory
         ));
         registration.Services.AddSingleton(services => new DailyJournalCollector(
             services,
-            registration.Storage.Db,
+            registration.Access,
             hasCalendarPeer,
             hasArticlesPeer
         ));
@@ -73,18 +76,6 @@ internal sealed partial class DailyJournalPlugin : IApplicationPlugin
             )
         );
         registration.Tasks.Add(new("daily-journal.auto", [GenerateWorkflow], RunScheduledLoopAsync));
-        registration.Hooks = new(
-            Cleanup: (services, _) =>
-            {
-                services.GetRequiredService<DailyJournalStore>().PurgeExports();
-                return Task.CompletedTask;
-            },
-            Uninstall: (services, _) =>
-            {
-                services.GetRequiredService<DailyJournalStore>().DeleteDataDirectory();
-                return Task.CompletedTask;
-            }
-        );
 
         registration.Pages.Add(
             new(

@@ -193,12 +193,13 @@ async function verifyAccountScopedWrite() {
 
     const query = `import json,pathlib,shutil,sqlite3,sys,tempfile
 with tempfile.TemporaryDirectory() as snapshot:
-    for name in ('workspace.db', 'workspace.db-wal'):
-        source = pathlib.Path('/primary') / name
+    data_dir = pathlib.Path('/primary/plugin-data/lazytuihub.plugin.tuihub.articles')
+    for name in ('data.db', 'data.db-wal'):
+        source = data_dir / name
         if source.exists():
             shutil.copy(source, snapshot)
-    with sqlite3.connect(pathlib.Path(snapshot) / 'workspace.db') as db:
-        rows = db.execute("SELECT account_id FROM p_tuihub_articles__articles WHERE source = ?", (sys.argv[1],))
+    with sqlite3.connect(pathlib.Path(snapshot) / 'data.db') as db:
+        rows = db.execute("SELECT account_id FROM articles WHERE source = ?", (sys.argv[1],))
         print(json.dumps([row[0] for row in rows]))`;
     const accounts = JSON.parse(cmd('exec', '-T', 'shared-feed', 'python', '-c', query, shared));
     assert.deepEqual(accounts, [session.space]);

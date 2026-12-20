@@ -1,10 +1,8 @@
 import {
   ActionButton,
-  AlertDialog,
   Badge,
   Button,
   Content,
-  DialogContainer,
   Divider,
   Heading,
   InlineAlert,
@@ -20,12 +18,11 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { HostMessage, type HostTranslateFn, useHostI18n } from '../../i18n';
+import { type HostTranslateFn, useHostI18n } from '../../i18n';
 import { formatHostError } from '../../services/apiClient';
 import {
   configurePluginSettings,
   inspectPluginCatalog,
-  invokePluginHook,
   setPluginEnabled,
 } from '../../services/controlApi';
 import { notifyHost, useShellStore } from '../../state/shellStore';
@@ -187,14 +184,12 @@ function PluginRowCard({
   tasks,
   onToggleEnabled,
   onSaveSettings,
-  onRequestHook,
   busy,
 }: {
   plugin: PluginView;
   tasks: PluginTaskView[];
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onSaveSettings: (id: string, settingsJson: string) => Promise<void>;
-  onRequestHook: (id: string, name: string, hook: 'cleanup' | 'uninstall') => void;
   busy: boolean;
 }) {
   const { locale, t } = useHostI18n();
@@ -207,14 +202,6 @@ function PluginRowCard({
 
   const spec = plugin.saved.spec;
   const declaration = plugin.saved.declaration;
-  const canInvokeHooks =
-    plugin.activation.toLowerCase() === 'active' ||
-    plugin.activation.toLowerCase() === 'maintenance';
-  const canInvokeUninstall =
-    !spec.required &&
-    (canInvokeHooks ||
-      plugin.availability.toLowerCase() === 'missing' ||
-      !declaration.hasUninstall);
 
   const handleSave = async () => {
     try {
@@ -315,30 +302,6 @@ function PluginRowCard({
           {settingsOpen ? <ChevronDown /> : <ChevronRight />}
           <Text>{t('plugins.settingsJson')}</Text>
         </ActionButton>
-
-        <div className={inlineCluster}>
-          {declaration.hasCleanup ? (
-            <Button
-              size="S"
-              variant="secondary"
-              isDisabled={!canInvokeHooks || busy}
-              onPress={() => onRequestHook(spec.id, spec.displayName, 'cleanup')}
-            >
-              {t('plugins.runCleanupHook')}
-            </Button>
-          ) : null}
-          {!spec.required ? (
-            <Button
-              size="S"
-              variant="negative"
-              fillStyle="outline"
-              isDisabled={!canInvokeUninstall || busy}
-              onPress={() => onRequestHook(spec.id, spec.displayName, 'uninstall')}
-            >
-              {t('plugins.runUninstallHook')}
-            </Button>
-          ) : null}
-        </div>
       </div>
 
       {settingsOpen ? (
@@ -387,12 +350,6 @@ export function PluginsSettingsTab() {
   const restartRequired = useShellStore((state) => state.restartRequired);
   const markRestartRequired = useShellStore((state) => state.markRestartRequired);
 
-  const [pendingHook, setPendingHook] = useState<{
-    pluginId: string;
-    name: string;
-    hook: 'cleanup' | 'uninstall';
-  } | null>(null);
-
   const pluginsQuery = useQuery({
     queryKey: ['host-plugins'],
     queryFn: inspectPluginCatalog,
@@ -418,31 +375,6 @@ export function PluginsSettingsTab() {
         tone: 'negative',
         title: t('plugins.toast.toggleFailedTitle'),
         description: formatHostError(error, t, t('plugins.toast.toggleFailedFallback'), locale),
-      });
-    },
-  });
-
-  const hookMutation = useMutation({
-    mutationFn: ({ id, hook }: { id: string; hook: 'cleanup' | 'uninstall' }) =>
-      invokePluginHook(id, hook),
-    onSuccess: (res) => {
-      setPendingHook(null);
-      void queryClient.invalidateQueries({ queryKey: ['host-plugins'] });
-      notifyHost({
-        tone: 'positive',
-        title: t('plugins.toast.hookCompletedTitle'),
-        description: t('plugins.toast.hookCompletedDesc', {
-          hook: res.hook,
-          pluginId: res.pluginId,
-        }),
-      });
-    },
-    onError: (error) => {
-      setPendingHook(null);
-      notifyHost({
-        tone: 'negative',
-        title: t('plugins.toast.hookFailedTitle'),
-        description: formatHostError(error, t, t('plugins.toast.hookFailedFallback'), locale),
       });
     },
   });
@@ -520,38 +452,11 @@ export function PluginsSettingsTab() {
           key={plugin.saved.spec.id}
           plugin={plugin}
           tasks={tasksByPlugin.get(plugin.saved.spec.id) ?? []}
-          busy={toggleMutation.isPending || hookMutation.isPending}
+          busy={toggleMutation.isPending}
           onToggleEnabled={(id, enabled) => toggleMutation.mutate({ id, enabled })}
           onSaveSettings={handleSaveSettings}
-          onRequestHook={(pluginId, name, hook) => setPendingHook({ pluginId, name, hook })}
         />
       ))}
-
-      <DialogContainer onDismiss={() => setPendingHook(null)}>
-        {pendingHook ? (
-          <AlertDialog
-            variant="destructive"
-            title={t('plugins.hookDialog.title', { hook: pendingHook.hook })}
-            primaryActionLabel={t('plugins.hookDialog.primary', { hook: pendingHook.hook })}
-            cancelLabel={t('common.cancel')}
-            onCancel={() => setPendingHook(null)}
-            onPrimaryAction={() =>
-              hookMutation.mutate({ id: pendingHook.pluginId, hook: pendingHook.hook })
-            }
-          >
-            <HostMessage
-              id="plugins.hookDialog.body"
-              values={{
-                hook: pendingHook.hook,
-                name: pendingHook.name,
-                pluginId: pendingHook.pluginId,
-                strong: (chunks) => <strong>{chunks}</strong>,
-                code: (chunks) => <code>{chunks}</code>,
-              }}
-            />
-          </AlertDialog>
-        ) : null}
-      </DialogContainer>
     </div>
   );
 }

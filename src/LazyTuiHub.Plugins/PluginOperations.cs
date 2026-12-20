@@ -3,7 +3,7 @@ using LazyTuiHub.Sdk;
 
 namespace LazyTuiHub.Plugins;
 
-public sealed class PluginOperations(PluginRuntime plugins, IServiceProvider services)
+public sealed class PluginOperations(PluginRuntime plugins)
 {
     [Capability("List plugin status and tasks.")]
     public async Task<object> List(CancellationToken token) =>
@@ -39,25 +39,11 @@ public sealed class PluginOperations(PluginRuntime plugins, IServiceProvider ser
     }
 
     [Capability(
-        "Run the plugin's cleanup hook.",
-        DataLossNotice = "This plugin may permanently delete stored data during cleanup."
+        "Remove a plugin's isolated data storage without touching binaries or metadata.",
+        DataLossNotice = "This permanently deletes all stored data belonging to the plugin."
     )]
-    public Task<object> Cleanup(string plugin, CancellationToken token) => Hook(plugin, "cleanup", token);
+    public object RemoveData(string plugin) => new { Plugin = plugin, Removed = plugins.RemoveData(plugin) };
 
-    [Capability(
-        "Run the plugin's uninstall hook.",
-        DataLossNotice = "This plugin may permanently delete its data when uninstalled."
-    )]
-    public Task<object> Uninstall(string plugin, CancellationToken token) => Hook(plugin, "uninstall", token);
-
-    private async Task<object> Hook(string plugin, string operation, CancellationToken token)
-    {
-        await plugins.InvokeHookAsync(plugin, operation, services, token);
-        return new
-        {
-            Plugin = plugin,
-            Hook = operation,
-            Completed = true,
-        };
-    }
+    [Capability("Remove a plugin's saved host catalog metadata without touching binaries or stored data.")]
+    public object RemoveMetadata(string plugin) => new { Plugin = plugin, Removed = plugins.RemoveMetadata(plugin) };
 }

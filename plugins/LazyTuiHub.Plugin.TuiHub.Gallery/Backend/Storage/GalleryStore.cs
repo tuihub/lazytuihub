@@ -4,23 +4,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Gallery;
 
-[SuppressMessage(
-    "Security",
-    "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Statements interpolate only validated DAO table names from IPluginDb. All values use parameters."
-)]
-[SuppressMessage(
-    "Major Code Smell",
-    "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "IPluginDb emits validated ASCII table names and commands bind all runtime values."
-)]
 internal sealed partial class GalleryStore(
-    IPluginDb db,
+    PluginSqliteDatabase db,
+    IPluginAccess access,
     GalleryThumbnailer thumbnailer,
     IEnumerable<IGalleryScanner> scanners,
     IEnumerable<IGalleryCatalog> catalogs,
@@ -46,12 +38,6 @@ internal sealed partial class GalleryStore(
         static (left, right) => right.CompareTo(left)
     );
 
-    private readonly string connectionsTable = db.Table("connections");
-    private readonly string itemsTable = db.Table("items");
-    private readonly string assetsTable = db.Table("assets");
-    private readonly string observationsTable = db.Table("observations");
-    private readonly string sourcesTable = db.Table("sources");
-    private readonly string overridesTable = db.Table("overrides");
     private readonly IGalleryScanner[] registeredScanners = scanners.ToArray();
     private readonly IGalleryCatalog[] registeredCatalogs = catalogs.ToArray();
     private readonly GalleryAccountProvider[] registeredAccountProviders = accountProviders.ToArray();
@@ -59,20 +45,20 @@ internal sealed partial class GalleryStore(
         StringComparer.Ordinal
     );
 
-    public bool CanEdit => db.Allows(Collection, AccessMode.Read | AccessMode.Write);
+    public bool CanEdit => access.Allows(Collection, AccessMode.Read | AccessMode.Write);
 
-    public bool CanManageOrigins => db.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
+    public bool CanManageOrigins => access.Allows(OriginsCollection, AccessMode.Read | AccessMode.Write);
 
-    public bool CanEditItem(string itemId) => db.Allows(Collection, AccessMode.Read | AccessMode.Write, itemId);
+    public bool CanEditItem(string itemId) => access.Allows(Collection, AccessMode.Read | AccessMode.Write, itemId);
 
-    public string ResourceUriForItem(string itemId) => db.ResourceUriFor(Collection, itemId);
+    public string ResourceUriForItem(string itemId) => access.ResourceUriFor(Collection, itemId);
 
     public string ThumbnailFilePath(string sha256) => thumbnailer.ThumbnailPath(sha256);
 
     public GalleryInspection Inspect()
     {
         var items = LoadReadableItems();
-        var origins = CanManageOrigins || db.Allows(OriginsCollection, AccessMode.Read) ? LoadConnections() : [];
+        var origins = CanManageOrigins || access.Allows(OriginsCollection, AccessMode.Read) ? LoadConnections() : [];
         var categories = items
             .Select(item => item.Category)
             .Where(value => !string.IsNullOrWhiteSpace(value))
@@ -358,19 +344,19 @@ internal sealed partial class GalleryStore(
     }
 
     private Dictionary<string, byte[]> GetAccountPalettes() =>
-        palettesByAccount.GetOrAdd(db.CurrentSpace, _ => LoadAccountPalettes());
+        palettesByAccount.GetOrAdd(access.CurrentSpace, _ => LoadAccountPalettes());
 
     private Dictionary<string, byte[]> LoadAccountPalettes()
     {
         var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = Command(
             connection,
             null,
-            $"""
+            """
             SELECT id, spatial_palette
-            FROM {assetsTable}
-            WHERE account = {AccountParam} AND spatial_palette IS NOT NULL
+            FROM assets
+            WHERE account = $account AND spatial_palette IS NOT NULL
             """
         );
         using var reader = command.ExecuteReader();
@@ -383,28 +369,27 @@ internal sealed partial class GalleryStore(
         return map;
     }
 
-    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(db.CurrentSpace, out _);
+    private void InvalidateAccountPalettes() => palettesByAccount.TryRemove(access.CurrentSpace, out _);
 
     public GalleryItemRecord InspectItem(string itemId)
     {
-        db.Require(Collection, AccessMode.Read, itemId);
-        using var connection = db.OpenScoped();
+        using var connection = db.Open(access, Collection, AccessMode.Read, itemId);
         return LoadSingleItem(connection, null, itemId) ?? throw new KeyNotFoundException("Gallery item not found.");
     }
 
     public MediaAssetLocation ResolveMediaAsset(string assetId)
     {
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = Command(
             connection,
             null,
-            $"""
+            """
             SELECT a.id, a.item_id, a.sha256, a.format,
-                   (SELECT o.path FROM {observationsTable} o
+                   (SELECT o.path FROM observations o
                     WHERE o.account = a.account AND o.asset_id = a.id AND o.present = 1
                     ORDER BY o.mtime_unix DESC LIMIT 1) AS active_path
-            FROM {assetsTable} a
-            WHERE a.account = {AccountParam} AND a.id = $assetId
+            FROM assets a
+            WHERE a.account = $account AND a.id = $assetId
             """,
             ("$assetId", assetId)
         );
@@ -418,7 +403,7 @@ internal sealed partial class GalleryStore(
         var pathOrdinal = reader.GetOrdinal("active_path");
         var activePath = reader.IsDBNull(pathOrdinal) ? null : reader.GetString(pathOrdinal);
 
-        db.Require(Collection, AccessMode.Read, itemId);
+        access.Require(Collection, AccessMode.Read, itemId);
         return new MediaAssetLocation(assetId, itemId, sha256, format, activePath);
     }
 
@@ -453,20 +438,20 @@ internal sealed partial class GalleryStore(
 
     private GalleryItemRecord[] LoadReadableItems()
     {
-        using var connection = db.OpenScoped();
-        var readableIds = db.ReadableChildrenJson(Collection);
-        var excludedIds = db.ExcludedChildrenJson(Collection);
+        using var connection = db.OpenScoped(access);
+        var readableIds = access.ReadableChildrenJson(Collection);
+        var excludedIds = access.ExcludedChildrenJson(Collection);
         var itemShells = new List<ItemRow>();
 
         using (
             var command = Command(
                 connection,
                 null,
-                $"""
+                """
                 SELECT id, category, title, creator, source_uri, game_id, game_title, external_hint,
                        tags, favorite, rating, notes, captured_at, created_at
-                FROM {itemsTable}
-                WHERE account = {AccountParam}
+                FROM items
+                WHERE account = $account
                   AND ($ids IS NULL OR id IN (SELECT value FROM json_each($ids)))
                   AND ($excluded IS NULL OR id NOT IN (SELECT value FROM json_each($excluded)))
                 """,
@@ -512,11 +497,11 @@ internal sealed partial class GalleryStore(
             var command = Command(
                 connection,
                 transaction,
-                $"""
+                """
                 SELECT id, category, title, creator, source_uri, game_id, game_title, external_hint,
                        tags, favorite, rating, notes, captured_at, created_at
-                FROM {itemsTable}
-                WHERE account = {AccountParam} AND id = {ItemIdParam}
+                FROM items
+                WHERE account = $account AND id = $itemId
                 """,
                 (ItemIdParam, itemId)
             )
@@ -549,11 +534,11 @@ internal sealed partial class GalleryStore(
         using var command = Command(
             connection,
             transaction,
-            $"""
+            """
             SELECT id, item_id, page_index, sha256, md5, width, height, aspect_bucket, format,
                    size_bytes, dominant_color, caption, captured_at
-            FROM {assetsTable}
-            WHERE account = {AccountParam} AND item_id = {ItemIdParam}
+            FROM assets
+            WHERE account = $account AND item_id = $itemId
             ORDER BY page_index, id
             """,
             (ItemIdParam, itemId)
@@ -577,11 +562,11 @@ internal sealed partial class GalleryStore(
         using var command = Command(
             connection,
             transaction,
-            $"""
+            """
             SELECT id, item_id, page_index, sha256, md5, width, height, aspect_bucket, format,
                    size_bytes, dominant_color, caption, captured_at
-            FROM {assetsTable}
-            WHERE account = {AccountParam}
+            FROM assets
+            WHERE account = $account
             ORDER BY item_id, page_index, id
             """
         );
@@ -607,20 +592,34 @@ internal sealed partial class GalleryStore(
     {
         var localByAsset = new Dictionary<string, List<GalleryObservationRecord>>(StringComparer.Ordinal);
         var accountByItem = new Dictionary<string, List<GalleryAccountObservationRecord>>(StringComparer.Ordinal);
-        var filterClause = filterItemId is null ? string.Empty : $" AND o.item_id = {ItemIdParam}";
-        var sql = $"""
-            SELECT o.connection_id, o.item_id, o.asset_id, o.provider, o.external_id,
-                   o.device, o.path, o.file_size, o.mtime_unix, o.status, o.present,
-                   COALESCE(c.label, o.provider) AS connection_label
-            FROM {observationsTable} o
-            LEFT JOIN {connectionsTable} c ON c.account = o.account AND c.id = o.connection_id
-            WHERE o.account = {AccountParam}{filterClause}
-            ORDER BY o.present DESC, o.path, o.external_id
-            """;
-
         using var command = filterItemId is null
-            ? Command(connection, transaction, sql)
-            : Command(connection, transaction, sql, (ItemIdParam, filterItemId));
+            ? Command(
+                connection,
+                transaction,
+                """
+                SELECT o.connection_id, o.item_id, o.asset_id, o.provider, o.external_id,
+                       o.device, o.path, o.file_size, o.mtime_unix, o.status, o.present,
+                       COALESCE(c.label, o.provider) AS connection_label
+                FROM observations o
+                LEFT JOIN connections c ON c.account = o.account AND c.id = o.connection_id
+                WHERE o.account = $account
+                ORDER BY o.present DESC, o.path, o.external_id
+                """
+            )
+            : Command(
+                connection,
+                transaction,
+                """
+                SELECT o.connection_id, o.item_id, o.asset_id, o.provider, o.external_id,
+                       o.device, o.path, o.file_size, o.mtime_unix, o.status, o.present,
+                       COALESCE(c.label, o.provider) AS connection_label
+                FROM observations o
+                LEFT JOIN connections c ON c.account = o.account AND c.id = o.connection_id
+                WHERE o.account = $account AND o.item_id = $itemId
+                ORDER BY o.present DESC, o.path, o.external_id
+                """,
+                (ItemIdParam, filterItemId)
+            );
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -683,17 +682,28 @@ internal sealed partial class GalleryStore(
     )
     {
         var map = new Dictionary<string, List<GalleryCatalogLinkRecord>>(StringComparer.Ordinal);
-        var filterClause = filterItemId is null ? string.Empty : $" AND item_id = {ItemIdParam}";
-        var sql = $"""
-            SELECT item_id, provider, external_id, metadata_json, imported_at
-            FROM {sourcesTable}
-            WHERE account = {AccountParam}{filterClause}
-            ORDER BY imported_at, provider
-            """;
-
         using var command = filterItemId is null
-            ? Command(connection, transaction, sql)
-            : Command(connection, transaction, sql, (ItemIdParam, filterItemId));
+            ? Command(
+                connection,
+                transaction,
+                """
+                SELECT item_id, provider, external_id, metadata_json, imported_at
+                FROM sources
+                WHERE account = $account
+                ORDER BY imported_at, provider
+                """
+            )
+            : Command(
+                connection,
+                transaction,
+                """
+                SELECT item_id, provider, external_id, metadata_json, imported_at
+                FROM sources
+                WHERE account = $account AND item_id = $itemId
+                ORDER BY imported_at, provider
+                """,
+                (ItemIdParam, filterItemId)
+            );
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -730,15 +740,18 @@ internal sealed partial class GalleryStore(
     )
     {
         var map = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-        var filterClause = filterItemId is null ? string.Empty : $" AND item_id = {ItemIdParam}";
-        var sql = $"""
-            SELECT item_id, field, value_json
-            FROM {overridesTable}
-            WHERE account = {AccountParam}{filterClause}
-            """;
         using var command = filterItemId is null
-            ? Command(connection, transaction, sql)
-            : Command(connection, transaction, sql, (ItemIdParam, filterItemId));
+            ? Command(
+                connection,
+                transaction,
+                "SELECT item_id, field, value_json FROM overrides WHERE account = $account"
+            )
+            : Command(
+                connection,
+                transaction,
+                "SELECT item_id, field, value_json FROM overrides WHERE account = $account AND item_id = $itemId",
+                (ItemIdParam, filterItemId)
+            );
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -756,16 +769,16 @@ internal sealed partial class GalleryStore(
     private List<GalleryOriginRecord> LoadConnections()
     {
         var activeProviders = registeredAccountProviders.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = Command(
             connection,
             null,
-            $"""
+            """
             SELECT c.id, c.provider, c.external_id, c.local, c.root_path, c.label, c.credential, c.last_synced,
-                   (SELECT COUNT(*) FROM {observationsTable} obs
+                   (SELECT COUNT(*) FROM observations obs
                     WHERE obs.account = c.account AND obs.connection_id = c.id AND obs.present = 1) AS asset_count
-            FROM {connectionsTable} c
-            WHERE c.account = {AccountParam}
+            FROM connections c
+            WHERE c.account = $account
             ORDER BY c.local DESC, c.label, c.root_path
             """
         );
@@ -814,7 +827,7 @@ internal sealed partial class GalleryStore(
         try
         {
             var items = LoadReadableItems();
-            GalleryCalendarSync.SyncDailyFootprint(services, db.CurrentSpace, items);
+            GalleryCalendarSync.SyncDailyFootprint(services, access.CurrentSpace, items);
         }
         catch (Exception error) when (error is KeyNotFoundException or AccessDeniedException or AccessRequiredException)
         {
@@ -1019,8 +1032,13 @@ internal sealed partial class GalleryStore(
         value?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     private IDataProtector Protector(string provider, string externalId) =>
-        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", db.CurrentSpace, provider, externalId);
+        protection.CreateProtector("LazyTuiHub.Gallery.Bindings", access.CurrentSpace, provider, externalId);
 
+    [SuppressMessage(
+        "Security",
+        "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Callers pass static SQL literals and bind all runtime values as parameters."
+    )]
     private SqliteCommand Command(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -1031,7 +1049,7 @@ internal sealed partial class GalleryStore(
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
-        command.AddValue(AccountParam, db.CurrentSpace);
+        command.AddValue(AccountParam, access.CurrentSpace);
         foreach (var (name, value) in values)
             command.AddValue(name, value ?? DBNull.Value);
         return command;

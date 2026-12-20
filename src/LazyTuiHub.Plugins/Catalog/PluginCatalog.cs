@@ -61,6 +61,16 @@ internal sealed class PluginCatalog(SqliteDatabase database)
     public void Declare(string id, PluginDeclaration declaration) =>
         Update(id, "declaration", JsonSerializer.Serialize(declaration, Json));
 
+    public bool Remove(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM _sys_plugin_catalog WHERE id = $id";
+        command.Parameters.AddWithValue(IdParameter, id);
+        return command.ExecuteNonQuery() > 0;
+    }
+
     public void Contributions(PluginRegistration registration)
     {
         var current = Read().Single(record => string.Equals(record.Spec.Id, registration.Id, StringComparison.Ordinal));
@@ -71,8 +81,6 @@ internal sealed class PluginCatalog(SqliteDatabase database)
                 DataTypes = registration.DataTypes.ToArray(),
                 Commands = registration.CapabilityTargets.Keys.ToArray(),
                 Tasks = registration.Tasks.Select(task => new DeclaredTask(task.Id, task.Workflows)).ToArray(),
-                HasCleanup = registration.Hooks.Cleanup is not null,
-                HasUninstall = registration.Hooks.Uninstall is not null,
                 Pages = registration.Pages.ToArray(),
             }
         );

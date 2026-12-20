@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Games;
 
@@ -12,24 +13,18 @@ internal sealed partial class GameLibrary
     private const string ConnectionsResource = "connections";
     private const string OriginId = "$origin";
     private const string EvidenceId = "$evidence";
-    private readonly string origins = db.Table("connections");
-    private readonly string holdings = db.Table("inventory");
-    private readonly string activity = db.Table("activity");
-    private readonly string overrides = db.Table("overrides");
 
-    public bool CanReadConnections => db.Allows(ConnectionsResource, AccessMode.Read);
-    public bool CanManageConnections => db.Allows(ConnectionsResource, AccessMode.Read | AccessMode.Write);
+    public bool CanReadConnections => access.Allows(ConnectionsResource, AccessMode.Read);
+    public bool CanManageConnections => access.Allows(ConnectionsResource, AccessMode.Read | AccessMode.Write);
 
-    internal void RequireOrigins(AccessMode mode) => db.Require(ConnectionsResource, mode);
+    internal void RequireOrigins(AccessMode mode) => access.Require(ConnectionsResource, mode);
 
     public IReadOnlyList<GameOrigin> Origins()
     {
-        using var connection = db.Open(ConnectionsResource, AccessMode.Read);
-        using var cmd = Command(
-            connection,
-            null,
-            $"SELECT id,provider,external,label,local,connected,synced,revision FROM {origins} WHERE account=$account ORDER BY local,label"
-        );
+        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read);
+        using var cmd = Command(connection, null);
+        cmd.CommandText =
+            "SELECT id,provider,external,label,local,connected,synced,revision FROM connections WHERE account=$account ORDER BY local,label";
         using var rows = cmd.ExecuteReader();
         var output = new List<GameOrigin>();
         while (rows.Read())
@@ -50,17 +45,10 @@ internal sealed partial class GameLibrary
 
     internal GameOrigin Connect(string provider, PlatformIdentity identity, bool local, string credential)
     {
-        using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
+        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read | AccessMode.Write);
         using var cmd = Command(
             connection,
             null,
-            $"""
-            INSERT INTO {origins}(account,id,provider,external,label,local,connected,credential,revision)
-            VALUES ($account,$id,$provider,$external,$label,$local,1,$secret,1)
-            ON CONFLICT(account,provider,external,local) DO UPDATE SET
-                label=excluded.label,connected=1,credential=excluded.credential,revision=revision+1
-            RETURNING id,revision,synced
-            """,
             (GameId, Guid.NewGuid().ToString("N")),
             ("$provider", provider),
             ("$external", identity.Id),
@@ -68,6 +56,13 @@ internal sealed partial class GameLibrary
             ("$local", local),
             ("$secret", credential)
         );
+        cmd.CommandText = """
+            INSERT INTO connections(account,id,provider,external,label,local,connected,credential,revision)
+            VALUES ($account,$id,$provider,$external,$label,$local,1,$secret,1)
+            ON CONFLICT(account,provider,external,local) DO UPDATE SET
+                label=excluded.label,connected=1,credential=excluded.credential,revision=revision+1
+            RETURNING id,revision,synced
+            """;
         using var row = cmd.ExecuteReader();
         row.Read();
         return new(
@@ -84,27 +79,20 @@ internal sealed partial class GameLibrary
 
     internal string Credential(GameOrigin origin)
     {
-        using var connection = db.Open(ConnectionsResource, AccessMode.Read | AccessMode.Write);
-        using var cmd = Command(
-            connection,
-            null,
-            $"SELECT credential FROM {origins} WHERE account=$account AND id=$id AND connected=1 AND revision=$revision",
-            (GameId, origin.Id),
-            ("$revision", origin.Revision)
-        );
+        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read | AccessMode.Write);
+        using var cmd = Command(connection, null, (GameId, origin.Id), ("$revision", origin.Revision));
+        cmd.CommandText =
+            "SELECT credential FROM connections WHERE account=$account AND id=$id AND connected=1 AND revision=$revision";
         return cmd.ExecuteScalar() as string
             ?? throw new InvalidOperationException("Reconnect this account before synchronizing.");
     }
 
     public void Disconnect(string id)
     {
-        using var connection = db.Open(ConnectionsResource, AccessMode.Write);
-        using var cmd = Command(
-            connection,
-            null,
-            $"UPDATE {origins} SET connected=0,credential=NULL,revision=revision+1 WHERE account=$account AND id=$id",
-            (GameId, id)
-        );
+        using var connection = db.Open(access, ConnectionsResource, AccessMode.Write);
+        using var cmd = Command(connection, null, (GameId, id));
+        cmd.CommandText =
+            "UPDATE connections SET connected=0,credential=NULL,revision=revision+1 WHERE account=$account AND id=$id";
         if (cmd.ExecuteNonQuery() == 0)
             throw new KeyNotFoundException("Connection not found.");
         NotifyChanged("disconnect");
@@ -118,41 +106,38 @@ internal sealed partial class GameLibrary
     )
     {
         RequireOrigins(AccessMode.Read | AccessMode.Write);
-        var count = db.Transaction(Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
+        var count = db.Transaction(access, Collection, AccessMode.Read | AccessMode.Write, (connection, transaction) =>
         {
             using var stamp = Command(
                 connection,
                 transaction,
-                $"UPDATE {origins} SET synced=$time,revision=revision+1 WHERE account=$account AND id=$id AND revision=$revision AND connected=1",
                 (GameId, origin.Id),
                 ("$revision", origin.Revision),
                 ("$time", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture))
             );
+            stamp.CommandText =
+                "UPDATE connections SET synced=$time,revision=revision+1 WHERE account=$account AND id=$id AND revision=$revision AND connected=1";
             if (stamp.ExecuteNonQuery() != 1)
                 throw new InvalidOperationException("The connection changed during sync. Refresh and try again.");
             using var clear = Command(
                 connection,
                 transaction,
-                $"""
-                UPDATE {holdings} SET present=0 WHERE account=$account AND origin=$origin
-                AND NOT EXISTS (
-                    SELECT 1 FROM json_each($unreadable) gap
-                    WHERE (gap.value ->> 'ExternalId' IS NULL OR {holdings}.external = gap.value ->> 'ExternalId')
-                    AND ({holdings}.path = gap.value ->> 'Directory'
-                        OR instr({holdings}.path, (gap.value ->> 'Directory') || $sep) = 1)
-                )
-                """,
                 (OriginId, origin.Id),
                 ("$unreadable", JsonSerializer.Serialize(unreadable ?? [])),
                 ("$sep", Path.DirectorySeparatorChar.ToString())
             );
+            clear.CommandText = """
+                UPDATE inventory SET present=0 WHERE account=$account AND origin=$origin
+                AND NOT EXISTS (
+                    SELECT 1 FROM json_each($unreadable) gap
+                    WHERE (gap.value ->> 'ExternalId' IS NULL OR inventory.external = gap.value ->> 'ExternalId')
+                    AND (inventory.path = gap.value ->> 'Directory'
+                        OR instr(inventory.path, (gap.value ->> 'Directory') || $sep) = 1)
+                )
+                """;
             clear.ExecuteNonQuery();
-            using var clearActivity = Command(
-                connection,
-                transaction,
-                $"DELETE FROM {activity} WHERE account=$account AND origin=$origin",
-                (OriginId, origin.Id)
-            );
+            using var clearActivity = Command(connection, transaction, (OriginId, origin.Id));
+            clearActivity.CommandText = "DELETE FROM activity WHERE account=$account AND origin=$origin";
             clearActivity.ExecuteNonQuery();
             foreach (var row in rows)
             {
@@ -161,10 +146,6 @@ internal sealed partial class GameLibrary
                 using var save = Command(
                     connection,
                     transaction,
-                    $"""
-                    INSERT INTO {holdings}(account,origin,evidence,external,game,status,path,present) VALUES ($account,$origin,$evidence,$external,$id,$status,$path,1)
-                    ON CONFLICT(account,origin,evidence) DO UPDATE SET game=excluded.game,external=excluded.external,status=excluded.status,path=excluded.path,present=1
-                    """,
                     (OriginId, origin.Id),
                     ("$external", row.Id),
                     (EvidenceId, row.Path ?? row.Id),
@@ -172,6 +153,10 @@ internal sealed partial class GameLibrary
                     ("$status", row.Status),
                     ("$path", row.Path)
                 );
+                save.CommandText = """
+                    INSERT INTO inventory(account,origin,evidence,external,game,status,path,present) VALUES ($account,$origin,$evidence,$external,$id,$status,$path,1)
+                    ON CONFLICT(account,origin,evidence) DO UPDATE SET game=excluded.game,external=excluded.external,status=excluded.status,path=excluded.path,present=1
+                    """;
                 save.ExecuteNonQuery();
                 if (row.Path is not null)
                     SaveInstallation(connection, transaction, origin.Id, row);
@@ -180,11 +165,12 @@ internal sealed partial class GameLibrary
                     using var play = Command(
                         connection,
                         transaction,
-                        $"INSERT INTO {activity}(account,origin,evidence,snapshot) VALUES ($account,$origin,$evidence,$snapshot)",
                         (OriginId, origin.Id),
                         (EvidenceId, row.Path ?? row.Id),
                         ("$snapshot", JsonSerializer.Serialize(observation))
                     );
+                    play.CommandText =
+                        "INSERT INTO activity(account,origin,evidence,snapshot) VALUES ($account,$origin,$evidence,$snapshot)";
                     play.ExecuteNonQuery();
                 }
             }
@@ -198,23 +184,16 @@ internal sealed partial class GameLibrary
     private string ResolveInventoryGame(DbConnection connection, DbTransaction tx, GameOrigin origin, PlatformGame item)
     {
         // An explicit previous assignment survives disappearance and reappearance.
-        using var prior = Command(
-            connection,
-            tx,
-            $"SELECT game FROM {holdings} WHERE account=$account AND origin=$origin AND evidence=$evidence",
-            (OriginId, origin.Id),
-            (EvidenceId, item.Path ?? item.Id)
-        );
+        using var prior = Command(connection, tx, (OriginId, origin.Id), (EvidenceId, item.Path ?? item.Id));
+        prior.CommandText =
+            "SELECT game FROM inventory WHERE account=$account AND origin=$origin AND evidence=$evidence";
         if (prior.ExecuteScalar() is string assigned)
             return assigned;
         if (item.Path is not null)
         {
-            using var samePath = Command(
-                connection,
-                tx,
-                $"SELECT game FROM {observations} WHERE account=$account AND physical=$physical ORDER BY present DESC,origin LIMIT 1",
-                ("$physical", PhysicalKey(item.Path))
-            );
+            using var samePath = Command(connection, tx, ("$physical", PhysicalKey(item.Path)));
+            samePath.CommandText =
+                "SELECT game FROM observations WHERE account=$account AND physical=$physical ORDER BY present DESC,origin LIMIT 1";
             if (samePath.ExecuteScalar() is string existing)
                 return existing;
         }
@@ -225,16 +204,11 @@ internal sealed partial class GameLibrary
         var gamesFound = new HashSet<string>(StringComparer.Ordinal);
         foreach (var candidate in match.Unique ? match.Candidates : [key])
         {
-            using var find = Command(
-                connection,
-                tx,
-                $"""
-                SELECT game FROM {sources} WHERE account=$account AND provider=$provider AND external_id=$external
-                UNION SELECT game FROM {observations} WHERE account=$account AND provider=$provider AND external=$external
-                """,
-                ("$provider", candidate.Provider),
-                ("$external", candidate.Id)
-            );
+            using var find = Command(connection, tx, ("$provider", candidate.Provider), ("$external", candidate.Id));
+            find.CommandText = """
+                SELECT game FROM sources WHERE account=$account AND provider=$provider AND external_id=$external
+                UNION SELECT game FROM observations WHERE account=$account AND provider=$provider AND external=$external
+                """;
             using var reader = find.ExecuteReader();
             while (reader.Read())
                 gamesFound.Add(reader.GetString(0));
@@ -247,13 +221,10 @@ internal sealed partial class GameLibrary
     internal Dictionary<CatalogKey, string> SourceTitles(string origin)
     {
         var visible = List().ToDictionary(entry => entry.Id, entry => entry.Title, StringComparer.Ordinal);
-        using var connection = db.Open(ConnectionsResource, AccessMode.Read);
-        using var command = Command(
-            connection,
-            null,
-            $"SELECT provider,external,game FROM {observations} WHERE account=$account AND origin=$origin AND present=1 ORDER BY provider,external,game",
-            (OriginId, origin)
-        );
+        using var connection = db.Open(access, ConnectionsResource, AccessMode.Read);
+        using var command = Command(connection, null, (OriginId, origin));
+        command.CommandText =
+            "SELECT provider,external,game FROM observations WHERE account=$account AND origin=$origin AND present=1 ORDER BY provider,external,game";
         using var rows = command.ExecuteReader();
         var titles = new Dictionary<CatalogKey, string>();
         while (rows.Read())
@@ -269,34 +240,24 @@ internal sealed partial class GameLibrary
 
     private GameEntry MoveObservation(string origin, string evidence, string? target, string? title)
     {
-        var moved = db.Transaction(ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
+        var moved = db.Transaction(access, ConnectionsResource, AccessMode.Read | AccessMode.Write, (connection, tx) =>
         {
-            using var previous = Command(
-                connection,
-                tx,
-                $"SELECT game FROM {holdings} WHERE account=$account AND origin=$origin AND evidence=$evidence",
-                (OriginId, origin),
-                (EvidenceId, evidence)
-            );
+            using var previous = Command(connection, tx, (OriginId, origin), (EvidenceId, evidence));
+            previous.CommandText =
+                "SELECT game FROM inventory WHERE account=$account AND origin=$origin AND evidence=$evidence";
             if (previous.ExecuteScalar() is not string from)
                 throw new KeyNotFoundException("Library observation not found.");
             Require(from, AccessMode.Read | AccessMode.Write);
             var entry = target is not null
                 ? Get(connection, tx, target, AccessMode.Write)
                 : Insert(connection, tx, title!);
-            using var cmd = Command(
-                connection,
-                tx,
-                $"""
-                UPDATE {holdings} SET game=$id WHERE account=$account AND
+            using var cmd = Command(connection, tx, (GameId, entry.Id), (OriginId, origin), (EvidenceId, evidence));
+            cmd.CommandText = """
+                UPDATE inventory SET game=$id WHERE account=$account AND
                     ((origin=$origin AND evidence=$evidence) OR (origin,evidence) IN
-                      (SELECT origin,evidence FROM {observations} WHERE account=$account AND physical =
-                        (SELECT physical FROM {observations} WHERE account=$account AND origin=$origin AND evidence=$evidence)))
-                """,
-                (GameId, entry.Id),
-                (OriginId, origin),
-                (EvidenceId, evidence)
-            );
+                      (SELECT origin,evidence FROM observations WHERE account=$account AND physical =
+                        (SELECT physical FROM observations WHERE account=$account AND origin=$origin AND evidence=$evidence)))
+                """;
             cmd.ExecuteNonQuery();
             return entry;
         });
@@ -309,22 +270,22 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var cmd = Command(
             connection,
             null,
-            $"""
+            ("$ids", access.ReadableChildrenJson(Collection)),
+            ("$excluded", access.ExcludedChildrenJson(Collection))
+        );
+        cmd.CommandText = """
             SELECT h.origin,count(DISTINCT h.game)
-            FROM {holdings} h
-            JOIN {games} g ON g.account=h.account AND g.id=h.game
+            FROM inventory h
+            JOIN library g ON g.account=h.account AND g.id=h.game
             WHERE h.account=$account AND h.present=1
               AND ($ids IS NULL OR g.id IN (SELECT value FROM json_each($ids)))
               AND ($excluded IS NULL OR g.id NOT IN (SELECT value FROM json_each($excluded)))
             GROUP BY h.origin
-            """,
-            ("$ids", db.ReadableChildrenJson(Collection)),
-            ("$excluded", db.ExcludedChildrenJson(Collection))
-        );
+            """;
         using var rows = cmd.ExecuteReader();
         while (rows.Read())
             counts.Add(rows.GetString(0), rows.GetInt32(1));
@@ -334,20 +295,20 @@ internal sealed partial class GameLibrary
     private static string PhysicalKey(string path) =>
         Environment.MachineName + "/" + (OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path);
 
-    private void SaveInstallation(DbConnection db, DbTransaction tx, string origin, PlatformGame game)
+    private void SaveInstallation(DbConnection connection, DbTransaction tx, string origin, PlatformGame game)
     {
         using var cmd = Command(
-            db,
+            connection,
             tx,
-            $"""
-            INSERT INTO {installations}(account,origin,evidence,physical,detail) VALUES ($account,$origin,$evidence,$physical,$detail)
-            ON CONFLICT(account,origin,evidence) DO UPDATE SET physical=excluded.physical, detail=excluded.detail
-            """,
             (OriginId, origin),
             (EvidenceId, game.Path),
             ("$physical", PhysicalKey(game.Path!)),
             ("$detail", game.Installation is null ? null : JsonSerializer.Serialize(game.Installation))
         );
+        cmd.CommandText = """
+            INSERT INTO installations(account,origin,evidence,physical,detail) VALUES ($account,$origin,$evidence,$physical,$detail)
+            ON CONFLICT(account,origin,evidence) DO UPDATE SET physical=excluded.physical, detail=excluded.detail
+            """;
         cmd.ExecuteNonQuery();
     }
 
@@ -364,21 +325,17 @@ internal sealed partial class GameLibrary
         var counts = new Dictionary<string, InventorySummary>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return counts;
-        using var connection = db.OpenScoped();
-        using var cmd = Command(
-            connection,
-            null,
-            $"""
+        using var connection = db.OpenScoped(access);
+        using var cmd = Command(connection, null, (OriginId, origin));
+        cmd.CommandText = """
             SELECT h.game,count(DISTINCT CASE WHEN NOT h.local THEN h.origin END) AS accounts,count(DISTINCT h.physical) AS installs,
                    sum(json_extract(a.snapshot,'$.TotalMinutes')) AS minutes,
                    max(json_extract(a.snapshot,'$.LastPlayed')) AS last_played,
                    min(json_extract(a.snapshot,'$.IconUrl')) AS icon
-            FROM {observations} h
-            LEFT JOIN {activity} a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
+            FROM observations h
+            LEFT JOIN activity a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
             WHERE h.account=$account AND h.present=1 AND ($origin IS NULL OR h.origin=$origin) GROUP BY h.game
-            """,
-            (OriginId, origin)
-        );
+            """;
         using var rows = cmd.ExecuteReader();
         while (rows.Read())
             counts.Add(
@@ -402,19 +359,15 @@ internal sealed partial class GameLibrary
         if (origin is not null)
             RequireOrigins(AccessMode.Read);
         var counts = InventorySummaries(origin);
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         var snapshots = new Dictionary<string, List<GameMetadata>>(StringComparer.Ordinal);
-        using (
-            var cmd = Command(
-                connection,
-                null,
-                $"""
-                SELECT game,json_remove(metadata,'$.Description','$.Publishers') FROM {sources}
+        using (var cmd = Command(connection, null))
+        {
+            cmd.CommandText = """
+                SELECT game,json_remove(metadata,'$.Description','$.Publishers') FROM sources
                 WHERE account=$account ORDER BY game,provider,external_id
-                """
-            )
-        )
-        using (var reader = cmd.ExecuteReader())
+                """;
+            using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 var id = reader.GetString(0);
@@ -422,15 +375,13 @@ internal sealed partial class GameLibrary
                     snapshots[id] = list = [];
                 list.Add(JsonSerializer.Deserialize<GameMetadata>(reader.GetString(1))!);
             }
+        }
         var personal = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-        using (
-            var cmd = Command(
-                connection,
-                null,
-                $"SELECT game,field,value FROM {overrides} WHERE account=$account AND field IN ('Cover','Released','Developers','Other title')"
-            )
-        )
-        using (var reader = cmd.ExecuteReader())
+        using (var cmd = Command(connection, null))
+        {
+            cmd.CommandText =
+                "SELECT game,field,value FROM overrides WHERE account=$account AND field IN ('Cover','Released','Developers','Other title')";
+            using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 var id = reader.GetString("game");
@@ -438,6 +389,7 @@ internal sealed partial class GameLibrary
                     personal[id] = fields = new(StringComparer.Ordinal);
                 fields.Add(reader.GetString("field"), reader.GetString("value"));
             }
+        }
         return entries
             .Where(entry => origin is null || counts.ContainsKey(entry.Id))
             .Select(entry =>
@@ -532,18 +484,14 @@ internal sealed partial class GameLibrary
         var physical = new HashSet<string>(StringComparer.Ordinal);
         if (!CanReadConnections)
             return list;
-        using var cmd = Command(
-            connection,
-            tx,
-            $"""
+        using var cmd = Command(connection, tx, (GameId, id));
+        cmd.CommandText = """
             SELECT h.origin AS id,h.provider,CASE WHEN h.local THEN h.device ELSE h.label END AS label,
-                   h.external,h.status,h.path,h.connected,h.detail,a.snapshot,h.physical FROM {observations} h
-            LEFT JOIN {activity} a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
+                   h.external,h.status,h.path,h.connected,h.detail,a.snapshot,h.physical FROM observations h
+            LEFT JOIN activity a ON a.account=h.account AND a.origin=h.origin AND a.evidence=h.evidence
             WHERE h.account=$account AND h.game=$id AND h.present=1 ORDER BY h.local DESC,h.connected DESC,
                    (json_extract(h.detail,'$.Store') IS NOT NULL) DESC,(json_extract(h.detail,'$.Engine') IS NOT NULL) DESC,(h.detail IS NOT NULL) DESC,h.label,h.external,h.origin
-            """,
-            (GameId, id)
-        );
+            """;
         using var rows = cmd.ExecuteReader();
         while (rows.Read())
         {

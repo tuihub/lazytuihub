@@ -1,6 +1,6 @@
+using System.Data.Common;
 using LazyTuiHub.Dao;
 using LazyTuiHub.Sdk;
-using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugins;
 
@@ -49,7 +49,7 @@ public static class HostMigrations
         MigrationStep.Code("20261215_01_identity_spaces", ApplyIdentitySpacesMigration),
     ];
 
-    private static void ApplyIdentitySpacesMigration(SqliteConnection connection, SqliteTransaction transaction)
+    private static void ApplyIdentitySpacesMigration(DbConnection connection, DbTransaction transaction)
     {
         using (var ddl = connection.CreateCommand())
         {
@@ -102,7 +102,7 @@ public static class HostMigrations
         MigrateLegacyGrants(connection, transaction);
     }
 
-    private static void MigrateLegacyUsers(SqliteConnection connection, SqliteTransaction transaction)
+    private static void MigrateLegacyUsers(DbConnection connection, DbTransaction transaction)
     {
         var users = new List<(string Id, string Account, string Name, string Hash)>();
         using (var read = connection.CreateCommand())
@@ -166,7 +166,7 @@ public static class HostMigrations
         }
     }
 
-    private static void MigrateLegacyGrants(SqliteConnection connection, SqliteTransaction transaction)
+    private static void MigrateLegacyGrants(DbConnection connection, DbTransaction transaction)
     {
         var grants = new List<(string Principal, string Uri, AccessMode Mode)>();
         using (var read = connection.CreateCommand())
@@ -204,16 +204,10 @@ public static class HostMigrations
         }
     }
 
-    public static HostMigrationState Apply(SqliteDatabase database, SchemaMigrator migrator)
+    public static void Apply(SqliteDatabase database, SchemaMigrator migrator)
     {
-        var hadExisting = migrator.HasAnyAppliedMigrations();
-        var backupTaken = false;
-        if (hadExisting && migrator.HasPending(SchemaMigrator.HostOwner, Steps))
-        {
-            database.BackupTo(database.PreMigrateBackupPath);
-            backupTaken = true;
-        }
-        migrator.Migrate(SchemaMigrator.HostOwner, Steps);
-        return new(hadExisting, backupTaken);
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(migrator);
+        migrator.Migrate(Steps);
     }
 }

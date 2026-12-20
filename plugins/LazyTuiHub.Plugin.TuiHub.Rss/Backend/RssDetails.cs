@@ -1,8 +1,9 @@
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Rss;
 
-internal sealed class RssDetails(IUserKvStore kv, TimeSpan? retention, TimeProvider clock)
+internal sealed class RssDetails(SqliteSpaceKvStore kv, TimeSpan? retention, TimeProvider clock)
 {
     internal const string CollectionName = "fetch_details";
     private const string ResourceName = "details";
@@ -12,6 +13,8 @@ internal sealed class RssDetails(IUserKvStore kv, TimeSpan? retention, TimeProvi
         if (!kv.Allows(ResourceName, AccessMode.Write))
             return;
         var now = clock.GetUtcNow();
+        if (retention is not null)
+            kv.DeleteExpired(CollectionName, now);
         kv.Put(
             CollectionName,
             Guid.NewGuid().ToString("D"),

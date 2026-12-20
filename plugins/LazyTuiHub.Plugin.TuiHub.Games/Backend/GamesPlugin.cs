@@ -1,4 +1,5 @@
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,11 +11,11 @@ internal sealed class GamesPlugin : IApplicationPlugin
 
     public void Configure(PluginRegistration registration)
     {
-        var (schemaMigration, observationsView) = GameLibrary.Schema(registration.Storage.Db);
-        registration.Migrations.Add(schemaMigration);
-        registration.RepeatableMigrations.Add(observationsView);
+        var (schemaMigration, observationsView) = GameLibrary.Schema();
+        var db = registration.AddSqliteDatabase([schemaMigration], [observationsView]);
         registration.Services.AddSingleton(services => new GameLibrary(
-            registration.Storage.Db,
+            db,
+            registration.Access,
             services.GetRequiredService<GameIdIndex>(),
             services.GetService<IWebEventBroadcaster>()
         ));

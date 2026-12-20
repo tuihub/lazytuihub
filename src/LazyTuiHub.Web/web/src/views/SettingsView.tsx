@@ -20,14 +20,13 @@ import { type LocalePreference, useShellStore } from '../state/shellStore';
 import type { BootstrapResponse } from '../types/api';
 import { AccountSettingsTab } from './settings/AccountSettingsTab';
 import { PluginsSettingsTab } from './settings/PluginsSettingsTab';
-import { StorageSettingsTab } from './settings/StorageSettingsTab';
 
 interface SettingsViewProps {
   bootstrap: BootstrapResponse;
   initialTab?: string;
 }
 
-const ADMIN_TABS = new Set(['appearance', 'account', 'plugins', 'storage']);
+const ADMIN_TABS = new Set(['appearance', 'account', 'plugins']);
 const USER_TABS = new Set(['appearance', 'account']);
 
 const pageContainer = style({
@@ -138,7 +137,6 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
             <Tab id="appearance">{t('settings.tab.appearance')}</Tab>
             <Tab id="account">{t('settings.tab.account')}</Tab>
             {canManageOperations ? <Tab id="plugins">{t('settings.tab.plugins')}</Tab> : null}
-            {canManageOperations ? <Tab id="storage">{t('settings.tab.storage')}</Tab> : null}
           </TabList>
 
           <TabPanel id="appearance">
@@ -234,14 +232,6 @@ export function SettingsView({ bootstrap, initialTab }: SettingsViewProps) {
             <TabPanel id="plugins">
               <div className={tabPanelBody}>
                 <PluginsSettingsTab />
-              </div>
-            </TabPanel>
-          ) : null}
-
-          {canManageOperations ? (
-            <TabPanel id="storage">
-              <div className={tabPanelBody}>
-                <StorageSettingsTab />
               </div>
             </TabPanel>
           ) : null}

@@ -1,23 +1,13 @@
 using System.Data.Common;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.Extensions.Configuration;
 
 namespace LazyTuiHub.Plugin.Examples.DailyJournal;
 
-[SuppressMessage(
-    "Security",
-    "CA2100:Review SQL queries for security vulnerabilities",
-    Justification = "Table and index identifiers are validated ASCII names produced by IPluginDb and DaoIdentifiers; all runtime values are parameterized."
-)]
-[SuppressMessage(
-    "Major Code Smell",
-    "S2077:Formatting SQL queries is security-sensitive",
-    Justification = "Table and index identifiers are validated ASCII names produced by IPluginDb and DaoIdentifiers; all runtime values are parameterized."
-)]
 internal sealed class DailyJournalStore
 {
     public const string EntriesCollection = "entries";
@@ -37,39 +27,41 @@ internal sealed class DailyJournalStore
     private static readonly TimeSpan LogRetention = TimeSpan.FromDays(LogRetentionDays);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly IPluginStorage storage;
-    private readonly IPluginDb db;
-    private readonly ISqliteFtsIndex searchIndex;
+    private readonly PluginSqliteDatabase db;
+    private readonly SqliteKvStore kv;
+    private readonly SqliteSpaceKvStore userKv;
+    private readonly IPluginAccess access;
+    private readonly SqliteFtsIndex searchIndex;
     private readonly IConfiguration configuration;
     private readonly DailyJournalOptions options;
     private readonly string dataDirectory;
-    private readonly string entriesTable;
 
     public DailyJournalStore(
-        IPluginStorage storage,
+        PluginSqliteDatabase db,
+        SqliteKvStore kv,
+        IPluginAccess access,
         IConfiguration configuration,
         DailyJournalOptions options,
         string dataDirectory
     )
     {
-        this.storage = storage;
-        db = storage.Db;
-        searchIndex = db.Fts(SearchTable);
+        this.db = db;
+        this.kv = kv;
+        userKv = kv.Scoped(access);
+        this.access = access;
+        searchIndex = new(db, SearchTable);
         this.configuration = configuration;
         this.options = options;
         this.dataDirectory = dataDirectory;
-        entriesTable = db.Table(EntriesCollection);
     }
 
-    public static MigrationStep InitialMigration(IPluginDb db)
+    public static MigrationStep InitialMigration()
     {
-        var table = db.Table(EntriesCollection);
-        var updatedIndex = db.Index(EntriesCollection, "by_space_updated");
-        var searchSql = ISqliteFtsIndex.CreateTableSql(PluginProject.Id, SearchTable);
+        var searchSql = SqliteFtsIndex.CreateTableSql(SearchTable);
         return MigrationStep.Sql(
             "20261219_01_daily_journal",
             $"""
-            CREATE TABLE {table} (
+            CREATE TABLE entries (
                 account_id TEXT NOT NULL,
                 entry_date TEXT NOT NULL,
                 title TEXT NOT NULL,
@@ -80,7 +72,7 @@ internal sealed class DailyJournalStore
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (account_id, entry_date)
             );
-            CREATE INDEX {updatedIndex} ON {table}(account_id, updated_at DESC);
+            CREATE INDEX idx_entries_by_space_updated ON entries(account_id, updated_at DESC);
             {searchSql};
             """
         );
@@ -88,21 +80,22 @@ internal sealed class DailyJournalStore
 
     public JournalEntry Save(SummarizedJournalDraft draft)
     {
-        var space = db.CurrentSpace;
+        var space = access.CurrentSpace;
         var updatedAt = DateTimeOffset.UtcNow;
         var activitiesJson = JsonSerializer.Serialize(draft.Activities, JsonOptions);
         var updatedText = updatedAt.ToString("O", CultureInfo.InvariantCulture);
         var searchText = BuildSearchText(draft);
 
         db.Transaction(
+            access,
             EntriesCollection,
             AccessMode.Write,
             (connection, transaction) =>
             {
                 using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandText = $"""
-                    INSERT INTO {entriesTable} (
+                command.CommandText = """
+                    INSERT INTO entries (
                         account_id, entry_date, title, summary, model, used_llm, activities_json, updated_at
                     )
                     VALUES ($account, $date, $title, $summary, $model, $usedLlm, $activities, $updated)
@@ -139,7 +132,7 @@ internal sealed class DailyJournalStore
             draft.UsedLlm,
             draft.Activities,
             updatedAt,
-            db.ResourceUriFor(EntriesCollection, draft.Date)
+            access.ResourceUriFor(EntriesCollection, draft.Date)
         );
         ExportMarkdown(space, entry);
         return entry;
@@ -148,38 +141,38 @@ internal sealed class DailyJournalStore
     public JournalEntry? GetVisible(string dateKey)
     {
         var normalized = DailyJournalDates.ParseOrToday(dateKey);
-        using var connection = db.Open(EntriesCollection, AccessMode.Read, normalized);
+        using var connection = db.Open(access, EntriesCollection, AccessMode.Read, normalized);
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
+        command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
-            FROM {entriesTable}
+            FROM entries
             WHERE account_id = $account AND entry_date = $date
             """;
-        command.AddValues((AccountParam, db.CurrentSpace), (DateParam, normalized));
+        command.AddValues((AccountParam, access.CurrentSpace), (DateParam, normalized));
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadEntry(reader) : null;
     }
 
     public IReadOnlyList<JournalEntry> ListVisible()
     {
-        var scope = db.ReadScope(EntriesCollection);
+        var scope = access.ReadScope(EntriesCollection);
         if (scope.IsEmpty)
             return [];
 
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
+        command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
-            FROM {entriesTable}
+            FROM entries
             WHERE account_id = $account
               AND ($allowed IS NULL OR entry_date IN (SELECT value FROM json_each($allowed)))
               AND ($excluded IS NULL OR entry_date NOT IN (SELECT value FROM json_each($excluded)))
             ORDER BY entry_date DESC
             """;
         command.AddValues(
-            (AccountParam, db.CurrentSpace),
-            (AllowedParam, db.ReadableChildrenJson(EntriesCollection)),
-            (ExcludedParam, db.ExcludedChildrenJson(EntriesCollection))
+            (AccountParam, access.CurrentSpace),
+            (AllowedParam, access.ReadableChildrenJson(EntriesCollection)),
+            (ExcludedParam, access.ExcludedChildrenJson(EntriesCollection))
         );
         return ReadEntries(command);
     }
@@ -189,13 +182,13 @@ internal sealed class DailyJournalStore
         var trimmed = query.Trim();
         if (trimmed.Length == 0 || limit <= 0)
             return [];
-        var scope = db.ReadScope(EntriesCollection);
+        var scope = access.ReadScope(EntriesCollection);
         if (scope.IsEmpty)
             return [];
 
         var matchedDates = searchIndex.Search(
             BuildFtsQuery(trimmed),
-            db.CurrentSpace,
+            access.CurrentSpace,
             scope.IncludedIds,
             scope.ExcludedIds
         );
@@ -205,7 +198,7 @@ internal sealed class DailyJournalStore
             .Select(entry => new PluginSearchHit(
                 "journal",
                 entry.Title,
-                db.ResourceUriFor(EntriesCollection, entry.Date),
+                access.ResourceUriFor(EntriesCollection, entry.Date),
                 CreatePreview(entry.Summary)
             ))
             .ToArray();
@@ -213,10 +206,10 @@ internal sealed class DailyJournalStore
 
     public OpenRouterSettings ConfigureOpenRouter(string apiKey, string? model)
     {
-        db.Require(EntriesCollection, AccessMode.Write);
+        access.Require(EntriesCollection, AccessMode.Write);
         var trimmedKey = apiKey.Trim();
         var normalizedModel = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
-        storage.PluginKv.Put(
+        kv.Put(
             OpenRouterConfigCollection,
             OpenRouterConfigKey,
             new StoredOpenRouterConfig(trimmedKey.Length == 0 ? null : trimmedKey, normalizedModel)
@@ -226,9 +219,7 @@ internal sealed class DailyJournalStore
 
     public OpenRouterSettings ResolveOpenRouterSettings()
     {
-        var stored = storage
-            .PluginKv.Get<StoredOpenRouterConfig>(OpenRouterConfigCollection, OpenRouterConfigKey)
-            ?.Value;
+        var stored = kv.Get<StoredOpenRouterConfig>(OpenRouterConfigCollection, OpenRouterConfigKey)?.Value;
         var apiKey = FirstNonEmpty(
             stored?.ApiKey,
             configuration["DailyJournal:ApiKey"],
@@ -244,8 +235,8 @@ internal sealed class DailyJournalStore
 
     public int PurgeExports()
     {
-        db.Require(EntriesCollection, AccessMode.Write);
-        var spaceDir = Path.Combine(dataDirectory, db.CurrentSpace);
+        access.Require(EntriesCollection, AccessMode.Write);
+        var spaceDir = Path.Combine(dataDirectory, access.CurrentSpace);
         if (!Directory.Exists(spaceDir))
             return 0;
 
@@ -258,18 +249,13 @@ internal sealed class DailyJournalStore
         return deleted;
     }
 
-    public void DeleteDataDirectory()
-    {
-        if (Directory.Exists(dataDirectory))
-            Directory.Delete(dataDirectory, recursive: true);
-    }
-
     private void RecordLlmLog(SummarizedJournalDraft draft, DateTimeOffset now)
     {
-        if (!storage.UserKv.Allows(LogsCollection, AccessMode.Write))
+        if (!userKv.Allows(LogsCollection, AccessMode.Write))
             return;
+        userKv.DeleteExpired(LogsCollection, now);
         var key = $"{draft.Date}:{now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}";
-        storage.UserKv.Put(
+        userKv.Put(
             LogsCollection,
             key,
             new JournalLlmLog(draft.Date, draft.Model, draft.UsedLlm, draft.Activities.Count, now),
@@ -321,26 +307,26 @@ internal sealed class DailyJournalStore
             return [];
 
         var batch = dates.Take(limit).ToArray();
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
+        command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
-            FROM {entriesTable}
+            FROM entries
             WHERE account_id = $account
               AND entry_date IN (SELECT value FROM json_each($dates))
             ORDER BY entry_date DESC
             """;
-        command.AddValues((AccountParam, db.CurrentSpace), ("$dates", JsonSerializer.Serialize(batch)));
+        command.AddValues((AccountParam, access.CurrentSpace), ("$dates", JsonSerializer.Serialize(batch)));
         return ReadEntries(command);
     }
 
     private List<JournalEntry> SearchByLike(string query, int limit)
     {
-        using var connection = db.OpenScoped();
+        using var connection = db.OpenScoped(access);
         using var command = connection.CreateCommand();
-        command.CommandText = $"""
+        command.CommandText = """
             SELECT entry_date, title, summary, model, used_llm, activities_json, updated_at
-            FROM {entriesTable}
+            FROM entries
             WHERE account_id = $account
               AND ($allowed IS NULL OR entry_date IN (SELECT value FROM json_each($allowed)))
               AND ($excluded IS NULL OR entry_date NOT IN (SELECT value FROM json_each($excluded)))
@@ -353,9 +339,9 @@ internal sealed class DailyJournalStore
             LIMIT $limit
             """;
         command.AddValues(
-            (AccountParam, db.CurrentSpace),
-            (AllowedParam, db.ReadableChildrenJson(EntriesCollection)),
-            (ExcludedParam, db.ExcludedChildrenJson(EntriesCollection)),
+            (AccountParam, access.CurrentSpace),
+            (AllowedParam, access.ReadableChildrenJson(EntriesCollection)),
+            (ExcludedParam, access.ExcludedChildrenJson(EntriesCollection)),
             ("$like", "%" + EscapeLike(query) + "%"),
             ("$limit", limit)
         );
@@ -389,7 +375,7 @@ internal sealed class DailyJournalStore
             usedLlm,
             activities,
             updatedAt,
-            db.ResourceUriFor(EntriesCollection, date)
+            access.ResourceUriFor(EntriesCollection, date)
         );
     }
 

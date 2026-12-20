@@ -1,4 +1,5 @@
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,7 @@ internal sealed class AudioPlugin : IApplicationPlugin
 
     private static void RegisterDatabaseAndServices(PluginRegistration registration)
     {
-        registration.Migrations.Add(AudioSchema.Create(registration.Storage.Db));
+        var db = registration.AddSqliteDatabase([AudioSchema.Create()]);
         registration.DataTypes.Add("audio.work");
 
         registration.Services.AddSingleton(_ => new AudioFileInspector(registration.PluginDataDirectory));
@@ -37,7 +38,8 @@ internal sealed class AudioPlugin : IApplicationPlugin
             )
         );
         registration.Services.AddSingleton(sp => new AudioStore(
-            registration.Storage.Db,
+            db,
+            registration.Access,
             sp.GetServices<IAudioScanner>(),
             sp.GetServices<IAudioCatalog>(),
             sp.GetServices<AudioAccountProvider>(),

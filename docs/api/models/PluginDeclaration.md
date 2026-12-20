@@ -10,12 +10,6 @@ Contributions last declared by a plugin.
 - **`dataTypes`**: `array of string`, readOnly
 
   Output only. Logical data types declared by this plugin.
-- **`hasCleanup`**: `boolean`, readOnly
-
-  Output only. Whether the plugin provides a `cleanup` lifecycle hook.
-- **`hasUninstall`**: `boolean`, readOnly
-
-  Output only. Whether the plugin provides an `uninstall` lifecycle hook.
 - **`nodes`**: array of [DeclaredNodeSummary](../models/DeclaredNodeSummary.md), readOnly
 
   Output only. Workflow node types declared by this plugin.
@@ -42,8 +36,6 @@ Contributions last declared by a plugin.
   "tasks": [
     {}
   ],
-  "hasCleanup": true,
-  "hasUninstall": true,
   "pages": [
     {}
   ]

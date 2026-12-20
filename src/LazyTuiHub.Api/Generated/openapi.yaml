@@ -2543,85 +2543,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InspectClusterResponse"
-  /api/v1/dao:cleanDaoRetention:
-    post:
-      tags:
-        - ControlService
-      description: >-
-        Runs cleanup immediately across all enabled delegated retention targets
-        and
-         returns their updated state.
-      operationId: ControlService_CleanDaoRetention
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CleanDaoRetentionRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CleanDaoRetentionResponse"
-  /api/v1/dao:inspect:
-    get:
-      tags:
-        - ControlService
-      description: |-
-        Returns workspace schema migration tracks and registered KV retention
-         targets.
-      operationId: ControlService_InspectDao
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InspectDaoResponse"
-  /api/v1/dao:pauseDaoRetention:
-    post:
-      tags:
-        - ControlService
-      description: |-
-        Pauses automatic retention cleanup for one explicitly delegated plugin
-         table and returns the updated retention list.
-      operationId: ControlService_PauseDaoRetention
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PauseDaoRetentionRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PauseDaoRetentionResponse"
-  /api/v1/dao:resumeDaoRetention:
-    post:
-      tags:
-        - ControlService
-      description: |-
-        Resumes automatic retention cleanup for one explicitly delegated plugin
-         table and returns the updated retention list.
-      operationId: ControlService_ResumeDaoRetention
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResumeDaoRetentionRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResumeDaoRetentionResponse"
   /api/v1/filesystem:browse:
     get:
       tags:
@@ -2732,13 +2653,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnablePluginResponse"
-  /api/v1/plugins/{plugin}:invokePluginHook:
+  /api/v1/plugins/{plugin}:removePluginData:
     post:
       tags:
         - ControlService
-      description: Invokes an explicit plugin lifecycle hook such as `cleanup` or
-        `uninstall`.
-      operationId: ControlService_InvokePluginHook
+      description: >-
+        Removes a plugin's isolated stored data without modifying plugin
+        binaries,
+         enabled state, or saved catalog metadata.
+      operationId: ControlService_RemovePluginData
       parameters:
         - name: plugin
           in: path
@@ -2750,7 +2673,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/InvokePluginHookRequest"
+              $ref: "#/components/schemas/RemovePluginDataRequest"
         required: true
       responses:
         "200":
@@ -2758,7 +2681,35 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InvokePluginHookResponse"
+                $ref: "#/components/schemas/RemovePluginDataResponse"
+  /api/v1/plugins/{plugin}:removePluginMetadata:
+    post:
+      tags:
+        - ControlService
+      description: |-
+        Removes a plugin's saved host catalog metadata without modifying plugin
+         binaries or stored data.
+      operationId: ControlService_RemovePluginMetadata
+      parameters:
+        - name: plugin
+          in: path
+          description: The plugin id.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemovePluginMetadataRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemovePluginMetadataResponse"
   /api/v1/plugins:inspectPluginCatalog:
     get:
       tags:
@@ -4431,20 +4382,6 @@ components:
           type: boolean
           description: Whether the caller can add subscriptions to this workspace.
       description: Response for CheckFeedAccess.
-    CleanDaoRetentionRequest:
-      type: object
-      properties: {}
-      description: Request for CleanDaoRetention.
-    CleanDaoRetentionResponse:
-      type: object
-      properties:
-        retention:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all registered retention targets.
-      description: Response for CleanDaoRetention.
     ClientAuthDescriptorInfo:
       type: object
       properties:
@@ -6743,28 +6680,6 @@ components:
           description: Output only. Live probe status for each configured remote worker
             peer.
       description: Response for InspectCluster.
-    InspectDaoResponse:
-      type: object
-      properties:
-        cleanupNotice:
-          readOnly: true
-          type: string
-          description: Output only. Notice describing the scope of shared retention cleanup.
-        migrations:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/SchemaMigrationTrackInfo"
-          description: Output only. Applied schema migration tracks in the workspace
-            database.
-        retention:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Registered retention targets managed by the retention
-            runtime.
-      description: Response for InspectDao.
     InspectGalleryItemResponse:
       type: object
       properties:
@@ -7149,36 +7064,6 @@ components:
             Output only. Workflow executions automatically captured during this
              capability call when the caller can manage system operations.
       description: Response for InvokeCapability.
-    InvokePluginHookRequest:
-      required:
-        - plugin
-        - hook
-      type: object
-      properties:
-        plugin:
-          type: string
-          description: Required. Plugin resource path in the form `plugins/{plugin}`.
-        hook:
-          type: string
-          description: Required. Lifecycle hook name to invoke, either `cleanup` or
-            `uninstall`.
-      description: Request for InvokePluginHook.
-    InvokePluginHookResponse:
-      type: object
-      properties:
-        pluginId:
-          readOnly: true
-          type: string
-          description: Output only. Identifier of the plugin whose hook ran.
-        hook:
-          readOnly: true
-          type: string
-          description: Output only. Lifecycle hook name that was invoked.
-        completed:
-          readOnly: true
-          type: boolean
-          description: Output only. Whether the lifecycle hook completed successfully.
-      description: Response for InvokePluginHook.
     IssueAccessApiKeyRequest:
       required:
         - displayName
@@ -7524,29 +7409,6 @@ components:
           description: Output only. Whether the catalog database is currently present and
             usable.
       description: Availability status for one offline SQLite catalog database.
-    PauseDaoRetentionRequest:
-      required:
-        - owner
-        - collection
-      type: object
-      properties:
-        owner:
-          type: string
-          description: Required. Plugin identifier owning the registered retention target.
-        collection:
-          type: string
-          description: Required. Logical KV collection name within the owner scope.
-      description: Request for PauseDaoRetention.
-    PauseDaoRetentionResponse:
-      type: object
-      properties:
-        retention:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all registered retention targets.
-      description: Response for PauseDaoRetention.
     PeerNodeStatus:
       type: object
       properties:
@@ -7658,15 +7520,6 @@ components:
           items:
             $ref: "#/components/schemas/DeclaredTaskSummary"
           description: Output only. Background or scheduled tasks declared by this plugin.
-        hasCleanup:
-          readOnly: true
-          type: boolean
-          description: Output only. Whether the plugin provides a `cleanup` lifecycle hook.
-        hasUninstall:
-          readOnly: true
-          type: boolean
-          description: Output only. Whether the plugin provides an `uninstall` lifecycle
-            hook.
         pages:
           readOnly: true
           type: array
@@ -8053,6 +7906,28 @@ components:
           type: string
           description: Output only. Identifier of the removed origin.
       description: Response for RemoveGalleryOrigin.
+    RemovePluginDataRequest:
+      required:
+        - plugin
+      type: object
+      properties:
+        plugin:
+          type: string
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+      description: Request for RemovePluginData.
+    RemovePluginDataResponse:
+      type: object
+      properties:
+        pluginId:
+          readOnly: true
+          type: string
+          description: Output only. Identifier of the plugin whose data storage was
+            targeted.
+        removed:
+          readOnly: true
+          type: boolean
+          description: Output only. Whether any stored plugin data existed and was removed.
+      description: Response for RemovePluginData.
     RemovePluginEventsRequest:
       required:
         - ownerPluginId
@@ -8080,79 +7955,28 @@ components:
           description: Number of stored events removed.
           format: int32
       description: Response for RemovePluginEvents.
-    ResumeDaoRetentionRequest:
+    RemovePluginMetadataRequest:
       required:
-        - owner
-        - collection
+        - plugin
       type: object
       properties:
-        owner:
+        plugin:
           type: string
-          description: Required. Plugin identifier owning the registered retention target.
-        collection:
-          type: string
-          description: Required. Logical KV collection name within the owner scope.
-      description: Request for ResumeDaoRetention.
-    ResumeDaoRetentionResponse:
+          description: Required. Plugin resource path in the form `plugins/{plugin}`.
+      description: Request for RemovePluginMetadata.
+    RemovePluginMetadataResponse:
       type: object
       properties:
-        retention:
-          readOnly: true
-          type: array
-          items:
-            $ref: "#/components/schemas/RetentionTargetView"
-          description: Output only. Updated state of all registered retention targets.
-      description: Response for ResumeDaoRetention.
-    RetentionRecordInfo:
-      type: object
-      properties:
-        owner:
+        pluginId:
           readOnly: true
           type: string
-          description: Output only. Plugin identifier owning the retention collection.
-        collection:
-          readOnly: true
-          type: string
-          description: Output only. Logical KV collection name within the owner scope.
-        enabled:
+          description: Output only. Identifier of the plugin whose catalog metadata was
+            targeted.
+        removed:
           readOnly: true
           type: boolean
-          description: Output only. Whether automatic cleanup is enabled for this target.
-        lastCleanTime:
-          readOnly: true
-          type: string
-          description: Output only. Timestamp of the most recent cleanup run, if any.
-          format: date-time
-        lastDeletedCount:
-          readOnly: true
-          type: integer
-          description: Output only. Number of expired records deleted during the last
-            cleanup.
-          format: int32
-        lastError:
-          readOnly: true
-          type: string
-          description: Output only. Error recorded during the last cleanup attempt, if any.
-      description: Persisted state of one explicitly registered retention target.
-    RetentionTargetView:
-      type: object
-      properties:
-        saved:
-          readOnly: true
-          allOf:
-            - $ref: "#/components/schemas/RetentionRecordInfo"
-          description: Output only. Persisted retention target record.
-        state:
-          readOnly: true
-          type: string
-          description: Output only. Live retention state such as `ready`, `paused`, or
-            `failed`.
-        reason:
-          readOnly: true
-          type: string
-          description: Output only. Diagnostic explanation when cleanup failed, if any.
-      description: Combined persisted state and live status of a registered retention
-        target.
+          description: Output only. Whether a saved metadata entry existed and was removed.
+      description: Response for RemovePluginMetadata.
     RevokeAccessApiKeyRequest:
       required:
         - keyId
@@ -8346,30 +8170,6 @@ components:
           description: Output only. Subdirectory paths that could not be read during the
             scan.
       description: Response for ScanInstallations.
-    SchemaMigrationTrackInfo:
-      type: object
-      properties:
-        ownerId:
-          readOnly: true
-          type: string
-          description: Output only. Migration track owner identifier (`host` or plugin ID).
-        appliedCount:
-          readOnly: true
-          type: integer
-          description: Output only. Total number of applied migrations recorded for this
-            owner.
-          format: int32
-        latestMigrationId:
-          readOnly: true
-          type: string
-          description: Output only. Highest applied migration identifier on this track.
-        lastApplyTime:
-          readOnly: true
-          type: string
-          description: Output only. Timestamp of the most recently applied migration, if
-            any.
-          format: date-time
-      description: Summary of applied schema migrations for the host or a plugin owner.
     SearchAudioCatalogResponse:
       type: object
       properties:

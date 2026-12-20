@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using LazyTuiHub.Sdk;
+using LazyTuiHub.Sdk.Sqlite;
 using Microsoft.Data.Sqlite;
 
 namespace LazyTuiHub.Plugin.TuiHub.Audio;
@@ -33,51 +34,49 @@ internal sealed partial class AudioStore
         string? gameTitle = null
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
         ValidateWorkRating(rating);
 
-        var updated = db.TransactionScoped(
-            (conn, tx) =>
-            {
-                var current = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
-                var fields = new WorkEditFields(
-                    Title: TrimOrKeep(title, current.Title, keepWhenBlank: true),
-                    AltTitle: TrimOrKeep(altTitle, current.AltTitle),
-                    Category: TrimOrKeep(category, current.Category, keepWhenBlank: true),
-                    ReleaseCode: TrimOrKeep(releaseCode, current.ReleaseCode),
-                    Circle: TrimOrKeep(circle, current.Circle),
-                    Composer: TrimOrKeep(composer, current.Composer),
-                    ReleaseDate: TrimOrKeep(releaseDate, current.ReleaseDate),
-                    VoiceActors: updateVoiceActors ? NormalizeDistinct(voiceActors) : current.VoiceActors,
-                    Tags: updateTags ? NormalizeDistinct(tags) : current.Tags,
-                    Favorite: favorite ?? current.Favorite,
-                    Rating: rating ?? current.Rating,
-                    PreferredVariant: TrimOrKeep(preferredVariant, current.PreferredVariant, keepWhenBlank: true),
-                    Notes: TrimOrKeep(notes, current.Notes),
-                    GameId: updateGameLink ? (gameId ?? string.Empty).Trim() : current.GameId,
-                    GameTitle: updateGameLink ? (gameTitle ?? string.Empty).Trim() : current.GameTitle
-                );
-                ApplyWorkEdit(conn, tx, workId, fields);
-                SaveWorkOverrides(
-                    conn,
-                    tx,
-                    workId,
-                    fields,
-                    title,
-                    altTitle,
-                    category,
-                    releaseCode,
-                    circle,
-                    composer,
-                    releaseDate,
-                    updateVoiceActors,
-                    updateTags,
-                    notes,
-                    updateGameLink
-                );
-                return LoadSingleWork(conn, tx, workId)!;
-            }
-        );
+        var updated = db.TransactionScoped(access, (conn, tx) =>
+        {
+            var current = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
+            var fields = new WorkEditFields(
+                Title: TrimOrKeep(title, current.Title, keepWhenBlank: true),
+                AltTitle: TrimOrKeep(altTitle, current.AltTitle),
+                Category: TrimOrKeep(category, current.Category, keepWhenBlank: true),
+                ReleaseCode: TrimOrKeep(releaseCode, current.ReleaseCode),
+                Circle: TrimOrKeep(circle, current.Circle),
+                Composer: TrimOrKeep(composer, current.Composer),
+                ReleaseDate: TrimOrKeep(releaseDate, current.ReleaseDate),
+                VoiceActors: updateVoiceActors ? NormalizeDistinct(voiceActors) : current.VoiceActors,
+                Tags: updateTags ? NormalizeDistinct(tags) : current.Tags,
+                Favorite: favorite ?? current.Favorite,
+                Rating: rating ?? current.Rating,
+                PreferredVariant: TrimOrKeep(preferredVariant, current.PreferredVariant, keepWhenBlank: true),
+                Notes: TrimOrKeep(notes, current.Notes),
+                GameId: updateGameLink ? (gameId ?? string.Empty).Trim() : current.GameId,
+                GameTitle: updateGameLink ? (gameTitle ?? string.Empty).Trim() : current.GameTitle
+            );
+            ApplyWorkEdit(conn, tx, workId, fields);
+            SaveWorkOverrides(
+                conn,
+                tx,
+                workId,
+                fields,
+                title,
+                altTitle,
+                category,
+                releaseCode,
+                circle,
+                composer,
+                releaseDate,
+                updateVoiceActors,
+                updateTags,
+                notes,
+                updateGameLink
+            );
+            return LoadSingleWork(conn, tx, workId)!;
+        });
 
         PublishAudioChanged("edit");
         return updated;
@@ -91,51 +90,48 @@ internal sealed partial class AudioStore
         bool completed
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
         ArgumentException.ThrowIfNullOrWhiteSpace(trackId);
 
         var clampedMs = Math.Max(0L, positionMs);
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-        var (work, record, becameCompleted) = db.TransactionScoped(
-            (conn, tx) =>
-            {
-                var existingWork = LoadSingleWork(conn, tx, workId)
-                    ?? throw new KeyNotFoundException(WorkNotFoundMessage);
-                var prevCompleted = existingWork.Progress?.Completed == true;
-                var resolvedVariant = string.IsNullOrWhiteSpace(variantKey)
-                    ? existingWork
-                        .Tracks.FirstOrDefault(t => string.Equals(t.Id, trackId, StringComparison.Ordinal))
-                        ?.VariantKey
-                        ?? existingWork.PreferredVariant
-                    : variantKey.Trim();
+        var (work, record, becameCompleted) = db.TransactionScoped(access, (conn, tx) =>
+        {
+            var existingWork = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
+            var prevCompleted = existingWork.Progress?.Completed == true;
+            var resolvedVariant = string.IsNullOrWhiteSpace(variantKey)
+                ? existingWork
+                    .Tracks.FirstOrDefault(t => string.Equals(t.Id, trackId, StringComparison.Ordinal))
+                    ?.VariantKey
+                    ?? existingWork.PreferredVariant
+                : variantKey.Trim();
 
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"""
-                    INSERT INTO {progressTbl}(account, work_id, track_id, variant_key, position_ms, completed, last_played_at)
-                    VALUES ({AccountKey}, {WorkKey}, $tid, $variant, $pos, $done, $played)
-                    ON CONFLICT(account, work_id) DO UPDATE SET
-                        track_id = excluded.track_id,
-                        variant_key = excluded.variant_key,
-                        position_ms = excluded.position_ms,
-                        completed = excluded.completed,
-                        last_played_at = excluded.last_played_at
-                    """,
-                    (WorkKey, workId),
-                    ("$tid", trackId),
-                    ("$variant", resolvedVariant),
-                    ("$pos", clampedMs),
-                    ("$done", completed ? 1 : 0),
-                    ("$played", iso)
-                );
+            ExecuteNonQuery(
+                conn,
+                tx,
+                """
+                INSERT INTO progress(account, work_id, track_id, variant_key, position_ms, completed, last_played_at)
+                VALUES ($acct, $work, $tid, $variant, $pos, $done, $played)
+                ON CONFLICT(account, work_id) DO UPDATE SET
+                    track_id = excluded.track_id,
+                    variant_key = excluded.variant_key,
+                    position_ms = excluded.position_ms,
+                    completed = excluded.completed,
+                    last_played_at = excluded.last_played_at
+                """,
+                (WorkKey, workId),
+                ("$tid", trackId),
+                ("$variant", resolvedVariant),
+                ("$pos", clampedMs),
+                ("$done", completed ? 1 : 0),
+                ("$played", iso)
+            );
 
-                var saved = new AudioProgressRecord(workId, trackId, resolvedVariant, clampedMs, completed, now);
-                return (existingWork, saved, completed && !prevCompleted);
-            }
-        );
+            var saved = new AudioProgressRecord(workId, trackId, resolvedVariant, clampedMs, completed, now);
+            return (existingWork, saved, completed && !prevCompleted);
+        });
 
         PublishAudioChanged("progress");
         if (becameCompleted)
@@ -147,46 +143,44 @@ internal sealed partial class AudioStore
     {
         ArgumentNullException.ThrowIfNull(metadata);
         if (!string.IsNullOrWhiteSpace(targetWorkId))
-            db.Require(Collection, AccessMode.Read | AccessMode.Write, targetWorkId);
+            access.Require(Collection, AccessMode.Read | AccessMode.Write, targetWorkId);
         else
-            db.Require(Collection, AccessMode.Read | AccessMode.Write);
+            access.Require(Collection, AccessMode.Read | AccessMode.Write);
 
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var resolved = db.TransactionScoped(
-            (conn, tx) =>
+        var resolved = db.TransactionScoped(access, (conn, tx) =>
+        {
+            var workId = targetWorkId;
+            if (string.IsNullOrWhiteSpace(workId))
             {
-                var workId = targetWorkId;
-                if (string.IsNullOrWhiteSpace(workId))
-                {
-                    workId = LookupWorkByProviderKey(conn, tx, metadata.ProviderId, metadata.ExternalId)
-                        ?? InsertCatalogWorkRow(conn, tx, metadata, iso);
-                }
-                else if (LoadSingleWork(conn, tx, workId) is null)
-                {
-                    throw new KeyNotFoundException(WorkNotFoundMessage);
-                }
-
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"""
-                    INSERT INTO {sourcesTbl}(account, work_id, provider_id, external_id, metadata, imported_at)
-                    VALUES ({AccountKey}, {WorkKey}, {ProvKey}, {ExtKey}, $meta, $imported)
-                    ON CONFLICT(account, work_id, provider_id) DO UPDATE SET
-                        external_id = excluded.external_id,
-                        metadata = excluded.metadata,
-                        imported_at = excluded.imported_at
-                    """,
-                    (WorkKey, workId),
-                    (ProvKey, metadata.ProviderId),
-                    (ExtKey, metadata.ExternalId),
-                    ("$meta", JsonSerializer.Serialize(metadata)),
-                    ("$imported", iso)
-                );
-                return LoadSingleWork(conn, tx, workId)!;
+                workId = LookupWorkByProviderKey(conn, tx, metadata.ProviderId, metadata.ExternalId)
+                    ?? InsertCatalogWorkRow(conn, tx, metadata, iso);
             }
-        );
+            else if (LoadSingleWork(conn, tx, workId) is null)
+            {
+                throw new KeyNotFoundException(WorkNotFoundMessage);
+            }
+
+            ExecuteNonQuery(
+                conn,
+                tx,
+                """
+                INSERT INTO sources(account, work_id, provider_id, external_id, metadata, imported_at)
+                VALUES ($acct, $work, $prov, $ext, $meta, $imported)
+                ON CONFLICT(account, work_id, provider_id) DO UPDATE SET
+                    external_id = excluded.external_id,
+                    metadata = excluded.metadata,
+                    imported_at = excluded.imported_at
+                """,
+                (WorkKey, workId),
+                (ProvKey, metadata.ProviderId),
+                (ExtKey, metadata.ExternalId),
+                ("$meta", JsonSerializer.Serialize(metadata)),
+                ("$imported", iso)
+            );
+            return LoadSingleWork(conn, tx, workId)!;
+        });
 
         PublishAudioChanged("link_catalog");
         return new AudioImportedEntry(resolved.Id, resolved.Title);
@@ -194,7 +188,7 @@ internal sealed partial class AudioStore
 
     public Task<AudioCatalogMetadata[]> SearchCatalogAsync(string providerId, string query, CancellationToken token)
     {
-        db.Require(Collection, AccessMode.Read);
+        access.Require(Collection, AccessMode.Read);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
 
@@ -212,7 +206,7 @@ internal sealed partial class AudioStore
         CancellationToken token
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(externalId);
 
@@ -239,35 +233,33 @@ internal sealed partial class AudioStore
 
     public AudioWorkRecord UnlinkCatalog(string workId, string providerId, string? externalId = null)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
-        var updated = db.TransactionScoped(
-            (conn, tx) =>
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        var updated = db.TransactionScoped(access, (conn, tx) =>
+        {
+            _ = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
+            if (string.IsNullOrWhiteSpace(externalId))
             {
-                _ = LoadSingleWork(conn, tx, workId) ?? throw new KeyNotFoundException(WorkNotFoundMessage);
-                if (string.IsNullOrWhiteSpace(externalId))
-                {
-                    ExecuteNonQuery(
-                        conn,
-                        tx,
-                        $"DELETE FROM {sourcesTbl} WHERE account = {AccountKey} AND work_id = {WorkKey} AND provider_id = {ProvKey}",
-                        (WorkKey, workId),
-                        (ProvKey, providerId)
-                    );
-                }
-                else
-                {
-                    ExecuteNonQuery(
-                        conn,
-                        tx,
-                        $"DELETE FROM {sourcesTbl} WHERE account = {AccountKey} AND work_id = {WorkKey} AND provider_id = {ProvKey} AND external_id = {ExtKey}",
-                        (WorkKey, workId),
-                        (ProvKey, providerId),
-                        (ExtKey, externalId)
-                    );
-                }
-                return LoadSingleWork(conn, tx, workId)!;
+                ExecuteNonQuery(
+                    conn,
+                    tx,
+                    "DELETE FROM sources WHERE account = $acct AND work_id = $work AND provider_id = $prov",
+                    (WorkKey, workId),
+                    (ProvKey, providerId)
+                );
             }
-        );
+            else
+            {
+                ExecuteNonQuery(
+                    conn,
+                    tx,
+                    "DELETE FROM sources WHERE account = $acct AND work_id = $work AND provider_id = $prov AND external_id = $ext",
+                    (WorkKey, workId),
+                    (ProvKey, providerId),
+                    (ExtKey, externalId)
+                );
+            }
+            return LoadSingleWork(conn, tx, workId)!;
+        });
 
         PublishAudioChanged("unlink_catalog");
         return updated;
@@ -275,7 +267,7 @@ internal sealed partial class AudioStore
 
     public async Task<(AudioWorkRecord Work, int LinkedCount)> FillWorkAsync(string workId, CancellationToken token)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write, workId);
         var current = InspectWork(workId);
         var linkedProviders = new HashSet<string>(
             current.CatalogLinks.Select(c => c.ProviderId),
@@ -335,7 +327,7 @@ internal sealed partial class AudioStore
         IReadOnlyList<string> trackIds
     )
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var trimmedName = name.Trim();
@@ -347,31 +339,29 @@ internal sealed partial class AudioStore
         var now = DateTimeOffset.UtcNow;
         var iso = now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-        var saved = db.TransactionScoped(
-            (conn, tx) =>
-            {
-                var id = string.IsNullOrWhiteSpace(playlistId) ? Guid.NewGuid().ToString("N") : playlistId.Trim();
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"""
-                    INSERT INTO {playlistsTbl}(account, id, name, description, track_ids, updated_at)
-                    VALUES ({AccountKey}, $id, $name, $desc, $tracks, $updated)
-                    ON CONFLICT(account, id) DO UPDATE SET
-                        name = excluded.name,
-                        description = excluded.description,
-                        track_ids = excluded.track_ids,
-                        updated_at = excluded.updated_at
-                    """,
-                    ("$id", id),
-                    ("$name", trimmedName),
-                    ("$desc", trimmedDesc),
-                    ("$tracks", JsonSerializer.Serialize(orderedTracks)),
-                    ("$updated", iso)
-                );
-                return new AudioPlaylistRecord(id, trimmedName, trimmedDesc, orderedTracks, now);
-            }
-        );
+        var saved = db.TransactionScoped(access, (conn, tx) =>
+        {
+            var id = string.IsNullOrWhiteSpace(playlistId) ? Guid.NewGuid().ToString("N") : playlistId.Trim();
+            ExecuteNonQuery(
+                conn,
+                tx,
+                """
+                INSERT INTO playlists(account, id, name, description, track_ids, updated_at)
+                VALUES ($acct, $id, $name, $desc, $tracks, $updated)
+                ON CONFLICT(account, id) DO UPDATE SET
+                    name = excluded.name,
+                    description = excluded.description,
+                    track_ids = excluded.track_ids,
+                    updated_at = excluded.updated_at
+                """,
+                ("$id", id),
+                ("$name", trimmedName),
+                ("$desc", trimmedDesc),
+                ("$tracks", JsonSerializer.Serialize(orderedTracks)),
+                ("$updated", iso)
+            );
+            return new AudioPlaylistRecord(id, trimmedName, trimmedDesc, orderedTracks, now);
+        });
 
         PublishAudioChanged("save_playlist");
         return saved;
@@ -379,17 +369,11 @@ internal sealed partial class AudioStore
 
     public void RemovePlaylist(string playlistId)
     {
-        db.Require(Collection, AccessMode.Read | AccessMode.Write);
+        access.Require(Collection, AccessMode.Read | AccessMode.Write);
         ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
 
-        var deleted = db.TransactionScoped(
-            (conn, tx) =>
-                ExecuteNonQuery(
-                    conn,
-                    tx,
-                    $"DELETE FROM {playlistsTbl} WHERE account = {AccountKey} AND id = $pid",
-                    ("$pid", playlistId)
-                )
+        var deleted = db.TransactionScoped(access, (conn, tx) =>
+            ExecuteNonQuery(conn, tx, "DELETE FROM playlists WHERE account = $acct AND id = $pid", ("$pid", playlistId))
         );
         if (deleted == 0)
             throw new KeyNotFoundException("Audio playlist not found.");
@@ -407,13 +391,13 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            INSERT INTO {worksTbl}(
+            """
+            INSERT INTO works(
                 account, id, fingerprint, category, title, alt_title, release_code, circle, composer,
                 voice_actors, release_date, tags, game_id, game_title, preferred_variant, cover_path, created_at
             )
             VALUES (
-                {AccountKey}, $id, '', $cat, $title, $alt, $code, $circle, $composer,
+                $acct, $id, '', $cat, $title, $alt, $code, $circle, $composer,
                 $vas, $rdate, $tags, '', '', 'default', '', $created
             )
             """,
@@ -440,8 +424,8 @@ internal sealed partial class AudioStore
         ExecuteNonQuery(
             conn,
             tx,
-            $"""
-            UPDATE {worksTbl}
+            """
+            UPDATE works
             SET title = $title,
                 alt_title = $alt,
                 category = $category,
@@ -457,7 +441,7 @@ internal sealed partial class AudioStore
                 notes = $notes,
                 game_id = $gid,
                 game_title = $gtitle
-            WHERE account = {AccountKey} AND id = {WorkKey}
+            WHERE account = $acct AND id = $work
             """,
             ("$title", fields.Title),
             ("$alt", fields.AltTitle),
@@ -525,9 +509,9 @@ internal sealed partial class AudioStore
             ExecuteNonQuery(
                 conn,
                 tx,
-                $"""
-                INSERT INTO {overridesTbl}(account, work_id, field, value_json)
-                VALUES ({AccountKey}, {WorkKey}, $field, $val)
+                """
+                INSERT INTO overrides(account, work_id, field, value_json)
+                VALUES ($acct, $work, $field, $val)
                 ON CONFLICT(account, work_id, field) DO UPDATE SET value_json = excluded.value_json
                 """,
                 (WorkKey, workId),
